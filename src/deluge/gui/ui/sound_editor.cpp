@@ -1390,7 +1390,12 @@ void SoundEditor::selectEncoderAction(int8_t offset) {
 			}
 		}
 
-		item->selectEncoderAction(item->isSubmenu() ? offset : scaledOffset);
+		try {
+			item->selectEncoderAction(item->isSubmenu() ? offset : scaledOffset);
+		} catch (deluge::exception) {
+			// Out of RAM building the item's list of options, before it changed anything: skip this turn
+			return;
+		}
 
 		if (currentSound) {
 			if (getCurrentMenuItem()->selectEncoderActionEditsInstrument()) {
