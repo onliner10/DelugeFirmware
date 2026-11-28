@@ -295,6 +295,7 @@ void AutomationEditorLayoutNoteVelocity::setVelocity(ModelStackWithNoteRow* mode
 	}
 
 	int32_t velocityValue = 0;
+	Error failedError = Error::NONE;
 
 	for (int32_t i = 0; i < kEditPadPressBufferSize; i++) {
 		bool foundPadPress = instrumentClipView.editPadPresses[i].isActive;
@@ -336,12 +337,18 @@ void AutomationEditorLayoutNoteVelocity::setVelocity(ModelStackWithNoteRow* mode
 
 			// Only one note in square
 			else {
+				Error error = noteRow->changeNotesAcrossAllScreens(instrumentClipView.editPadPresses[i].intendedPos,
+				                                                   modelStackWithNoteRow, action,
+				                                                   CORRESPONDING_NOTES_SET_VELOCITY, newVelocity);
+				if (error != Error::NONE) {
+					// No RAM to find the note's copies, so nothing changed: don't show or audition the new velocity
+					failedError = error;
+					continue;
+				}
+
 				// We're adjusting the intendedVelocity here because this is the velocity that is used to audition
 				// the pad press note so you can hear the velocity changes as you're holding the note down
 				instrumentClipView.editPadPresses[i].intendedVelocity = newVelocity;
-				noteRow->changeNotesAcrossAllScreens(instrumentClipView.editPadPresses[i].intendedPos,
-				                                     modelStackWithNoteRow, action, CORRESPONDING_NOTES_SET_VELOCITY,
-				                                     newVelocity);
 
 				instrumentClipView.updateVelocityValue(velocityValue,
 				                                       instrumentClipView.editPadPresses[i].intendedVelocity);
@@ -350,6 +357,7 @@ void AutomationEditorLayoutNoteVelocity::setVelocity(ModelStackWithNoteRow* mode
 	}
 
 	instrumentClipView.displayVelocity(velocityValue, 0);
+	display->displayError(failedError); // After the velocity, so it isn't drawn over
 
 	instrumentClipView.reassessAllAuditionStatus();
 }
