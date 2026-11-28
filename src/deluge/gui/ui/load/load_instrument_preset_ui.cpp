@@ -528,7 +528,9 @@ void LoadInstrumentPresetUI::changeOutputType(OutputType newOutputType) {
 		if (display->haveOLED()) {
 			renderUIsForOled();
 		}
-		performLoad();
+		// As currentFileChanged() does: Enter then retries the load and shows the error, rather than closing as if
+		// this preset had loaded
+		currentInstrumentLoadError = performLoad();
 	}
 }
 
