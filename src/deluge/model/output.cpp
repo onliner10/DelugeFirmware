@@ -490,11 +490,14 @@ Error Output::possiblyBeginArrangementRecording(Song* song, int32_t newPos) {
 	newClip->setPos(modelStackWithTimelineCounter, 0, false);
 	setActiveClip(modelStackWithTimelineCounter);
 
-	newClip->beginLinearRecording(modelStackWithTimelineCounter, 0);
+	// For an audio track, this fails if there's no RAM for the recorder. The Clip is in the arrangement already, and
+	// ends like any other when recording stops (empty, for audio), so leave that as it is - but let the caller tell
+	// the user nothing is being recorded
+	Error error = newClip->beginLinearRecording(modelStackWithTimelineCounter, 0);
 
 	recordingInArrangement = true;
 
-	return Error::NONE;
+	return error;
 }
 
 void Output::endAnyArrangementRecording(Song* song, int32_t actualEndPosInternalTicks, uint32_t timeRemainder) {
