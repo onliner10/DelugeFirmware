@@ -937,6 +937,10 @@ extern "C" int32_t deluge_main(void) {
 		deluge::hid::display::Screensaver::settingsChanged();
 	}
 
+#if DELUGE_OOM_INJECT
+	oomInjectArmed = true;
+#endif
+
 #ifdef USE_TASK_MANAGER
 	registerTasks();
 	startTaskManager();

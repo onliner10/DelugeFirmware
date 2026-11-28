@@ -67,6 +67,14 @@ if(RELEASE_TYPE STREQUAL "rc" OR RELEASE_TYPE STREQUAL "release")
     add_compile_definitions(ALPHA_OR_BETA_VERSION=0)
 endif()
 
+# Emulator fault injection: once the main loop runs, about one general allocation in DELUGE_OOM_INJECT fails on
+# purpose, so fuzzing finds code that can't cope with running out of RAM. 0 = off. Never for hardware builds.
+set(DELUGE_OOM_INJECT 0 CACHE STRING "Fail ~1 in N allocations after boot (emulator testing only, 0 = off)")
+set(DELUGE_OOM_INJECT_SEED 1 CACHE STRING "Seed for DELUGE_OOM_INJECT")
+if(DELUGE_OOM_INJECT)
+    add_compile_definitions(DELUGE_OOM_INJECT=${DELUGE_OOM_INJECT} DELUGE_OOM_INJECT_SEED=${DELUGE_OOM_INJECT_SEED}u)
+endif()
+
 # RTT option
 option(ENABLE_RTT "Enable RTT output" ON)
 

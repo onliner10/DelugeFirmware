@@ -68,6 +68,11 @@ class Stealable;
  * up a large enough allocation.
  */
 
+#if DELUGE_OOM_INJECT
+extern bool oomInjectArmed;     ///< Set once the main loop runs: allocations may then fail on purpose
+extern uint32_t oomInjectCount; ///< How many allocations were failed on purpose
+#endif
+
 class GeneralMemoryAllocator {
 public:
 	GeneralMemoryAllocator();
