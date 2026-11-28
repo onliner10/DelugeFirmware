@@ -457,7 +457,7 @@ constexpr int32_t kNumPhysicalModKnobs = 2;
 
 constexpr int32_t kNumAllpassFiltersPhaser = 6;
 
-enum class Error {
+enum class [[nodiscard]] Error {
 	NONE,
 	INSUFFICIENT_RAM,
 	UNSPECIFIED,
