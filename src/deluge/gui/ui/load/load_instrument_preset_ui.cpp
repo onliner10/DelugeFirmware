@@ -788,7 +788,9 @@ tryWholeNewSlotNumbers:
 				}
 			}
 
-			newName->set(buffer);
+			if (newName->set(buffer) != Error::NONE) {
+				return false; // Rather than a clone with no name
+			}
 		}
 		else if (oldNameLength == 4) {
 			char subSlotChar = oldNameChars[3];
