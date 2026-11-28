@@ -107,7 +107,7 @@ public:
 	uint32_t getMaxLength() override;
 
 	// public so soundEditor can access it
-	void savePerformanceViewLayout();
+	bool savePerformanceViewLayout();
 	void loadPerformanceViewLayout();
 	void updateLayoutChangeStatus();
 	void resetPerformanceView(ModelStackWithThreeMainThings* modelStack);
@@ -158,7 +158,7 @@ private:
 	void releaseStutter(ModelStackWithThreeMainThings* modelStack);
 
 	/// write/load default values
-	void writeDefaultsToFile();
+	Error writeDefaultsToFile();
 	void writeDefaultFXValuesToFile(Serializer& writer);
 	void writeDefaultFXParamToFile(Serializer& writer, int32_t xDisplay);
 	void writeDefaultFXRowValuesToFile(Serializer& writer, int32_t xDisplay);

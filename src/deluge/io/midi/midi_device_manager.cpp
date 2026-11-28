@@ -480,7 +480,12 @@ void writeDevicesToFile() {
 
 	writer.writeClosingTag("midiDevices");
 
-	writer.closeFileAfterWriting();
+	error = writer.closeFileAfterWriting();
+	if (error != Error::NONE) {
+		// The old file is already overwritten. Try again next time rather than lose the settings at the next boot
+		anyChangesToSave = true;
+		display->displayError(error);
+	}
 }
 
 bool successfullyReadDevicesFromFile = false; // We'll only do this one time
