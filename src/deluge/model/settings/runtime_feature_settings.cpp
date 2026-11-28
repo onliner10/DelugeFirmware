@@ -389,5 +389,9 @@ void RuntimeFeatureSettings::writeSettingsToFile() {
 	}
 
 	writer.writeClosingTag(TAG_RUNTIME_FEATURE_SETTINGS);
-	writer.closeFileAfterWriting();
+	error = writer.closeFileAfterWriting();
+	if (error != Error::NONE) {
+		// The old file is already gone, so tell the user the settings didn't get saved
+		display->displayError(error);
+	}
 }
