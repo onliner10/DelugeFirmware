@@ -162,7 +162,13 @@ Clip* Instrument::createNewClipForArrangementRecording(ModelStack* modelStack) {
 
 	ModelStackWithTimelineCounter* modelStackWithTimelineCounter = modelStack->addTimelineCounter(newInstrumentClip);
 
-	newInstrumentClip->setInstrument(this, modelStackWithTimelineCounter->song, &newParamManager);
+	Error error = newInstrumentClip->setInstrument(this, modelStackWithTimelineCounter->song, &newParamManager);
+	if (error != Error::NONE) {
+		// For MIDI, setInstrument() can fail to set up the ParamManager before it sets the Clip's output
+		newInstrumentClip->~InstrumentClip();
+		delugeDealloc(clipMemory);
+		return nullptr;
+	}
 	newInstrumentClip->setupAsNewKitClipIfNecessary(
 	    modelStackWithTimelineCounter); // Fix added Sept 2020 to stop Kits from screwing up when recording in Arranger.
 	                                    // Michael B discovered. Also could cause E314

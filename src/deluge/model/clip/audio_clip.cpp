@@ -1199,15 +1199,22 @@ someError:
 		// D_PRINTLN(tagName); delayMS(30);
 
 		if (!strcmp(tagName, "clipName")) {
-			reader.readTagOrAttributeValueString(&name);
+			if (reader.readTagOrAttributeValueString(&name) == Error::INSUFFICIENT_RAM) {
+				goto ramError;
+			}
 		}
 
 		else if (!strcmp(tagName, "trackName")) {
-			reader.readTagOrAttributeValueString(&outputNameWhileLoading);
+			if (reader.readTagOrAttributeValueString(&outputNameWhileLoading) == Error::INSUFFICIENT_RAM) {
+				goto ramError;
+			}
 		}
 
 		else if (!strcmp(tagName, "filePath")) {
-			reader.readTagOrAttributeValueString(&sampleHolder.filePath);
+			// An empty path would load as a silent clip, and saving would then lose the sample
+			if (reader.readTagOrAttributeValueString(&sampleHolder.filePath) == Error::INSUFFICIENT_RAM) {
+				goto ramError;
+			}
 		}
 
 		else if (!strcmp(tagName, "overdubsShouldCloneAudioTrack")) {
@@ -1253,7 +1260,10 @@ someError:
 		}
 
 		else if (!strcmp(tagName, "params")) {
-			paramManager.setupUnpatched();
+			error = paramManager.setupUnpatched();
+			if (error != Error::NONE) {
+				goto someError; // initParams() would dereference the missing param set
+			}
 			GlobalEffectableForClip::initParams(&paramManager);
 			GlobalEffectableForClip::readParamsFromFile(reader, &paramManager, readAutomationUpToPos);
 		}

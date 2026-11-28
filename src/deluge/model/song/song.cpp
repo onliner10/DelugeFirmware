@@ -1180,8 +1180,12 @@ void Song::writeTemplateSong(const char* templatePath) {
 		return;
 	}
 	writeToFile();
-	GetSerializer().closeFileAfterWriting(templatePath, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<song\n",
-	                                      "\n</song>\n");
+	error = GetSerializer().closeFileAfterWriting(templatePath, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<song\n",
+	                                              "\n</song>\n");
+	if (error != Error::NONE) {
+		// Don't leave a partial template behind: boot only writes one when there's none
+		f_unlink(templatePath);
+	}
 }
 
 void Song::writeToFile() {
@@ -2247,7 +2251,10 @@ loadOutput:
 				// things will go wrong later.
 				ParamManagerForTimeline paramManager{};
 
-				paramManager.setupUnpatched();
+				Error error = paramManager.setupUnpatched();
+				if (error != Error::NONE) {
+					return error;
+				}
 				GlobalEffectable::initParams(&paramManager);
 
 				this->backUpParamManager(modControllable, nullptr, &paramManager);
@@ -5508,9 +5515,31 @@ void Song::removeSessionClip(Clip* clip, int32_t clipIndex, bool forceClipsAbove
 	bool foundAtLeastOneInstanceInArranger = false;
 	Output* output = clip->output;
 
+	// Each instance after the first gets a clone in arrangementOnlyClips, and the Clip itself moves there. Reserve
+	// that space before changing anything: running out halfway would leave instances pointing at a Clip in no array.
+	// If there isn't room, the instances are dropped instead and the Clip is deleted as usual.
+	int32_t numInstances = 0;
+	for (int32_t i = 0; i < output->clipInstances.getNumElements(); i++) {
+		if (output->clipInstances.getElement(i)->clip == clip) {
+			numInstances++;
+		}
+	}
+	bool dropInstances = numInstances && !arrangementOnlyClips.ensureEnoughSpaceAllocated(numInstances);
+	if (dropInstances) {
+		display->displayError(Error::INSUFFICIENT_RAM);
+	}
+
 	for (int32_t i = 0; i < output->clipInstances.getNumElements(); i++) {
 		ClipInstance* clipInstance = output->clipInstances.getElement(i);
 		if (clipInstance->clip == clip) {
+
+			if (dropInstances) {
+				arrangement.rowEdited(output, clipInstance->pos, clipInstance->pos + clipInstance->length, clip,
+				                      nullptr);
+				output->clipInstances.deleteAtIndex(i);
+				i--;
+				continue;
+			}
 
 			int32_t lengthGotUpTo = clipInstance->length;
 			int32_t startPos = clipInstance->pos;
@@ -5542,7 +5571,16 @@ lookAtNextOne:
 
 			// If we'd already found one, we'll have to create a clone for this one - and possibly extend it
 			if (foundAtLeastOneInstanceInArranger) {
-				arrangement.doUniqueCloneOnClipInstance(clipInstance, lengthGotUpTo);
+				Error error = arrangement.doUniqueCloneOnClipInstance(clipInstance, lengthGotUpTo);
+				if (error != Error::NONE) {
+					// Cloning ran out of RAM. Drop this instance rather than leave it sharing the Clip with the first
+					// one - deleting either of those would delete the Clip under the other
+					arrangement.rowEdited(output, startPos, startPos + clipInstance->length, clip, nullptr);
+					output->clipInstances.deleteAtIndex(i);
+					i--;
+					display->displayError(error);
+					continue;
+				}
 			}
 
 			// Otherwise, just extend its length if needed
@@ -5573,7 +5611,7 @@ lookAtNextOne:
 	// stop it playing!
 	if (foundAtLeastOneInstanceInArranger) {
 
-		arrangementOnlyClips.insertClipAtIndex((InstrumentClip*)clip, 0);
+		(void)arrangementOnlyClips.insertClipAtIndex((InstrumentClip*)clip, 0); // Can't fail: space reserved above
 		clip->section = 255;
 	}
 
@@ -5702,11 +5740,17 @@ Clip* Song::createPendingNextOverdubBelowClip(Clip* clip, int32_t clipIndex, Ove
 
 		ModelStackWithTimelineCounter* modelStackWithTimelineCounter = modelStack->addTimelineCounter(clip);
 
+		// Make room first: a clone that then can't go into sessionClips would be armed to record but in no array
+		if (!sessionClips.ensureEnoughSpaceAllocated(1)) {
+			display->displayError(Error::INSUFFICIENT_RAM);
+			return nullptr;
+		}
+
 		newClip = clip->cloneAsNewOverdub(modelStackWithTimelineCounter, newOverdubNature);
 
 		if (newClip && newClip != clip) {
 			newClip->overdubNature = newOverdubNature;
-			sessionClips.insertClipAtIndex(newClip, clipIndex);
+			(void)sessionClips.insertClipAtIndex(newClip, clipIndex); // Can't fail: space reserved above
 			if (clipIndex != songViewYScroll) {
 				songViewYScroll++;
 			}

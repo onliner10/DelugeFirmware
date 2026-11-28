@@ -52,7 +52,7 @@ public:
 	// midi device definition file
 	/// reading
 	Error readDeviceDefinitionFile(Deserializer& reader, bool readFromPresetOrSong);
-	void readDeviceDefinitionFileNameFromPresetOrSong(Deserializer& reader);
+	Error readDeviceDefinitionFileNameFromPresetOrSong(Deserializer& reader);
 	Error readCCLabelsFromFile(Deserializer& reader);
 	Error readHideUnlabeledCCFromFile(Deserializer& reader);
 	/// writing

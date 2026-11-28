@@ -601,6 +601,10 @@ Error InstrumentClip::appendClip(ModelStackWithTimelineCounter* thisModelStack,
 
 	int32_t whichRepeatThisIs = (uint32_t)loopLength / (uint32_t)otherInstrumentClip->loopLength;
 
+	// If a NoteRow fails, the others still get appended and loopLength still grows below, so no NoteRow is left with
+	// notes past the end of the Clip (they'd get appended again, on top of themselves, next time round)
+	Error firstError = Error::NONE;
+
 	if (output->type == OutputType::KIT) {
 		if (noteRows.getNumElements() != otherInstrumentClip->noteRows.getNumElements()) {
 			return Error::UNSPECIFIED;
@@ -619,8 +623,8 @@ Error InstrumentClip::appendClip(ModelStackWithTimelineCounter* thisModelStack,
 
 			Error error = thisNoteRow->appendNoteRow(thisModelStackWithNoteRow, otherModelStackWithNoteRow, loopLength,
 			                                         whichRepeatThisIs, otherInstrumentClip->loopLength);
-			if (error != Error::NONE) {
-				return error;
+			if (error != Error::NONE && firstError == Error::NONE) {
+				firstError = error;
 			}
 		}
 	}
@@ -643,14 +647,15 @@ Error InstrumentClip::appendClip(ModelStackWithTimelineCounter* thisModelStack,
 				Error error =
 				    thisNoteRow->appendNoteRow(thisModelStackWithNoteRow, otherModelStackWithNoteRow, loopLength,
 				                               whichRepeatThisIs, otherInstrumentClip->loopLength);
-				if (error != Error::NONE) {
-					return error;
+				if (error != Error::NONE && firstError == Error::NONE) {
+					firstError = error;
 				}
 			}
 		}
 	}
 
-	return Clip::appendClip(thisModelStack, otherModelStack);
+	Error error = Clip::appendClip(thisModelStack, otherModelStack);
+	return (firstError != Error::NONE) ? firstError : error;
 }
 
 void InstrumentClip::posReachedEnd(ModelStackWithTimelineCounter* thisModelStack) {
@@ -663,7 +668,10 @@ void InstrumentClip::posReachedEnd(ModelStackWithTimelineCounter* thisModelStack
 		    setupModelStackWithSong(otherModelStackMemory, thisModelStack->song)
 		        ->addTimelineCounter(beingRecordedFromClip);
 
-		appendClip(thisModelStack, otherModelStack);
+		Error error = appendClip(thisModelStack, otherModelStack);
+		if (error != Error::NONE) {
+			display->displayError(error);
+		}
 	}
 }
 

@@ -172,15 +172,15 @@ fail:
 
 	midiInstrumentToSave->writeDeviceDefinitionFile(writer, false);
 
-	writer.closeFileAfterWriting();
+	error = writer.closeFileAfterWriting();
 
 	display->removeWorkingAnimation();
 	if (error != Error::NONE) {
 		goto fail;
 	}
 
-	// Link the instrument with the definition file saved
-	midiInstrumentToSave->deviceDefinitionFileName.set(filePath.get());
+	// Link the instrument with the definition file saved. Sharing the String can't fail
+	midiInstrumentToSave->deviceDefinitionFileName.set(&filePath);
 
 	display->consoleText(deluge::l10n::get(deluge::l10n::String::STRING_FOR_MIDI_DEVICE_SAVED));
 	close();

@@ -560,6 +560,7 @@ Error MIDIInstrument::readModKnobAssignmentsFromFile(int32_t readAutomationUpToP
 
 Error MIDIInstrument::readDeviceDefinitionFile(Deserializer& reader, bool readFromPresetOrSong) {
 	Error error = Error::FILE_UNREADABLE;
+	Error nameError = Error::NONE;
 	loadDeviceDefinitionFile = false;
 
 	char const* tagName;
@@ -567,7 +568,7 @@ Error MIDIInstrument::readDeviceDefinitionFile(Deserializer& reader, bool readFr
 	// step into any subtags
 	while (*(tagName = reader.readNextTagOrAttributeName())) {
 		if (!strcmp(tagName, "definitionFile")) {
-			readDeviceDefinitionFileNameFromPresetOrSong(reader);
+			nameError = readDeviceDefinitionFileNameFromPresetOrSong(reader);
 			// only flag definition file for loading if we aren't reading from preset or song
 			// and definition file name isn't blank
 			if (!deviceDefinitionFileName.isEmpty() && !readFromPresetOrSong) {
@@ -588,18 +589,26 @@ Error MIDIInstrument::readDeviceDefinitionFile(Deserializer& reader, bool readFr
 	}
 
 	editedByUser = true;
+	if (nameError != Error::NONE) {
+		return nameError;
+	}
 	return error;
 }
 
-void MIDIInstrument::readDeviceDefinitionFileNameFromPresetOrSong(Deserializer& reader) {
+Error MIDIInstrument::readDeviceDefinitionFileNameFromPresetOrSong(Deserializer& reader) {
+	Error error = Error::NONE;
 	char const* tagName;
 
 	while (*(tagName = reader.readNextTagOrAttributeName())) {
 		if (!strcmp(tagName, "name")) {
-			reader.readTagOrAttributeValueString(&deviceDefinitionFileName);
+			if (reader.readTagOrAttributeValueString(&deviceDefinitionFileName) == Error::INSUFFICIENT_RAM) {
+				deviceDefinitionFileName.clear(); // Rather than keep a truncated name linking to the wrong file
+				error = Error::INSUFFICIENT_RAM;
+			}
 		}
 		reader.exitTag();
 	}
+	return error;
 }
 
 Error MIDIInstrument::readCCLabelsFromFile(Deserializer& reader) {
@@ -791,7 +800,17 @@ Error MIDIInstrument::moveAutomationToDifferentCC(int32_t oldCC, int32_t newCC,
                                                   ModelStackWithThreeMainThings* modelStack) {
 
 	ModelStackWithAutoParam* modelStackWithAutoParam = getParamToControlFromInputMIDIChannel(oldCC, modelStack);
+	if (!modelStackWithAutoParam->autoParam) {
+		return Error::NONE;
+	}
 
+	// Create the new param before touching the old one, so that if there's no RAM for it, the automation stays where
+	// it is rather than being lost. Creating it can move the params around, so the old one is looked up again below
+	if (!getParamToControlFromInputMIDIChannel(newCC, modelStack)->autoParam) {
+		return Error::INSUFFICIENT_RAM;
+	}
+
+	modelStackWithAutoParam = getParamToControlFromInputMIDIChannel(oldCC, modelStack);
 	AutoParam* oldParam = modelStackWithAutoParam->autoParam;
 	if (!oldParam) {
 		return Error::NONE;
@@ -854,7 +873,9 @@ int32_t MIDIInstrument::moveAutomationToDifferentCC(int32_t offset, int32_t whic
 		return -1;
 	}
 
-	moveAutomationToDifferentCC(*cc, newCC, modelStack);
+	if (moveAutomationToDifferentCC(*cc, newCC, modelStack) != Error::NONE) {
+		return -1; // Automation and knob stay on the old CC
+	}
 
 	*cc = newCC;
 	editedByUser = true;

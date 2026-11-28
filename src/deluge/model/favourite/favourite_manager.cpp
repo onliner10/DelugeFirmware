@@ -87,6 +87,7 @@ Error FavouritesManager::loadFavouritesFromFile(Deserializer& reader) {
 		if (!strcmp(tagName, "favourite")) {
 			int32_t position = -1;
 			String fileName;
+			bool fileNameLost = false;
 			while (*(tagName = reader.readNextTagOrAttributeName())) {
 				if (!strcmp(tagName, "position")) {
 					position = reader.readTagOrAttributeValueInt();
@@ -104,11 +105,18 @@ Error FavouritesManager::loadFavouritesFromFile(Deserializer& reader) {
 					}
 				}
 				else if (!strcmp(tagName, "instrumentPresetFolder")) {
-					reader.readTagOrAttributeValueString(&fileName);
-					if (position >= 0) {
+					if (reader.readTagOrAttributeValueString(&fileName) == Error::INSUFFICIENT_RAM) {
+						fileNameLost = true;
+					}
+					else if (position >= 0) {
 						favourites[position].filename = fileName.get();
 					}
 				}
+			}
+			// Leave the slot empty rather than keep a favourite pointing at no (or a truncated) preset
+			if (fileNameLost && position >= 0) {
+				favourites[position].colour = std::nullopt;
+				favourites[position].filename.clear();
 			}
 		}
 	}

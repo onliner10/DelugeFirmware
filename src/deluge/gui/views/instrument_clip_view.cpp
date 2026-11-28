@@ -2526,14 +2526,18 @@ ActionResult InstrumentClipView::potentiallyRandomizeDrumSample(Kit* kit, Drum* 
 
 	// Assign new audio file
 	if (fileCount) {
+		// Build the new path before dropping the old sample, so running out of RAM leaves the drum as it was
+		if (dirPath.concatenate("/") != Error::NONE || dirPath.concatenate(chosenFilename) != Error::NONE) {
+			display->displayError(Error::INSUFFICIENT_RAM);
+			return ActionResult::DEALT_WITH;
+		}
+
 		AudioEngine::stopAnyPreviewing();
 		soundDrum->killAllVoices();
 
 		afh->setAudioFile(nullptr);
 		afh->filePath.set(&dirPath);
-		afh->filePath.concatenate("/");
-		afh->filePath.concatenate(chosenFilename);
-		afh->loadFile(false, true, true, 1, nullptr, false);
+		Error loadError = afh->loadFile(false, true, true, 1, nullptr, false);
 
 		char* dot = strrchr(chosenFilename, '.');
 		if (dot) {
@@ -2542,6 +2546,13 @@ ActionResult InstrumentClipView::potentiallyRandomizeDrumSample(Kit* kit, Drum* 
 		}
 		soundDrum->drumName = chosenFilename;
 		kit->beenEdited();
+
+		if (loadError != Error::NONE) {
+			// The drum now points at a file that didn't load, so it'll be silent. Say so, and stop here so the error
+			// stays on screen
+			display->displayError(loadError);
+			return ActionResult::DEALT_WITH;
+		}
 
 		// we've randomized a drum sample
 		return ActionResult::ACTIONED_AND_CAUSED_CHANGE;

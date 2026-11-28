@@ -108,17 +108,31 @@ Error LoadMidiDeviceDefinitionUI::setupForLoadingMidiDeviceDefinition() {
 		// locate last occurence of "/" in string
 		char* filename = strrchr((char*)fullPath, '/');
 
-		// lengths of full path
-		auto fullPathLength = strlen(fullPath);
+		// No directory in the stored name (strlen(nullptr) below would crash). Look for it in the default folder, as
+		// the save UI does
+		if (filename == nullptr) {
+			Error error = currentDir.set(MIDI_DEVICES_DEFINITION_DEFAULT_FOLDER);
+			if (error != Error::NONE) {
+				return error;
+			}
+			error = searchFilename.set(fullPath);
+			if (error != Error::NONE) {
+				return error;
+			}
+		}
+		else {
+			// lengths of full path
+			auto fullPathLength = strlen(fullPath);
 
-		// directory
-		char dir[sizeof(char) * fullPathLength + 1];
+			// directory
+			char dir[sizeof(char) * fullPathLength + 1];
 
-		memset(dir, 0, sizeof(char) * fullPathLength + 1);
-		strncpy(dir, fullPath, fullPathLength - strlen(filename));
+			memset(dir, 0, sizeof(char) * fullPathLength + 1);
+			strncpy(dir, fullPath, fullPathLength - strlen(filename));
 
-		currentDir.set(dir);
-		searchFilename.set(++filename);
+			currentDir.set(dir);
+			searchFilename.set(++filename);
+		}
 	}
 
 	if (!searchFilename.isEmpty()) {
@@ -225,14 +239,24 @@ Error LoadMidiDeviceDefinitionUI::performLoad(bool doClone) {
 		return Error::NONE;
 	}
 
+	// This name becomes the instrument's link to the file, so don't load with a truncated one
 	String fileName;
-	fileName.set(currentDir.get());
-	fileName.concatenate("/");
-	fileName.concatenate(enteredText.get());
-	fileName.concatenate(".XML");
+	Error error = fileName.set(currentDir.get());
+	if (error == Error::NONE) {
+		error = fileName.concatenate("/");
+	}
+	if (error == Error::NONE) {
+		error = fileName.concatenate(enteredText.get());
+	}
+	if (error == Error::NONE) {
+		error = fileName.concatenate(".XML");
+	}
+	if (error != Error::NONE) {
+		return error;
+	}
 
-	Error error = StorageManager::loadMidiDeviceDefinitionFile((MIDIInstrument*)getCurrentOutput(),
-	                                                           &currentFileItem->filePointer, &fileName);
+	error = StorageManager::loadMidiDeviceDefinitionFile((MIDIInstrument*)getCurrentOutput(),
+	                                                     &currentFileItem->filePointer, &fileName);
 
 	if (error != Error::NONE) {
 		return error;

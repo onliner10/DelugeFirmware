@@ -3870,13 +3870,12 @@ void SessionView::copyClipName(Clip* source, Clip* target, Output* targetOutput)
 	if (end < sourceEnd) {
 		counter = atoi(newName.data() + end);
 	}
-	// Keep trying until we have a name that's unique on the output.
-	String newNameString;
-	newNameString.set(newName.data());
-	while (targetOutput->getClipFromName(newNameString.get()) != nullptr) {
+	// Keep trying until we have a name that's unique on the output. Compare against the stack buffer itself: copying it
+	// into a String could fail when RAM is full, leaving "", which matches every unnamed Clip - forever.
+	// No targetOutput means a new track, which has no Clips yet.
+	while (targetOutput != nullptr && targetOutput->getClipFromName(newName.data()) != nullptr) {
 		newName.truncate(end);
 		newName.appendInt(counter++);
-		newNameString.set(newName.data());
 	}
 	target->name.set(newName.data());
 }

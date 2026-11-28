@@ -848,8 +848,9 @@ ActionResult PerformanceView::buttonAction(deluge::hid::Button b, bool on, bool 
 	// save performance view layout
 	else if (b == KEYBOARD && isUIModeActive(UI_MODE_HOLDING_SAVE_BUTTON)) {
 		if (on) {
-			savePerformanceViewLayout();
-			display->displayPopup(l10n::get(l10n::String::STRING_FOR_PERFORM_DEFAULTS_SAVED));
+			if (savePerformanceViewLayout()) {
+				display->displayPopup(l10n::get(l10n::String::STRING_FOR_PERFORM_DEFAULTS_SAVED));
+			}
 			exitUIMode(UI_MODE_HOLDING_SAVE_BUTTON);
 		}
 	}
@@ -1706,18 +1707,29 @@ void PerformanceView::updateLayoutChangeStatus() {
 }
 
 /// update saved perfomance view layout and update saved changes status
-void PerformanceView::savePerformanceViewLayout() {
-	writeDefaultsToFile();
+/// returns whether it saved; shows the error if not
+bool PerformanceView::savePerformanceViewLayout() {
+	Error error = writeDefaultsToFile();
+	if (error != Error::NONE) {
+		display->displayError(error);
+		// The old file may already be overwritten or partial, so keep the layout marked as unsaved
+		anyChangesToSave = true;
+		if (defaultEditingMode) {
+			indicator_leds::blinkLed(IndicatorLED::SAVE);
+		}
+		return false;
+	}
 	updateLayoutChangeStatus();
+	return true;
 }
 
 /// create default XML file and write defaults
 /// I should check if file exists before creating one
-void PerformanceView::writeDefaultsToFile() {
+Error PerformanceView::writeDefaultsToFile() {
 	// PerformanceView.xml
 	Error error = StorageManager::createXMLFile(PERFORM_DEFAULTS_XML, smSerializer, true);
 	if (error != Error::NONE) {
-		return;
+		return error;
 	}
 	Serializer& writer = GetSerializer();
 	//<defaults>
@@ -1734,9 +1746,13 @@ void PerformanceView::writeDefaultsToFile() {
 
 	writer.writeClosingTag(PERFORM_DEFAULTS_TAG);
 
-	writer.closeFileAfterWriting();
+	error = writer.closeFileAfterWriting();
+	if (error != Error::NONE) {
+		return error;
+	}
 
 	anyChangesToSave = false;
+	return Error::NONE;
 }
 
 /// creates "FX1 - FX16 tags"

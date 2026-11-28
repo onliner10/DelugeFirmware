@@ -5,7 +5,6 @@
 # Never add a file to silence a new error. Handle the Error, or write (void)call() where ignoring it is right.
 set(DELUGE_IGNORED_ERROR_BASELINE
     deluge.cpp
-    gui/context_menu/clear_song.cpp
     gui/menu_item/dx/cartridge.cpp
     gui/ui/browser/browser.cpp
     gui/ui/browser/dx_browser.cpp
@@ -31,7 +30,6 @@ set(DELUGE_IGNORED_ERROR_BASELINE
     gui/views/automation_view.cpp
     gui/views/instrument_clip_view.cpp
     gui/views/note_lock_editor.cpp
-    gui/views/performance_view.cpp
     gui/views/session_view.cpp
     gui/views/view.cpp
     hid/display/oled.cpp
@@ -55,13 +53,11 @@ set(DELUGE_IGNORED_ERROR_BASELINE
     model/settings/runtime_feature_settings.cpp
     model/song/song.cpp
     model/voice/voice_sample.cpp
-    modulation/automation/auto_param.cpp
     modulation/midi/midi_param_collection.cpp
     modulation/params/param_set.cpp
     modulation/patch/patch_cable_set.cpp
     playback/mode/arrangement.cpp
     processing/engines/audio_engine.cpp
-    processing/sound/sound.cpp
     processing/sound/sound_drum.cpp
     processing/sound/sound_instrument.cpp
     processing/source.cpp

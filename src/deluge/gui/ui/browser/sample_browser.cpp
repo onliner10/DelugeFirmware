@@ -167,8 +167,10 @@ sdError:
 			int32_t slashPos = (uintptr_t)slashAddress - (uintptr_t)currentPathChars;
 			searchFilename = &currentPathChars[slashPos + 1];
 
-			currentDir.set(currentPathChars);
-			currentDir.shorten(slashPos);
+			error = currentDir.set(currentPathChars, slashPos);
+			if (error != Error::NONE) {
+				goto sdError;
+			}
 		}
 	}
 
@@ -1369,7 +1371,11 @@ removeReasonsFromSamplesAndGetOut:
 	filePath.set(&dirToLoad);
 	int32_t dirWithSlashLength = filePath.getLength();
 	if (dirWithSlashLength) {
-		filePath.concatenateAtPos("/", dirWithSlashLength);
+		error = filePath.concatenateAtPos("/", dirWithSlashLength);
+		if (error != Error::NONE) {
+			staticDIR.close();
+			goto removeReasonsFromSamplesAndGetOut;
+		}
 		dirWithSlashLength++;
 	}
 
@@ -1410,7 +1416,12 @@ removeReasonsFromSamplesAndGetOut:
 			}
 		}
 
-		filePath.concatenateAtPos(staticFNO.fname, dirWithSlashLength);
+		error = filePath.concatenateAtPos(staticFNO.fname, dirWithSlashLength);
+		if (error != Error::NONE) {
+			// filePath would still name the previous file, which would then get loaded (and pinned) a second time
+			staticDIR.close();
+			goto removeReasonsFromSamplesAndGetOut;
+		}
 
 		// We really want to be able to pass a file pointer in here
 		auto* newSample = static_cast<Sample*>(
