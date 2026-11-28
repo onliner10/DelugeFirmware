@@ -5733,11 +5733,17 @@ Clip* Song::createPendingNextOverdubBelowClip(Clip* clip, int32_t clipIndex, Ove
 
 		ModelStackWithTimelineCounter* modelStackWithTimelineCounter = modelStack->addTimelineCounter(clip);
 
+		// Make room first: a clone that then can't go into sessionClips would be armed to record but in no array
+		if (!sessionClips.ensureEnoughSpaceAllocated(1)) {
+			display->displayError(Error::INSUFFICIENT_RAM);
+			return nullptr;
+		}
+
 		newClip = clip->cloneAsNewOverdub(modelStackWithTimelineCounter, newOverdubNature);
 
 		if (newClip && newClip != clip) {
 			newClip->overdubNature = newOverdubNature;
-			sessionClips.insertClipAtIndex(newClip, clipIndex);
+			(void)sessionClips.insertClipAtIndex(newClip, clipIndex); // Can't fail: space reserved above
 			if (clipIndex != songViewYScroll) {
 				songViewYScroll++;
 			}
