@@ -791,7 +791,17 @@ Error MIDIInstrument::moveAutomationToDifferentCC(int32_t oldCC, int32_t newCC,
                                                   ModelStackWithThreeMainThings* modelStack) {
 
 	ModelStackWithAutoParam* modelStackWithAutoParam = getParamToControlFromInputMIDIChannel(oldCC, modelStack);
+	if (!modelStackWithAutoParam->autoParam) {
+		return Error::NONE;
+	}
 
+	// Create the new param before touching the old one, so that if there's no RAM for it, the automation stays where
+	// it is rather than being lost. Creating it can move the params around, so the old one is looked up again below
+	if (!getParamToControlFromInputMIDIChannel(newCC, modelStack)->autoParam) {
+		return Error::INSUFFICIENT_RAM;
+	}
+
+	modelStackWithAutoParam = getParamToControlFromInputMIDIChannel(oldCC, modelStack);
 	AutoParam* oldParam = modelStackWithAutoParam->autoParam;
 	if (!oldParam) {
 		return Error::NONE;
@@ -854,7 +864,9 @@ int32_t MIDIInstrument::moveAutomationToDifferentCC(int32_t offset, int32_t whic
 		return -1;
 	}
 
-	moveAutomationToDifferentCC(*cc, newCC, modelStack);
+	if (moveAutomationToDifferentCC(*cc, newCC, modelStack) != Error::NONE) {
+		return -1; // Automation and knob stay on the old CC
+	}
 
 	*cc = newCC;
 	editedByUser = true;
