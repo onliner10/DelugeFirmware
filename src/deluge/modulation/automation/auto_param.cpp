@@ -2662,8 +2662,11 @@ justShiftEverything:
 				// If that needs to move right and wrap around...
 				if (nodeBeforeWrap->pos >= lengthBeforeLoop - 1) {
 					ParamNode tempNode = *nodeBeforeWrap;
-					nodes.deleteAtIndex(indexBeforeWrap, 1, false);
-					nodes.insertAtIndex(0); // Shouldn't be able to fail....
+					// A lone node is already first. Deleting it would free the array, and the insert could then fail
+					if (indexBeforeWrap > 0) {
+						nodes.deleteAtIndex(indexBeforeWrap, 1, false);
+						(void)nodes.insertAtIndex(0); // Can't fail: the delete kept the memory
+					}
 					ParamNode* nodeAfterWrap = nodes.getElement(0);
 					*nodeAfterWrap = tempNode;
 					nodeAfterWrap->pos = -1; // It'll get incremented below
@@ -2689,8 +2692,11 @@ justShiftEverything:
 				if (nodeAfterWrap->pos == 0) {
 					ParamNode tempNode = *nodeAfterWrap;
 					int32_t rightMostIndex = nodes.getNumElements() - 1;
-					nodes.deleteAtIndex(0, 1, false);
-					nodes.insertAtIndex(rightMostIndex); // Surely can't fail
+					// A lone node is already last. Deleting it would free the array, and the insert could then fail
+					if (rightMostIndex > 0) {
+						nodes.deleteAtIndex(0, 1, false);
+						(void)nodes.insertAtIndex(rightMostIndex); // Can't fail: the delete kept the memory
+					}
 					ParamNode* rightMostNode = nodes.getElement(rightMostIndex);
 					*rightMostNode = tempNode;
 					rightMostNode->pos = lengthBeforeLoop; // It'll get decremented below.
@@ -2783,9 +2789,12 @@ justShiftEverything:
 						// Otherwise, have to delete our old one and put a new one at the end.
 						else {
 							ParamNode tempNode = *leftMostNode;
-							nodes.deleteAtIndex(0, 1, false);
-							nodes.insertAtIndex(lastNodeIndex); // Yes, lastNodeIndex is still correct. And, this really
-							                                    // shouldn't be able to give an error...
+							// A lone node is already last. Deleting it would free the array, and the insert could fail
+							if (lastNodeIndex > 0) {
+								nodes.deleteAtIndex(0, 1, false);
+								// Yes, lastNodeIndex is still correct. Can't fail: the delete kept the memory
+								(void)nodes.insertAtIndex(lastNodeIndex);
+							}
 							lastNode = nodes.getElement(lastNodeIndex);
 							*lastNode = tempNode;
 						}
