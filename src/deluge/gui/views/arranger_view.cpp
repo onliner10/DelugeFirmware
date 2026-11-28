@@ -2588,6 +2588,16 @@ itsInvalid:
 		}
 	}
 
+	// Make room for the instance and the Clip's fallback params before changing anything: running out of RAM halfway
+	// used to leave the instance or the Clip with the wrong Output (or index -1 into the instances)
+	bool changingOutput = newOutputToDragInto != pressedClipInstanceOutput && clip;
+	ParamManagerForTimeline spareParams;
+	if (!newOutputToDragInto->clipInstances.ensureEnoughSpaceAllocated(1)
+	    || (changingOutput && AudioClip::makeSpareParams(spareParams) != Error::NONE)) {
+		display->displayError(Error::INSUFFICIENT_RAM);
+		return false;
+	}
+
 	pressedClipInstanceIsInValidPosition = true;
 
 	int32_t length = clipInstance->length;
@@ -2610,10 +2620,10 @@ itsInvalid:
 			action->recordClipInstanceExistenceChange(pressedClipInstanceOutput, clipInstance,
 			                                          ExistenceChangeType::DELETE);
 		}
-		pressedClipInstanceOutput->clipInstances.deleteAtIndex(pressedClipInstanceIndex);
+		// Keep the memory: the room made above must still be there if it's the same Output
+		pressedClipInstanceOutput->clipInstances.deleteAtIndex(pressedClipInstanceIndex, 1, false);
 
-		pressedClipInstanceIndex = newOutputToDragInto->clipInstances.insertAtKey(newStartPos);
-		// TODO: error check
+		pressedClipInstanceIndex = newOutputToDragInto->clipInstances.insertAtKey(newStartPos); // Room made above
 		clipInstance = newOutputToDragInto->clipInstances.getElement(pressedClipInstanceIndex);
 		clipInstance->clip = clip;
 		clipInstance->length = length;
@@ -2626,7 +2636,9 @@ itsInvalid:
 			char modelStackMemory[MODEL_STACK_MAX_SIZE];
 			ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, currentSong);
 
-			((AudioClip*)clip)->changeOutput(modelStack->addTimelineCounter(clip), newOutputToDragInto);
+			// Can't fail: the fallback params were made above
+			(void)((AudioClip*)clip)
+			    ->changeOutput(modelStack->addTimelineCounter(clip), newOutputToDragInto, &spareParams);
 
 			pressedClipInstanceOutput->pickAnActiveClipIfPossible(modelStack, true);
 

@@ -26,6 +26,7 @@
 #include "model/action/action_logger.h"
 #include "model/clip/clip_instance.h"
 #include "model/consequence/consequence_output_existence.h"
+#include "model/global_effectable/global_effectable_for_clip.h"
 #include "model/model_stack.h"
 #include "model/sample/sample.h"
 #include "model/sample/sample_recorder.h"
@@ -309,7 +310,10 @@ bool AudioClip::cloneOutput(ModelStackWithTimelineCounter* modelStack) {
 	newOutput->cloneFrom((AudioOutput*)output);
 
 	newOutput->wasCreatedForAutoOverdub = true;
-	changeOutput(modelStack, newOutput);
+	if (changeOutput(modelStack, newOutput) != Error::NONE) {
+		modelStack->song->deleteOutputThatIsInMainList(newOutput); // Out of RAM: the Clip kept its Output
+		return false;
+	}
 
 	return true;
 }
@@ -1328,18 +1332,50 @@ void AudioClip::loadSample(bool mayActuallyReadFile) {
 }
 
 // Keeps same ParamManager
-Error AudioClip::changeOutput(ModelStackWithTimelineCounter* modelStack, Output* newOutput) {
+// Default params made before anything changes, for setOutput() to fall back on: getting the real ones can run out of
+// RAM, and a Clip left with none crashes on its next param access (callers can't put it back)
+Error AudioClip::makeSpareParams(ParamManagerForTimeline& spare) {
+	Error error = spare.setupUnpatched();
+	if (error == Error::NONE) {
+		GlobalEffectableForClip::initParamsForAudioClip(&spare);
+	}
+	return error;
+}
+
+Error AudioClip::changeOutput(ModelStackWithTimelineCounter* modelStack, Output* newOutput,
+                              ParamManagerForTimeline* spareParams) {
+	ParamManagerForTimeline localSpare;
+	if (spareParams == nullptr) {
+		Error error = makeSpareParams(localSpare);
+		if (error != Error::NONE) {
+			return error; // Nothing changed yet
+		}
+		spareParams = &localSpare;
+	}
+
 	detachAudioClipFromOutput(modelStack->song, false, true);
 
-	return setOutput(modelStack, newOutput);
+	return setOutput(modelStack, newOutput, nullptr, spareParams);
 }
 
 Error AudioClip::setOutput(ModelStackWithTimelineCounter* modelStack, Output* newOutput,
-                           AudioClip* favourClipForCloningParamManager) {
+                           AudioClip* favourClipForCloningParamManager, ParamManagerForTimeline* spareParams) {
+	ParamManagerForTimeline localSpare;
+	if (spareParams == nullptr && !paramManager.containsAnyMainParamCollections()) {
+		Error error = makeSpareParams(localSpare);
+		if (error != Error::NONE) {
+			return error; // Nothing changed yet
+		}
+		spareParams = &localSpare;
+	}
+
 	output = newOutput;
 	Error error = solicitParamManager(modelStack->song, nullptr, favourClipForCloningParamManager);
 	if (error != Error::NONE) {
-		return error;
+		if (spareParams == nullptr || !spareParams->containsAnyMainParamCollections()) {
+			return error;
+		}
+		paramManager.stealParamCollectionsFrom(spareParams);
 	}
 
 	outputChanged(modelStack, newOutput);

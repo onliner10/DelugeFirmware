@@ -5895,7 +5895,13 @@ Clip* Song::replaceInstrumentClipWithAudioClip(Clip* oldClip, int32_t clipIndex)
 	newClip->colourOffset = random(72);
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, this);
-	newClip->setOutput(modelStack->addTimelineCounter(newClip), newOutput);
+	if (newClip->setOutput(modelStack->addTimelineCounter(newClip), newOutput) != Error::NONE) {
+		// Out of RAM before the new Clip got its Output: nothing points at either yet
+		newClip->~AudioClip();
+		delugeDealloc(clipMemory);
+		deleteOutputThatIsInMainList(newOutput);
+		return nullptr;
+	}
 
 	if (defaultAudioClipOverdubOutputCloning == -1) {
 		defaultAudioClipOverdubOutputCloning = 1;

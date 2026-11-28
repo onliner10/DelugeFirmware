@@ -2455,7 +2455,11 @@ void View::navigateThroughAudioOutputsForAudioClip(int32_t offset, AudioClip* cl
 		char modelStackMemory[MODEL_STACK_MAX_SIZE];
 		ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, currentSong);
 
-		clip->changeOutput(modelStack->addTimelineCounter(clip), newOutput);
+		Error error = clip->changeOutput(modelStack->addTimelineCounter(clip), newOutput);
+		if (error != Error::NONE) {
+			display->displayError(error); // Out of RAM: the Clip kept its Output
+			return;
+		}
 
 		oldOutput->pickAnActiveClipIfPossible(modelStack, true);
 	}
