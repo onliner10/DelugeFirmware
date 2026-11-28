@@ -3414,7 +3414,12 @@ Error NoteRow::readFromFile(Deserializer& reader, int32_t* minY, InstrumentClip*
 				}
 			}
 
-			paramManager.setupWithPatching();
+			{
+				Error error = paramManager.setupWithPatching();
+				if (error != Error::NONE) {
+					return error;
+				}
+			}
 			Sound::initParams(&paramManager);
 
 finishedNormalStuff:
