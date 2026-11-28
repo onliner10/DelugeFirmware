@@ -94,7 +94,11 @@ bool ClearSong::acceptCurrentOption() {
 		while (1) {}
 	}
 	preLoadedSong = new (songMemory) Song();
-	preLoadedSong->paramManager.setupUnpatched(); // TODO: error checking
+	if (preLoadedSong->paramManager.setupUnpatched() != Error::NONE) {
+		// initParams() would dereference the missing param set. Same out-of-RAM situation as above
+		FREEZE_WITH_ERROR("E458");
+		while (1) {}
+	}
 	GlobalEffectable::initParams(&preLoadedSong->paramManager);
 	preLoadedSong->setupDefault();
 
