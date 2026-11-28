@@ -822,7 +822,9 @@ lookAtSuffixNumber:
 				int32_t numberHere = stringToUIntOrError(&oldNameChars[numberStartPos]);
 				if (numberHere >= 0) { // If it actually was a number, as opposed to other chars
 					oldNumber = numberHere;
-					newName->shorten(numberStartPos);
+					if (newName->shorten(numberStartPos) != Error::NONE) {
+						return false;
+					}
 					goto addNumber;
 				}
 			}
@@ -835,12 +837,17 @@ lookAtSuffixNumber:
 		}
 
 		numberStartPos = oldNameLength + 1;
-		newName->concatenate(" ");
+		if (newName->concatenate(" ") != Error::NONE) {
+			return false;
+		}
 
 addNumber:
 		for (;; oldNumber++) {
-			newName->shorten(numberStartPos);
-			newName->concatenateInt(oldNumber + 1);
+			// If these fail, the name stays the same and would match the same file forever
+			if (newName->shorten(numberStartPos) != Error::NONE
+			    || newName->concatenateInt(oldNumber + 1) != Error::NONE) {
+				return false;
+			}
 			char const* newNameChars = newName->get();
 
 			int32_t i = fileItems.search(newNameChars);
