@@ -31,6 +31,7 @@
 
 #include "definitions.h"
 #include "hid/display/display.h"
+#include "io/debug/log.h"
 #include "util/exceptions.h"
 #include <cstdint>
 #include <unwind.h>
@@ -112,5 +113,11 @@ extern "C" void checkExceptionsWork() {
 	FREEZE_WITH_ERROR("EH01");
 }
 #endif
+
+// Called by the task scheduler when a task threw and nothing caught it
+void reportUncaughtOutOfRam(char const* taskName) {
+	D_PRINTLN("Uncaught out-of-RAM in task %s", taskName != nullptr ? taskName : "?");
+	display->displayError(Error::INSUFFICIENT_RAM);
+}
 
 #endif // __ARM_EABI__

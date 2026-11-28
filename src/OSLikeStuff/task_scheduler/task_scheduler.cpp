@@ -22,6 +22,9 @@
 #include <algorithm>
 #if !IN_UNIT_TESTS
 #include "memory/general_memory_allocator.h"
+#include "util/exceptions.h"
+
+void reportUncaughtOutOfRam(char const* taskName); // util/arm_exidx.cpp
 #endif
 
 extern "C" {
@@ -256,7 +259,17 @@ void TaskManager::runTask(TaskID id) {
 		current_task->lastCallTime = timeNow;
 		current_task->yielded = false;
 	}
+#if IN_UNIT_TESTS || DELUGE_OOM_INJECT
+	// Fault-injection builds let it freeze, so fuzzing finds the code that should have handled it
 	current_task->handle();
+#else
+	try {
+		current_task->handle();
+	} catch (deluge::exception) {
+		// Ran out of RAM and nothing below handled it. Say so and keep going rather than freeze the Deluge
+		reportUncaughtOutOfRam(current_task->name);
+	}
+#endif
 
 	{
 		Time start_time = current_task->lastCallTime;
