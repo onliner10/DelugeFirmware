@@ -63,6 +63,12 @@ setupSecondaryBuffer:
 			return;
 		}
 		prepareToBeginWriting();
+		// A fresh delay swaps its first buffer in up to a render early (see process()), so the frames its read will
+		// pass over before the first writes come round must be silent
+		{
+			size_t n = std::min<size_t>(secondaryBuffer.sizeIncludingExtra, SSI_TX_BUFFER_NUM_SAMPLES + 2);
+			std::fill(secondaryBuffer.end() - n, secondaryBuffer.end(), StereoSample{0, 0});
+		}
 		postLPFL = 0;
 		postLPFR = 0;
 		return;
@@ -287,6 +293,13 @@ void Delay::process(std::span<StereoSample> buffer, const State& delayWorkingSta
 		countCyclesWithoutChange += buffer.size();
 	}
 
+	// A fresh delay's first buffer has been written to but not read yet. If its first writes are due to be read
+	// during this render, start reading it now, rather than after this render when they would be cleared unheard
+	if (!primaryBuffer.isActive() && secondaryBuffer.isActive() && secondaryBuffer.isNative()
+	    && sizeLeftUntilBufferSwap < static_cast<int32_t>(buffer.size())) {
+		copySecondaryToPrimary();
+	}
+
 	// If just a single buffer is being used for reading and writing, we can consider making a 2nd buffer
 	if (!secondaryBuffer.isActive()) {
 
@@ -383,7 +396,11 @@ void Delay::process(std::span<StereoSample> buffer, const State& delayWorkingSta
 	StereoSample* feedbackStart = working_buffer.data();
 	StereoSample* feedbackEnd = working_buffer.data() + working_buffer.size();
 	if (writePrimaryNow) {
-		feedbackPos = primaryBufferOldPos - delaySpaceBetweenReadAndWrite;
+		// The native read moves on before it reads, so sample i was read from primaryBufferOldPos + 1 + i. Writing
+		// it delaySpaceBetweenReadAndWrite behind that, like the secondary buffer and resampled writes do, keeps
+		// every echo at exactly the delay time. One slot earlier made the loop a sample short, and each time change
+		// lost the sample where the writes switched buffers: a click, repeating in every echo
+		feedbackPos = primaryBufferOldPos + 1 - delaySpaceBetweenReadAndWrite;
 		if (feedbackPos < primaryBuffer.begin()) {
 			feedbackPos += primaryBuffer.sizeIncludingExtra;
 		}
@@ -492,7 +509,8 @@ void Delay::process(std::span<StereoSample> buffer, const State& delayWorkingSta
 
 		// Native
 		if (primaryBuffer.isNative()) {
-			StereoSample* writePos = primaryBufferOldPos - delaySpaceBetweenReadAndWrite;
+			// One behind where sample 0 was read, as above
+			StereoSample* writePos = primaryBufferOldPos + 1 - delaySpaceBetweenReadAndWrite;
 			if (writePos < primaryBuffer.begin()) {
 				writePos += primaryBuffer.sizeIncludingExtra;
 			}
