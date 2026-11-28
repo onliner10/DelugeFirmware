@@ -146,6 +146,25 @@ bool oomInjectArmed = false;
 uint32_t oomInjectCount = 0;
 #endif
 
+#if DELUGE_OOM_INJECT
+// Emulator fault injection (never in hardware builds): fails about one allocation in DELUGE_OOM_INJECT, so fuzzing
+// finds code that can't cope with running out of RAM
+static bool shouldInjectAllocFailure() {
+	if (!oomInjectArmed) {
+		return false;
+	}
+	static uint32_t state = DELUGE_OOM_INJECT_SEED;
+	state = state * 1664525u + 1013904223u;
+	if ((state >> 8) % DELUGE_OOM_INJECT != 0) {
+		return false;
+	}
+	if ((oomInjectCount++ & 63) == 0) {
+		D_PRINTLN("OOMINJECT %u failed so far", (unsigned)oomInjectCount);
+	}
+	return true;
+}
+#endif
+
 extern "C" void delugeDealloc(void* address) {
 #ifdef IN_UNIT_TESTS
 	free(address);
@@ -158,6 +177,11 @@ extern "C" void delugeDealloc(void* address) {
 // would fail, and with it saving the song ("Insufficient RAM"). So these get a reserve no other allocation can fill,
 // and only if even that is full, the stealable region like everything else.
 void* GeneralMemoryAllocator::allocExternal(uint32_t requiredSize) {
+#if DELUGE_OOM_INJECT
+	if (shouldInjectAllocFailure()) {
+		return nullptr;
+	}
+#endif
 	void* address = allocExternalRegions(requiredSize);
 	if (address != nullptr || lock) {
 		return address;
@@ -235,15 +259,8 @@ void* GeneralMemoryAllocator::alloc(uint32_t requiredSize, bool mayUseOnChipRam,
 	}
 
 #if DELUGE_OOM_INJECT
-	// Emulator fault injection (never in hardware builds): fail about one allocation in DELUGE_OOM_INJECT, so fuzzing
-	// finds code that can't cope with running out of RAM
-	if (oomInjectArmed) {
-		static uint32_t state = DELUGE_OOM_INJECT_SEED;
-		state = state * 1664525u + 1013904223u;
-		if ((state >> 8) % DELUGE_OOM_INJECT == 0) {
-			oomInjectCount++;
-			return nullptr;
-		}
+	if (shouldInjectAllocFailure()) {
+		return nullptr;
 	}
 #endif
 
