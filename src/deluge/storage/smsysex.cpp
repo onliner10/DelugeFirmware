@@ -425,6 +425,7 @@ void smSysex::getDirEntries(MIDICable& cable, JsonDeserializer& reader) {
 	uint32_t linesWanted = 20;
 
 	FRESULT errCode = FRESULT::FR_OK;
+	bool pathLost = false;
 	char const* tagName;
 	reader.match('{');
 	while (*(tagName = reader.readNextTagOrAttributeName())) {
@@ -435,7 +436,7 @@ void smSysex::getDirEntries(MIDICable& cable, JsonDeserializer& reader) {
 			linesWanted = reader.readTagOrAttributeValueInt();
 		}
 		else if (!strcmp(tagName, "path")) {
-			reader.readTagOrAttributeValueString(&path);
+			pathLost = (reader.readTagOrAttributeValueString(&path) != Error::NONE);
 		}
 		else {
 			reader.exitTag();
@@ -448,6 +449,13 @@ void smSysex::getDirEntries(MIDICable& cable, JsonDeserializer& reader) {
 
 	const char* pathVal = path.get();
 	const TCHAR* pathTC = (const TCHAR*)pathVal;
+	if (pathLost) {
+		// Couldn't read the path (out of RAM): it'd now name the root, so reply with an error rather than list the
+		// wrong folder
+		errCode = FRESULT::FR_NOT_ENOUGH_CORE;
+		linesWanted = 0;
+		goto errorFound;
+	}
 	if (lineOffset == 0 || strcmp(activeDirName.get(), pathVal) || lineOffset != dirOffsetCounter) {
 		errCode = f_opendir(&sxDIR, pathTC);
 		if (errCode != FRESULT::FR_OK)
