@@ -242,6 +242,11 @@ expressionParam:
 		break;
 
 	default:
+		// A MIDI Clip that ran out of RAM for its params when it became MIDI has none yet: make them now
+		if (!modelStack->paramManager->containsAnyMainParamCollections()
+		    && modelStack->paramManager->setupMIDI() != Error::NONE) {
+			goto noParam;
+		}
 		summary = modelStack->paramManager->getMIDIParamCollectionSummary();
 		break;
 	}

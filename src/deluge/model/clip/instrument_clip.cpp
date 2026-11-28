@@ -1574,12 +1574,11 @@ Error InstrumentClip::setNonAudioInstrument(Instrument* newInstrument, Song* son
 		    setupModelStackWithModControllable(modelStackMemory, song, this, newInstrument->toModControllable());
 		restoreBackedUpParamManagerMIDI(modelStack);
 		if (!paramManager.containsAnyMainParamCollections()) {
-			Error error = paramManager.setupMIDI();
-			if (error != Error::NONE) {
-				if (ALPHA_OR_BETA_VERSION) {
-					FREEZE_WITH_ERROR("E052");
-				}
-				return error;
+			// Out of RAM, carry on without the MIDI params: the Clip still plays, and they're made when a knob or CC
+			// first needs them (MIDIInstrument::getParamToControlFromInputMIDIChannel()). Failing here instead left
+			// the Clip pointing at the Instrument being replaced, which then gets deleted (E052)
+			if (paramManager.setupMIDI() != Error::NONE) {
+				D_PRINTLN("No RAM for a MIDI clip's params - made later");
 			}
 		}
 	}
@@ -2221,11 +2220,9 @@ Error InstrumentClip::undoDetachmentFromOutput(ModelStackWithTimelineCounter* mo
 		    modelStack->addModControllableButNoNoteRow(output->toModControllable());
 		restoreBackedUpParamManagerMIDI(modelStackWithModControllable);
 
-		if (!paramManager.containsAnyMainParamCollections()) {
-			if (ALPHA_OR_BETA_VERSION) {
-				FREEZE_WITH_ERROR("E230");
-			}
-			return Error::BUG;
+		// A MIDI Clip may have no params yet if RAM ran out (see setNonAudioInstrument()): try now, else later
+		if (!paramManager.containsAnyMainParamCollections() && paramManager.setupMIDI() != Error::NONE) {
+			D_PRINTLN("No RAM for a MIDI clip's params - made later");
 		}
 	}
 	else if (output->type != OutputType::CV) {
@@ -2346,7 +2343,7 @@ void InstrumentClip::writeDataToFile(Serializer& writer, Song* song) {
 
 	Clip::writeMidiCommandsToFile(writer, song);
 
-	if (output->type == OutputType::MIDI_OUT) {
+	if (output->type == OutputType::MIDI_OUT && paramManager.containsAnyMainParamCollections()) {
 		paramManager.getMIDIParamCollection()->writeToFile(writer);
 	}
 
