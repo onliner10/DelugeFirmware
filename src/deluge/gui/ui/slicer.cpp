@@ -683,7 +683,10 @@ ramError:
 				goto getOut;
 			}
 
-			SoundDrum* newDrum = new (drumMemory) SoundDrum();
+			SoundDrum* newDrum = constructOrFree<SoundDrum>(drumMemory);
+			if (newDrum == nullptr) {
+				goto ramError;
+			}
 
 			MultisampleRange* range = (MultisampleRange*)newDrum->sources[0].getOrCreateFirstRange();
 			if (!range) {

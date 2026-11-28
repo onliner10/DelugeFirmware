@@ -2056,7 +2056,10 @@ unknownTag:
 							return Error::INSUFFICIENT_RAM;
 						}
 						reader.match('{');
-						newOutput = new (memory) SoundInstrument();
+						newOutput = constructOrFree<SoundInstrument>(memory);
+						if (newOutput == nullptr) {
+							return Error::INSUFFICIENT_RAM;
+						}
 						defaultDirPath = "SYNTHS";
 
 setDirPathFirst:

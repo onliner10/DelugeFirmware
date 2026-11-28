@@ -2682,7 +2682,10 @@ someError:
 
 					outputTypeWhileLoading = OutputType::SYNTH;
 
-					SoundInstrument* soundInstrument = new (instrumentMemory) SoundInstrument();
+					SoundInstrument* soundInstrument = constructOrFree<SoundInstrument>(instrumentMemory);
+					if (soundInstrument == nullptr) {
+						goto ramError;
+					}
 					error = soundInstrument->dirPath.set("SYNTHS");
 					if (error != Error::NONE) {
 						goto someError; // Default, in case not included in file.

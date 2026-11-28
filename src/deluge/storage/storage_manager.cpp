@@ -632,7 +632,10 @@ paramManagerSetupError:
 			}
 			Sound::initParams(paramManager);
 		}
-		newInstrument = new (instrumentMemory) SoundInstrument();
+		newInstrument = constructOrFree<SoundInstrument>(instrumentMemory);
+		if (newInstrument == nullptr) {
+			return nullptr;
+		}
 	}
 
 	else if (newOutputType == OutputType::MIDI_OUT) {
@@ -696,7 +699,7 @@ Drum* StorageManager::createNewDrum(DrumType drumType) {
 
 	Drum* newDrum = nullptr;
 	if (drumType == DrumType::SOUND)
-		newDrum = new (drumMemory) SoundDrum();
+		newDrum = constructOrFree<SoundDrum>(drumMemory); // nullptr, like the allocation failing
 	else if (drumType == DrumType::MIDI)
 		newDrum = new (drumMemory) MIDIDrum();
 	else if (drumType == DrumType::GATE)

@@ -6220,7 +6220,11 @@ doDisplayError:
 	}
 
 	Sound::initParams(&paramManager);
-	SoundDrum* newDrum = new (memory) SoundDrum();
+	SoundDrum* newDrum = constructOrFree<SoundDrum>(memory);
+	if (newDrum == nullptr) {
+		error = Error::INSUFFICIENT_RAM;
+		goto doDisplayError;
+	}
 	newDrum->setupAsSample(&paramManager);
 
 	modelStack->song->backUpParamManager(newDrum, modelStack->song->getCurrentClip(), &paramManager, true);

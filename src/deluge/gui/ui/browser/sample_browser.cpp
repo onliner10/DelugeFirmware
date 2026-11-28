@@ -2070,7 +2070,10 @@ getOut:
 					goto getOut;
 				}
 
-				drum = new (drumMemory) SoundDrum();
+				drum = constructOrFree<SoundDrum>(drumMemory);
+				if (drum == nullptr) {
+					goto getOut;
+				}
 				source = &drum->sources[0];
 
 				range = source->getOrCreateFirstRange();
