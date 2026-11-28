@@ -239,14 +239,24 @@ Error LoadMidiDeviceDefinitionUI::performLoad(bool doClone) {
 		return Error::NONE;
 	}
 
+	// This name becomes the instrument's link to the file, so don't load with a truncated one
 	String fileName;
-	fileName.set(currentDir.get());
-	fileName.concatenate("/");
-	fileName.concatenate(enteredText.get());
-	fileName.concatenate(".XML");
+	Error error = fileName.set(currentDir.get());
+	if (error == Error::NONE) {
+		error = fileName.concatenate("/");
+	}
+	if (error == Error::NONE) {
+		error = fileName.concatenate(enteredText.get());
+	}
+	if (error == Error::NONE) {
+		error = fileName.concatenate(".XML");
+	}
+	if (error != Error::NONE) {
+		return error;
+	}
 
-	Error error = StorageManager::loadMidiDeviceDefinitionFile((MIDIInstrument*)getCurrentOutput(),
-	                                                           &currentFileItem->filePointer, &fileName);
+	error = StorageManager::loadMidiDeviceDefinitionFile((MIDIInstrument*)getCurrentOutput(),
+	                                                     &currentFileItem->filePointer, &fileName);
 
 	if (error != Error::NONE) {
 		return error;
