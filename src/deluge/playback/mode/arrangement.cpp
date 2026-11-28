@@ -118,6 +118,13 @@ void Arrangement::doTickForward(int32_t posIncrement) {
 
 	lastProcessedPos += posIncrement;
 
+	// Clip preview ends where its ClipInstance does - before the next one on the row gets started
+	if (isPreviewing() && lastProcessedPos >= previewEndPos) {
+		previewReachedEnd = true;
+		playbackHandler.endPlayback();
+		return;
+	}
+
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, currentSong);
 
@@ -339,6 +346,10 @@ justDoArp:
 	// Make sure we come back at right time for any song-level param automation. Must only do these after checking above
 	// for (playbackHandler.swungTicksTilNextEvent == 2147483647)
 	playbackHandler.swungTicksTilNextEvent = std::min(playbackHandler.swungTicksTilNextEvent, nearestArpTickTime);
+	if (isPreviewing()) {
+		playbackHandler.swungTicksTilNextEvent =
+		    std::min(playbackHandler.swungTicksTilNextEvent, previewEndPos - lastProcessedPos);
+	}
 	if (songParamManagerMightContainAutomation) {
 		playbackHandler.swungTicksTilNextEvent =
 		    std::min(playbackHandler.swungTicksTilNextEvent, currentSong->paramManager.ticksTilNextEvent);

@@ -61,6 +61,7 @@ public:
 	void recordButtonPressed();
 	void setupPlaybackUsingInternalClock(int32_t buttonPressLatencyForTempolessRecord = 0, bool allowCountIn = true,
 	                                     bool restartingPlayback = false, bool restartingPlaybackAtBeginning = false);
+	void setupArrangementPreviewPlayback(int32_t pos);
 	void setupPlaybackUsingExternalClock(bool switchingFromInternalClock = false, bool fromContinueCommand = false);
 	void setupPlayback(int32_t newPlaybackState, int32_t playFromPos, bool doOneLastAudioRoutineCall = false,
 	                   bool shouldShiftAccordingToClipInstance = true,

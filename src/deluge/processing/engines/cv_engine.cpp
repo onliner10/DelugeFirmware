@@ -26,6 +26,7 @@
 #include <math.h>
 #include <string.h>
 // #include <algorithm>
+#include "playback/mode/arrangement.h"
 #include "playback/playback_handler.h"
 #include "timers_interrupts/timers_interrupts.h"
 
@@ -387,7 +388,9 @@ void CVEngine::updateRunOutput() {
 		return;
 	}
 
-	bool runState = (playbackHandler.isEitherClockActive() && !playbackHandler.ticksLeftInCountIn);
+	// An arranger clip preview isn't the song running, so it doesn't start external gear
+	bool runState =
+	    (playbackHandler.isEitherClockActive() && !playbackHandler.ticksLeftInCountIn && !arrangement.isPreviewing());
 
 	if (runState) {
 		switchGateOn(WHICH_GATE_OUTPUT_IS_RUN,
@@ -400,7 +403,7 @@ void CVEngine::updateRunOutput() {
 }
 
 bool CVEngine::isTriggerClockOutputEnabled() {
-	return (gateChannels[WHICH_GATE_OUTPUT_IS_CLOCK].mode == GateType::SPECIAL);
+	return (gateChannels[WHICH_GATE_OUTPUT_IS_CLOCK].mode == GateType::SPECIAL && !arrangement.isPreviewing());
 }
 void CVEngine::cvOutUpdated(uint8_t channel, const InterruptsDisabled& guard) {
 	cv_out_pending_ &= ~(1u << channel);

@@ -915,14 +915,93 @@ Drum* ArrangerView::getDrumForAudition(Kit* kit) {
 	return drum;
 }
 
+// The row's clip to play when its audition pad is held: the first one on screen, else the next one to the right, else
+// the last one to the left
+ClipInstance* ArrangerView::getClipInstanceToPreview(Output* output) {
+	int32_t screenStart = currentSong->xScroll[NAVIGATION_ARRANGEMENT];
+	ClipInstance* lastBefore = nullptr;
+	for (int32_t i = 0; i < output->clipInstances.getNumElements(); i++) {
+		ClipInstance* clipInstance = output->clipInstances.getElement(i);
+		if (!clipInstance->clip || clipInstance->length <= 0) {
+			continue;
+		}
+		if (clipInstance->pos + clipInstance->length > screenStart) {
+			return clipInstance;
+		}
+		lastBefore = clipInstance;
+	}
+	return lastBefore;
+}
+
+// Holding an audition pad while stopped plays that row's clip, alone and looped, so you can hear what the track is.
+// Rows without a clip keep the single audition note.
+bool ArrangerView::startClipPreview(Output* output) {
+	if (playbackHandler.playbackState || playbackHandler.recording != RecordingMode::OFF || stemExport.processStarted
+	    || Buttons::isShiftButtonPressed()) {
+		return false;
+	}
+	ClipInstance* clipInstance = getClipInstanceToPreview(output);
+	if (!clipInstance) {
+		return false;
+	}
+	arrangement.previewOutput = output;
+	arrangement.previewStartPos = clipInstance->pos;
+	arrangement.previewEndPos = clipInstance->pos + clipInstance->length;
+	arrangement.previewReachedEnd = false;
+	startingClipPreview = true; // setupPlayback() calls the audio routine with playback off, which can get us called
+	playbackHandler.setupArrangementPreviewPlayback(clipInstance->pos);
+	startingClipPreview = false;
+	return true;
+}
+
+void ArrangerView::stopClipPreview() {
+	if (!arrangement.isPreviewing()) {
+		return;
+	}
+	if (playbackHandler.playbackState) {
+		playbackHandler.endPlayback(); // Still previewing here, so no MIDI stop goes out
+	}
+	arrangement.previewOutput = nullptr;
+	arrangement.previewReachedEnd = false;
+}
+
+// Loops the preview once it reaches the end of its clip, and forgets it if something else stopped playback
+void ArrangerView::clipPreviewRoutine() {
+	if (!arrangement.isPreviewing() || startingClipPreview || sdRoutineLock) {
+		return;
+	}
+	bool stillHeld = isUIModeActive(UI_MODE_HOLDING_ARRANGEMENT_ROW_AUDITION)
+	                 && outputsOnScreen[yPressedEffective] == arrangement.previewOutput;
+	if (playbackHandler.playbackState) {
+		if (!stillHeld) {
+			stopClipPreview();
+		}
+		return;
+	}
+	if (arrangement.previewReachedEnd && stillHeld) {
+		arrangement.previewReachedEnd = false;
+		startingClipPreview = true;
+		playbackHandler.setupArrangementPreviewPlayback(arrangement.previewStartPos);
+		startingClipPreview = false;
+	}
+	else {
+		stopClipPreview();
+	}
+}
+
 void ArrangerView::beginAudition(Output* output) {
+
+	lastAuditionedOutput = output;
+
+	if (startClipPreview(output)) {
+		return;
+	}
 
 	if (output->type == OutputType::AUDIO) {
 		return;
 	}
 
 	Instrument* instrument = (Instrument*)output;
-	lastAuditionedOutput = output;
 
 	if (!playbackHandler.playbackState && !Buttons::isShiftButtonPressed()) {
 
@@ -965,6 +1044,12 @@ void ArrangerView::beginAudition(Output* output) {
 }
 
 void ArrangerView::endAudition(Output* output, bool evenIfPlaying) {
+
+	// A clip preview stands in for the audition note
+	if (arrangement.isPreviewing()) {
+		stopClipPreview();
+		return;
+	}
 
 	if (output->type == OutputType::AUDIO) {
 		return;
@@ -1371,7 +1456,8 @@ ActionResult ArrangerView::handleAuditionPadAction(int32_t y, int32_t velocity, 
 
 void ArrangerView::outputActivated(Output* output) {
 
-	if (output->recordingInArrangement) {
+	// During a clip preview only the previewed Output plays; mute pads on other rows just flip their flags
+	if (output->recordingInArrangement || (arrangement.isPreviewing() && output != arrangement.previewOutput)) {
 		return;
 	}
 
@@ -1387,6 +1473,10 @@ void ArrangerView::outputActivated(Output* output) {
 }
 
 void ArrangerView::outputDeactivated(Output* output) {
+
+	if (arrangement.isPreviewing() && output != arrangement.previewOutput) {
+		return; // Not playing anyway
+	}
 
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, currentSong);
@@ -3396,7 +3486,8 @@ void ArrangerView::reassessWhetherDoingAutoScroll(int32_t pos) {
 
 	doingAutoScrollNow = false;
 
-	if (!currentSong->arrangerAutoScrollModeActive || !arrangement.hasPlaybackActive()) {
+	// A clip preview leaves the view where it is
+	if (!currentSong->arrangerAutoScrollModeActive || !arrangement.hasPlaybackActive() || arrangement.isPreviewing()) {
 		return;
 	}
 
@@ -3538,6 +3629,8 @@ static const uint32_t autoScrollUIModes[] = {UI_MODE_HOLDING_HORIZONTAL_ENCODER_
 
 void ArrangerView::graphicsRoutine() {
 	UI* ui = getCurrentUI();
+
+	clipPreviewRoutine();
 
 	sessionView.potentiallyUpdateCompressorLEDs();
 
@@ -3765,7 +3858,7 @@ void ArrangerView::scrollFinished() {
 
 void ArrangerView::notifyPlaybackBegun() {
 	mustRedrawTickSquares = true;
-	if (currentUIMode == UI_MODE_HOLDING_ARRANGEMENT_ROW_AUDITION) {
+	if (currentUIMode == UI_MODE_HOLDING_ARRANGEMENT_ROW_AUDITION && !arrangement.isPreviewing()) {
 		endAudition(outputsOnScreen[yPressedEffective], true);
 	}
 }
