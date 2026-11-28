@@ -653,7 +653,11 @@ void LoadInstrumentPresetUI::revertToInitialPreset() {
 				}
 			}
 
-			initialInstrument->loadAllAudioFiles(true);
+			// We're going back to it either way. If its samples didn't all load, say so rather than leave it silent
+			Error sampleError = initialInstrument->loadAllAudioFiles(true);
+			if (sampleError != Error::NONE) {
+				display->displayError(sampleError);
+			}
 		}
 	}
 
@@ -1102,20 +1106,25 @@ Error LoadInstrumentPresetUI::performLoadSynthToKit() {
 	// The old drum stays in the kit, and alive, until every NoteRow has been moved off it - loading samples can run
 	// the audio routine, and NoteRows in any Clip of this Kit may still be played or rendered in the meantime.
 	display->displayLoadingAnimationText("Loading", false, true);
-	newDrum->loadAllSamples(true);
+	// If that's aborted (select knob turned) or fails, leave the row as it was, as performLoad() does
+	error = newDrum->loadAllSamples(true);
 
 	newDrum->drumName = enteredText.get();
 	newDrum->path.set(&currentDir);
 	// Steal the ParamManager that loading backed up, so its (now empty) backup entry is removed from the Song. Take it
 	// out of the backups first - setDrum() backs up the old ParamManager, which can move the backups around
 	ParamManagerForTimeline paramManager;
-	if (!currentSong->getBackedUpParamManagerPreferablyWithClip(newDrum, instrumentClipToLoadFor, &paramManager)) {
+	if (error != Error::NONE
+	    || !currentSong->getBackedUpParamManagerPreferablyWithClip(newDrum, instrumentClipToLoadFor, &paramManager)) {
+		if (error == Error::NONE) {
+			error = Error::FILE_CORRUPTED;
+		}
 		currentSong->deleteBackedUpParamManagersForModControllable(newDrum);
 		void* toDealloc = dynamic_cast<void*>(newDrum);
 		newDrum->~SoundDrum();
 		delugeDealloc(toDealloc);
 		display->removeLoadingAnimation();
-		return Error::FILE_CORRUPTED;
+		return error;
 	}
 
 	kitToLoadFor->addDrum(newDrum);
