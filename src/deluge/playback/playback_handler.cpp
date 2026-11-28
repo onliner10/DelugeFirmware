@@ -335,6 +335,8 @@ void PlaybackHandler::setupPlaybackUsingInternalClock(int32_t buttonPressLatency
 		return;
 	}
 
+	arrangement.previewOutput = nullptr; // Real playback: forget any arranger clip preview that stopped under us
+
 	decideOnCurrentPlaybackMode(); // Must be done up here - we reference currentPlaybackMode a bit below
 
 	int32_t newPos = 0;
@@ -476,8 +478,22 @@ void PlaybackHandler::setupPlaybackUsingInternalClock(int32_t buttonPressLatency
 	                            // recent call to expectEvent()
 }
 
+// Arranger audition-pad clip preview: plays the arrangement from pos with only arrangement.previewOutput active. Unlike
+// setupPlaybackUsingInternalClock(), the start position comes from the caller, and there's no count-in, tempoless
+// record, or MIDI start (see currentlySendingMIDIOutputClocks()). Set arrangement.previewOutput before calling.
+void PlaybackHandler::setupArrangementPreviewPlayback(int32_t pos) {
+	currentPlaybackMode = &arrangement; // decideOnCurrentPlaybackMode() can pick session from arranger automation view
+	ticksLeftInCountIn = 0;
+	numOutputClocksWaitingToBeSent = 0;
+	nextTimerTickScheduled = 0;
+	setupPlayback(PLAYBACK_SWITCHED_ON | PLAYBACK_CLOCK_INTERNAL_ACTIVE, pos, true, false);
+	timeNextTimerTickBig = (uint64_t)AudioEngine::audioSampleTimer << 32;
+	swungTicksTilNextEvent = 0;
+}
+
 bool PlaybackHandler::currentlySendingMIDIOutputClocks() {
-	return midiOutClockEnabled;
+	// No start, clock or stop for an arranger clip preview: it isn't the song running
+	return midiOutClockEnabled && !arrangement.isPreviewing();
 }
 
 uint32_t PlaybackHandler::timerTicksToOutputTicks(uint32_t timerTicks) {
@@ -1071,8 +1087,8 @@ void PlaybackHandler::actionSwungTick() {
 				actionTimerTickPart2();
 			}
 
-			// If metronome on, make sure we stop on the right tick for that...
-			if (metronomeOn) {
+			// If metronome on, make sure we stop on the right tick for that... (not for an arranger clip preview)
+			if (metronomeOn && !arrangement.isPreviewing()) {
 doMetronome:
 				uint64_t currentMetronomeTick = lastSwungTickActioned;
 				if (!ticksLeftInCountIn) {
@@ -1590,6 +1606,8 @@ void PlaybackHandler::setupPlaybackUsingExternalClock(bool switchingFromInternal
 	if (!currentSong) {
 		return;
 	}
+
+	arrangement.previewOutput = nullptr; // Real playback: forget any arranger clip preview
 
 	ticksLeftInCountIn = 0;
 

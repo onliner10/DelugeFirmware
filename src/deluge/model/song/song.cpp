@@ -4601,6 +4601,9 @@ Clip* Song::getLongestActiveClipWithMultipleOrFactorLength(int32_t targetLength,
 }
 
 bool Song::isOutputActiveInArrangement(Output* output) {
+	if (arrangement.isPreviewing()) {
+		return output == arrangement.previewOutput;
+	}
 	return (output->soloingInArrangementMode
 	        || (!getAnyOutputsSoloingInArrangement() && !output->mutedInArrangementMode));
 }

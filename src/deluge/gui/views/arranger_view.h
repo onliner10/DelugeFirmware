@@ -199,6 +199,11 @@ private:
 	void auditionPadAction(bool on, int32_t y, UI* ui);
 	void beginAudition(Output* output);
 	void endAudition(Output* output, bool evenIfPlaying = false);
+	ClipInstance* getClipInstanceToPreview(Output* output);
+	bool startClipPreview(Output* output);
+	void stopClipPreview();
+	void clipPreviewRoutine();
+	bool startingClipPreview = false;
 	ModelStackWithNoteRow* getNoteRowForAudition(ModelStack* modelStack, Kit* kit);
 	Drum* getDrumForAudition(Kit* kit);
 	void drawAuditionSquare(int32_t yDisplay, RGB thisImage[]);

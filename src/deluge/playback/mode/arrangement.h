@@ -56,6 +56,14 @@ public:
 
 	int32_t lastProcessedPos;
 	int32_t playbackStartedAtPos;
+
+	// Audition-pad clip preview in arranger: while previewOutput is set, only that Output plays, and playback ends
+	// when it reaches previewEndPos (previewReachedEnd then tells the arranger to loop it).
+	[[nodiscard]] bool isPreviewing() const { return previewOutput != nullptr; }
+	Output* previewOutput = nullptr;
+	int32_t previewStartPos = 0;
+	int32_t previewEndPos = 0;
+	bool previewReachedEnd = false;
 };
 
 extern Arrangement arrangement;
