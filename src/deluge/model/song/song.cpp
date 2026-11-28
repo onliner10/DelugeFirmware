@@ -6099,10 +6099,19 @@ int32_t Song::convertSyncLevelFromInternalValueToFileValue(int32_t internalValue
 
 String Song::getSongFullPath() {
 	String fullPath;
-	fullPath.concatenate(&dirPath);
-	fullPath.concatenate("/");
-	fullPath.concatenate(&name);
-	fullPath.concatenate(".XML");
+	Error error = fullPath.concatenate(&dirPath);
+	if (error == Error::NONE) {
+		error = fullPath.concatenate("/");
+	}
+	if (error == Error::NONE) {
+		error = fullPath.concatenate(&name);
+	}
+	if (error == Error::NONE) {
+		error = fullPath.concatenate(".XML");
+	}
+	if (error != Error::NONE) {
+		fullPath.clear(); // Out of RAM: no path is better than one missing a piece (e.g. "SONGSNAME")
+	}
 	return fullPath;
 }
 
