@@ -4671,8 +4671,31 @@ void Song::stopAllAuditioning() {
 	}
 }
 
+// Out of RAM, backUpParamManager() can't keep a Synth's or Kit's params when its last Clip goes, so it can end up
+// hibernating with none, and switching back to it would use them (H059-H067). Delete those: they reload from their
+// preset file next time, as if they'd never been loaded
+void Song::deleteHibernatingInstrumentsWithoutParams() {
+	Instrument** prevPointer = &firstHibernatingInstrument;
+	while (*prevPointer != nullptr) {
+		Instrument* instrument = *prevPointer;
+		if ((instrument->type == OutputType::SYNTH || instrument->type == OutputType::KIT)
+		    && getBackedUpParamManagerPreferablyWithClip((ModControllableAudio*)instrument->toModControllable(),
+		                                                 nullptr)
+		           == nullptr) {
+			D_PRINTLN("Deleting hibernating instrument with no params left");
+			*prevPointer = (Instrument*)instrument->next;
+			deleteOutput(instrument);
+			continue;
+		}
+		prevPointer = (Instrument**)&instrument->next;
+	}
+}
+
 void Song::ensureAllInstrumentsHaveAClipOrBackedUpParamManager(char const* errorMessageNormal,
                                                                char const* errorMessageHibernating) {
+
+	// Called where an operation ends, so it's where the hibernating ones get repaired too (in every build)
+	deleteHibernatingInstrumentsWithoutParams();
 
 #if ALPHA_OR_BETA_VERSION
 
