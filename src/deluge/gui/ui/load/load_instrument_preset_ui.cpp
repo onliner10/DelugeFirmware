@@ -1373,9 +1373,11 @@ startDoingFolders:
 	if (false) {
 doThisFolder:
 		bool anyMoreForLater = numFileItemsDeletedAtEnd || (i < (fileItems.getNumElements() - 1));
-		searchNameLocalCopy.set(fileItem->displayName);
-
-		Error error = currentDir.concatenate("/");
+		// Where to carry on from after this folder. Empty, the search would start again from the folder's beginning
+		Error error = searchNameLocalCopy.set(fileItem->displayName);
+		if (error == Error::NONE) {
+			error = currentDir.concatenate("/");
+		}
 		if (error != Error::NONE) {
 			emptyFileItems();
 			return std::unexpected{error};
