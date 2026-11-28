@@ -71,8 +71,10 @@ endif()
 # purpose, so fuzzing finds code that can't cope with running out of RAM. 0 = off. Never for hardware builds.
 set(DELUGE_OOM_INJECT 0 CACHE STRING "Fail ~1 in N allocations after boot (emulator testing only, 0 = off)")
 set(DELUGE_OOM_INJECT_SEED 1 CACHE STRING "Seed for DELUGE_OOM_INJECT")
+set(DELUGE_OOM_INJECT_KEEP_CATCH 0 CACHE STRING "With DELUGE_OOM_INJECT: keep the task-level out-of-RAM catch (to test it)")
 if(DELUGE_OOM_INJECT)
-    add_compile_definitions(DELUGE_OOM_INJECT=${DELUGE_OOM_INJECT} DELUGE_OOM_INJECT_SEED=${DELUGE_OOM_INJECT_SEED}u)
+    add_compile_definitions(DELUGE_OOM_INJECT=${DELUGE_OOM_INJECT} DELUGE_OOM_INJECT_SEED=${DELUGE_OOM_INJECT_SEED}u
+                            DELUGE_OOM_INJECT_KEEP_CATCH=${DELUGE_OOM_INJECT_KEEP_CATCH})
 endif()
 
 # RTT option

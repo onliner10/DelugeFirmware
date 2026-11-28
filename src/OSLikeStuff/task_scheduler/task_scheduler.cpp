@@ -259,7 +259,7 @@ void TaskManager::runTask(TaskID id) {
 		current_task->lastCallTime = timeNow;
 		current_task->yielded = false;
 	}
-#if IN_UNIT_TESTS || DELUGE_OOM_INJECT
+#if IN_UNIT_TESTS || (DELUGE_OOM_INJECT && !DELUGE_OOM_INJECT_KEEP_CATCH)
 	// Fault-injection builds let it freeze, so fuzzing finds the code that should have handled it
 	current_task->handle();
 #else
