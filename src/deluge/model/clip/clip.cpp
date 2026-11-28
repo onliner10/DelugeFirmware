@@ -545,7 +545,12 @@ Error Clip::resumeOriginalClipFromThisClone(ModelStackWithTimelineCounter* model
 	// will see this and wrap the position itself - including for individual NoteRows with independent length.
 	originalClip->setPos(modelStackOriginal, lastProcessedPos, true);
 
-	transferVoicesToOriginalClipFromThisClone(modelStackOriginal, modelStackClone);
+	Error error = transferVoicesToOriginalClipFromThisClone(modelStackOriginal, modelStackClone);
+	if (error != Error::NONE) {
+		// The rows couldn't be matched up (a kit whose rows changed while recording), so the original won't end the
+		// notes this clone is sounding. End them now rather than leave them hanging
+		stopNotesForPlayWindowJump(modelStackClone);
+	}
 
 	expectNoFurtherTicks(modelStackClone->song, false);
 
