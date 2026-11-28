@@ -3254,6 +3254,8 @@ void InstrumentClipView::adjustVelocity(int32_t velocityChange, bool display_val
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
 
+	Error editError = Error::NONE; // If any notes couldn't be changed for lack of RAM
+
 	for (int32_t i = 0; i < edit_targets.size(); i++) {
 		if (edit_targets[i].isActive) {
 			edit_targets[i].deleteOnDepress = false;
@@ -3274,8 +3276,12 @@ void InstrumentClipView::adjustVelocity(int32_t velocityChange, bool display_val
 					// value) in automation view we change it right away because you see the value on the display when
 					// pressing pad
 					if (display->hasPopup() || inAutomationView || inSoundEditor) {
-						noteRow->changeNotesAcrossAllScreens(note->pos, modelStackWithNoteRow, action,
-						                                     CORRESPONDING_NOTES_ADJUST_VELOCITY, velocityChange);
+						Error error =
+						    noteRow->changeNotesAcrossAllScreens(note->pos, modelStackWithNoteRow, action,
+						                                         CORRESPONDING_NOTES_ADJUST_VELOCITY, velocityChange);
+						if (error != Error::NONE) {
+							editError = error;
+						}
 					}
 
 					updateVelocityValue(velocityValue, note->getVelocity());
@@ -3297,10 +3303,16 @@ void InstrumentClipView::adjustVelocity(int32_t velocityChange, bool display_val
 				if (display->hasPopup() || inAutomationView || inSoundEditor) {
 					// Sean: We're adjusting the intendedVelocity here because this is the velocity that is used to
 					// audition the pad press note so you can hear the velocity changes as you're holding the note down
+					auto oldVelocity = edit_targets[i].intendedVelocity;
 					edit_targets[i].intendedVelocity =
 					    std::clamp<int32_t>((int32_t)edit_targets[i].intendedVelocity + velocityChange, 1, 127);
-					noteRow->changeNotesAcrossAllScreens(edit_targets[i].intendedPos, modelStackWithNoteRow, action,
-					                                     CORRESPONDING_NOTES_ADJUST_VELOCITY, velocityChange);
+					Error error =
+					    noteRow->changeNotesAcrossAllScreens(edit_targets[i].intendedPos, modelStackWithNoteRow, action,
+					                                         CORRESPONDING_NOTES_ADJUST_VELOCITY, velocityChange);
+					if (error != Error::NONE) {
+						edit_targets[i].intendedVelocity = oldVelocity; // The note didn't change
+						editError = error;
+					}
 				}
 
 				updateVelocityValue(velocityValue, edit_targets[i].intendedVelocity);
@@ -3348,6 +3360,10 @@ void InstrumentClipView::adjustVelocity(int32_t velocityChange, bool display_val
 	// update instrument default velocity value
 	if (velocityValue != 255) {
 		getCurrentInstrument()->defaultVelocity = velocityValue;
+	}
+
+	if (editError != Error::NONE) {
+		display->displayError(editError); // Over the velocity popup, which would show a change that didn't happen
 	}
 
 	reassessAllAuditionStatus();
@@ -3498,6 +3514,7 @@ void InstrumentClipView::adjustNoteParameterValue(int32_t withOffset, int32_t wi
 		withOffset = 1;
 	}
 	int32_t parameterValue = -1;
+	Error editError = Error::NONE; // If any notes couldn't be changed for lack of RAM
 
 	bool prevBase = false; // only used by probability parameter for latching states
 
@@ -3680,8 +3697,11 @@ void InstrumentClipView::adjustNoteParameterValue(int32_t withOffset, int32_t wi
 					ModelStackWithNoteRow* modelStackWithNoteRow = get_note_edit_row(modelStack, edit_targets[i]);
 					NoteRow* noteRow = modelStackWithNoteRow->getNoteRow();
 
-					noteRow->changeNotesAcrossAllScreens(edit_targets[i].intendedPos, modelStackWithNoteRow, action,
-					                                     changeType, parameterValue);
+					Error error = noteRow->changeNotesAcrossAllScreens(
+					    edit_targets[i].intendedPos, modelStackWithNoteRow, action, changeType, parameterValue);
+					if (error != Error::NONE) {
+						editError = error;
+					}
 
 					// if we're in the note editor, refresh grid to show edited note(s)
 					if (getCurrentUI() == &soundEditor && soundEditor.inNoteEditor()) {
@@ -3894,8 +3914,11 @@ multiplePresses:
 									changeValue = edit_targets[i].intendedProbability;
 								}
 							}
-							noteRow->changeNotesAcrossAllScreens(note->pos, modelStackWithNoteRow, action, changeType,
-							                                     changeValue);
+							Error error = noteRow->changeNotesAcrossAllScreens(note->pos, modelStackWithNoteRow, action,
+							                                                   changeType, changeValue);
+							if (error != Error::NONE) {
+								editError = error;
+							}
 
 							noteI++;
 							note = noteRow->notes.getElement(noteI);
@@ -3912,8 +3935,11 @@ multiplePresses:
 								changeValue = edit_targets[i].intendedProbability;
 							}
 						}
-						noteRow->changeNotesAcrossAllScreens(edit_targets[i].intendedPos, modelStackWithNoteRow, action,
-						                                     changeType, changeValue);
+						Error error = noteRow->changeNotesAcrossAllScreens(
+						    edit_targets[i].intendedPos, modelStackWithNoteRow, action, changeType, changeValue);
+						if (error != Error::NONE) {
+							editError = error;
+						}
 					}
 				}
 			}
@@ -3927,7 +3953,10 @@ multiplePresses:
 		}
 	}
 
-	if (!inNoteEditor && parameterValue != -1) {
+	if (editError != Error::NONE) {
+		display->displayError(editError); // Rather than show a value the notes didn't get
+	}
+	else if (!inNoteEditor && parameterValue != -1) {
 		if (changeType == CORRESPONDING_NOTES_SET_PROBABILITY) {
 			displayProbability(parameterValue, prevBase);
 		}
