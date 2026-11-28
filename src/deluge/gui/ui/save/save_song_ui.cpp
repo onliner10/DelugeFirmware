@@ -177,9 +177,14 @@ gotError:
 			}
 			auto* synth = static_cast<SoundInstrument*>(output);
 			if (synth->hasLazyAudioFiles() && (!synth->lazyFromSong || songFolderMightHaveSamples)) {
-				output->loadAllAudioFiles(true);
+				error = output->loadAllAudioFiles(true);
 				// Let idleSampleStartsTask() release the starts of what was just loaded, if it's idle
 				synth->sampleStartsIdle = false;
+				// Samples not loaded wouldn't get copied below, yet the Song would still point to them. Nothing's been
+				// written yet, so stop here. (A sample that's simply missing doesn't fail this.)
+				if (error == Error::INSUFFICIENT_RAM || error == Error::ABORTED_BY_USER) {
+					goto gotError;
+				}
 			}
 		}
 	}
