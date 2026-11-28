@@ -575,8 +575,12 @@ swapDone:
 				FilePointer tempfp;
 				bool fileExists = StorageManager::fileExists(midiInstrument->deviceDefinitionFileName.get(), &tempfp);
 				if (fileExists) {
-					StorageManager::loadMidiDeviceDefinitionFile(midiInstrument, &tempfp,
-					                                             &midiInstrument->deviceDefinitionFileName, false);
+					Error labelError = StorageManager::loadMidiDeviceDefinitionFile(
+					    midiInstrument, &tempfp, &midiInstrument->deviceDefinitionFileName, false);
+					// FILE_UNREADABLE is also what a valid file with no labels in it gives
+					if (labelError != Error::NONE && labelError != Error::FILE_UNREADABLE) {
+						display->displayError(labelError); // The song loaded, but these CC labels didn't
+					}
 				}
 			}
 		}
