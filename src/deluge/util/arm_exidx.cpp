@@ -26,6 +26,9 @@
 // libgcc asks __gnu_Unwind_Find_exidx (a weak symbol) for the table when it's defined. This one hands it just the
 // sorted run that holds the address.
 
+// Only the ARM EHABI unwinder uses .ARM.exidx (host unit tests build this file too)
+#if defined(__ARM_EABI__)
+
 #include "definitions.h"
 #include "hid/display/display.h"
 #include "util/exceptions.h"
@@ -109,3 +112,5 @@ extern "C" void checkExceptionsWork() {
 	FREEZE_WITH_ERROR("EH01");
 }
 #endif
+
+#endif // __ARM_EABI__
