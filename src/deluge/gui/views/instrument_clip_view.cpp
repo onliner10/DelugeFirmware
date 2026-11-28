@@ -4712,9 +4712,14 @@ int32_t InstrumentClipView::setNoteRowParameterValue(int32_t withOffset, int32_t
 			return -1;
 		}
 
-		action->recordNoteArrayChangeIfNotAlreadySnapshotted((InstrumentClip*)modelStack->getTimelineCounter(),
-		                                                     modelStackWithNoteRow->noteRowId, &noteRow->notes,
-		                                                     false); // Snapshot for undoability. Don't steal data.
+		// Snapshot for undoability. Don't steal data.
+		if (action->recordNoteArrayChangeIfNotAlreadySnapshotted((InstrumentClip*)modelStack->getTimelineCounter(),
+		                                                         modelStackWithNoteRow->noteRowId, &noteRow->notes,
+		                                                         false)
+		    != Error::NONE) {
+			// The edit itself needs no RAM, so it goes ahead, but it can't be undone. Frees action - not used below
+			actionLogger.deleteAllLogs(UndoBarrier::LOW_MEMORY);
+		}
 
 		// Covers probabily, iterance, and fill (set based on offset)
 		if (withOffset != 0) {
@@ -7712,9 +7717,13 @@ void InstrumentClipView::commandQuantizeNotes(int8_t offset, NudgeMode nudgeMode
 			continue;
 		}
 
-		if (action != nullptr) {
-			action->recordNoteArrayChangeDefinitely(currentClip, modelStackWithNoteRow->noteRowId, &thisNoteRow->notes,
-			                                        false);
+		if (action != nullptr
+		    && action->recordNoteArrayChangeDefinitely(currentClip, modelStackWithNoteRow->noteRowId,
+		                                               &thisNoteRow->notes, false)
+		           != Error::NONE) {
+			// Quantizing needs no RAM, so it goes ahead, but it can't be undone
+			actionLogger.deleteAllLogs(UndoBarrier::LOW_MEMORY); // Frees action
+			action = nullptr;
 		}
 
 		thisNoteRow->quantize(modelStackWithNoteRow, squareSize, quantizeAmount);
@@ -8631,10 +8640,14 @@ justDisplayOldNumNotes:
 					}
 
 					// Record change, stealing the old note data
-					if (action) {
-						// We "definitely" store the change, because unusually, we may want to revert individual
-						// Consequences in the Action one by one
-						action->recordNoteArrayChangeDefinitely(clip, modelStack->noteRowId, &noteRow->notes, true);
+					// We "definitely" store the change, because unusually, we may want to revert individual
+					// Consequences in the Action one by one
+					if (action
+					    && action->recordNoteArrayChangeDefinitely(clip, modelStack->noteRowId, &noteRow->notes, true)
+					           != Error::NONE) {
+						// The new notes are already allocated, so the edit goes ahead, but it can't be undone - and a
+						// later "partial undo" mustn't revert an older step instead. Frees action - not used below
+						actionLogger.deleteAllLogs(UndoBarrier::LOW_MEMORY);
 					}
 
 					// Swap the new temporary note data into the permanent place
