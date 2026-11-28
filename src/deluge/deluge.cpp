@@ -937,6 +937,11 @@ extern "C" int32_t deluge_main(void) {
 		deluge::hid::display::Screensaver::settingsChanged();
 	}
 
+#if ALPHA_OR_BETA_VERSION
+	extern void checkExceptionsWork();
+	checkExceptionsWork();
+#endif
+
 #if DELUGE_OOM_INJECT
 	oomInjectArmed = true;
 #endif
