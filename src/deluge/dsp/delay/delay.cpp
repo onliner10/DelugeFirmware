@@ -63,6 +63,12 @@ setupSecondaryBuffer:
 			return;
 		}
 		prepareToBeginWriting();
+		// A fresh delay swaps its first buffer in up to a render early (see process()), so the frames its read will
+		// pass over before the first writes come round must be silent
+		{
+			size_t n = std::min<size_t>(secondaryBuffer.sizeIncludingExtra, SSI_TX_BUFFER_NUM_SAMPLES + 2);
+			std::fill(secondaryBuffer.end() - n, secondaryBuffer.end(), StereoSample{0, 0});
+		}
 		postLPFL = 0;
 		postLPFR = 0;
 		return;
@@ -285,6 +291,13 @@ void Delay::process(std::span<StereoSample> buffer, const State& delayWorkingSta
 	}
 	else {
 		countCyclesWithoutChange += buffer.size();
+	}
+
+	// A fresh delay's first buffer has been written to but not read yet. If its first writes are due to be read
+	// during this render, start reading it now, rather than after this render when they would be cleared unheard
+	if (!primaryBuffer.isActive() && secondaryBuffer.isActive() && secondaryBuffer.isNative()
+	    && sizeLeftUntilBufferSwap < static_cast<int32_t>(buffer.size())) {
+		copySecondaryToPrimary();
 	}
 
 	// If just a single buffer is being used for reading and writing, we can consider making a 2nd buffer
