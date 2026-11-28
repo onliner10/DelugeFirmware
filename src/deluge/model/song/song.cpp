@@ -486,7 +486,8 @@ couldntLoad:
 		display->displayError(error); // E.g. show the CARD error.
 	}
 
-	newInstrument->loadAllAudioFiles(true);
+	// If its samples couldn't load, the synth just stays silent - but say so
+	display->displayError(newInstrument->loadAllAudioFiles(true));
 
 	firstClip->setAudioInstrument(newInstrument, this, true, &newParamManager);
 	// TODO: error checking?
@@ -2473,16 +2474,24 @@ void Song::loadAllSamples(bool mayActuallyReadFiles) {
 		}
 	}
 
+	// An Output whose folder path couldn't be set up (no RAM) loads none of its samples. Carry on with the others, but
+	// say so rather than leave it silently quiet
+	Error firstError = Error::NONE;
 	for (Output* thisOutput = firstOutput; thisOutput; thisOutput = thisOutput->next) {
+		Error error;
 		// A synth in the arrangement is left out: the arrangement can start its Clips with no time to load
 		if (thisOutput->type == OutputType::SYNTH && samplesMayLoadLazily
 		    && !thisOutput->clipInstances.getNumElements()) {
-			static_cast<SoundInstrument*>(thisOutput)->loadAudioFilesLazily(this, mayActuallyReadFiles);
+			error = static_cast<SoundInstrument*>(thisOutput)->loadAudioFilesLazily(this, mayActuallyReadFiles);
 		}
 		else {
-			thisOutput->loadAllAudioFiles(mayActuallyReadFiles);
+			error = thisOutput->loadAllAudioFiles(mayActuallyReadFiles);
+		}
+		if (firstError == Error::NONE) {
+			firstError = error;
 		}
 	}
+	display->displayError(firstError); // Shows nothing for NONE or ABORTED_BY_USER
 
 	// NOTE: Using AllClips instead of AudioClips to ensure we call into the audio engine during
 	// the scan, instead of only when we find audio clips!
@@ -5256,9 +5265,10 @@ gotAnInstrument: {}
 
 		display->displayLoadingAnimationText("Loading");
 
-		newInstrument->loadAllAudioFiles(true);
+		Error loadError = newInstrument->loadAllAudioFiles(true);
 
 		display->removeWorkingAnimation();
+		display->displayError(loadError); // Samples that couldn't load just stay silent
 	}
 
 	replaceInstrument(oldInstrument, newInstrument);

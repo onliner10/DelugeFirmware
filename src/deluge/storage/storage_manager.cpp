@@ -416,7 +416,9 @@ paramManagersMissing:
 	newInstrument->name.set(name);
 	newInstrument->dirPath.set(dirPath);
 	newInstrument->mightExistOnCard = true;
-	newInstrument->loadAllAudioFiles(mayReadSamplesFromFiles); // Needs name, directory and slots set first, above.
+	// Needs name, directory and slots set first, above. Can only fail when reading files (every caller passes false
+	// today); samples that didn't load just stay silent, so the Instrument is still good
+	display->displayError(newInstrument->loadAllAudioFiles(mayReadSamplesFromFiles));
 
 	*getInstrument = newInstrument;
 	return Error::NONE;
