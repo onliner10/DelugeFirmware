@@ -1792,8 +1792,12 @@ ramError:
 			ModelStackWithNoteRow* modelStackWithNoteRow = modelStack->addNoteRow(noteRowId, thisNoteRow);
 
 			if (overwriteExisting && selectedDrumOnly) {
-				thisNoteRow->clearArea(startPos, endPos - startPos, modelStackWithNoteRow, action,
-				                       getCurrentInstrumentClip()->loopLength); // No cross-screen
+				// If it couldn't be cleared, pasting would merge into the old notes instead of replacing them
+				if (thisNoteRow->clearArea(startPos, endPos - startPos, modelStackWithNoteRow, action,
+				                           getCurrentInstrumentClip()->loopLength) // No cross-screen
+				    != Error::NONE) {
+					goto ramError;
+				}
 			}
 
 			bool success = thisNoteRow->paste(modelStackWithNoteRow, thisCopiedNoteRow, scaleFactor, endPos, action);
@@ -2867,10 +2871,12 @@ void InstrumentClipView::editPadAction(bool state, uint8_t yDisplay, uint8_t xDi
 						areaWidth = oldLength - newLength;
 					}
 
-					noteRow->clearArea(areaStart, areaWidth, modelStackWithNoteRow, action, clip->getWrapEditLevel(),
-					                   actuallyExtendNoteAtStartOfArea);
-
-					if (!editPadPresses[i].isBlurredSquare) {
+					Error clearError = noteRow->clearArea(areaStart, areaWidth, modelStackWithNoteRow, action,
+					                                      clip->getWrapEditLevel(), actuallyExtendNoteAtStartOfArea);
+					if (clearError != Error::NONE) {
+						display->displayError(clearError); // The note keeps its length, so the press must too
+					}
+					else if (!editPadPresses[i].isBlurredSquare) {
 						editPadPresses[i].intendedLength = newLength;
 					}
 					editPadPresses[i].deleteOnDepress = false;
@@ -3132,10 +3138,16 @@ void InstrumentClipView::editPadAction(bool state, uint8_t yDisplay, uint8_t xDi
 
 				int32_t wrapEditLevel = clip->getWrapEditLevel();
 
-				noteRow->clearArea(squareStart, getSquareWidth(xDisplay, modelStackWithNoteRow->getLoopLength()),
-				                   modelStackWithNoteRow, action, wrapEditLevel);
-
-				noteRow->clearMPEUpUntilNextNote(modelStackWithNoteRow, squareStart, wrapEditLevel, true);
+				Error clearError =
+				    noteRow->clearArea(squareStart, getSquareWidth(xDisplay, modelStackWithNoteRow->getLoopLength()),
+				                       modelStackWithNoteRow, action, wrapEditLevel);
+				if (clearError != Error::NONE) {
+					// The note is still there, so leave its MPE data alone too
+					display->displayError(clearError);
+				}
+				else {
+					noteRow->clearMPEUpUntilNextNote(modelStackWithNoteRow, squareStart, wrapEditLevel, true);
+				}
 
 				if (rootUI == this) {
 					uiNeedsRendering(this, 1 << yDisplay, 0);
