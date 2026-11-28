@@ -694,7 +694,10 @@ Error Sound::readTagFromFileOrError(Deserializer& reader, char const* tagName, P
 			return Error::INSUFFICIENT_RAM;
 		}
 
-		range->getAudioFileHolder()->filePath.set(reader.readTagOrAttributeValue());
+		Error error = range->getAudioFileHolder()->filePath.set(reader.readTagOrAttributeValue());
+		if (error != Error::NONE) {
+			return error;
+		}
 		sources[0].oscType = OscType::SAMPLE;
 		paramManager->getPatchedParamSet()->params[params::LOCAL_ENV_0_ATTACK].setCurrentValueBasicForSetup(
 		    getParamFromUserValue(params::LOCAL_ENV_0_ATTACK, 0));
@@ -3638,7 +3641,11 @@ Error Sound::readSourceFromFile(Deserializer& reader, int32_t s, ParamManagerFor
 				return Error::INSUFFICIENT_RAM;
 			}
 
-			reader.readTagOrAttributeValueString(&range->getAudioFileHolder()->filePath);
+			// Only RAM errors: an odd-shaped tag has always just left the path empty
+			Error error = reader.readTagOrAttributeValueString(&range->getAudioFileHolder()->filePath);
+			if (error == Error::INSUFFICIENT_RAM) {
+				return error;
+			}
 
 			reader.exitTag("fileName");
 		}
@@ -3719,7 +3726,12 @@ Error Sound::readSourceFromFile(Deserializer& reader, int32_t s, ParamManagerFor
 					while (*(tagName = reader.readNextTagOrAttributeName())) {
 
 						if (!strcmp(tagName, "fileName")) {
-							reader.readTagOrAttributeValueString(&holder->filePath);
+							// Only RAM errors: an odd-shaped tag has always just left the path empty
+							Error error = reader.readTagOrAttributeValueString(&holder->filePath);
+							if (error == Error::INSUFFICIENT_RAM) {
+								tempRange->~MultiRange();
+								return error;
+							}
 							reader.exitTag("fileName");
 						}
 						else if (!strcmp(tagName, "rangeTopNote")) {
