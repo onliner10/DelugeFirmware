@@ -26,6 +26,7 @@
 #include "util/exceptions.h"
 #include <algorithm>
 #include <limits>
+#include <utility>
 
 namespace {
 constexpr int32_t kNumYNotes = 128;
@@ -132,19 +133,23 @@ ClipNoteSelection::Result ClipNoteSelection::addSnapshot(ModelStackWithTimelineC
 	if (!noteRow) {
 		return Result::NO_RAM;
 	}
+	// Undo record first: if there's no RAM for it, the row is never touched, so undo can't miss a change
+	if (action_
+	    && action_->recordNoteArrayChangeIfNotAlreadySnapshotted(clip_, modelStackWithNoteRow->noteRowId,
+	                                                             &noteRow->notes, false)
+	           != Error::NONE) {
+		return Result::NO_RAM;
+	}
 	try {
-		snapshots_.push_back(Snapshot{key, {}, isSource});
-		Snapshot& snapshot = snapshots_.back();
+		// Filled before it joins snapshots_: a half-copied snapshot there would wipe the row's other notes on apply
+		Snapshot snapshot{key, {}, isSource};
 		snapshot.notes.reserve(noteRow->notes.getNumElements());
 		for (int32_t i = 0; i < noteRow->notes.getNumElements(); i++) {
 			snapshot.notes.push_back(*noteRow->notes.getElement(i));
 		}
+		snapshots_.push_back(std::move(snapshot));
 	} catch (deluge::exception&) {
 		return Result::NO_RAM;
-	}
-	if (action_) { // TODO: out of RAM this skips the undo snapshot
-		(void)action_->recordNoteArrayChangeIfNotAlreadySnapshotted(clip_, modelStackWithNoteRow->noteRowId,
-		                                                            &noteRow->notes, false);
 	}
 	return Result::DONE;
 }
