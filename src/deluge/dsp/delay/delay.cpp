@@ -383,7 +383,11 @@ void Delay::process(std::span<StereoSample> buffer, const State& delayWorkingSta
 	StereoSample* feedbackStart = working_buffer.data();
 	StereoSample* feedbackEnd = working_buffer.data() + working_buffer.size();
 	if (writePrimaryNow) {
-		feedbackPos = primaryBufferOldPos - delaySpaceBetweenReadAndWrite;
+		// The native read moves on before it reads, so sample i was read from primaryBufferOldPos + 1 + i. Writing
+		// it delaySpaceBetweenReadAndWrite behind that, like the secondary buffer and resampled writes do, keeps
+		// every echo at exactly the delay time. One slot earlier made the loop a sample short, and each time change
+		// lost the sample where the writes switched buffers: a click, repeating in every echo
+		feedbackPos = primaryBufferOldPos + 1 - delaySpaceBetweenReadAndWrite;
 		if (feedbackPos < primaryBuffer.begin()) {
 			feedbackPos += primaryBuffer.sizeIncludingExtra;
 		}
@@ -492,7 +496,8 @@ void Delay::process(std::span<StereoSample> buffer, const State& delayWorkingSta
 
 		// Native
 		if (primaryBuffer.isNative()) {
-			StereoSample* writePos = primaryBufferOldPos - delaySpaceBetweenReadAndWrite;
+			// One behind where sample 0 was read, as above
+			StereoSample* writePos = primaryBufferOldPos + 1 - delaySpaceBetweenReadAndWrite;
 			if (writePos < primaryBuffer.begin()) {
 				writePos += primaryBuffer.sizeIncludingExtra;
 			}
