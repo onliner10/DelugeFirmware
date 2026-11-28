@@ -7794,12 +7794,18 @@ void InstrumentClipView::editNoteRepeat(int32_t offset) {
 
 		else {
 			Action* action = actionLogger.getNewAction(ActionType::NOTE_REPEAT_EDIT, ActionAddition::ALLOWED);
+
+			Error error = modelStackWithNoteRow->getNoteRow()->editNoteRepeatAcrossAllScreens(
+			    squareStart, squareWidth, modelStackWithNoteRow, action, currentClip->getWrapEditLevel(), newNumNotes);
+			if (error != Error::NONE) {
+				// Nothing changed. Don't show the new count, and don't mark the action for a "secret undo" by the next
+				// turn, which would revert an earlier step
+				display->displayError(error);
+				return;
+			}
 			if (action) {
 				action->offset = offset;
 			}
-
-			modelStackWithNoteRow->getNoteRow()->editNoteRepeatAcrossAllScreens(
-			    squareStart, squareWidth, modelStackWithNoteRow, action, currentClip->getWrapEditLevel(), newNumNotes);
 			D_PRINTLN("did actual note repeat edit");
 		}
 
