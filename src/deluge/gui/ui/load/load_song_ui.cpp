@@ -279,11 +279,12 @@ void LoadSongUI::doQueueLoadNextSongIfAvailable(int8_t offset) {
 		else if (fileIndexSelected >= fileItems.getNumElements()) {
 			fileIndexSelected = 0;
 		}
-		Browser::setEnteredTextFromCurrentFilename();
-
 		FileItem* currentFileItem = getCurrentFileItem();
 
 		if (currentFileItem != nullptr) {
+			// Only now that we know there is one - this dereferences the current FileItem
+			Browser::setEnteredTextFromCurrentFilename();
+
 			// Check if it's a directory...
 			if (currentFileItem->isFolder) {
 				// it is a folder
