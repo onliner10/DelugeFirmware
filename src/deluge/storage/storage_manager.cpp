@@ -468,7 +468,9 @@ Error StorageManager::loadMidiDeviceDefinitionFile(MIDIInstrument* midiInstrumen
 		return error;
 	}
 	else if (updateFileName) {
-		midiInstrument->deviceDefinitionFileName.set(fileName->get());
+		// Share the String rather than copy its chars: that can't run out of RAM and lose the instrument's link to the
+		// file it just loaded
+		midiInstrument->deviceDefinitionFileName.set(fileName);
 	}
 
 	return Error::NONE;
