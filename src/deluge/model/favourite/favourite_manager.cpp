@@ -16,6 +16,8 @@
  */
 
 #include "model/favourite/favourite_manager.h"
+#include "lib/printf.h"
+#include "util/exceptions.h"
 #include <cstdint>
 #include <string.h>
 
@@ -58,22 +60,27 @@ void FavouritesManager::setCategory(const std::string& category) {
 	loadFavouritesBank();
 }
 
-std::string FavouritesManager::getFilenameForSave() const {
-	return "SETTINGS/FAVOURITES/" + currentCategory + "_Bank" + std::to_string(currentBankNumber) + ".xml";
+FavouritesManager::FilePath FavouritesManager::getFilenameForSave() const {
+	FilePath path;
+	snprintf(path.chars, sizeof(path.chars), "SETTINGS/FAVOURITES/%s_Bank%u.xml", currentCategory.c_str(),
+	         static_cast<unsigned>(currentBankNumber));
+	return path;
 }
 
 void FavouritesManager::loadFavouritesBank() {
 	resetFavourites();
-	std::string filePath = getFilenameForSave();
+	FilePath filePath = getFilenameForSave();
 	FilePointer fileToLoad{};
-	bool fileExists = StorageManager::fileExists(filePath.c_str(), &fileToLoad);
+	bool fileExists = StorageManager::fileExists(filePath.chars, &fileToLoad);
 	if (!fileExists) {
 		// Create an empty bank and keep the in-memory defaults.
 		saveFavouriteBank();
 		return;
 	}
 	String path;
-	path.set(filePath.c_str());
+	if (path.set(filePath.chars) != Error::NONE) {
+		return; // Out of RAM: no favourites shown this time
+	}
 	Error error = StorageManager::loadFavouriteFile(&fileToLoad, &path);
 	if (error != Error::NONE) {
 		resetFavourites();
@@ -109,7 +116,11 @@ Error FavouritesManager::loadFavouritesFromFile(Deserializer& reader) {
 						fileNameLost = true;
 					}
 					else if (position >= 0) {
-						favourites[position].filename = fileName.get();
+						try {
+							favourites[position].filename = fileName.get();
+						} catch (deluge::exception) {
+							fileNameLost = true; // Out of RAM for the copy
+						}
 					}
 				}
 			}
@@ -128,8 +139,8 @@ void FavouritesManager::saveFavouriteBank() const {
 		return;
 	}
 
-	std::string filePath = getFilenameForSave();
-	Error error = StorageManager::createXMLFile(filePath.c_str(), smSerializer, true, true);
+	FilePath filePath = getFilenameForSave();
+	Error error = StorageManager::createXMLFile(filePath.chars, smSerializer, true, true);
 	if (error != Error::FILE_ALREADY_EXISTS && error != Error::NONE) {
 		return;
 	}
@@ -174,8 +185,12 @@ void FavouritesManager::setFavourite(uint8_t position, uint8_t colour, const std
 	if (favourites.size() <= position) {
 		favourites.resize(kNumFavourites);
 	}
+	try {
+		favourites[position] = Favourite(position, static_cast<uint8_t>(colour), filename);
+	} catch (deluge::exception) {
+		return; // Out of RAM for the filename: the pad stays as it was
+	}
 	currentFavouriteNumber = position;
-	favourites[position] = Favourite(position, static_cast<uint8_t>(colour), filename);
 	saveFavouriteBank();
 }
 
