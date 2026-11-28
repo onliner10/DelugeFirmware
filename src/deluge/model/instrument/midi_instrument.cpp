@@ -560,6 +560,7 @@ Error MIDIInstrument::readModKnobAssignmentsFromFile(int32_t readAutomationUpToP
 
 Error MIDIInstrument::readDeviceDefinitionFile(Deserializer& reader, bool readFromPresetOrSong) {
 	Error error = Error::FILE_UNREADABLE;
+	Error nameError = Error::NONE;
 	loadDeviceDefinitionFile = false;
 
 	char const* tagName;
@@ -567,7 +568,7 @@ Error MIDIInstrument::readDeviceDefinitionFile(Deserializer& reader, bool readFr
 	// step into any subtags
 	while (*(tagName = reader.readNextTagOrAttributeName())) {
 		if (!strcmp(tagName, "definitionFile")) {
-			readDeviceDefinitionFileNameFromPresetOrSong(reader);
+			nameError = readDeviceDefinitionFileNameFromPresetOrSong(reader);
 			// only flag definition file for loading if we aren't reading from preset or song
 			// and definition file name isn't blank
 			if (!deviceDefinitionFileName.isEmpty() && !readFromPresetOrSong) {
@@ -588,18 +589,26 @@ Error MIDIInstrument::readDeviceDefinitionFile(Deserializer& reader, bool readFr
 	}
 
 	editedByUser = true;
+	if (nameError != Error::NONE) {
+		return nameError;
+	}
 	return error;
 }
 
-void MIDIInstrument::readDeviceDefinitionFileNameFromPresetOrSong(Deserializer& reader) {
+Error MIDIInstrument::readDeviceDefinitionFileNameFromPresetOrSong(Deserializer& reader) {
+	Error error = Error::NONE;
 	char const* tagName;
 
 	while (*(tagName = reader.readNextTagOrAttributeName())) {
 		if (!strcmp(tagName, "name")) {
-			reader.readTagOrAttributeValueString(&deviceDefinitionFileName);
+			if (reader.readTagOrAttributeValueString(&deviceDefinitionFileName) == Error::INSUFFICIENT_RAM) {
+				deviceDefinitionFileName.clear(); // Rather than keep a truncated name linking to the wrong file
+				error = Error::INSUFFICIENT_RAM;
+			}
 		}
 		reader.exitTag();
 	}
+	return error;
 }
 
 Error MIDIInstrument::readCCLabelsFromFile(Deserializer& reader) {
