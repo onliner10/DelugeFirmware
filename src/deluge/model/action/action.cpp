@@ -259,10 +259,16 @@ Error Action::recordNoteArrayChangeDefinitely(InstrumentClip* clip, int32_t note
 
 	ConsequenceNoteArrayChange* newCons =
 	    new (consMemory) ConsequenceNoteArrayChange(clip, noteRowId, noteVector, stealData);
-	addConsequence(newCons);
 
-	return Error::NONE; // Though we wouldn't know if there was a RAM error as ConsequenceNoteArrayChange tried to clone
-	                    // the data...
+	// A copy that ran out of RAM comes back empty, and undoing to it would wipe the row
+	if (!stealData && newCons->backedUpNoteVector.getNumElements() != noteVector->getNumElements()) {
+		newCons->~ConsequenceNoteArrayChange();
+		delugeDealloc(consMemory);
+		return Error::INSUFFICIENT_RAM;
+	}
+
+	addConsequence(newCons);
+	return Error::NONE;
 }
 
 void Action::recordNoteExistenceChange(InstrumentClip* clip, int32_t noteRowId, Note* note, ExistenceChangeType type) {
