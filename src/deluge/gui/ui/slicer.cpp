@@ -425,7 +425,9 @@ ActionResult Slicer::buttonAction(deluge::hid::Button b, bool on, bool inCardRou
 			MultisampleRange* range = (MultisampleRange*)soundDrum->sources[0].getOrCreateFirstRange();
 			Sample* sample = (Sample*)range->sampleHolder.audioFile;
 			range->sampleHolder.startPos = 0;
-			range->sampleHolder.endPos = sample->lengthInSamples;
+			if (sample != nullptr) { // Null if preview() failed to load it
+				range->sampleHolder.endPos = sample->lengthInSamples;
+			}
 			range->sampleHolder.transpose = 0;
 		}
 
@@ -462,8 +464,13 @@ void Slicer::preview(int64_t startPoint, int64_t endPoint, int32_t transpose, in
 
 		if (!waveformBasicNavigator.sample->filePath.equals(&range->sampleHolder.filePath)) {
 			stopAnyPreviewing();
-			range->sampleHolder.filePath.set(waveformBasicNavigator.sample->filePath.get());
-			range->sampleHolder.loadFile(false, true, true);
+			Error error = range->sampleHolder.filePath.set(waveformBasicNavigator.sample->filePath.get());
+			if (error == Error::NONE) {
+				error = range->sampleHolder.loadFile(false, true, true);
+			}
+			if (error != Error::NONE) {
+				display->displayError(error);
+			}
 		}
 		range->sampleHolder.startPos = startPoint;
 		if (endPoint != -1)
