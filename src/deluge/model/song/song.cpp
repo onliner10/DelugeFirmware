@@ -1180,8 +1180,12 @@ void Song::writeTemplateSong(const char* templatePath) {
 		return;
 	}
 	writeToFile();
-	GetSerializer().closeFileAfterWriting(templatePath, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<song\n",
-	                                      "\n</song>\n");
+	error = GetSerializer().closeFileAfterWriting(templatePath, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<song\n",
+	                                              "\n</song>\n");
+	if (error != Error::NONE) {
+		// Don't leave a partial template behind: boot only writes one when there's none
+		f_unlink(templatePath);
+	}
 }
 
 void Song::writeToFile() {
