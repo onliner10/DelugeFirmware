@@ -483,9 +483,8 @@ ActionResult InstrumentClipMinder::buttonAction(deluge::hid::Button b, bool on, 
 		if (on && currentUIMode == UI_MODE_NONE) {
 			deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::SoundMenu);
 			// todo: this should probably be inside the sound editor but I don't want to deal with it right now
-			if (SoundEditor::shouldEditKitAffectEntire()) {
-				soundEditor.setupKitGlobalFXMenu = true;
-			}
+			// Set it both ways: one left over from earlier would open the drum menu on the kit's params (E411)
+			soundEditor.setupKitGlobalFXMenu = SoundEditor::shouldEditKitAffectEntire();
 
 			if (!soundEditor.setup(getCurrentClip())) {
 				return ActionResult::DEALT_WITH;

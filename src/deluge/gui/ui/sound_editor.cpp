@@ -2084,17 +2084,18 @@ doMIDIOrCV:
 					goto doMIDIOrCV;
 				}
 
-				else if ((outputType == OutputType::KIT) && instrumentClip->affectEntire) {
+				// Same test as for the params above, so the menu always matches what it edits
+				else if ((outputType == OutputType::KIT) && setupKitGlobalFXMenu) {
 					newItem = &soundEditorRootMenuKitGlobalFX;
 				}
 
-				else if ((outputType == OutputType::KIT) && !instrumentClip->affectEntire
+				else if ((outputType == OutputType::KIT) && !setupKitGlobalFXMenu
 				         && ((Kit*)output)->selectedDrum != nullptr
 				         && ((Kit*)output)->selectedDrum->type == DrumType::MIDI) {
 					newItem = &soundEditorRootMenuMidiDrum;
 				}
 
-				else if ((outputType == OutputType::KIT) && !instrumentClip->affectEntire
+				else if ((outputType == OutputType::KIT) && !setupKitGlobalFXMenu
 				         && ((Kit*)output)->selectedDrum != nullptr
 				         && ((Kit*)output)->selectedDrum->type == DrumType::GATE) {
 					newItem = &soundEditorRootMenuGateDrum;
