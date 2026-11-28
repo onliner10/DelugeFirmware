@@ -412,9 +412,11 @@ gotErrorAfterCreatingSong:
 
 	AudioEngine::logAction("initialized new song");
 
-	// Will return false if we ran out of RAM. This isn't currently detected for while loading ParamNodes, but chances
-	// are, after failing on one of those, it'd try to load something else and that would fail.
+	// Fails if we ran out of RAM - including for automation, which the reader notes and takeStickyError() reports
 	error = preLoadedSong->readFromFile(*activeDeserializer);
+	if (error == Error::NONE) {
+		error = activeDeserializer->takeStickyError(); // Automation cut short for lack of RAM
+	}
 	if (error != Error::NONE) {
 		goto gotErrorAfterCreatingSong;
 	}

@@ -897,7 +897,9 @@ void PatchCableSet::readPatchCablesFromFile(Deserializer& reader, int32_t readAu
 					    params::Kind::UNPATCHED_SOUND, reader.readTagOrAttributeValue(), true));
 				}
 				else if (!strcmp(tagName, "amount")) {
-					tempParam.readFromFile(reader, readAutomationUpToPos);
+					if (tempParam.readFromFile(reader, readAutomationUpToPos) == Error::INSUFFICIENT_RAM) {
+						reader.noteError(Error::INSUFFICIENT_RAM); // Its automation got cut short
+					}
 				}
 				else if (!strcmp(tagName, "rangeAdjustable")) { // Files before V3.2 had this
 					rangeAdjustable = reader.readTagOrAttributeValueInt();
@@ -919,7 +921,10 @@ void PatchCableSet::readPatchCablesFromFile(Deserializer& reader, int32_t readAu
 									rangeSource = stringToSource(reader.readTagOrAttributeValue());
 								}
 								else if (!strcmp(tagName, "amount")) {
-									tempRangeParam.readFromFile(reader, readAutomationUpToPos);
+									if (tempRangeParam.readFromFile(reader, readAutomationUpToPos)
+									    == Error::INSUFFICIENT_RAM) {
+										reader.noteError(Error::INSUFFICIENT_RAM); // Its automation got cut short
+									}
 								}
 								else if (!strcmp(tagName, "polarity")) {
 									rangePolarity = stringToPolarity(reader.readTagOrAttributeValue());

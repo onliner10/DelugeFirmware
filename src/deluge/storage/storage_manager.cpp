@@ -347,6 +347,9 @@ Error StorageManager::loadInstrumentFromFile(Song* song, InstrumentClip* clip, O
 	}
 
 	error = newInstrument->readFromFile(smDeserializer, song, clip, 0);
+	if (error == Error::NONE) {
+		error = activeDeserializer->takeStickyError(); // Automation cut short for lack of RAM
+	}
 
 	FRESULT fileSuccess = activeDeserializer->closeWriter();
 
@@ -575,6 +578,9 @@ Error StorageManager::loadSynthToDrum(Song* song, InstrumentClip* clip, bool may
 	AudioEngine::logAction("loadInstrumentFromFile");
 
 	error = newDrum->readFromFile(smDeserializer, song, clip, 0);
+	if (error == Error::NONE) {
+		error = activeDeserializer->takeStickyError(); // Automation cut short for lack of RAM
+	}
 
 	// If that somehow didn't work...
 	if (activeDeserializer->closeWriter() != FR_OK && error == Error::NONE) {
@@ -713,6 +719,7 @@ Error StorageManager::openXMLFile(FilePointer* filePointer, XMLDeserializer& rea
 
 	AudioEngine::logAction("openXMLFile");
 	reader.reset();
+	(void)reader.takeStickyError(); // A new file: forget the last one's
 	// Prep to read first Cluster shortly
 	openFilePointer(filePointer, reader);
 	Error err = reader.openXMLFile(filePointer, firstTagName, altTagName, ignoreIncorrectFirmware);
@@ -729,6 +736,7 @@ Error StorageManager::openJsonFile(FilePointer* filePointer, JsonDeserializer& r
 
 	AudioEngine::logAction("openJsonFile");
 	reader.reset();
+	(void)reader.takeStickyError(); // A new file: forget the last one's
 	// Prep to read first Cluster shortly
 	openFilePointer(filePointer, reader);
 	Error err = reader.openJsonFile(filePointer, firstTagName, altTagName, ignoreIncorrectFirmware);

@@ -199,7 +199,9 @@ void ParamSet::writeParamAsAttribute(Serializer& writer, char const* name, int32
 
 void ParamSet::readParam(Deserializer& reader, ParamCollectionSummary* summary, int32_t p,
                          int32_t readAutomationUpToPos) {
-	params[p].readFromFile(reader, readAutomationUpToPos);
+	if (params[p].readFromFile(reader, readAutomationUpToPos) == Error::INSUFFICIENT_RAM) {
+		reader.noteError(Error::INSUFFICIENT_RAM); // Its automation got cut short
+	}
 	if (params[p].isAutomated()) {
 		paramHasAutomationNow(summary, p);
 	}
