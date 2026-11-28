@@ -389,11 +389,16 @@ void setupBlankSong() {
 		// No RAM for even a blank Song. This is the last-resort fallback (we get here when we have no song at all), so
 		// there's nothing left to do but fail loudly with a code rather than placement-new a Song into a null pointer.
 		FREEZE_WITH_ERROR("E454");
-		return;
+		while (true) {} // There's no Song to carry on with
 	}
 	preLoadedSong = new (songMemory) Song();
 
-	preLoadedSong->paramManager.setupUnpatched(); // TODO: error checking
+	if (preLoadedSong->paramManager.setupUnpatched() != Error::NONE) {
+		// No RAM even for a blank Song's params (initParams() would write through null). Same last resort as above,
+		// but there's no Song to carry on with, so stop here
+		FREEZE_WITH_ERROR("E454");
+		while (true) {}
+	}
 	GlobalEffectable::initParams(&preLoadedSong->paramManager);
 	preLoadedSong->setupDefault();
 
