@@ -2247,7 +2247,10 @@ loadOutput:
 				// things will go wrong later.
 				ParamManagerForTimeline paramManager{};
 
-				paramManager.setupUnpatched();
+				Error error = paramManager.setupUnpatched();
+				if (error != Error::NONE) {
+					return error;
+				}
 				GlobalEffectable::initParams(&paramManager);
 
 				this->backUpParamManager(modControllable, nullptr, &paramManager);
