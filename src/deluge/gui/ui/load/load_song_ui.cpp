@@ -310,6 +310,11 @@ void LoadSongUI::doQueueLoadNextSongIfAvailable(int8_t offset) {
 
 // Before calling this, you must set loadButtonReleased.
 void LoadSongUI::performLoad() {
+	// It yields while it waits for the song swap, and input handled meanwhile (LOAD pressed again once something has
+	// reset currentUIMode) mustn't start a second load on top of this one
+	if (performingLoad) {
+		return;
+	}
 	performingLoad = true;
 	FileItem* currentFileItem = getCurrentFileItem();
 
