@@ -142,9 +142,9 @@ ClipNoteSelection::Result ClipNoteSelection::addSnapshot(ModelStackWithTimelineC
 	} catch (deluge::exception&) {
 		return Result::NO_RAM;
 	}
-	if (action_) {
-		action_->recordNoteArrayChangeIfNotAlreadySnapshotted(clip_, modelStackWithNoteRow->noteRowId, &noteRow->notes,
-		                                                      false);
+	if (action_) { // TODO: out of RAM this skips the undo snapshot
+		(void)action_->recordNoteArrayChangeIfNotAlreadySnapshotted(clip_, modelStackWithNoteRow->noteRowId,
+		                                                            &noteRow->notes, false);
 	}
 	return Result::DONE;
 }

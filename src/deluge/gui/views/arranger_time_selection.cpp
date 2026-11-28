@@ -428,7 +428,7 @@ Clip* ArrangerView::takeTimeEditCopy(Output* output, Action* action) {
 			continue;
 		}
 		timeEditCopies[c].clip = nullptr;
-		currentSong->arrangementOnlyClips.insertClipAtIndex(copy, 0); // Space was made beforehand
+		(void)currentSong->arrangementOnlyClips.insertClipAtIndex(copy, 0); // Can't fail: space was made beforehand
 		if (action == nullptr
 		    || !action->recordClipExistenceChange(currentSong, &currentSong->arrangementOnlyClips, copy,
 		                                          ExistenceChangeType::CREATE)) {

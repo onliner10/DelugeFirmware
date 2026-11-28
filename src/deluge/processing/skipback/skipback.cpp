@@ -640,7 +640,7 @@ int32_t makeAudioClip(String const& filePath, int32_t loopLength) {
 	}
 	clip->activeIfNoSolo = false;
 
-	clip->sampleHolder.filePath.set(filePath.get());
+	(void)clip->sampleHolder.filePath.set(filePath.get()); // Out of RAM leaves it empty: loadFile reports that
 	Error error = clip->sampleHolder.loadFile(false, true, true);
 	if (error != Error::NONE) {
 		display->displayError(error);
