@@ -2079,6 +2079,16 @@ void View::setActiveModControllableTimelineCounter(TimelineCounter* timelineCoun
 	}
 }
 
+void View::forgetActiveModControllableOfClip(Clip* clip) {
+	if (activeModControllableModelStack.getTimelineCounterAllowNull() != clip) {
+		return;
+	}
+	D_PRINTLN("VIEWSTALE forgetting the active mod controllable of a deleted clip");
+	activeModControllableModelStack.setTimelineCounter(nullptr);
+	activeModControllableModelStack.modControllable = nullptr;
+	activeModControllableModelStack.paramManager = nullptr;
+}
+
 void View::setActiveModControllableWithoutTimelineCounter(ModControllable* modControllable,
                                                           ParamManager* paramManager) {
 

@@ -3305,6 +3305,7 @@ void Song::deleteClipObject(Clip* clip, bool songBeingDestroyedToo, InstrumentRe
 
 		clip->prepareForDestruction(modelStack, instrumentRemovalInstruction);
 	}
+	view.forgetActiveModControllableOfClip(clip);
 
 #if ALPHA_OR_BETA_VERSION
 	if (clip->type == ClipType::AUDIO) {

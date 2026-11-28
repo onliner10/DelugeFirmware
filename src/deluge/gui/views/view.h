@@ -84,6 +84,9 @@ public:
 	void setKnobIndicatorLevels();
 	void setKnobIndicatorLevel(uint8_t whichModEncoder);
 	int32_t convertPatchCableKnobPosToIndicatorLevel(int32_t knobPos);
+	/// Forgets the active ModControllable if it belongs to this Clip, which is about to be deleted - the knobs and mod
+	/// buttons would otherwise act on freed memory (E410 / E411)
+	void forgetActiveModControllableOfClip(Clip* clip);
 	void setActiveModControllableTimelineCounter(TimelineCounter* playPositionCounter,
 	                                             bool shouldSendMidiFeedback = true);
 	void setActiveModControllableWithoutTimelineCounter(ModControllable* modControllable, ParamManager* paramManager);
