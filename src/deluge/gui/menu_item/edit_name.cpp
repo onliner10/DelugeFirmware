@@ -21,10 +21,23 @@
 #include "gui/ui/rename/rename_output_ui.h"
 #include "gui/ui/sound_editor.h"
 #include "gui/views/instrument_clip_view.h"
+#include "model/instrument/kit.h"
 #include "model/song/song.h"
 #include "util/functions.h"
 
 namespace deluge::gui::menu_item {
+
+// Renaming a drum needs one selected: the menu can be reached from a kit that has none (RN01)
+bool EditName::isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const {
+	if (target_ != Target::DRUM) {
+		return true;
+	}
+	if (currentSong->getCurrentClip() == nullptr) {
+		return false;
+	}
+	Kit* kit = getCurrentKit();
+	return kit != nullptr && kit->selectedDrum != nullptr;
+}
 
 void EditName::beginSession(MenuItem* navigatedBackwardFrom) {
 	Clip* clip = getCurrentClip();
