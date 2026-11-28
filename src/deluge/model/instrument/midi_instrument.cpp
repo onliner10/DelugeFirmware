@@ -519,7 +519,10 @@ bool MIDIInstrument::readTagFromFile(Deserializer& reader, char const* tagName) 
 		channelSuffix = reader.readTagOrAttributeValueInt();
 	}
 	else if (!strcmp(tagName, "midiDevice")) {
-		readDeviceDefinitionFile(reader, true);
+		// Its other results just say whether labels were there. Out of RAM, the definition file's name was lost
+		if (readDeviceDefinitionFile(reader, true) == Error::INSUFFICIENT_RAM) {
+			reader.noteError(Error::INSUFFICIENT_RAM);
+		}
 	}
 	else if (NonAudioInstrument::readTagFromFile(reader, tagName)) {
 		return true;

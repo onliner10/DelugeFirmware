@@ -425,7 +425,10 @@ bool Output::readTagFromFile(Deserializer& reader, char const* tagName) {
 	}
 
 	else if (!strcmp(tagName, getNameXMLTag())) {
-		reader.readTagOrAttributeValueString(&name);
+		// An empty or cut-short name would fail the load as "corrupted", or match the wrong track
+		if (reader.readTagOrAttributeValueString(&name) == Error::INSUFFICIENT_RAM) {
+			reader.noteError(Error::INSUFFICIENT_RAM);
+		}
 	}
 
 	else {
