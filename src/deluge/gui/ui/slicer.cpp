@@ -596,6 +596,7 @@ getOut:
 	}
 
 	Kit* kit = getCurrentKit();
+	Error loadError = Error::NONE; // A slice whose sample didn't load stays silent, but slicing carries on
 
 	// Do the first Drum
 
@@ -711,7 +712,10 @@ ramError2:
 			    (lengthMSPerSlice < 2002) ? SampleRepeatMode::ONCE : FlashStorage::defaultSliceMode;
 
 			range->sampleHolder.filePath.set(&sample->filePath);
-			range->sampleHolder.loadFile(false, false, true);
+			Error thisLoadError = range->sampleHolder.loadFile(false, false, true);
+			if (thisLoadError != Error::NONE && loadError == Error::NONE) {
+				loadError = thisLoadError;
+			}
 
 			if (doEnvelopes) {
 				paramManager.getPatchedParamSet()->params[params::LOCAL_ENV_0_ATTACK].setCurrentValueBasicForSetup(
@@ -741,4 +745,8 @@ ramError2:
 	display->setNextTransitionDirection(-1);
 	sampleBrowser.exitAndNeverDeleteDrum();
 	uiNeedsRendering(&instrumentClipView);
+
+	if (loadError != Error::NONE) {
+		display->displayError(loadError);
+	}
 }
