@@ -419,7 +419,9 @@ doChangeType:
 			getOrCreateFirstRange(); // Ensure there's at least 1. If this returns NULL and we're in the SoundEditor or
 			                         // something, we're screwed.
 
-			if (soundEditor.currentMultiRangeIndex >= 0
+			// Only for the source being edited: this also runs for other Sounds being loaded or changed, and pointing
+			// the sound editor at their ranges would leave it editing the wrong Sound (or freed memory)
+			if (soundEditor.currentSource == this && soundEditor.currentMultiRangeIndex >= 0
 			    && soundEditor.currentMultiRangeIndex < ranges.getNumElements()) {
 				soundEditor.currentMultiRange =
 				    (MultiRange*)ranges.getElementAddress(soundEditor.currentMultiRangeIndex);

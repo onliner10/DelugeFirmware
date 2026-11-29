@@ -17,7 +17,9 @@
 
 #include "model/consequence/consequence_param_change.h"
 #include "definitions_cxx.hpp"
+#include "model/clip/instrument_clip.h"
 #include "model/consequence/consequence.h"
+#include "model/note/note_row.h"
 #include "modulation/params/param_collection.h"
 #include "modulation/params/param_node_vector.h"
 #include "util/functions.h"
@@ -41,6 +43,33 @@ ConsequenceParamChange::ConsequenceParamChange(ModelStackWithAutoParam const* mo
 }
 
 Error ConsequenceParamChange::revert(TimeType time, ModelStack* modelStackWithSong) {
+
+	// A NoteRow's ParamManager, and the summaries inside it, live in the Clip's NoteRow array, which moves when rows
+	// are added or removed after this was recorded (a new pitch in a melodic Clip). So the copied pointers to them can
+	// be stale: look the row up again by its id, as ConsequenceNoteArrayChange does
+	if (modelStack.getNoteRowAllowNull() != nullptr) {
+		auto* clip = static_cast<InstrumentClip*>(modelStack.getTimelineCounter());
+		NoteRow* noteRow = clip->getNoteRowFromId(modelStack.noteRowId);
+		if (noteRow == nullptr) {
+			return Error::BUG; // The row's gone
+		}
+		ParamCollectionSummary* summary = nullptr;
+		for (ParamCollectionSummary& thisSummary : noteRow->paramManager.summaries) {
+			if (thisSummary.paramCollection == nullptr) {
+				break;
+			}
+			if (thisSummary.paramCollection == modelStack.paramCollection) {
+				summary = &thisSummary;
+				break;
+			}
+		}
+		if (summary == nullptr) {
+			return Error::BUG; // That param collection isn't the row's any more
+		}
+		modelStack.setNoteRow(noteRow, modelStack.noteRowId);
+		modelStack.paramManager = &noteRow->paramManager;
+		modelStack.summary = summary;
+	}
 
 	// We only actually store one state at a time - either the before, or the after. As we revert in either direction,
 	// we swap our stored state with that of the param in question - like, actually swap the pointer to the

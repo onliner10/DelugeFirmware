@@ -4014,7 +4014,13 @@ Clip* ArrangerView::getClipForSelection() {
 	Clip* clip = nullptr;
 	// if you're in arranger view, check if you're pressing a clip or holding audition pad to control that clip
 	if (isUIModeActive(UI_MODE_HOLDING_ARRANGEMENT_ROW) && lastInteractedClipInstance) {
-		clip = lastInteractedClipInstance->clip;
+		// Look the held instance up again rather than trust lastInteractedClipInstance: inserting into the Output's
+		// instances (Shift + an empty pad copies the held one) moves them, and that pointer would then name a
+		// neighbour or freed memory. pressedClipInstanceIndex is kept right through those inserts
+		if (pressedClipInstanceOutput != nullptr && pressedClipInstanceIndex >= 0
+		    && pressedClipInstanceIndex < pressedClipInstanceOutput->clipInstances.getNumElements()) {
+			clip = pressedClipInstanceOutput->clipInstances.getElement(pressedClipInstanceIndex)->clip;
+		}
 	}
 	else if (isUIModeActive(UI_MODE_HOLDING_ARRANGEMENT_ROW_AUDITION)) {
 		Output* output = outputsOnScreen[yPressedEffective];
