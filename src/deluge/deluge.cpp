@@ -422,7 +422,11 @@ void setupStartupSong() {
 	auto filename =
 	    startupSongMode == StartupSongMode::TEMPLATE ? defaultSongFullPath : runtimeFeatureSettings.getStartupSong();
 	String failSafePath;
-	failSafePath.concatenate("SONGS/__STARTUP_OFF_CHECK_");
+	if (failSafePath.concatenate("SONGS/__STARTUP_OFF_CHECK_") != Error::NONE) {
+		// A cut-short canary path wouldn't be found again next boot, so crash protection would be lost: skip the song
+		display->consoleText("Startup song: no RAM");
+		return;
+	}
 	auto size = strlen(filename) + 1;
 	// The messages we show to the user are mostly plain language, but
 	// for non-user facing errors we use codes. All messages are < 20 chars.
@@ -433,7 +437,10 @@ void setupStartupSong() {
 
 	char replaced[sizeof(char) * strlen(filename) + 1]; // +1 for NULL terminator
 	replace_char(replaced, filename, '/', '_');
-	failSafePath.concatenate(replaced);
+	if (failSafePath.concatenate(replaced) != Error::NONE) {
+		display->consoleText("Startup song: no RAM"); // As above - no canary, so don't load the song
+		return;
+	}
 
 	if (StorageManager::fileExists(failSafePath.get())) {
 		// canary exists, previous boot failed?
