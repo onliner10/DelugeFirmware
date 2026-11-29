@@ -242,10 +242,6 @@ consteval bool isValidTable(std::span<const Shortcut> table) {
 /// The shortcut group whose button is held right now, if any
 std::optional<Held> currentlyHeld();
 
-/// If a press matches an entry, runs it (or, in card routine, asks to be called again) and returns the result.
-/// Returns nullopt when nothing matched, so the caller carries on with its own handling.
-std::optional<ActionResult> dispatch(std::span<const Shortcut> table, hid::Button b, bool on, bool inCardRoutine);
-
 /// Whether a shortcut's `with` button is down (kNoButton: always)
 bool isHeld(hid::Button with);
 

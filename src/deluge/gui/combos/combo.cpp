@@ -16,6 +16,7 @@
  */
 
 #include "gui/combos/combo.h"
+#include "gui/combos/input.h"
 #include "gui/l10n/l10n.h"
 #include "gui/ui/ui.h"
 #include "hid/buttons.h"
@@ -66,7 +67,10 @@ static bool isIn(std::span<const Shortcut> table, Shortcut const* shortcut) {
 	return shortcut >= table.data() && shortcut < table.data() + table.size();
 }
 
-std::optional<ActionResult> dispatch(std::span<const Shortcut> table, hid::Button b, bool on, bool inCardRoutine) {
+std::optional<ActionResult> dispatch(std::span<const Shortcut> table, ButtonInput const& in) {
+	hid::Button b = in.b_;
+	bool on = in.on_;
+	bool inCardRoutine = in.inCardRoutine_;
 	if (!on) {
 		// Releases carry on to whoever expects them, apart from the release an on-release shortcut waits for
 		Shortcut const* shortcut = pendingRelease;
