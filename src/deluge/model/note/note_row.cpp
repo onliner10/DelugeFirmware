@@ -2182,8 +2182,13 @@ int32_t NoteRow::processCurrentPos(ModelStackWithNoteRow* modelStack, int32_t ti
 
 				int32_t whichRepeatThisIs = (uint32_t)effectiveLength / (uint32_t)otherNoteRow->loopLengthIfIndependent;
 
-				appendNoteRow(modelStack, otherModelStackWithNoteRow, effectiveLength, whichRepeatThisIs,
-				              otherNoteRow->loopLengthIfIndependent);
+				Error error = appendNoteRow(modelStack, otherModelStackWithNoteRow, effectiveLength, whichRepeatThisIs,
+				                            otherNoteRow->loopLengthIfIndependent);
+				if (error != Error::NONE) {
+					// This repeat's notes are missing. Still extend below: its automation may already have been
+					// appended, and the next repeat must go after it
+					display->displayError(error);
+				}
 
 				loopLengthIfIndependent += otherNoteRow->loopLengthIfIndependent;
 				effectiveLength = loopLengthIfIndependent; // Re-get, since we changed it.

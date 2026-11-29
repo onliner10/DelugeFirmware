@@ -4465,9 +4465,14 @@ void InstrumentClip::recordNoteOn(ModelStackWithNoteRow* modelStack, int32_t vel
 
 									int32_t whichRepeatThisIs =
 									    noteRow->loopLengthIfIndependent / otherNoteRow->loopLengthIfIndependent;
-									noteRow->appendNoteRow(modelStack, otherModelStackWithNoteRow,
-									                       noteRow->loopLengthIfIndependent, whichRepeatThisIs,
-									                       otherNoteRow->loopLengthIfIndependent);
+									Error appendError = noteRow->appendNoteRow(
+									    modelStack, otherModelStackWithNoteRow, noteRow->loopLengthIfIndependent,
+									    whichRepeatThisIs, otherNoteRow->loopLengthIfIndependent);
+									if (appendError != Error::NONE) {
+										// This repeat's notes are missing. Still extend below: its automation may
+										// already have been appended, and the next repeat must go after it
+										display->displayError(appendError);
+									}
 									noteRow->loopLengthIfIndependent += otherNoteRow->loopLengthIfIndependent;
 								}
 							}
