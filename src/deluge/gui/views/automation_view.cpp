@@ -2776,7 +2776,7 @@ void AutomationView::modEncoderButtonAction(uint8_t whichModEncoder, bool on) {
 	// if they want to delete automation
 	else if (is_delete_action) {
 		deluge::gui::combos::used(deluge::gui::combos::gesture::automation::DeleteKnobAutomation);
-		Action* action = actionLogger.getNewAction(ActionType::AUTOMATION_DELETE);
+		::Action* action = actionLogger.getNewAction(ActionType::AUTOMATION_DELETE);
 		modelStackWithParam->autoParam->deleteAutomation(action, modelStackWithParam);
 
 		display->displayPopup(l10n::get(l10n::String::STRING_FOR_AUTOMATION_DELETED));
