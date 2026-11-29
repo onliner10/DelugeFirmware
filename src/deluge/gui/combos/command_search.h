@@ -133,6 +133,7 @@ private:
 	std::array<Result, kNumRecent> recent_{}; // Most recently run first
 
 	Level level_ = Level::TOPICS;
+	bool searching_ = false;                    // Text was typed when last shown
 	std::array<Category, kNumTopics> topics_{}; // Category::NONE: recently used
 	std::array<uint16_t, kNumTopics> topicCounts_{};
 	size_t numTopics_ = 0;

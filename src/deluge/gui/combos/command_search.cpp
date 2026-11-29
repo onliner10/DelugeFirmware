@@ -97,7 +97,7 @@ bool startsWithAtOneTypo(std::string_view text, size_t pos, std::string_view tok
 }
 
 /// How well one typed word matches: 0 best ... 5 worst, -1 no match
-int32_t tokenScore(std::string_view name, std::string_view keywords, std::string_view token) {
+int32_t tokenScore(std::string_view name, std::string_view keywords, std::string_view token, bool typos) {
 	if (startsWithAt(name, 0, token)) {
 		return 0;
 	}
@@ -126,7 +126,7 @@ int32_t tokenScore(std::string_view name, std::string_view keywords, std::string
 		return 4; // Inside a keyword: "sample" finds "resample"
 	}
 	// A typo, in words long enough that one wrong letter still says which word was meant
-	if (token.size() >= 4) {
+	if (typos && token.size() >= 4) {
 		for (std::string_view text : {name, keywords}) {
 			for (size_t pos = 0; pos < text.size(); pos++) {
 				if (isWordStart(text, pos) && startsWithAtOneTypo(text, pos, token)) {
@@ -139,7 +139,7 @@ int32_t tokenScore(std::string_view name, std::string_view keywords, std::string
 }
 
 /// Every typed word has to match somewhere; the total says how well. -1: no match.
-int32_t matchScore(std::string_view name, std::string_view keywords, std::string_view query) {
+int32_t matchScore(std::string_view name, std::string_view keywords, std::string_view query, bool typos) {
 	int32_t total = 0;
 	size_t start = 0;
 	while (start < query.size()) {
@@ -148,7 +148,7 @@ int32_t matchScore(std::string_view name, std::string_view keywords, std::string
 			end = query.size();
 		}
 		if (end > start) {
-			int32_t score = tokenScore(name, keywords, query.substr(start, end - start));
+			int32_t score = tokenScore(name, keywords, query.substr(start, end - start), typos);
 			if (score < 0) {
 				return -1;
 			}
@@ -403,6 +403,7 @@ bool CommandSearchUI::opened() {
 	collectCandidates();
 	level_ = Level::TOPICS;
 	topic_ = 0;
+	searching_ = false;
 	buildTopics(); // Nothing typed yet
 	drawKeys();
 	renderUIsForOled();
@@ -641,14 +642,20 @@ void CommandSearchUI::search() {
 	numResults_ = 0;
 	selected_ = 0;
 
-	for (size_t i = 0; i < numCandidates_; i++) {
-		Candidate const& candidate = candidates_[i];
-		int32_t score = matchScore(candidate.name, candidate.keywords, query);
-		if (score >= 0) {
-			// What works here first, then what doesn't now, then other views' - however well those match
-			score += candidate.where == Where::HERE ? 0 : candidate.where == Where::NOT_NOW ? 100 : 200;
-			scores_[i] = score;
-			results_[numResults_++] = static_cast<uint16_t>(i);
+	// Typos only when nothing matches as typed: checking every word for one is most of the time a search takes
+	for (bool typos : {false, true}) {
+		for (size_t i = 0; i < numCandidates_; i++) {
+			Candidate const& candidate = candidates_[i];
+			int32_t score = matchScore(candidate.name, candidate.keywords, query, typos);
+			if (score >= 0) {
+				// What works here first, then what doesn't now, then other views' - however well those match
+				score += candidate.where == Where::HERE ? 0 : candidate.where == Where::NOT_NOW ? 100 : 200;
+				scores_[i] = score;
+				results_[numResults_++] = static_cast<uint16_t>(i);
+			}
+		}
+		if (numResults_ > 0) {
+			break;
 		}
 	}
 
@@ -835,14 +842,15 @@ void CommandSearchUI::goBack() {
 }
 
 void CommandSearchUI::displayText(bool blinkImmediately) {
-	// The text changed. Emptied: back to the topics.
-	if (browsing()) {
+	// The text may have changed. Just emptied: back to the topics. Still empty: stay where the browsing was.
+	if (!browsing()) {
+		search();
+	}
+	else if (searching_) {
 		level_ = Level::TOPICS;
 		buildTopics();
 	}
-	else {
-		search();
-	}
+	searching_ = !browsing();
 	if (display->haveOLED()) {
 		renderUIsForOled();
 	}
