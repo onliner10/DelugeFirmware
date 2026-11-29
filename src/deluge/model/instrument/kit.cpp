@@ -383,9 +383,13 @@ Error Kit::loadAllAudioFiles(bool mayActuallyReadFiles) {
 			error = Error::ABORTED_BY_USER;
 			goto getOut;
 		}
-		error = thisDrum->loadAllSamples(mayActuallyReadFiles);
-		if (error != Error::NONE) {
+		Error drumError = thisDrum->loadAllSamples(mayActuallyReadFiles);
+		if (drumError == Error::ABORTED_BY_USER) {
+			error = drumError;
 			goto getOut;
+		}
+		if (error == Error::NONE) {
+			error = drumError; // Out of RAM for some of its samples: still load the other drums
 		}
 	}
 

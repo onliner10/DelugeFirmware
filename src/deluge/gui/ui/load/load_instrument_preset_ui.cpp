@@ -985,6 +985,12 @@ giveUsedError:
 
 	display->removeLoadingAnimation();
 
+	// Out of RAM for some samples: keep the preset (those stay silent), as before, but say so
+	if (error == Error::INSUFFICIENT_RAM) {
+		display->displayError(error);
+		error = Error::NONE;
+	}
+
 	// If error, most likely because user interrupted sample loading process...
 	if (error != Error::NONE) {
 		// Probably need to do some cleaning up of the new Instrument
@@ -1114,6 +1120,10 @@ Error LoadInstrumentPresetUI::performLoadSynthToKit() {
 	display->displayLoadingAnimationText("Loading", false, true);
 	// If that's aborted (select knob turned) or fails, leave the row as it was, as performLoad() does
 	error = newDrum->loadAllSamples(true);
+	bool someSamplesDidntFit = error == Error::INSUFFICIENT_RAM; // Keep the drum; those stay silent
+	if (someSamplesDidntFit) {
+		error = Error::NONE;
+	}
 
 	newDrum->drumName = enteredText.get();
 	newDrum->path.set(&currentDir);
@@ -1183,6 +1193,9 @@ Error LoadInstrumentPresetUI::performLoadSynthToKit() {
 	view.setActiveModControllableTimelineCounter(instrumentClipToLoadFor);
 
 	display->removeLoadingAnimation();
+	if (someSamplesDidntFit) {
+		display->displayError(Error::INSUFFICIENT_RAM);
+	}
 	return Error::NONE;
 }
 // Previously called "exitAndResetInstrumentToInitial()". Does just that.

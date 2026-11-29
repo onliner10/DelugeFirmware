@@ -112,6 +112,7 @@ void Source::detachAllAudioFiles() {
 }
 
 Error Source::loadAllSamples(bool mayActuallyReadFiles) {
+	Error firstError = Error::NONE;
 	for (int32_t e = 0; e < ranges.getNumElements(); e++) {
 		AudioEngine::logAction("Source::loadAllSamples");
 		if (!(e & 3)) { // 3 works, 7 occasionally drops voices - for multisampled synths
@@ -120,14 +121,19 @@ Error Source::loadAllSamples(bool mayActuallyReadFiles) {
 		if (mayActuallyReadFiles && shouldAbortLoading()) {
 			return Error::ABORTED_BY_USER;
 		}
-		ranges.getElement(e)->getAudioFileHolder()->loadFile(sampleControls.isCurrentlyReversed(), false,
-		                                                     mayActuallyReadFiles, CLUSTER_ENQUEUE, nullptr, true);
+		Error error = ranges.getElement(e)->getAudioFileHolder()->loadFile(
+		    sampleControls.isCurrentlyReversed(), false, mayActuallyReadFiles, CLUSTER_ENQUEUE, nullptr, true);
+		// Keep going so the other zones load, but say so at the end: that zone stays silent. (A sample that's just
+		// missing from the card isn't an error here, as before)
+		if (error == Error::INSUFFICIENT_RAM && firstError == Error::NONE) {
+			firstError = error;
+		}
 	}
 
 	if (mayActuallyReadFiles) {
 		lazyPending = false; // Every zone's been loaded, or tried
 	}
-	return Error::NONE;
+	return firstError;
 }
 
 // Multisamples with at least this many zones get loaded lazily when previewing presets
