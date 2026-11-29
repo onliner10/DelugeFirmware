@@ -21,18 +21,45 @@ everything between the two.
 - The selection stays when you let go of `LEARN`, and scrolls with the song. Later, `LEARN` + a pad outside it extends
   it to that pad, and `LEARN` + a pad inside it moves the nearer edge there. To select more than fits on the screen,
   scroll or zoom out in between.
-- The OLED shows the selected bars (or the part's name) and what you can do with it. On the pads, everything outside
-  it is dimmed and its empty pads light up grey.
-- A tap on `LEARN` alone, or on a pad outside the selection, ends it, and so does going to Song view. Visiting a clip
-  doesn't.
+- The OLED shows the selected bars (or the part's name), how to get to its actions and how to get out. On the pads,
+  everything outside it is dimmed and its empty pads light up grey.
+- To end it: `BACK` right after making it (the screen says `Back: deselect`), a tap on `LEARN` alone, or `Deselect`
+  in its menu. Going to Song view ends it too; visiting a clip doesn't. Once you've done something since making it,
+  `BACK` undoes that instead (the screen says `Back: undo`).
+- Pads keep working while it's there. A tap on a clip inside it opens the clip (the selection is still there when you
+  come back), and pads outside it do what they always do.
 
-## Cutting, adding a gap, clearing
+## What to do with it: the Select menu
 
-With a selection:
+With a selection, press `SELECT`: a menu of what can be done with it. Turn `SELECT` to pick, press it to do it, `BACK`
+to leave the menu (the selection stays).
 
-- `SHIFT` + `SAVE`, or `SHIFT` + turn `◀︎▶︎` left: cuts the selected time out, and the rest of the song closes up behind it.
-- `SHIFT` + turn `◀︎▶︎` right: inserts that much empty time where the selection is, once per detent.
-- Hold `◀︎▶︎` + `BACK`: clears what's in the selection and leaves the gap.
+- `Cut out`: removes the selected time, and the rest of the song closes up behind it.
+- `Clear`: empties the selection and leaves the gap.
+- `Insert gap`: inserts that much empty time where the selection starts.
+- `Duplicate`: puts a copy right after it, and selects the copy, so pressing it again repeats it again.
+- `Loop` / `Stop looping`: see [Looping](#looping-the-selection).
+- `Name as part` / `Rename part`: see [Parts](#parts).
+- `Next part` / `Previous part` (once there are parts): selects the part after or before it.
+- `Deselect`.
+- `New version B` / `Use version A` (or B) / `Delete ver. B`: see [Arrangement versions](#arrangement-versions-a-and-b).
+
+Cut out, clear and insert gap end the selection, since what it selected is gone or moved. A popup says what happened
+where ("Cut out bars 3-4"), and the place lights up on the pads for a second. Undo (`BACK`) brings back both the time and
+the selection.
+
+Shortcuts: `SHIFT` + `SAVE` cuts out, hold `◀︎▶︎` + `BACK` clears. While the selection is there, `SELECT` opens this menu
+instead of the Song FX menu.
+
+## Adding or removing time a column at a time
+
+Hold `SHIFT`: the column where time goes in or out lights up, and the OLED says where it is. It's the start of the
+selection, or without a selection the left edge of the screen. Then, still holding `SHIFT`, turn `◀︎▶︎`:
+
+- right: adds an empty column there, once per detent. What's after it, the selection included, moves along.
+- left: removes that column, once per detent. With a selection, that's its first column.
+
+A popup says what was added or removed where, and undo takes it back (with a selection, one detent at a time).
 
 Clip instances crossing an edge of the selection are cut exactly at that edge, so everything keeps sounding the way it
 did. When a piece of an instance now starts in the middle of its clip's loop, it gets its own white copy of the clip
@@ -53,13 +80,15 @@ Hold a pad inside the selection, then:
   Pressing the pad just after the selection repeats it.
 
 The selection follows what you moved or copied, so you can keep going: while you still hold the pad, every further pad
-moves (or with `SHIFT`, copies) it again. Scroll with `◀︎▶︎` while holding the pad to move it further than the screen.
+moves (or with `SHIFT`, copies) it again. For a place off the screen, scroll there first and select from there with
+`LEARN` + pads, or move it a screen at a time.
 
 Song automation moves with the time, and so do the [parts](#parts) in it - a copy of a part is another part with the same
 name. Instances cut by the move are cut exactly at the selection's edges, like when cutting. Whole white instances that
 move keep their clip; copies of white instances get their own.
 
-A held pad let go without pressing anything ends the selection, like any other pad.
+A held pad let go without pressing anything opens the clip under it, like a tap. Undo brings back the selection a move
+or copy started from.
 
 <Aside type="caution">
   Moving, copying, cutting and inserting are refused while playing. Stop, edit, then play again.
@@ -82,9 +111,10 @@ Looping only works on the internal clock and when not recording.
 
 A part is a named stretch of the song: "Intro", "Verse", "Chorus". Parts are saved with the song.
 
-- **Name the selection:** hold `LEARN` and press `SELECT`, then let go of `LEARN`. Type a name (it suggests "Part 1",
+- **Name the selection:** `Name as part` in the selection's `SELECT` menu, or hold `LEARN` and press `SELECT`, then let
+  go of `LEARN`. Type a name (it suggests "Part 1",
   "Part 2"...) and press `SELECT`. If the selection already is a part, this renames it. An empty name deletes it.
-- **Jump between parts:** hold `LEARN` and turn `SELECT`. The next or previous part gets selected, and the screen scrolls
+- **Jump between parts:** `Next part` / `Previous part` in the selection's menu, or hold `LEARN` and turn `SELECT`. The next or previous part gets selected, and the screen scrolls
   to it. From there it's a normal selection: cut it, move it, copy it or loop it.
 - **See them:** while `LEARN` is held, the empty pads light up in each part's colour.
 - **Where you are:** while playing, the top left of the OLED shows the name of the part playing (instead of the bar),
@@ -101,6 +131,7 @@ Keep the arrangement you have as it is and try something else, then compare.
   carry on working on **B** - at first an exact copy. After that, the same press switches between A and B. It works
   while playing too: the other version takes over from the same position, so you can hear both back to back.
 - **Learn + `SHIFT` + `SONG`:** deletes the version you're not working on.
+- With a selection, the same is in its `SELECT` menu: `New version B`, `Use version A` / `B`, `Delete ver.`.
 
 The OLED shows `Arr. A` or `Arr. B` at the top left (and the letter in front of the position while playing).
 

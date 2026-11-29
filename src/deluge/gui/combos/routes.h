@@ -47,9 +47,12 @@ inline constexpr Route SelectPushed{rbtn::SELECT_ENC};   // Gold knob + turn sel
 inline constexpr Route YPushed{rbtn::Y_ENC};
 inline constexpr Route XPushed{rbtn::X_ENC};             // Arranger: no auto-scroll back while <> is pushed
 inline constexpr Route RecordArmingPending{rbtn::RECORD};  // Record held before its arming mode started: arm the pad
-inline constexpr Route TrackTypePreset{rbtn::LOAD};
+inline constexpr Route TrackTypePreset{rbtn::LOAD};      // Arranger: audition + LOAD + kit / MIDI / CV, like TrackPreset
 inline constexpr Route ClipTypePreset{rbtn::LOAD};       // Song view: clip + LOAD + kit / MIDI / CV, like ClipPreset
-inline constexpr Route NoNewClipWhileRecord{rbtn::RECORD}; // Song view: an empty pad with Record held makes no clip      // Arranger: audition + LOAD + kit / MIDI / CV, like TrackPreset             // Shift + turn <> edits the length, unless ^v is pushed
+inline constexpr Route NoNewClipWhileRecord{rbtn::RECORD}; // Song view: an empty pad with Record held makes no clip
+inline constexpr Route ShiftMarker{rbtn::SHIFT};          // Arranger: Shift held lights the column where <> adds / removes time
+inline constexpr Route BackUndoesWithShift{rbtn::SHIFT};  // Arranger: Back with Shift or <> pushed undoes, never deselects
+inline constexpr Route BackUndoesWithX{rbtn::X_ENC};
 inline constexpr Route ShiftContentsWithClip{rbtn::CLIP_VIEW}; // Push <> + CLIP + turn <>: shift contents, like push ^v
 
 // Presses that aren't actions of their own

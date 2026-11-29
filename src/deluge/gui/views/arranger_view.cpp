@@ -139,6 +139,8 @@ PLACE_SDRAM_RODATA constexpr deluge::gui::combos::Gesture const* kGestures[] = {
     &deluge::gui::combos::gesture::arranger::NamePart,
     &deluge::gui::combos::gesture::arranger::SwitchVersion,
     &deluge::gui::combos::gesture::arranger::DeleteVersion,
+    &deluge::gui::combos::gesture::arranger::SelectionActions,
+    &deluge::gui::combos::gesture::arranger::DeselectTime,
 };
 } // namespace
 
@@ -174,6 +176,9 @@ void ArrangerView::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas)
 	else if (currentUIMode == UI_MODE_HOLDING_ARRANGEMENT_ROW_AUDITION) {
 		Output* output = outputsOnScreen[yPressedEffective];
 		view.displayOutputName(output);
+	}
+	else if (shiftMarkerShown && currentUIMode == UI_MODE_NONE) {
+		renderShiftMarkerOLED(canvas);
 	}
 	else if (timeSelectionActive && (currentUIMode == UI_MODE_NONE || currentUIMode == UI_MODE_MIDI_LEARN)) {
 		renderTimeSelectionOLED(canvas);
@@ -366,6 +371,26 @@ ActionResult ArrangerView::handleButton(deluge::gui::combos::ButtonInput const& 
 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 		}
 		if (partsSelectButton()) {
+			return ActionResult::DEALT_WITH;
+		}
+	}
+
+	// Back with a selection just made ends it (after that, Back undoes as always)
+	if (in.is(gesture::arranger::DeselectTime) && on && timeSelectionActive) {
+		if (inCardRoutine) {
+			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+		}
+		if (timeSelectionBackButton()) {
+			return ActionResult::DEALT_WITH;
+		}
+	}
+
+	// Select with a selection opens what can be done with it
+	if (in.is(gesture::arranger::SelectionActions) && on && timeSelectionActive && !held(route::Shift)) {
+		if (inCardRoutine) {
+			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+		}
+		if (timeSelectionSelectButton()) {
 			return ActionResult::DEALT_WITH;
 		}
 	}
@@ -1592,6 +1617,20 @@ void ArrangerView::interactWithClipInstance(Output* output, int32_t yDisplay, Cl
 	view.setActiveModControllableTimelineCounter(clip);
 }
 
+// While a pad is held, the arranger keeps the pressed ClipInstance by index (pressedClipInstanceIndex) and by pointer
+// (lastInteractedClipInstance). Arrangement recording starting (playback started while the pad is held) inserts a
+// ClipInstance into the same array, which shifts the ones after it and can move the whole array.
+void ArrangerView::clipInstanceInsertedElsewhere(Output* output, int32_t index) {
+	if (output == pressedClipInstanceOutput && pressedClipInstanceIndex >= index) {
+		pressedClipInstanceIndex++;
+	}
+	if (lastInteractedClipInstance && output == currentSong->getOutputFromIndex(lastInteractedOutputIndex)) {
+		ClipInstance* clipInstance =
+		    output->clipInstances.getElement(output->clipInstances.search(lastInteractedPos, GREATER_OR_EQUAL));
+		lastInteractedClipInstance = (clipInstance && clipInstance->pos == lastInteractedPos) ? clipInstance : nullptr;
+	}
+}
+
 void ArrangerView::rememberInteractionWithClipInstance(int32_t yDisplay, ClipInstance* clipInstance) {
 	lastInteractedOutputIndex = yDisplay + currentSong->arrangementYScroll;
 	lastInteractedPos = clipInstance->pos;
@@ -1730,6 +1769,11 @@ void ArrangerView::cloneClipInstanceToWhite(Output* output, int32_t x, int32_t y
 				recordEditPadPress(output, clipInstance, x, y, xScroll);
 				// Every instance of this clip changes colour
 				uiNeedsRendering(this);
+				// Shift + pad does the opposite on a white clip than on a section one: say which happened
+				char buffer[40];
+				snprintf(buffer, sizeof(buffer), display->haveOLED() ? "White clip is now section %d" : "SEC%d",
+				         static_cast<int>(oldClip->section) + 1);
+				display->displayPopup(buffer);
 			}
 			return;
 		}
@@ -1748,6 +1792,7 @@ void ArrangerView::cloneClipInstanceToWhite(Output* output, int32_t x, int32_t y
 			else {
 				recordEditPadPress(output, clipInstance, x, y, xScroll);
 				uiNeedsRendering(this, 1 << y, 0);
+				display->displayPopup(display->haveOLED() ? "Made unique (white clip)" : "UNIQ");
 			}
 		}
 	}
@@ -1778,6 +1823,9 @@ void ArrangerView::createNewClipInstance(Output* output, int32_t x, int32_t y, i
 				// To the right is allowed
 				else {
 					clipInstance = createClipInstance(output, y, squareStart);
+					if (!clipInstance) {
+						return; // Out of memory (createClipInstance() has shown the error)
+					}
 				}
 			}
 		}
@@ -1801,6 +1849,10 @@ void ArrangerView::createNewClipInstance(Output* output, int32_t x, int32_t y, i
 	// Or, if no ClipInstance anywhere to the left, make a new one
 	else {
 		clipInstance = createClipInstance(output, y, squareStart);
+	}
+
+	if (!clipInstance) {
+		return; // createClipInstance() ran out of memory (and has shown the error)
 	}
 
 	recordEditPadPress(output, clipInstance, x, y, xScroll);
@@ -2675,6 +2727,13 @@ itsInvalid:
 
 	// Or if it has...
 	else {
+		// The ClipInstance is taken out of its old place before it's inserted in the new one, so make sure that insert
+		// can't fail first (and don't let the delete give memory back, in case it's the same array)
+		if (!newOutputToDragInto->clipInstances.ensureEnoughSpaceAllocated(1)) {
+			display->displayError(Error::INSUFFICIENT_RAM);
+			goto itsInvalid;
+		}
+
 		if (action) {
 			action->recordClipInstanceExistenceChange(pressedClipInstanceOutput, clipInstance,
 			                                          ExistenceChangeType::DELETE);
@@ -3339,7 +3398,7 @@ ActionResult ArrangerView::horizontalEncoderAction(int32_t offset) {
 	else if (deluge::gui::combos::kTurnX.is(deluge::gui::combos::gesture::arranger::SelectionTime)
 	         && timeSelectionActive) {
 		if (isNoUIModeActive()) {
-			editSelectedTime((offset > 0) ? TimeEdit::INSERT : TimeEdit::CUT);
+			nudgeTimeAtSelection(offset);
 		}
 	}
 
@@ -3375,6 +3434,13 @@ ActionResult ArrangerView::horizontalEncoderAction(int32_t offset) {
 				shiftAutomationHorizontally(offset, scroll_amount, action);
 
 				shiftClipsHorizontally(offset, scroll_amount, action);
+
+				// Say what happened where: the marker shows the column while Shift is held
+				{
+					int32_t pos = currentSong->xScroll[NAVIGATION_ARRANGEMENT];
+					int32_t amount = (scroll_amount >= 0) ? scroll_amount : -scroll_amount;
+					popupTimeEdit((scroll_amount >= 0) ? "Added empty" : "Removed", pos, pos + amount);
+				}
 
 				// Parts follow the inserted or deleted time
 				if (currentSong->arrangerParts.size() > 0) {
@@ -3719,6 +3785,7 @@ void ArrangerView::graphicsRoutine() {
 	UI* ui = getCurrentUI();
 
 	clipPreviewRoutine();
+	timeSelectionGraphicsRoutine();
 
 	sessionView.potentiallyUpdateCompressorLEDs();
 
@@ -3799,8 +3866,8 @@ void ArrangerView::graphicsRoutine() {
 				if (arrangement.hasPlaybackActive() && currentUIMode != UI_MODE_EXPLODE_ANIMATION
 				    && currentUIMode != UI_MODE_IMPLODE_ANIMATION) {
 
-					// If linear recording to this Output, re-render it
-					if (output->recordingInArrangement) {
+					// If linear recording to this Output, re-render it (rows above or below the outputs have none)
+					if (output && output->recordingInArrangement) {
 						uiNeedsRendering(ui, (1 << yDisplay), 0);
 					}
 				}

@@ -416,7 +416,7 @@ PLACE_SDRAM_RODATA constexpr ButtonGesture ExportMixdown{{.hold = gbtn::SAVE, .i
 PLACE_SDRAM_RODATA constexpr ButtonGesture RecordArming{{.input = gbtn::RECORD, .action = Action::HOLD, .name = l10n::String::STRING_FOR_GESTURE_RECORD_ARMING, .category = Category::RECORD, .keywords = "arm"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture DeleteTrack{{.hold = pad::AUDITION, .input = gbtn::SAVE, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_DELETE_TRACK, .category = Category::ARRANGER, .keywords = "remove"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture TrackToAudio{{.hold = pad::AUDITION, .input = gbtn::SELECT_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_CONVERT_TRACK_TO_AUDIO, .category = Category::ARRANGER}};
-PLACE_SDRAM_RODATA constexpr ButtonGesture SongFx{{.input = gbtn::SELECT_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SONG_FX_MENU, .category = Category::SOUND, .keywords = "master global"}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture SongFx{{.input = gbtn::SELECT_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SONG_FX_MENU, .category = Category::SOUND, .applies = applies_notimeselection, .keywords = "master global"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture TrackType{{.hold = pad::AUDITION, .input = gbtn::SYNTH, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_CHANGE_TRACK_TYPE, .category = Category::SOUND, .keywords = "kit midi cv"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture TrackPreset{{.hold = pad::AUDITION, .hold2 = gbtn::LOAD, .input = gbtn::SYNTH, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_LOAD_PRESET_INTO_TRACK, .category = Category::SOUND, .keywords = "kit"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture ClearArrangement{{.hold = gbtn::X_ENC, .input = gbtn::BACK, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_CLEAR_ARRANGEMENT, .category = Category::ARRANGER, .applies = applies_notimeselection, .keywords = "delete"}};
@@ -449,6 +449,8 @@ PLACE_SDRAM_RODATA constexpr TurnGesture SelectPart{{.hold = gbtn::LEARN, .input
 PLACE_SDRAM_RODATA constexpr ButtonGesture NamePart{{.hold = gbtn::LEARN, .input = gbtn::SELECT_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_NAME_PART, .category = Category::ARRANGER, .keywords = "section verse chorus marker label rename delete"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture SwitchVersion{{.hold = gbtn::LEARN, .input = gbtn::SESSION_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SWITCH_ARRANGEMENT_VERSION, .category = Category::ARRANGER, .keywords = "version alternative compare ab b copy try experiment"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture DeleteVersion{{.hold = gbtn::LEARN, .hold2 = gbtn::SHIFT, .input = gbtn::SESSION_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_DELETE_ARRANGEMENT_VERSION, .category = Category::ARRANGER, .keywords = "version alternative ab b forget remove"}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture SelectionActions{{.input = gbtn::SELECT_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SELECTION_ACTIONS, .category = Category::ARRANGER, .applies = applies_timeselection, .keywords = "menu cut clear gap duplicate loop name part deselect"}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture DeselectTime{{.input = gbtn::BACK, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_DESELECT_TIME, .category = Category::ARRANGER, .applies = applies_timeselection, .keywords = "end selection done exit"}};
 } // namespace arranger
 namespace performance {
 PLACE_SDRAM_RODATA constexpr ButtonGesture EnterClip{{.input = gbtn::CLIP_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_ENTER_CLIP, .category = Category::VIEWS, .keywords = "edit"}};
@@ -740,6 +742,8 @@ constexpr Gesture const* kAll[] = {
     &arranger::NamePart,
     &arranger::SwitchVersion,
     &arranger::DeleteVersion,
+    &arranger::SelectionActions,
+    &arranger::DeselectTime,
 };
 static_assert(isValidGestureTable(kAll));
 
