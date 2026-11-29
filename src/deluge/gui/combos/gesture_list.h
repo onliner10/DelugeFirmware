@@ -353,6 +353,8 @@ extern Gesture const LoopTime;
 extern Gesture const OpenClipInLoop;
 extern Gesture const SelectPart;
 extern Gesture const NamePart;
+extern Gesture const SwitchVersion;
+extern Gesture const DeleteVersion;
 } // namespace arranger
 
 } // namespace deluge::gui::combos::gesture

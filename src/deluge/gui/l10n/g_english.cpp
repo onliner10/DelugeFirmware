@@ -1382,6 +1382,8 @@ PLACE_SDRAM_DATA Language english{
         {STRING_FOR_GESTURE_OPEN_CLIP_IN_LOOP, "Open clip, keep looping"},
         {STRING_FOR_GESTURE_SELECT_PART, "Select next / previous part"},
         {STRING_FOR_GESTURE_NAME_PART, "Name selection as a part"},
+        {STRING_FOR_GESTURE_SWITCH_ARRANGEMENT_VERSION, "Switch arrangement A / B"},
+        {STRING_FOR_GESTURE_DELETE_ARRANGEMENT_VERSION, "Delete other arrangement"},
         {STRING_FOR_COMMAND_SEARCH_HINT, "type to search"},
         {STRING_FOR_COMMAND_SEARCH_NO_MATCH, "No match"},
     },

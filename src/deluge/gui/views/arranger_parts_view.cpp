@@ -21,6 +21,16 @@
 //   Learn + turn Select     selects the next / previous part, scrolling to it
 //   Learn held              shows the parts on the empty pads, each in its own colour
 //
+// Arrangement versions A and B:
+//
+//   Learn + Song            the first time, keeps the arrangement as it is as A and carries on as B; after that,
+//                           switches between A and B (also while playing: the other version picks up where it is)
+//   Learn + Shift + Song    deletes the version not being worked on
+//
+// A version is where every clip instance is, the parts and the song-level automation. The clips are shared: editing a
+// clip's content shows in both. A switch is an undo step; deleting the other version can't be undone and clears the
+// undo history.
+//
 // A selected part is an ordinary time selection, so it can be cut, moved, copied and looped like one. Parts follow
 // every time edit: cutting time shortens or removes them, inserting time inside one makes it longer, and moving or
 // copying time takes the parts in it along (a copy of a part is a part with the same name).
@@ -29,12 +39,18 @@
 #include "gui/combos/gesture_list.h"
 #include "gui/ui/rename/rename_arranger_part_ui.h"
 #include "gui/views/arranger_view.h"
+#include "gui/views/view.h"
 #include "hid/buttons.h"
 #include "hid/display/display.h"
+#include "memory/general_memory_allocator.h"
 #include "model/action/action.h"
+#include "model/action/action_logger.h"
 #include "model/song/song.h"
 #include "playback/mode/arrangement.h"
+#include "playback/playback_handler.h"
 #include <algorithm>
+#include <cstdio>
+#include <new>
 
 // Learn + turn Select: steps through the parts. Returns whether it took the turn.
 bool ArrangerView::partsSelectEncoder(int8_t offset) {
@@ -225,5 +241,73 @@ bool ArrangerView::remapParts(TimePiece const* pieces, int32_t numPieces, bool a
 		result.normalise();
 		currentSong->arrangerParts = result;
 	}
+	return true;
+}
+
+// Learn + Song: switch arrangement versions (Shift: delete the other one). Returns whether it took the press.
+bool ArrangerView::versionSongButton() {
+	if (currentUIMode != UI_MODE_MIDI_LEARN || !Buttons::isButtonPressed(deluge::hid::button::LEARN)
+	    || getCurrentUI() != this) {
+		return false;
+	}
+	timeSelectionGesture.used = true;
+	ArrangementVersion& version = currentSong->arrangementVersion;
+	bool oled = display->haveOLED();
+
+	if (Buttons::isShiftButtonPressed()) {
+		deluge::gui::combos::used(deluge::gui::combos::gesture::arranger::DeleteVersion);
+		if (!version.exists()) {
+			display->displayPopup(oled ? "No other version" : "NONE");
+			return true;
+		}
+		char other = (version.liveLetter() == 'A') ? 'B' : 'A';
+		version.forget(currentSong);
+		char buffer[32];
+		snprintf(buffer, sizeof(buffer), oled ? "Version %c deleted" : "DEL %c", other);
+		display->displayPopup(buffer);
+		uiNeedsRendering(this, 0xFFFFFFFF, 0);
+		renderDisplay();
+		return true;
+	}
+
+	deluge::gui::combos::used(deluge::gui::combos::gesture::arranger::SwitchVersion);
+	if (playbackHandler.recording != RecordingMode::OFF) {
+		display->displayPopup(oled ? "Stop recording first" : "REC");
+		return true;
+	}
+	if (!version.exists()) {
+		if (!version.storeCopyOf(currentSong)) {
+			display->displayError(Error::INSUFFICIENT_RAM);
+			return true;
+		}
+		display->displayPopup(oled ? "Now on B, A kept" : "B");
+		uiNeedsRendering(this, 0xFFFFFFFF, 0);
+		renderDisplay();
+		return true;
+	}
+
+	Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
+	// Nothing may keep pointing into the instance arrays about to change
+	lastInteractedClipInstance = nullptr;
+	view.setActiveModControllableTimelineCounter(currentSong);
+	if (!version.swapWith(currentSong)) {
+		display->displayError(Error::INSUFFICIENT_RAM);
+		return true;
+	}
+	void* memory =
+	    (action != nullptr) ? GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceArrangementSwap)) : nullptr;
+	if (memory != nullptr) {
+		action->addConsequence(new (memory) ConsequenceArrangementSwap());
+	}
+	else {
+		actionLogger.deleteAllLogs(UndoBarrier::LOW_MEMORY); // Earlier steps were for the other version
+	}
+	actionLogger.closeAction(ActionType::CLIP_INSTANCE_EDIT);
+
+	char buffer[24];
+	snprintf(buffer, sizeof(buffer), oled ? "Arrangement %c" : "ARR %c", version.liveLetter());
+	display->displayPopup(buffer);
+	uiNeedsRendering(this, 0xFFFFFFFF, 0);
+	renderDisplay();
 	return true;
 }

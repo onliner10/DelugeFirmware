@@ -187,6 +187,7 @@ private:
 	void renderParts(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth]);
 	char const* selectedPartName();
 	bool remapParts(TimePiece const* pieces, int32_t numPieces, bool apply, Action* action);
+	bool versionSongButton();
 	bool pendingPartName = false; // Learn + Select pressed: open the name editor when Learn is let go
 	void toggleSelectionLoop();
 	bool moveSelectedTime(int32_t padPos, bool copy);

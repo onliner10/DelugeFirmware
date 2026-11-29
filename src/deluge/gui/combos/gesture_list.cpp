@@ -447,6 +447,8 @@ PLACE_SDRAM_RODATA constexpr Gesture LoopTime{.hold = pad::CLIP, .input = gbtn::
 PLACE_SDRAM_RODATA constexpr Gesture OpenClipInLoop{.input = pad::CLIP, .action = Action::TAP, .name = l10n::String::STRING_FOR_GESTURE_OPEN_CLIP_IN_LOOP, .applies = applies_timeselection, .keywords = "enter edit focus selection loop"};
 PLACE_SDRAM_RODATA constexpr Gesture SelectPart{.hold = gbtn::LEARN, .input = gbtn::SELECT_ENC, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_SELECT_PART, .keywords = "section verse chorus intro structure marker jump"};
 PLACE_SDRAM_RODATA constexpr Gesture NamePart{.hold = gbtn::LEARN, .input = gbtn::SELECT_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_NAME_PART, .keywords = "section verse chorus marker label rename delete"};
+PLACE_SDRAM_RODATA constexpr Gesture SwitchVersion{.hold = gbtn::LEARN, .input = gbtn::SESSION_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SWITCH_ARRANGEMENT_VERSION, .keywords = "version alternative compare ab b copy try experiment"};
+PLACE_SDRAM_RODATA constexpr Gesture DeleteVersion{.hold = gbtn::LEARN, .hold2 = gbtn::SHIFT, .input = gbtn::SESSION_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_DELETE_ARRANGEMENT_VERSION, .keywords = "version alternative ab b forget remove"};
 } // namespace arranger
 // clang-format on
 
@@ -712,6 +714,8 @@ constexpr Gesture const* kAll[] = {
     &arranger::OpenClipInLoop,
     &arranger::SelectPart,
     &arranger::NamePart,
+    &arranger::SwitchVersion,
+    &arranger::DeleteVersion,
 };
 static_assert(isValidGestureTable(kAll));
 

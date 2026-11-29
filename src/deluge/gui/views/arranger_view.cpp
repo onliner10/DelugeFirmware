@@ -134,6 +134,8 @@ PLACE_SDRAM_RODATA constexpr deluge::gui::combos::Gesture const* kGestures[] = {
     &deluge::gui::combos::gesture::arranger::OpenClipInLoop,
     &deluge::gui::combos::gesture::arranger::SelectPart,
     &deluge::gui::combos::gesture::arranger::NamePart,
+    &deluge::gui::combos::gesture::arranger::SwitchVersion,
+    &deluge::gui::combos::gesture::arranger::DeleteVersion,
 };
 } // namespace
 
@@ -381,6 +383,16 @@ ActionResult ArrangerView::buttonAction(deluge::hid::Button b, bool on, bool inC
 			editSelectedTime(TimeEdit::CUT);
 		}
 		return ActionResult::DEALT_WITH;
+	}
+
+	// Learn + Song switches arrangement versions A and B
+	if (b == SESSION_VIEW && on && currentUIMode == UI_MODE_MIDI_LEARN) {
+		if (inCardRoutine) {
+			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+		}
+		if (versionSongButton()) {
+			return ActionResult::DEALT_WITH;
+		}
 	}
 
 	// Song button
@@ -676,6 +688,15 @@ void ArrangerView::deleteOutput() {
 
 	if (currentSong->getSessionClipWithOutput(output)) {
 		display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_TRACK_STILL_HAS_CLIPS_IN_SESSION));
+		return;
+	}
+
+	// The other arrangement version still plays it
+	if (currentSong->arrangementVersion.usesOutput(output)) {
+		char buffer[40];
+		char other = (currentSong->arrangementVersion.liveLetter() == 'A') ? 'B' : 'A';
+		snprintf(buffer, sizeof(buffer), display->haveOLED() ? "Track is used in arrangement %c" : "USED", other);
+		display->displayPopup(buffer);
 		return;
 	}
 
