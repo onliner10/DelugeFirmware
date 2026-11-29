@@ -153,8 +153,10 @@ void Source::ZonesPlaying::findZones() {
 }
 
 void Source::loadRange(int32_t e) {
-	ranges.getElement(e)->getAudioFileHolder()->loadFile(sampleControls.isCurrentlyReversed(), false, true,
-	                                                     CLUSTER_ENQUEUE, nullptr, true);
+	// A zone that fails to load just stays silent, as in loadAllSamples() - which loads it again the next time the
+	// Sound is fully loaded
+	(void)ranges.getElement(e)->getAudioFileHolder()->loadFile(sampleControls.isCurrentlyReversed(), false, true,
+	                                                           CLUSTER_ENQUEUE, nullptr, true);
 }
 
 Error Source::loadSamplesForNotes(std::span<const int16_t> notes) {
