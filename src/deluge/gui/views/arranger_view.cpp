@@ -315,6 +315,8 @@ Error ArrangerView::moveArrangementOnlyClipToSession(Clip* clip, int32_t session
 }
 
 void ArrangerView::goToSongView() {
+	clearTimeSelection(); // It lasts through a visit to a clip, not leaving the arranger
+	timeSelectionSong = nullptr;
 	currentSong->xScroll[NAVIGATION_CLIP] = currentSong->xScrollForReturnToSongView;
 	currentSong->xZoom[NAVIGATION_CLIP] = currentSong->xZoomForReturnToSongView;
 	changeRootUI(&sessionView);
