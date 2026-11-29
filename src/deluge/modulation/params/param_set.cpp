@@ -42,11 +42,17 @@ ParamSet::ParamSet(int32_t newObjectSize, ParamCollectionSummary* summary)
     : ParamCollection(newObjectSize, summary), numParams_(0), params(nullptr), topUintToRepParams(1) {
 }
 
-void ParamSet::beenCloned(bool copyAutomation, int32_t reverseDirectionWithLength) {
+Error ParamSet::beenCloned(bool copyAutomation, int32_t reverseDirectionWithLength) {
+	Error firstError = Error::NONE;
 	int32_t numParams = getNumParams();
 	for (int32_t p = 0; p < numParams; p++) {
-		params[p].beenCloned(copyAutomation, reverseDirectionWithLength);
+		// Carry on after an error: every param must own its (possibly empty) automation before this gets destructed
+		Error error = params[p].beenCloned(copyAutomation, reverseDirectionWithLength);
+		if (firstError == Error::NONE) {
+			firstError = error;
+		}
 	}
+	return firstError;
 }
 
 void ParamSet::copyOverridingFrom(ParamSet* otherParamSet) {
@@ -393,12 +399,12 @@ UnpatchedParamSet::UnpatchedParamSet(ParamCollectionSummary* summary) : ParamSet
 	topUintToRepParams = (numParams_ - 1) >> 5;
 }
 
-void UnpatchedParamSet::beenCloned(bool copyAutomation, int32_t reverseDirectionWithLength) {
+Error UnpatchedParamSet::beenCloned(bool copyAutomation, int32_t reverseDirectionWithLength) {
 	params = params_.data();
 	numParams_ = static_cast<int32_t>(params_.size());
 	topUintToRepParams = (numParams_ - 1) >> 5;
 
-	ParamSet::beenCloned(copyAutomation, reverseDirectionWithLength);
+	return ParamSet::beenCloned(copyAutomation, reverseDirectionWithLength);
 }
 
 bool UnpatchedParamSet::shouldInterpolateWithFloat(ModelStackWithParamId const* modelStack) {
@@ -474,12 +480,12 @@ PatchedParamSet::PatchedParamSet(ParamCollectionSummary* summary) : ParamSet(siz
 	topUintToRepParams = (numParams_ - 1) >> 5;
 }
 
-void PatchedParamSet::beenCloned(bool copyAutomation, int32_t reverseDirectionWithLength) {
+Error PatchedParamSet::beenCloned(bool copyAutomation, int32_t reverseDirectionWithLength) {
 	params = params_.data();
 	numParams_ = static_cast<int32_t>(params_.size());
 	topUintToRepParams = (numParams_ - 1) >> 5;
 
-	ParamSet::beenCloned(copyAutomation, reverseDirectionWithLength);
+	return ParamSet::beenCloned(copyAutomation, reverseDirectionWithLength);
 }
 
 void PatchedParamSet::notifyParamModifiedInSomeWay(ModelStackWithAutoParam const* modelStack, int32_t oldValue,
@@ -589,12 +595,12 @@ ExpressionParamSet::ExpressionParamSet(ParamCollectionSummary* summary, bool for
 	    forDrum ? bendRanges[BEND_RANGE_MAIN] : FlashStorage::defaultBendRange[BEND_RANGE_FINGER_LEVEL];
 }
 
-void ExpressionParamSet::beenCloned(bool copyAutomation, int32_t reverseDirectionWithLength) {
+Error ExpressionParamSet::beenCloned(bool copyAutomation, int32_t reverseDirectionWithLength) {
 	params = params_.data();
 	numParams_ = static_cast<int32_t>(params_.size());
 	topUintToRepParams = (numParams_ - 1) >> 5;
 
-	ParamSet::beenCloned(copyAutomation, reverseDirectionWithLength);
+	return ParamSet::beenCloned(copyAutomation, reverseDirectionWithLength);
 }
 
 void ExpressionParamSet::notifyParamModifiedInSomeWay(ModelStackWithAutoParam const* modelStack, int32_t oldValue,
