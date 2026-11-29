@@ -1739,9 +1739,13 @@ Error setPresetOrNextUnlaunchedOne(InstrumentClip* clip, OutputType outputType, 
 		display->displayLoadingAnimation();
 	}
 
-	newInstrument->loadAllAudioFiles(true);
+	Error loadError = newInstrument->loadAllAudioFiles(true);
 
 	display->removeWorkingAnimation();
+
+	if (loadError != Error::NONE) {
+		display->displayError(loadError); // Some samples didn't load. The Instrument is still usable, so carry on
+	}
 
 	if (copyDrumsFromClip) {
 		error = clip->setAudioInstrument(newInstrument, currentSong, true, nullptr); // Does a setupPatching()

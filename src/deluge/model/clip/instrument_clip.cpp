@@ -3788,7 +3788,10 @@ Instrument* InstrumentClip::changeOutputType(ModelStackWithTimelineCounter* mode
 		}
 
 		display->displayLoadingAnimationText("Loading");
-		newInstrument->loadAllAudioFiles(true);
+		Error loadError = newInstrument->loadAllAudioFiles(true);
+		if (loadError != Error::NONE) {
+			display->displayError(loadError); // Some samples didn't load. The Instrument is still usable, so carry on
+		}
 	}
 
 	shouldReplaceWholeInstrument = (canReplaceWholeInstrument && !instrumentAlreadyInSong);
