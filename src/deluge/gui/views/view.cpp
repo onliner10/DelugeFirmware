@@ -204,6 +204,7 @@ struct ViewShortcuts {
 };
 
 namespace {
+using deluge::gui::combos::Category;
 using deluge::gui::combos::Held;
 using deluge::gui::combos::kNoButton;
 using deluge::gui::combos::Shortcut;
@@ -212,12 +213,12 @@ using VS = ViewShortcuts;
 
 // clang-format off
 PLACE_SDRAM_RODATA constexpr Shortcut kViewShortcuts[] = {
-    {Held::SHIFT, deluge::hid::button::TAP_TEMPO,     kNoButton, STRING_FOR_SHORTCUT_METRONOME,         VS::tapTempoMode,        VS::toggleMetronome, "click tempo"},
-    {Held::SHIFT, deluge::hid::button::LOAD,          kNoButton, STRING_FOR_SHORTCUT_NEW_SONG,          VS::canNewSong,          VS::newSong, "clear empty"},
-    {Held::SHIFT, deluge::hid::button::BACK,          kNoButton, STRING_FOR_SHORTCUT_REDO,              nullptr,                 VS::redo, "undo"},
-    {Held::SHIFT, deluge::hid::button::SELECT_ENC,    kNoButton, STRING_FOR_SHORTCUT_SETTINGS,          VS::noUIMode,            VS::settings, "menu preferences"},
-    {Held::SHIFT, deluge::hid::button::MOD_ENCODER_0, kNoButton, STRING_FOR_SHORTCUT_DELETE_AUTOMATION, VS::haveModControllable, VS::deleteAutomation, "knob param clear"},
-    {Held::SHIFT, deluge::hid::button::MOD_ENCODER_1, kNoButton, STRING_FOR_SHORTCUT_DELETE_AUTOMATION, VS::haveModControllable, VS::deleteAutomation, "knob param clear"},
+    {Held::SHIFT, deluge::hid::button::TAP_TEMPO,     kNoButton, STRING_FOR_SHORTCUT_METRONOME, Category::PLAYBACK,         VS::tapTempoMode,        VS::toggleMetronome, "click tempo"},
+    {Held::SHIFT, deluge::hid::button::LOAD,          kNoButton, STRING_FOR_SHORTCUT_NEW_SONG, Category::FILES,          VS::canNewSong,          VS::newSong, "clear empty"},
+    {Held::SHIFT, deluge::hid::button::BACK,          kNoButton, STRING_FOR_SHORTCUT_REDO, Category::FILES,              nullptr,                 VS::redo, "undo"},
+    {Held::SHIFT, deluge::hid::button::SELECT_ENC,    kNoButton, STRING_FOR_SHORTCUT_SETTINGS, Category::SETTINGS,          VS::noUIMode,            VS::settings, "menu preferences"},
+    {Held::SHIFT, deluge::hid::button::MOD_ENCODER_0, kNoButton, STRING_FOR_SHORTCUT_DELETE_AUTOMATION, Category::AUTOMATION, VS::haveModControllable, VS::deleteAutomation, "knob param clear"},
+    {Held::SHIFT, deluge::hid::button::MOD_ENCODER_1, kNoButton, STRING_FOR_SHORTCUT_DELETE_AUTOMATION, Category::AUTOMATION, VS::haveModControllable, VS::deleteAutomation, "knob param clear"},
 };
 // clang-format on
 static_assert(deluge::gui::combos::isValidTable(kViewShortcuts));

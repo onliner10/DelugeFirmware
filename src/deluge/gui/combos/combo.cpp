@@ -143,6 +143,44 @@ std::string_view inputName(hid::Button input, Action action, char (&buffer)[24])
 	return {buffer, n};
 }
 
+l10n::String categoryName(Category category) {
+	using enum l10n::String;
+	switch (category) {
+	case Category::PLAYBACK:
+		return STRING_FOR_COMMAND_SEARCH_CAT_PLAYBACK;
+	case Category::NOTES:
+		return STRING_FOR_COMMAND_SEARCH_CAT_NOTES;
+	case Category::ROWS:
+		return STRING_FOR_COMMAND_SEARCH_CAT_ROWS;
+	case Category::SCALE:
+		return STRING_FOR_COMMAND_SEARCH_CAT_SCALE;
+	case Category::CLIP:
+		return STRING_FOR_COMMAND_SEARCH_CAT_CLIP;
+	case Category::SONG:
+		return STRING_FOR_COMMAND_SEARCH_CAT_SONG;
+	case Category::ARRANGER:
+		return STRING_FOR_COMMAND_SEARCH_CAT_ARRANGER;
+	case Category::PARAMS:
+		return STRING_FOR_COMMAND_SEARCH_CAT_PARAMS;
+	case Category::SOUND:
+		return STRING_FOR_COMMAND_SEARCH_CAT_SOUND;
+	case Category::AUTOMATION:
+		return STRING_FOR_COMMAND_SEARCH_CAT_AUTOMATION;
+	case Category::KEYBOARD:
+		return STRING_FOR_COMMAND_SEARCH_CAT_KEYBOARD;
+	case Category::RECORD:
+		return STRING_FOR_COMMAND_SEARCH_CAT_RECORD;
+	case Category::VIEWS:
+		return STRING_FOR_COMMAND_SEARCH_CAT_VIEWS;
+	case Category::FILES:
+		return STRING_FOR_COMMAND_SEARCH_CAT_FILES;
+	case Category::SETTINGS:
+		return STRING_FOR_COMMAND_SEARCH_CAT_SETTINGS;
+	default:
+		return STRING_FOR_COMMAND_SEARCH_GROUP_OTHER;
+	}
+}
+
 #if ENABLE_TEXT_OUTPUT
 static bool buttonHeld(hid::Button b) {
 	if (b == hid::button::MOD_ENCODER_0 || b == hid::button::MOD_ENCODER_1) {

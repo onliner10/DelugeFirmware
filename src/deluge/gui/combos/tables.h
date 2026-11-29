@@ -37,10 +37,11 @@ Gestures audioClipGestures();      // gui/views/audio_clip_view.cpp
 Gestures sessionGestures();        // gui/views/session_view.cpp
 Gestures arrangerGestures();       // gui/views/arranger_view.cpp
 
-/// Compile-time checks for a gesture table: every input has a command search name
+/// Compile-time checks for a gesture table: every input has a command search name, every gesture a category
 consteval bool isValidGestureTable(std::span<Gesture const* const> table) {
 	for (Gesture const* gesture : table) {
-		if (gesture == nullptr || gesture->input == kNoButton || buttonName(gesture->input) == "?"
+		if (gesture == nullptr || gesture->category == Category::NONE || gesture->category == Category::COUNT
+		    || gesture->category == Category::PARAMS || gesture->input == kNoButton || buttonName(gesture->input) == "?"
 		    || (gesture->hold != kNoButton && buttonName(gesture->hold) == "?")
 		    || (gesture->hold2 != kNoButton && buttonName(gesture->hold2) == "?")) {
 			return false;
