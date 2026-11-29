@@ -64,6 +64,7 @@
 #include "modulation/automation/auto_param.h"
 #include "modulation/params/param_manager.h"
 #include "modulation/params/param_node.h"
+#include "modulation/params/param_node_vector.h"
 #include "modulation/params/param_set.h"
 #include "playback/mode/arrangement.h"
 #include "playback/playback_handler.h"
@@ -820,11 +821,12 @@ int32_t remapNodes(AutoParam* param, ModelStackWithAutoParam const* modelStack, 
 		}
 		count++;
 	};
-	LazyParamNodeVector& nodes = param->nodes;
-	int32_t numNodes = nodes.getNumElements();
+	ParamNodeVector* vector = param->nodes.get();
+	int32_t numNodes = (vector != nullptr) ? vector->getNumElements() : 0;
 	if (numNodes == 0) {
 		return 0;
 	}
+	ParamNodeVector& nodes = *vector;
 
 	if (pieces[0].srcEnd > 0 && nodes.getElement(0)->pos > 0) {
 		emit(0, param->getValueAtPos(0, modelStack), false);
@@ -906,7 +908,9 @@ bool ArrangerView::remapSongAutomation(TimePiece const* pieces, int32_t numPiece
 			param->nodes.deleteAtIndex(numNew, numNodes - numNew, false);
 		}
 		for (int32_t n = 0; n < numNew; n++) {
-			*param->nodes.getElement(n) = scratch[n];
+			if (ParamNode* node = param->nodes.getElement(n)) {
+				*node = scratch[n];
+			}
 		}
 	}
 	return true;
