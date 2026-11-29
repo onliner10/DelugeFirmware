@@ -328,7 +328,8 @@ bool Action::recordClipExistenceChange(Song* song, ClipArray* clipArray, Clip* c
 		char modelStackMemory[MODEL_STACK_MAX_SIZE];
 		ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, song);
 
-		consequence->revert(AFTER, modelStack); // Does the actual "deletion" for us
+		// Does the actual "deletion" for us. Can't fail: the delete branch of revert() always returns NONE
+		(void)consequence->revert(AFTER, modelStack);
 	}
 	addConsequence(consequence);
 

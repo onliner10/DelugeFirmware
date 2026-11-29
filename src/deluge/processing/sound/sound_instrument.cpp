@@ -813,7 +813,8 @@ void SoundInstrument::compensateInstrumentVolumeForResonance(ModelStackWithThree
 }
 
 void SoundInstrument::loadCrucialAudioFilesOnly() {
-	loadAllAudioFiles(true);
+	// Only a head start while playing: Song::loadAllSamples(true) follows, retries, and reports what couldn't load
+	(void)loadAllAudioFiles(true);
 }
 
 // Any time it gets edited, we want to grab the default arp settings from the activeClip
