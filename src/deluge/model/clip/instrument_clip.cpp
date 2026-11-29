@@ -2453,8 +2453,11 @@ someError:
 		else if (!strcmp(tagName, "instrumentPresetSlot")) {
 			int32_t slotHere = reader.readTagOrAttributeValueInt();
 			String slotChars;
-			slotChars.setInt(slotHere, 3);
-			slotChars.concatenate(&instrumentPresetName);
+			// The name is what this Clip gets matched to its Instrument by, so it mustn't come out wrong
+			if (slotChars.setInt(slotHere, 3) != Error::NONE
+			    || slotChars.concatenate(&instrumentPresetName) != Error::NONE) {
+				goto ramError;
+			}
 			instrumentPresetName.set(&slotChars);
 		}
 
@@ -2464,16 +2467,24 @@ someError:
 				char buffer[2];
 				buffer[0] = 'A' + subSlotHere;
 				buffer[1] = 0;
-				instrumentPresetName.concatenate(buffer);
+				if (instrumentPresetName.concatenate(buffer) != Error::NONE) {
+					goto ramError;
+				}
 			}
 		}
 
+		// These are what this Clip gets matched to its Instrument by, so they mustn't come out cut short. Only RAM
+		// errors, though: an odd-shaped tag has always just left them empty
 		else if (!strcmp(tagName, "instrumentPresetName")) {
-			reader.readTagOrAttributeValueString(&instrumentPresetName);
+			if (reader.readTagOrAttributeValueString(&instrumentPresetName) == Error::INSUFFICIENT_RAM) {
+				goto ramError;
+			}
 		}
 
 		else if (!strcmp(tagName, "instrumentPresetFolder")) {
-			reader.readTagOrAttributeValueString(&instrumentPresetDirPath);
+			if (reader.readTagOrAttributeValueString(&instrumentPresetDirPath) == Error::INSUFFICIENT_RAM) {
+				goto ramError;
+			}
 			dirPathHasBeenSpecified = true;
 		}
 

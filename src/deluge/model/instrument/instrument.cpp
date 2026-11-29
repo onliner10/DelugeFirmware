@@ -94,9 +94,14 @@ bool Instrument::readTagFromFile(Deserializer& reader, char const* tagName) {
 	if (!strcmp(tagName, slotXMLTag)) {
 		int32_t slotHere = reader.readTagOrAttributeValueInt();
 		String slotChars;
-		slotChars.setInt(slotHere, 3);
-		slotChars.concatenate(&name);
-		name.set(&slotChars);
+		// The name and folder are what Clips get matched to this Instrument by, so they mustn't come out wrong: if RAM
+		// runs out, the load fails (we can't return an error from here)
+		if (slotChars.setInt(slotHere, 3) != Error::NONE || slotChars.concatenate(&name) != Error::NONE) {
+			reader.noteError(Error::INSUFFICIENT_RAM);
+		}
+		else {
+			name.set(&slotChars);
+		}
 	}
 
 	// getSubSlotXMLTag() returns null for instruments without a sub-slot concept (e.g. CV) - don't strcmp against null.
@@ -106,7 +111,9 @@ bool Instrument::readTagFromFile(Deserializer& reader, char const* tagName) {
 			char buffer[2];
 			buffer[0] = 'A' + subSlotHere;
 			buffer[1] = 0;
-			name.concatenate(buffer);
+			if (name.concatenate(buffer) != Error::NONE) {
+				reader.noteError(Error::INSUFFICIENT_RAM);
+			}
 		}
 	}
 
@@ -118,7 +125,10 @@ bool Instrument::readTagFromFile(Deserializer& reader, char const* tagName) {
 	}
 
 	else if (!strcmp(tagName, "presetFolder")) {
-		reader.readTagOrAttributeValueString(&dirPath);
+		// Only RAM errors: an odd-shaped tag has always just left it empty
+		if (reader.readTagOrAttributeValueString(&dirPath) == Error::INSUFFICIENT_RAM) {
+			reader.noteError(Error::INSUFFICIENT_RAM);
+		}
 	}
 
 	else {
