@@ -4266,6 +4266,7 @@ ramError:
 
 	Error error = newParamManager.cloneParamCollectionsFrom(&paramManager, false, true);
 	if (error != Error::NONE) {
+		delugeDealloc(clipMemory);
 		display->displayError(error);
 		return nullptr;
 	}

@@ -462,6 +462,9 @@ Error Output::possiblyBeginArrangementRecording(Song* song, int32_t newPos) {
 	// up calling Song::getClipWithOutput(), which searches through ClipInstances for this Output!
 	int32_t i = clipInstances.insertAtKey(newPos); // Can't fail, we checked above.
 	if (i == -1) {
+		void* toDealloc = dynamic_cast<void*>(newClip); // In no array yet: just free it
+		newClip->~Clip();
+		delugeDealloc(toDealloc);
 		return Error::INSUFFICIENT_RAM;
 	}
 
