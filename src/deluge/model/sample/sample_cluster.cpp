@@ -117,9 +117,9 @@ justEnqueue:
 				FREEZE_WITH_ERROR("E236"); // Cos Chris F got an E205
 			}
 
-			// TODO: If that fails, it'll just get awkwardly forgotten about
 			CriticalSectionGuard guard;
-			audioFileManager.loadingQueue.enqueueCluster(*cluster, priorityRating, guard);
+			// enqueueCluster() always returns NONE: running out of RAM throws deluge::exception instead
+			(void)audioFileManager.loadingQueue.enqueueCluster(*cluster, priorityRating, guard);
 
 			if (cluster && cluster->numReasonsToBeLoaded <= 0) {
 				FREEZE_WITH_ERROR("i027"); // Diversifying Ron R's i004, which was diversifying Qui's E341
