@@ -20,6 +20,7 @@
 #include "OSLikeStuff/timers_interrupts/timers_interrupts.h"
 #include "cluster.h"
 #include "util/containers.h"
+#include "util/exceptions.h"
 #include <algorithm>
 #include <cstdint>
 #include <optional>
@@ -57,8 +58,14 @@ public:
 class ClusterPriorityQueue : private std::priority_queue<qcluster, deluge::fast_vector<qcluster>, Compare> {
 
 public:
+	/// Out of RAM for the queue, the Cluster isn't queued and stays unloaded, as after a card error - rather than throw
+	/// out through whatever was rendering or loading
 	Error enqueueCluster(Cluster& cluster, uint32_t priorityRating, const InterruptsDisabled&) {
-		this->push(std::pair(priorityRating, &cluster));
+		try {
+			this->push(std::pair(priorityRating, &cluster));
+		} catch (deluge::exception) {
+			return Error::INSUFFICIENT_RAM;
+		}
 		return Error::NONE;
 	}
 

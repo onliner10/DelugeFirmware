@@ -1460,7 +1460,7 @@ void AudioFileManager::finishClusterRead(Cluster& cluster, int32_t error) {
 		// There are still "reasons" waiting for this Cluster to become loaded, so we need to put it back in the
 		// loading queue. Presumably the card got ejected, so it won't actually get loaded til it's re-inserted.
 		CriticalSectionGuard guard;
-		// enqueueCluster() always returns NONE: running out of RAM throws deluge::exception instead
+		// Out of RAM it isn't queued again and stays unloaded, the same as if the card never came back
 		(void)loadingQueue.enqueueCluster(cluster, ClusterPriority::kRetryAfterCardError, guard);
 		return;
 	}
@@ -1520,7 +1520,8 @@ bool AudioFileManager::loadEnqueuedClusterNow(Cluster& cluster) {
 	// The caller's reason means it can't have been let go of meanwhile, so it's safe to put back
 	if (!success) {
 		CriticalSectionGuard guard;
-		(void)loadingQueue.enqueueCluster(cluster, *priority, guard); // Always returns NONE (throws if out of RAM)
+		// Out of RAM it isn't queued again and stays unloaded (silent); the caller already got false
+		(void)loadingQueue.enqueueCluster(cluster, *priority, guard);
 	}
 	return success;
 }

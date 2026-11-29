@@ -118,7 +118,7 @@ justEnqueue:
 			}
 
 			CriticalSectionGuard guard;
-			// enqueueCluster() always returns NONE: running out of RAM throws deluge::exception instead
+			// Out of RAM it isn't queued and stays unloaded (silent), as after a card error; nothing waits on it
 			(void)audioFileManager.loadingQueue.enqueueCluster(*cluster, priorityRating, guard);
 
 			if (cluster && cluster->numReasonsToBeLoaded <= 0) {
