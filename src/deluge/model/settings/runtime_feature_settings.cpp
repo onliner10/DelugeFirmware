@@ -308,7 +308,10 @@ void RuntimeFeatureSettings::readSettingsFromFile() {
 	while (*(currentTag = reader.readNextTagOrAttributeName())) {
 
 		if (strcmp(currentTag, "startupSong") == 0) {
-			reader.readTagOrAttributeValueString(&startupSong);
+			// A cut-short path could name a different song. Empty, no startup song is loaded
+			if (reader.readTagOrAttributeValueString(&startupSong) != Error::NONE) {
+				startupSong.clear();
+			}
 		}
 		if (strcmp(currentTag, TAG_RUNTIME_FEATURE_SETTING) == 0) {
 			// Read name
@@ -317,7 +320,12 @@ void RuntimeFeatureSettings::readSettingsFromFile() {
 				display->displayPopup("Community file err");
 				break;
 			}
-			reader.readTagOrAttributeValueString(&currentName);
+			// A cut-short name would be kept as an unknown setting and written back, and the real one would reset
+			Error nameError = reader.readTagOrAttributeValueString(&currentName);
+			if (nameError != Error::NONE) {
+				display->displayError(nameError);
+				break;
+			}
 			reader.exitTag();
 
 			// Read value
