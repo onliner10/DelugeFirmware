@@ -149,7 +149,10 @@ sdError:
 
 		// If that's blank too, then default to SAMPLES folder.
 		if (currentPath.isEmpty()) {
-			currentDir.set("SAMPLES");
+			error = currentDir.set("SAMPLES");
+			if (error != Error::NONE) {
+				goto sdError;
+			}
 			searchFilename = NULL;
 			goto dissectionDone;
 		}
@@ -2106,7 +2109,8 @@ getOut:
 				char const* dotAddress = strrchr(newNameChars, '.');
 				if (dotAddress) {
 					int32_t dotPos = (uintptr_t)dotAddress - (uintptr_t)newNameChars;
-					newName.shorten(dotPos);
+					// Can't fail: newName was just set from chars, so it owns its memory and shortening needs none
+					(void)newName.shorten(dotPos);
 				}
 
 				if (kit->getDrumFromName(newName.get())) {
