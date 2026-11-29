@@ -155,6 +155,24 @@ public:
 		Clip* clip;
 	};
 
+	// The selection as undo restores it
+	struct SelectionState {
+		bool active;
+		int32_t start;
+		int32_t end;
+	};
+	[[nodiscard]] SelectionState selectionState() const {
+		return {timeSelectionActive, timeSelectionStart, timeSelectionEnd};
+	}
+	void applySelectionState(SelectionState state);
+
+	// The actions the Select menu offers on the selection (gui/context_menu/arranger_time_menu.cpp)
+	enum class SelectionAction { CUT, CLEAR, INSERT_GAP, DUPLICATE, LOOP, NAME_PART, DESELECT };
+	void doSelectionAction(SelectionAction selectionAction);
+	[[nodiscard]] bool selectionIsLooping() const;
+	void formatSelectionTitle(char* buffer, int32_t bufferSize);
+	[[nodiscard]] bool selectionIsPart() { return selectedPartName() != nullptr; }
+
 	// Song position (arranger_position.cpp): seconds from the start of the song to a position, following tempo
 	// automation, and the bar + time readout on the OLED while the arrangement plays
 	double secondsAtArrangementPos(int32_t pos);
@@ -174,6 +192,17 @@ private:
 	int32_t positionDrawnPart = -2;
 
 	enum class TimeEdit { CUT, INSERT, CLEAR };
+	bool editTime(TimeEdit edit, int32_t start, int32_t end, SelectionState after);
+	void nudgeTimeAtSelection(int32_t direction);
+	void popupTimeEdit(char const* verb, int32_t start, int32_t end);
+	void flashTime(int32_t start, int32_t end);
+	[[nodiscard]] bool selectionIsNewest() const;
+	void markSelectionNewest();
+	[[nodiscard]] int32_t shiftMarkerPos() const;
+	void renderShiftMarkerOLED(deluge::hid::display::oled_canvas::Canvas& canvas);
+	void timeSelectionGraphicsRoutine();
+	bool timeSelectionBackButton();
+	bool timeSelectionSelectButton();
 
 	std::optional<ActionResult> timeSelectionPadAction(int32_t x, int32_t y, int32_t velocity);
 	bool timeSelectionPlayButton();
@@ -215,6 +244,11 @@ private:
 	void formatTimeRange(int32_t start, int32_t end, char* buffer, int32_t bufferSize);
 
 	bool timeSelectionActive = false;
+	Action* timeSelectionMark = nullptr; // The newest undo step when the selection was made: Back ends it until another
+	bool shiftMarkerShown = false;       // Shift held: the column where <> adds or removes time lights up
+	int32_t flashStart = 0;              // A stretch just edited lights up for a moment
+	int32_t flashEnd = 0;
+	uint32_t flashUntil = 0;
 	Song* timeSelectionSong = nullptr; // The selection lasts while the arranger is left and come back to, in this song
 	int32_t timeSelectionStart = 0;    // Ticks, end exclusive
 	int32_t timeSelectionEnd = 0;

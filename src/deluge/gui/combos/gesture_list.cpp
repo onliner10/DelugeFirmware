@@ -449,6 +449,8 @@ PLACE_SDRAM_RODATA constexpr Gesture SelectPart{.hold = gbtn::LEARN, .input = gb
 PLACE_SDRAM_RODATA constexpr Gesture NamePart{.hold = gbtn::LEARN, .input = gbtn::SELECT_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_NAME_PART, .category = Category::ARRANGER, .keywords = "section verse chorus marker label rename delete"};
 PLACE_SDRAM_RODATA constexpr Gesture SwitchVersion{.hold = gbtn::LEARN, .input = gbtn::SESSION_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SWITCH_ARRANGEMENT_VERSION, .category = Category::ARRANGER, .keywords = "version alternative compare ab b copy try experiment"};
 PLACE_SDRAM_RODATA constexpr Gesture DeleteVersion{.hold = gbtn::LEARN, .hold2 = gbtn::SHIFT, .input = gbtn::SESSION_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_DELETE_ARRANGEMENT_VERSION, .category = Category::ARRANGER, .keywords = "version alternative ab b forget remove"};
+PLACE_SDRAM_RODATA constexpr Gesture SelectionActions{.input = gbtn::SELECT_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SELECTION_ACTIONS, .category = Category::ARRANGER, .applies = applies_timeselection, .keywords = "menu cut clear gap duplicate loop name part deselect"};
+PLACE_SDRAM_RODATA constexpr Gesture DeselectTime{.input = gbtn::BACK, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_DESELECT_TIME, .category = Category::ARRANGER, .applies = applies_timeselection, .keywords = "end selection done exit"};
 } // namespace arranger
 // clang-format on
 
@@ -716,6 +718,8 @@ constexpr Gesture const* kAll[] = {
     &arranger::NamePart,
     &arranger::SwitchVersion,
     &arranger::DeleteVersion,
+    &arranger::SelectionActions,
+    &arranger::DeselectTime,
 };
 static_assert(isValidGestureTable(kAll));
 

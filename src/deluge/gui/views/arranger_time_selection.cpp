@@ -43,6 +43,8 @@
 
 #include "definitions_cxx.hpp"
 #include "gui/combos/gesture_list.h"
+#include "gui/context_menu/arranger_time_menu.h"
+#include "gui/ui/rename/rename_arranger_part_ui.h"
 #include "gui/ui_timer_manager.h"
 #include "gui/views/arranger_view.h"
 #include "gui/views/view.h"
@@ -68,11 +70,13 @@
 #include "modulation/params/param_set.h"
 #include "playback/mode/arrangement.h"
 #include "playback/playback_handler.h"
+#include "processing/engines/audio_engine.h"
 #include "storage/flash_storage.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <limits>
+#include <new>
 
 namespace {
 
@@ -234,6 +238,7 @@ void ArrangerView::timeSelectionPadPress(int32_t x) {
 	if (arrangement.hasLoop()) {
 		arrangement.setLoop(timeSelectionStart, timeSelectionEnd); // The loop follows the selection
 	}
+	markSelectionNewest();
 	popupTimeSelection();
 	uiNeedsRendering(this, 0xFFFFFFFF, 0);
 }
@@ -271,15 +276,77 @@ void ArrangerView::clearTimeSelection() {
 	}
 }
 
-// Returns whether the edit was done
-bool ArrangerView::editSelectedTime(TimeEdit edit) {
+namespace {
+
+// Undo record for the selection: undo brings back the selection the edit started from, redo the one it left
+class ConsequenceTimeSelection final : public Consequence {
+public:
+	ConsequenceTimeSelection(ArrangerView::SelectionState before, ArrangerView::SelectionState after)
+	    : before(before), after(after) {}
+	Error revert(TimeType time, ModelStack* modelStack) override {
+		arrangerView.applySelectionState((time == BEFORE) ? before : after);
+		return Error::NONE;
+	}
+
+private:
+	ArrangerView::SelectionState before;
+	ArrangerView::SelectionState after;
+};
+
+void recordSelectionForUndo(Action* action, ArrangerView::SelectionState before, ArrangerView::SelectionState after) {
+	if (action == nullptr) {
+		return;
+	}
+	void* memory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceTimeSelection));
+	if (memory != nullptr) {
+		action->addConsequence(new (memory) ConsequenceTimeSelection(before, after));
+	}
+}
+
+} // namespace
+
+void ArrangerView::applySelectionState(SelectionState state) {
+	timeSelectionActive = state.active && state.end > state.start;
+	timeSelectionStart = state.start;
+	timeSelectionEnd = state.end;
+	timeSelectionGesture.hasAnchor = false;
+	if (timeSelectionActive) {
+		timeSelectionSong = currentSong;
+		if (arrangement.hasLoop()) {
+			arrangement.setLoop(timeSelectionStart, timeSelectionEnd);
+		}
+	}
+	else {
+		arrangement.clearLoop();
+	}
+	if (currentUIMode != UI_MODE_MIDI_LEARN) {
+		indicator_leds::setLedState(IndicatorLED::LEARN, timeSelectionActive);
+	}
+	if (getCurrentUI() == this) {
+		uiNeedsRendering(this, 0xFFFFFFFF, 0);
+		renderDisplay();
+	}
+}
+
+// Whether making or changing the selection is the newest thing done - so Back ends it rather than undoing
+bool ArrangerView::selectionIsNewest() const {
+	return timeSelectionActive && actionLogger.firstAction[BEFORE] == timeSelectionMark;
+}
+
+void ArrangerView::markSelectionNewest() {
+	timeSelectionMark = actionLogger.firstAction[BEFORE];
+}
+
+// Cuts out, opens up (inserts) or clears start-end, and leaves the selection as after - all in one undo step, which
+// also brings the selection back. Returns whether the edit was done.
+bool ArrangerView::editTime(TimeEdit edit, int32_t start, int32_t end, SelectionState after) {
 	if (arrangement.hasPlaybackActive() || playbackHandler.recording != RecordingMode::OFF) {
 		indicator_leds::indicateAlertOnLed(IndicatorLED::PLAY);
 		showRefusal(display->haveOLED() ? "Stop playback first" : "STOP");
 		return false;
 	}
 
-	int32_t length = timeSelectionEnd - timeSelectionStart;
+	int32_t length = end - start;
 	if (length <= 0) {
 		return false;
 	}
@@ -289,9 +356,16 @@ bool ArrangerView::editSelectedTime(TimeEdit edit) {
 		return false;
 	}
 
+	// The edit works on timeSelectionStart / End
+	SelectionState before = selectionState();
+	timeSelectionStart = start;
+	timeSelectionEnd = end;
+
 	// Check every track and make the copies needed before changing anything, so a refused edit leaves the song as it
 	// was and no undo step
 	if (!planTimeEdit(edit)) {
+		timeSelectionStart = before.start;
+		timeSelectionEnd = before.end;
 		return false;
 	}
 
@@ -313,57 +387,126 @@ bool ArrangerView::editSelectedTime(TimeEdit edit) {
 	if (edit != TimeEdit::CLEAR && currentSong->arrangerParts.size() > 0) {
 		recordArrangerPartsForUndo(action);
 		if (edit == TimeEdit::CUT) {
-			currentSong->arrangerParts.cutTime(timeSelectionStart, length);
+			currentSong->arrangerParts.cutTime(start, length);
 		}
 		else {
-			currentSong->arrangerParts.insertTime(timeSelectionStart, length);
+			currentSong->arrangerParts.insertTime(start, length);
 		}
 	}
 
 	// Song-level automation
 	switch (edit) {
 	case TimeEdit::CUT:
-		shiftAutomationHorizontally(timeSelectionStart, -1, -length, action);
+		shiftAutomationHorizontally(start, -1, -length, action);
 		break;
 	case TimeEdit::INSERT:
-		shiftAutomationHorizontally(timeSelectionStart, 1, length, action);
+		shiftAutomationHorizontally(start, 1, length, action);
 		break;
 	case TimeEdit::CLEAR:
 		// Unless automation is only ever cleared in automation view: out, then back in as a flat stretch
 		if (!FlashStorage::automationClear) {
-			shiftAutomationHorizontally(timeSelectionStart, -1, -length, action);
-			shiftAutomationHorizontally(timeSelectionStart, 1, length, action);
+			shiftAutomationHorizontally(start, -1, -length, action);
+			shiftAutomationHorizontally(start, 1, length, action);
 		}
 		break;
 	}
+
+	recordSelectionForUndo(action, before, after);
 
 	// One edit, one undo step: nothing that follows (like Shift + <> without a selection) may add itself to it
 	actionLogger.closeAction(actionType);
 
 	// Keep the last touched position on the same music
-	if (lastInteractedPos >= timeSelectionStart) {
+	if (lastInteractedPos >= start) {
 		if (edit == TimeEdit::INSERT) {
 			lastInteractedPos += length;
 		}
 		else if (edit == TimeEdit::CUT) {
-			lastInteractedPos = std::max(lastInteractedPos - length, timeSelectionStart);
+			lastInteractedPos = std::max(lastInteractedPos - length, start);
 		}
 	}
 
-	char lengthText[24];
-	formatTimeLength(length, lengthText, sizeof(lengthText));
-	char buffer[40];
-	if (display->haveOLED()) {
-		char const* verb = (edit == TimeEdit::CUT) ? "Cut out" : (edit == TimeEdit::INSERT) ? "Inserted" : "Cleared";
-		snprintf(buffer, sizeof(buffer), "%s %s", verb, lengthText);
+	timeSelectionStart = before.start;
+	timeSelectionEnd = before.end;
+	applySelectionState(after);
+	return true;
+}
+
+// Cut out / insert a gap / clear: the selected time is gone (or emptied), so the selection ends. The popup says what
+// happened where, and the stretch lights up for a moment.
+bool ArrangerView::editSelectedTime(TimeEdit edit) {
+	int32_t start = timeSelectionStart;
+	int32_t end = timeSelectionEnd;
+	if (!editTime(edit, start, end, SelectionState{false, start, end})) {
+		return false;
+	}
+	int32_t column = currentSong->xZoom[NAVIGATION_ARRANGEMENT];
+	switch (edit) {
+	case TimeEdit::CUT:
+		popupTimeEdit("Cut out", start, end);
+		flashTime(start, start + column); // Where the song closed up
+		break;
+	case TimeEdit::INSERT:
+		popupTimeEdit("Gap inserted:", start, end);
+		flashTime(start, end);
+		break;
+	case TimeEdit::CLEAR:
+		popupTimeEdit("Cleared", start, end);
+		flashTime(start, end);
+		break;
+	}
+	return true;
+}
+
+// Shift + <> with a selection: one column of time at the selection's start (where the marker shows while Shift is
+// held). Right adds an empty column there, and the selection moves along with what's in it; left removes that column,
+// the selection's first.
+void ArrangerView::nudgeTimeAtSelection(int32_t direction) {
+	int32_t column = currentSong->xZoom[NAVIGATION_ARRANGEMENT];
+	int32_t start = timeSelectionStart;
+	int32_t end = timeSelectionEnd;
+	if (direction > 0) {
+		if (editTime(TimeEdit::INSERT, start, start + column, SelectionState{true, start + column, end + column})) {
+			popupTimeEdit("Added empty", start, start + column);
+			flashTime(start, start + column);
+		}
 	}
 	else {
-		snprintf(buffer, sizeof(buffer), (edit == TimeEdit::CUT) ? "CUT" : (edit == TimeEdit::INSERT) ? "GAP" : "CLR");
+		int32_t removed = std::min(column, end - start);
+		SelectionState after =
+		    (end - start > removed) ? SelectionState{true, start, end - removed} : SelectionState{false, start, end};
+		if (editTime(TimeEdit::CUT, start, start + removed, after)) {
+			popupTimeEdit("Removed", start, start + removed);
+			flashTime(start, start + column);
+		}
+	}
+}
+
+// "Cut out bars 3-4", "Removed 5.2"...
+void ArrangerView::popupTimeEdit(char const* verb, int32_t start, int32_t end) {
+	char range[32];
+	formatTimeRange(start, end, range, sizeof(range));
+	char buffer[64];
+	if (display->haveOLED()) {
+		if (range[0] == 'B') {
+			range[0] = 'b'; // "bars 3-4"
+		}
+		snprintf(buffer, sizeof(buffer), "%s %s", verb, range);
+	}
+	else {
+		snprintf(buffer, sizeof(buffer), "%s", range);
 	}
 	display->displayPopup(buffer);
+}
 
+void ArrangerView::flashTime(int32_t start, int32_t end) {
+	flashStart = start;
+	flashEnd = end;
+	flashUntil = AudioEngine::audioSampleTimer + kSampleRate; // About a second
+	if (flashUntil == 0) {
+		flashUntil = 1;
+	}
 	uiNeedsRendering(this, 0xFFFFFFFF, 0);
-	return true;
 }
 
 namespace {
@@ -995,27 +1138,14 @@ bool ArrangerView::moveSelectedTime(int32_t padPos, bool copy) {
 		delugeDealloc(nodeScratch);
 	}
 
+	// The selection goes with what was selected, and undo brings it back
+	SelectionState after{true, newStart, newStart + length};
+	recordSelectionForUndo(action, selectionState(), after);
 	actionLogger.closeAction(actionType);
+	applySelectionState(after);
 
-	// The selection goes with what was selected
-	timeSelectionStart = newStart;
-	timeSelectionEnd = newStart + length;
-	if (arrangement.hasLoop()) {
-		arrangement.setLoop(timeSelectionStart, timeSelectionEnd);
-	}
-
-	char lengthText[24];
-	formatTimeLength(length, lengthText, sizeof(lengthText));
-	char buffer[40];
-	if (display->haveOLED()) {
-		snprintf(buffer, sizeof(buffer), "%s %s", copy ? "Copied" : "Moved", lengthText);
-	}
-	else {
-		snprintf(buffer, sizeof(buffer), copy ? "COPY" : "MOVE");
-	}
-	display->displayPopup(buffer);
-
-	uiNeedsRendering(this, 0xFFFFFFFF, 0);
+	popupTimeEdit(copy ? "Copied to" : "Moved to", newStart, newStart + length);
+	flashTime(newStart, newStart + length);
 	return true;
 }
 
@@ -1059,13 +1189,30 @@ void ArrangerView::toggleSelectionLoop() {
 	uiNeedsRendering(this, 0xFFFFFFFF, 0);
 }
 
+// The selection (everything else dimmed), a stretch just edited (lit up for a moment) and, while Shift is held, the
+// column where Shift + <> adds or removes time
 void ArrangerView::renderTimeSelection(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth]) {
-	if (!timeSelectionActive) {
+	bool flashing = flashUntil != 0;
+	int32_t markerX = -1;
+	if (shiftMarkerShown) {
+		int32_t pos = shiftMarkerPos();
+		for (int32_t x = 0; x < kDisplayWidth && markerX < 0; x++) {
+			if (getPosFromSquare(x) <= pos && pos < getPosFromSquare(x + 1)) {
+				markerX = x;
+			}
+		}
+	}
+	if (!timeSelectionActive && !flashing && markerX < 0) {
 		return;
 	}
+
 	bool inTime[kDisplayWidth];
+	bool inFlash[kDisplayWidth];
 	for (int32_t x = 0; x < kDisplayWidth; x++) {
-		inTime[x] = getPosFromSquare(x) < timeSelectionEnd && getPosFromSquare(x + 1) > timeSelectionStart;
+		int32_t from = getPosFromSquare(x);
+		int32_t to = getPosFromSquare(x + 1);
+		inTime[x] = timeSelectionActive && from < timeSelectionEnd && to > timeSelectionStart;
+		inFlash[x] = flashing && from < flashEnd && to > flashStart;
 	}
 	for (int32_t yDisplay = 0; yDisplay < kDisplayHeight; yDisplay++) {
 		if (!(whichRows & (1 << yDisplay))) {
@@ -1073,12 +1220,19 @@ void ArrangerView::renderTimeSelection(uint32_t whichRows, RGB image[][kDisplayW
 		}
 		for (int32_t x = 0; x < kDisplayWidth; x++) {
 			RGB& colour = image[yDisplay][x];
-			if (inTime[x]) {
-				if (colour == deluge::gui::colours::black) {
+			bool empty = colour == deluge::gui::colours::black;
+			if (x == markerX) {
+				colour = empty ? RGB::monochrome(160) : RGB::blend(colour, deluge::gui::colours::white, 32768);
+			}
+			else if (inFlash[x]) {
+				colour = empty ? RGB::monochrome(90) : RGB::blend(colour, deluge::gui::colours::white, 24576);
+			}
+			else if (inTime[x]) {
+				if (empty) {
 					colour = RGB::monochrome(24); // So the empty part of the selection shows too
 				}
 			}
-			else {
+			else if (timeSelectionActive) {
 				colour = colour.dim(2);
 			}
 		}
@@ -1194,10 +1348,10 @@ void ArrangerView::renderTimeSelectionOLED(deluge::hid::display::oled_canvas::Ca
 		lines[3] = nullptr;
 	}
 	else {
-		// Three lines fit under the title. Clear (<> + Back) is in the command search.
-		lines[0] = "Cut out: Shift+Save";
-		lines[1] = "Add gap: Shift+<>";
-		lines[2] = "Hold pad: move/loop";
+		// Three lines fit under the title: where the actions are, and the way out
+		lines[0] = "Select: actions";
+		lines[1] = "Hold pad: move/copy";
+		lines[2] = selectionIsNewest() ? "Back: deselect" : "Back: undo";
 		lines[3] = nullptr;
 	}
 	for (char const* line : lines) {
@@ -1208,4 +1362,121 @@ void ArrangerView::renderTimeSelectionOLED(deluge::hid::display::oled_canvas::Ca
 	}
 
 	deluge::hid::display::OLED::markChanged();
+}
+
+// ---- Making it clear what happens where ----
+
+// Where Shift + <> adds or removes time: the selection's start, or without one the screen's left edge
+int32_t ArrangerView::shiftMarkerPos() const {
+	return timeSelectionActive ? timeSelectionStart : currentSong->xScroll[NAVIGATION_ARRANGEMENT];
+}
+
+// While Shift is held: where Shift + <> acts, and what it does
+void ArrangerView::renderShiftMarkerOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
+	deluge::hid::display::OLED::clearMainImage();
+
+	int32_t pos = shiftMarkerPos();
+	char title[32];
+	formatTimeRange(pos, pos + currentSong->xZoom[NAVIGATION_ARRANGEMENT], title, sizeof(title));
+	char at[40];
+	snprintf(at, sizeof(at), "At %s", title);
+	int32_t yPos = OLED_MAIN_TOPMOST_PIXEL + 1;
+	canvas.drawStringCentred(at, yPos, kTextTitleSpacingX, kTextTitleSizeY);
+
+	yPos += kTextTitleSizeY + 3;
+	char const* lines[3] = {"<> right: add column", "<> left: remove it",
+	                        timeSelectionActive ? "Save: cut selection" : "(the lit column)"};
+	for (char const* line : lines) {
+		canvas.drawString(line, 0, yPos, kTextSpacingX, kTextSpacingY);
+		yPos += kTextSpacingY;
+	}
+	deluge::hid::display::OLED::markChanged();
+}
+
+// From graphicsRoutine: shows and hides the Shift marker, and ends the flash of a stretch just edited
+void ArrangerView::timeSelectionGraphicsRoutine() {
+	bool wantMarker = getCurrentUI() == this && currentUIMode == UI_MODE_NONE && Buttons::isShiftButtonPressed()
+	                  && !timeSelectionGrab.held;
+	if (wantMarker != shiftMarkerShown) {
+		shiftMarkerShown = wantMarker;
+		uiNeedsRendering(this, 0xFFFFFFFF, 0);
+		renderDisplay();
+	}
+	if (flashUntil != 0 && static_cast<int32_t>(AudioEngine::audioSampleTimer - flashUntil) >= 0) {
+		flashUntil = 0;
+		uiNeedsRendering(this, 0xFFFFFFFF, 0);
+	}
+}
+
+// Back with a selection just made ends it. Once something has been done since, Back undoes as always (and undo brings
+// back the selection the edit started from). Returns whether it took the press.
+bool ArrangerView::timeSelectionBackButton() {
+	if (!selectionIsNewest() || currentUIMode != UI_MODE_NONE || Buttons::isShiftButtonPressed()
+	    || Buttons::isButtonPressed(deluge::hid::button::X_ENC)) {
+		return false;
+	}
+	deluge::gui::combos::used(deluge::gui::combos::gesture::arranger::DeselectTime);
+	clearTimeSelection();
+	display->displayPopup(display->haveOLED() ? "Selection ended" : "DONE");
+	return true;
+}
+
+// Select with a selection: the menu of what can be done with it (Song FX is there again once it's ended)
+bool ArrangerView::timeSelectionSelectButton() {
+	if (!timeSelectionActive || currentUIMode != UI_MODE_NONE || getCurrentUI() != this) {
+		return false;
+	}
+	deluge::gui::combos::used(deluge::gui::combos::gesture::arranger::SelectionActions);
+	if (deluge::gui::context_menu::arrangerTimeMenu.setupAndCheckAvailability()) {
+		display->setNextTransitionDirection(1);
+		openUI(&deluge::gui::context_menu::arrangerTimeMenu);
+	}
+	return true;
+}
+
+bool ArrangerView::selectionIsLooping() const {
+	return timeSelectionActive && arrangement.hasLoop();
+}
+
+// The selection's part name, or its bars
+void ArrangerView::formatSelectionTitle(char* buffer, int32_t bufferSize) {
+	if (char const* partName = selectedPartName()) {
+		snprintf(buffer, bufferSize, "%s", partName);
+	}
+	else {
+		formatTimeRange(timeSelectionStart, timeSelectionEnd, buffer, bufferSize);
+	}
+}
+
+// An action picked from the Select menu (which has closed by now)
+void ArrangerView::doSelectionAction(SelectionAction selectionAction) {
+	if (!timeSelectionActive) {
+		return;
+	}
+	switch (selectionAction) {
+	case SelectionAction::CUT:
+		editSelectedTime(TimeEdit::CUT);
+		break;
+	case SelectionAction::CLEAR:
+		editSelectedTime(TimeEdit::CLEAR);
+		break;
+	case SelectionAction::INSERT_GAP:
+		editSelectedTime(TimeEdit::INSERT);
+		break;
+	case SelectionAction::DUPLICATE:
+		moveSelectedTime(timeSelectionEnd, true);
+		break;
+	case SelectionAction::LOOP:
+		toggleSelectionLoop();
+		break;
+	case SelectionAction::NAME_PART:
+		renameArrangerPartUI.start = timeSelectionStart;
+		renameArrangerPartUI.end = timeSelectionEnd;
+		openUI(&renameArrangerPartUI);
+		break;
+	case SelectionAction::DESELECT:
+		clearTimeSelection();
+		display->displayPopup(display->haveOLED() ? "Selection ended" : "DONE");
+		break;
+	}
 }

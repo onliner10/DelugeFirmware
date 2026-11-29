@@ -355,6 +355,8 @@ extern Gesture const SelectPart;
 extern Gesture const NamePart;
 extern Gesture const SwitchVersion;
 extern Gesture const DeleteVersion;
+extern Gesture const SelectionActions;
+extern Gesture const DeselectTime;
 } // namespace arranger
 
 } // namespace deluge::gui::combos::gesture
