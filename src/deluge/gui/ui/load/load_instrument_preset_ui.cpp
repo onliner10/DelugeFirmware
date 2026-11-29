@@ -92,14 +92,21 @@ bool LoadInstrumentPresetUI::opened() {
 
 	if (loadingSynthToKitRow) {
 		initialOutputType = outputTypeToLoad = OutputType::SYNTH;
+		// revertToInitialPreset() goes back by this name and folder, so without them it couldn't
+		Error error = Error::NONE;
 		if (soundDrumToReplace) {
-			initialName.set(soundDrumToReplace->drumName);
+			error = initialName.set(soundDrumToReplace->drumName);
 		}
 		else {
-			initialName.set("");
+			(void)initialName.set(""); // Can't fail: an empty string just clears it
 		}
-
-		initialDirPath.set("SYNTHS");
+		if (error == Error::NONE) {
+			error = initialDirPath.set("SYNTHS");
+		}
+		if (error != Error::NONE) {
+			display->displayError(error);
+			return false;
+		}
 	}
 
 	switch (instrumentToReplace->type) {
@@ -229,8 +236,13 @@ Error LoadInstrumentPresetUI::setupForOutputType() {
 		if (loadingSynthToKitRow && soundDrumToReplace) {
 
 			if (!soundDrumToReplace->drumName.empty()) {
-				enteredText.set(soundDrumToReplace->drumName);
-				searchFilename.set(soundDrumToReplace->drumName);
+				Error error = enteredText.set(soundDrumToReplace->drumName);
+				if (error == Error::NONE) {
+					error = searchFilename.set(soundDrumToReplace->drumName);
+				}
+				if (error != Error::NONE) {
+					return error;
+				}
 			}
 
 			if (&soundDrumToReplace->path) {
@@ -1406,7 +1418,12 @@ doThisFolder:
 		                   error, {
 			                   if (error == Error::NO_FURTHER_FILES_THIS_DIRECTION) {
 				                   if (anyMoreForLater) {
-					                   currentDir.shorten(initialDirLength);
+					                   // Still in the subfolder, the search would carry on in the wrong place
+					                   Error shortenError = currentDir.shorten(initialDirLength);
+					                   if (shortenError != Error::NONE) {
+						                   emptyFileItems();
+						                   return std::unexpected{shortenError};
+					                   }
 					                   goto goAgain;
 				                   }
 				                   return result;
@@ -1717,13 +1734,18 @@ doPendingPresetNavigation:
 	display->displayLoadingAnimationText("Loading", false, true);
 	int32_t oldUIMode = currentUIMode;
 	currentUIMode = UI_MODE_LOADING_BUT_ABORT_IF_SELECT_ENCODER_TURNED;
-	loadAudioFilesForPreview(toReturn.fileItem->instrument, oldInstrument);
+	Error sampleError = loadAudioFilesForPreview(toReturn.fileItem->instrument, oldInstrument);
 	currentUIMode = oldUIMode;
 
 	// If user wants to move on...
 	if (encoders::select.pending()) {
 		D_PRINTLN("go again 3 --------------------------");
 		goto doPendingPresetNavigation;
+	}
+
+	// Out of RAM for some samples: keep the preset (those stay silent), but say so
+	if (sampleError == Error::INSUFFICIENT_RAM) {
+		display->displayError(sampleError);
 	}
 
 	if (isHibernating) {
