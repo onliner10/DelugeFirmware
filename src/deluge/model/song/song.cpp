@@ -226,7 +226,8 @@ Song::Song() : backedUpParamManagers(sizeof(BackedUpParamManager)) {
 
 	masterTransposeInterval = 0;
 
-	dirPath.set("SONGS");
+	// Out of RAM this leaves it empty, and the song browsers just start at the card root instead of SONGS
+	(void)dirPath.set("SONGS");
 
 	thresholdRecordingMode = FlashStorage::defaultThresholdRecordingMode;
 }
@@ -448,10 +449,13 @@ bool Song::ensureAtLeastOneSessionClip() {
 	                                                                                Availability::ANY);
 	if (result) {
 		String newPresetName;
-		result.value()->getFilenameWithoutExtension(&newPresetName);
-		error =
-		    StorageManager::loadInstrumentFromFile(this, firstClip, OutputType::SYNTH, false, &newInstrument,
-		                                           &result.value()->filePointer, &newPresetName, &Browser::currentDir);
+		// Out of RAM to cut off the extension, the synth would be named "SYNT000.XML": use the default one instead
+		error = result.value()->getFilenameWithoutExtension(&newPresetName);
+		if (error == Error::NONE) {
+			error = StorageManager::loadInstrumentFromFile(this, firstClip, OutputType::SYNTH, false, &newInstrument,
+			                                               &result.value()->filePointer, &newPresetName,
+			                                               &Browser::currentDir);
+		}
 
 		Browser::emptyFileItems();
 		if (error != Error::NONE) {
@@ -489,8 +493,9 @@ couldntLoad:
 	// If its samples couldn't load, the synth just stays silent - but say so
 	display->displayError(newInstrument->loadAllAudioFiles(true));
 
-	firstClip->setAudioInstrument(newInstrument, this, true, &newParamManager);
-	// TODO: error checking?
+	// Can't fail: the default synth's ParamManager was set up by createNewInstrument() and is taken from
+	// newParamManager, and for a loaded preset loadInstrumentFromFile() made sure a backed-up one exists to take
+	(void)firstClip->setAudioInstrument(newInstrument, this, true, &newParamManager);
 	addOutput(newInstrument);
 
 	currentClip = firstClip;
@@ -1175,7 +1180,8 @@ Clip* Song::getNextSessionClipWithOutput(int32_t offset, Output* output, Clip* p
 }
 
 void Song::writeTemplateSong(const char* templatePath) {
-	name.set("DEFAULT");
+	// writeToFile() doesn't write the name, so out of RAM this only leaves the Song in memory unnamed, as a new one is
+	(void)name.set("DEFAULT");
 	Error error = StorageManager::createXMLFile(templatePath, smSerializer, false, false);
 	if (error != Error::NONE) {
 		return;
@@ -1661,11 +1667,16 @@ Error Song::readFromFile(Deserializer& reader) {
 		default:
 unknownTag:
 			if (!strcmp(tagName, "firmwareVersion") || !strcmp(tagName, "earliestCompatibleFirmware")) {
-				reader.tryReadingFirmwareTagFromFile(tagName, false);
+				// A song that needs a newer firmware than this one mustn't load, as for kits and synths
+				Error result = reader.tryReadingFirmwareTagFromFile(tagName, false);
+				if (result != Error::NONE && result != Error::RESULT_TAG_UNUSED) {
+					return result;
+				}
 				reader.exitTag(tagName);
 			}
 			else if (!strcmp(tagName, "preview") || !strcmp(tagName, "previewNumPads")) {
-				reader.tryReadingFirmwareTagFromFile(tagName, false);
+				// Not a firmware tag, so this only returns RESULT_TAG_UNUSED; exitTag() below skips it
+				(void)reader.tryReadingFirmwareTagFromFile(tagName, false);
 				reader.exitTag(tagName);
 			}
 			else if (!strcmp(tagName, "sessionLayout")) {
@@ -2441,7 +2452,8 @@ readClip:
 				return error;
 			}
 
-			clipArray->insertClipAtIndex(newClip, clipArray->getNumElements()); // We made sure enough space, above
+			// Can't fail: ensureEnoughSpaceAllocated(1) above reserved the space
+			(void)clipArray->insertClipAtIndex(newClip, clipArray->getNumElements());
 
 			reader.exitTag(nullptr, true); // exit value object
 			reader.match('}');             // exit box.
@@ -4827,8 +4839,9 @@ void Song::resumeClipsClonedForArrangementRecording() {
 			    modelStackClone->addTimelineCounter(clonedClip);
 			ModelStackWithTimelineCounter* modelStackWithTimelineCounterOriginal =
 			    modelStackOriginal->addTimelineCounter(originalClip);
-			clonedClip->resumeOriginalClipFromThisClone(modelStackWithTimelineCounterOriginal,
-			                                            modelStackWithTimelineCounterClone);
+			// Can't fail: it always returns NONE
+			(void)clonedClip->resumeOriginalClipFromThisClone(modelStackWithTimelineCounterOriginal,
+			                                                  modelStackWithTimelineCounterClone);
 		}
 	}
 }
@@ -5246,10 +5259,13 @@ gotAnInstrument: {}
 
 		if (!newInstrument) {
 			String newPresetName;
-			fileItem->getFilenameWithoutExtension(&newPresetName);
-			error =
-			    StorageManager::loadInstrumentFromFile(this, nullptr, newOutputType, false, &newInstrument,
-			                                           &fileItem->filePointer, &newPresetName, &Browser::currentDir);
+			// Out of RAM to cut off the extension, the preset would load named "SYNT000.XML"
+			error = fileItem->getFilenameWithoutExtension(&newPresetName);
+			if (error == Error::NONE) {
+				error = StorageManager::loadInstrumentFromFile(this, nullptr, newOutputType, false, &newInstrument,
+				                                               &fileItem->filePointer, &newPresetName,
+				                                               &Browser::currentDir);
+			}
 		}
 
 		Browser::emptyFileItems();
