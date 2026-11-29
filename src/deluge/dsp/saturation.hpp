@@ -19,6 +19,7 @@
 
 #include "util/functions.h"
 #include "util/lookuptables/lookuptables.h"
+#include <algorithm>
 #include <argon.hpp>
 #include <array>
 #include <cstddef>
@@ -177,6 +178,63 @@ inline void saturateTanHAntialiased(int32_t* buffer, size_t count, uint32_t* las
 	// The last 1-3 samples
 	saturateTanHAntialiasedScalar<kNumChannels>(&buffer[vector_count], count - vector_count, lastWorkingValues,
 	                                            saturationAmount, shiftAmount, tableStart);
+}
+
+/// The saturators above return the curve averaged over the last two inputs (first-order antiderivative
+/// antialiasing). Where the curve is straight that is (x[n] + x[n-1]) / 2, which takes the treble down at any
+/// amount: -2.4 dB at 10 kHz, -6.3 at 15 kHz, -16.7 at 20 kHz. This linear-phase 3-tap FIR, [-1/8, 5/4, -1/8], one
+/// sample late, puts most of it back: -0.7 / -1.5 / -3.5 dB at 10 / 12 / 15 kHz, with no boost anywhere. Against an
+/// 8x oversampled saturator of the same curve it halves the harmonic level error, with peaks at most ~0.7 dB above
+/// that one's and aliases ~2 dB up (the averaging had been taking them down too).
+///
+/// y[n] = x[n-1] + ((x[n-1] - x[n-2]) + (x[n-1] - x[n])) / 8, per channel, saturating (so DC passes unchanged even at
+/// full scale). history: the last 4 input samples of the interleaved buffer, oldest first (zeros to start from
+/// silence); a mono buffer uses only the last 2.
+constexpr int32_t kSaturationTrebleShift = 3;
+
+namespace detail {
+[[gnu::always_inline]] inline int32_t clampToInt32(int64_t x) {
+	return static_cast<int32_t>(std::clamp<int64_t>(x, INT32_MIN, INT32_MAX));
+}
+} // namespace detail
+
+/// One sample, history updated: the scalar reference for compensateSaturationTreble()
+template <size_t kNumChannels>
+[[gnu::always_inline]] inline int32_t compensateSaturationTrebleSample(int32_t x, std::array<int32_t, 4>& history) {
+	int32_t const x1 = history[4 - kNumChannels];
+	int32_t const x0 = history[4 - (2 * kNumChannels)];
+	int32_t const edge =
+	    detail::clampToInt32(int64_t{detail::clampToInt32(int64_t{x1} - x0)} + detail::clampToInt32(int64_t{x1} - x));
+	history = {history[1], history[2], history[3], x};
+	return detail::clampToInt32(int64_t{x1} + (edge >> kSaturationTrebleShift));
+}
+
+template <size_t kNumChannels>
+inline void compensateSaturationTrebleScalar(int32_t* buffer, size_t count, std::array<int32_t, 4>& history) {
+	for (size_t i = 0; i < count; i++) {
+		buffer[i] = compensateSaturationTrebleSample<kNumChannels>(buffer[i], history);
+	}
+}
+
+/// Same output as compensateSaturationTrebleScalar(), bit for bit, four samples at a time
+template <size_t kNumChannels>
+inline void compensateSaturationTreble(int32_t* buffer, size_t count, std::array<int32_t, 4>& history) {
+	static_assert(kNumChannels == 1 || kNumChannels == 2);
+	size_t const vector_count = count & ~size_t{3};
+	if (vector_count != 0) {
+		// The 4 inputs before the current 4, carried in a register: the buffer is overwritten as it goes
+		int32x4_t previous = vld1q_s32(history.data());
+		for (size_t i = 0; i < vector_count; i += 4) {
+			int32x4_t const x = vld1q_s32(&buffer[i]);
+			int32x4_t const x1 = vextq_s32(previous, x, 4 - kNumChannels);
+			int32x4_t const x0 = (kNumChannels == 2) ? previous : vextq_s32(previous, x, 2);
+			int32x4_t const edge = vqaddq_s32(vqsubq_s32(x1, x0), vqsubq_s32(x1, x));
+			vst1q_s32(&buffer[i], vqaddq_s32(x1, vshrq_n_s32(edge, kSaturationTrebleShift)));
+			previous = x;
+		}
+		vst1q_s32(history.data(), previous);
+	}
+	compensateSaturationTrebleScalar<kNumChannels>(&buffer[vector_count], count - vector_count, history);
 }
 
 } // namespace deluge::dsp
