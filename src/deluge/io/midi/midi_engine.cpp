@@ -24,6 +24,7 @@
 #include "hid/hid_sysex.h"
 #include "hid/led/indicator_leds.h"
 #include "io/debug/log.h"
+#include "io/midi/host_sync.h"
 #include "io/midi/midi_device.h"
 #include "io/midi/midi_device_manager.h"
 #include "io/midi/midi_follow.h"
@@ -878,6 +879,10 @@ void MidiEngine::midiSysexReceived(MIDICable& cable, uint8_t* data, int32_t len)
 
 	case SysEx::SysexCommands::Json:
 		smSysex::sysexReceived(cable, payloadStart, payloadLength);
+		break;
+
+	case SysEx::SysexCommands::HostSync:
+		HostSync::sysexReceived(cable, payloadStart, payloadLength);
 		break;
 
 	case SysEx::SysexCommands::Pong: // PONG, reserved

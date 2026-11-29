@@ -39,6 +39,7 @@
 #include "hid/led/pad_leds.h"
 #include "hid/matrix/matrix_driver.h"
 #include "io/debug/log.h"
+#include "io/midi/host_sync.h"
 #include "io/midi/midi_device.h"
 #include "io/midi/midi_engine.h"
 #include "io/midi/midi_follow.h"
@@ -1588,6 +1589,7 @@ void PlaybackHandler::doSongSwap(bool preservePlayPosition) {
 
 	display->displayLoadingAnimationText("Loading"); // More loading might need to happen now, or still be happening
 	currentUIMode = UI_MODE_LOADING_SONG_NEW_SONG_PLAYING;
+	HostSync::songChanged(HostSync::Reason::LOAD);
 	AudioEngine::logAction("PlaybackHandler::doSongSwap end");
 }
 
