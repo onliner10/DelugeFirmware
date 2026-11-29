@@ -238,8 +238,7 @@ list(APPEND DELUGE_COMMON_COMPILE_OPTIONS
     -Wparentheses
     -Wsequence-point
     -Werror=switch
-    # An ignored Error is a build error (Error is [[nodiscard]]); write (void)call() where ignoring it is right.
-    # Files that ignored one before this rule only warn: see scripts/cmake/ignored_error_baseline.cmake
+    # An ignored Error is a build error (Error is [[nodiscard]]); write (void)call() // <why> where ignoring it is right.
     -Werror=unused-result
     $<$<BOOL:${MAINTAINER_MODE}>:-Wextra>
     $<$<BOOL:${MAINTAINER_MODE}>:-Wall>
