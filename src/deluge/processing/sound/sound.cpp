@@ -4579,17 +4579,21 @@ int16_t Sound::getMinOscTranspose() {
 
 // Returns true if more loading needed later
 Error Sound::loadAllAudioFiles(bool mayActuallyReadFiles) {
+	Error firstError = Error::NONE;
 
 	for (int32_t s = 0; s < kNumSources; s++) {
 		if (sources[s].oscType == OscType::SAMPLE || sources[s].oscType == OscType::WAVETABLE) {
 			Error error = sources[s].loadAllSamples(mayActuallyReadFiles);
-			if (error != Error::NONE) {
+			if (error == Error::ABORTED_BY_USER) {
 				return error;
+			}
+			if (firstError == Error::NONE) {
+				firstError = error; // Out of RAM for some zones: still load the other source
 			}
 		}
 	}
 
-	return Error::NONE;
+	return firstError;
 }
 
 bool Sound::envelopeHasSustainCurrently(int32_t e, ParamManagerForTimeline* paramManager,

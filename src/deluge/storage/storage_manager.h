@@ -207,6 +207,20 @@ public:
 
 	virtual void reset() = 0;
 
+	/// For errors that reading has to carry on past, like running out of RAM for a param's automation: whatever
+	/// finishes reading the file fails the load with it, rather than keep a part-read Song or preset that saving would
+	/// then write over the complete file
+	void noteError(Error error) {
+		if (stickyError == Error::NONE) {
+			stickyError = error;
+		}
+	}
+	Error takeStickyError() {
+		Error error = stickyError;
+		stickyError = Error::NONE;
+		return error;
+	}
+
 	Error readTagOrAttributeValueString(std::string& string) {
 		String tmp;
 		Error error = readTagOrAttributeValueString(&tmp);
@@ -215,6 +229,9 @@ public:
 		}
 		return error;
 	}
+
+private:
+	Error stickyError = Error::NONE;
 };
 
 class FileDeserializer : public Deserializer, public FileReader {

@@ -1390,7 +1390,12 @@ void SoundEditor::selectEncoderAction(int8_t offset) {
 			}
 		}
 
-		item->selectEncoderAction(item->isSubmenu() ? offset : scaledOffset);
+		try {
+			item->selectEncoderAction(item->isSubmenu() ? offset : scaledOffset);
+		} catch (deluge::exception) {
+			// Out of RAM building the item's list of options, before it changed anything: skip this turn
+			return;
+		}
 
 		if (currentSound) {
 			if (getCurrentMenuItem()->selectEncoderActionEditsInstrument()) {
@@ -2084,17 +2089,18 @@ doMIDIOrCV:
 					goto doMIDIOrCV;
 				}
 
-				else if ((outputType == OutputType::KIT) && instrumentClip->affectEntire) {
+				// Same test as for the params above, so the menu always matches what it edits
+				else if ((outputType == OutputType::KIT) && setupKitGlobalFXMenu) {
 					newItem = &soundEditorRootMenuKitGlobalFX;
 				}
 
-				else if ((outputType == OutputType::KIT) && !instrumentClip->affectEntire
+				else if ((outputType == OutputType::KIT) && !setupKitGlobalFXMenu
 				         && ((Kit*)output)->selectedDrum != nullptr
 				         && ((Kit*)output)->selectedDrum->type == DrumType::MIDI) {
 					newItem = &soundEditorRootMenuMidiDrum;
 				}
 
-				else if ((outputType == OutputType::KIT) && !instrumentClip->affectEntire
+				else if ((outputType == OutputType::KIT) && !setupKitGlobalFXMenu
 				         && ((Kit*)output)->selectedDrum != nullptr
 				         && ((Kit*)output)->selectedDrum->type == DrumType::GATE) {
 					newItem = &soundEditorRootMenuGateDrum;

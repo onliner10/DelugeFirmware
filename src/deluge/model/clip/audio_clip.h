@@ -67,9 +67,14 @@ public:
 	int64_t getSamplesFromTicks(int32_t ticks);
 	void unassignVoiceSample(bool wontBeUsedAgain);
 	void resumePlayback(ModelStackWithTimelineCounter* modelStack, bool mayMakeSound = true) override;
-	Error changeOutput(ModelStackWithTimelineCounter* modelStack, Output* newOutput);
+	/// Fails only before changing anything. spareParams: see setOutput()
+	Error changeOutput(ModelStackWithTimelineCounter* modelStack, Output* newOutput,
+	                   ParamManagerForTimeline* spareParams = nullptr);
+	static Error makeSpareParams(ParamManagerForTimeline& spare);
+	/// spareParams: defaults made by the caller before it changed anything, used if the real params can't be got
 	Error setOutput(ModelStackWithTimelineCounter* modelStack, Output* newOutput,
-	                AudioClip* favourClipForCloningParamManager = nullptr);
+	                AudioClip* favourClipForCloningParamManager = nullptr,
+	                ParamManagerForTimeline* spareParams = nullptr);
 	RGB getColour();
 	bool currentlyScrollableAndZoomable() override;
 	void getScrollAndZoomInSamples(int32_t xScroll, int32_t xZoom, int64_t* xScrollSamples, int64_t* xZoomSamples);

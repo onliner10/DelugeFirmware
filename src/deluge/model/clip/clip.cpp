@@ -28,6 +28,7 @@
 #include "model/clip/clip_instance.h"
 #include "model/consequence/consequence_clip_begin_linear_record.h"
 #include "model/consequence/consequence_output_existence.h"
+#include "model/global_effectable/global_effectable_for_clip.h"
 #include "model/output.h"
 #include "model/song/song.h"
 #include "playback/mode/playback_mode.h"
@@ -544,7 +545,12 @@ Error Clip::resumeOriginalClipFromThisClone(ModelStackWithTimelineCounter* model
 	// will see this and wrap the position itself - including for individual NoteRows with independent length.
 	originalClip->setPos(modelStackOriginal, lastProcessedPos, true);
 
-	transferVoicesToOriginalClipFromThisClone(modelStackOriginal, modelStackClone);
+	Error error = transferVoicesToOriginalClipFromThisClone(modelStackOriginal, modelStackClone);
+	if (error != Error::NONE) {
+		// The rows couldn't be matched up (a kit whose rows changed while recording), so the original won't end the
+		// notes this clone is sounding. End them now rather than leave them hanging
+		stopNotesForPlayWindowJump(modelStackClone);
+	}
 
 	expectNoFurtherTicks(modelStackClone->song, false);
 
@@ -962,6 +968,36 @@ yesMakeItActive:
 }
 
 // Obviously don't call this for MIDI clips!
+Error Clip::setupDefaultParamManager() {
+	Error error = Error::NONE;
+	switch (output->type) {
+	case OutputType::SYNTH:
+		error = paramManager.setupWithPatching();
+		if (error == Error::NONE) {
+			Sound::initParams(&paramManager);
+		}
+		break;
+	case OutputType::KIT:
+		error = paramManager.setupUnpatched();
+		if (error == Error::NONE) {
+			GlobalEffectableForClip::initParams(&paramManager);
+		}
+		break;
+	case OutputType::AUDIO:
+		error = paramManager.setupUnpatched();
+		if (error == Error::NONE) {
+			GlobalEffectableForClip::initParamsForAudioClip(&paramManager);
+		}
+		break;
+	case OutputType::MIDI_OUT:
+		error = paramManager.setupMIDI();
+		break;
+	default: // CV Clips need none
+		break;
+	}
+	return error;
+}
+
 Error Clip::solicitParamManager(Song* song, ParamManager* newParamManager, Clip* favourClipForCloningParamManager) {
 
 	// Occasionally, like for AudioClips changing their Output, they will actually have a paramManager already, so
@@ -996,9 +1032,9 @@ trimFoundParamManager:
 			}
 
 			// Ok, still here, let's do that cloning
-			paramManager.cloneParamCollectionsFrom(&favourClipForCloningParamManager->paramManager, false, true);
-			// That might not work if there was insufficient RAM - very unlikely - but we'll still try the other options
-			// below
+			(void)paramManager.cloneParamCollectionsFrom(&favourClipForCloningParamManager->paramManager, false, true);
+			// That might not work if there was insufficient RAM - very unlikely - but a failed clone leaves us with no
+			// main collections, so the check below goes on to try the other options
 		}
 
 		// If there wasn't one...
@@ -1018,15 +1054,15 @@ trimFoundParamManager:
 				Error error = paramManager.cloneParamCollectionsFrom(&otherClip->paramManager, false, true);
 
 				if (error != Error::NONE) {
-					FREEZE_WITH_ERROR("E050");
-					return error;
+					// Out of RAM to clone them (this used to freeze with E050): start from the defaults instead
+					return setupDefaultParamManager();
 				}
 			}
-			// Unless I've done something wrong, there *has* to be another Clip if the Output didn't have a backed-up
-			// ParamManager. But, just in case
+			// There's no other Clip and nothing backed up - which happens when backing them up ran out of RAM (this
+			// used to freeze with E051). Start from the defaults
 			else {
-				FREEZE_WITH_ERROR("E051");
-				return Error::UNSPECIFIED;
+				D_PRINTLN("No params to solicit for a clip - using the defaults");
+				return setupDefaultParamManager();
 			}
 		}
 	}
@@ -1178,7 +1214,8 @@ bool Clip::possiblyCloneForArrangementRecording(ModelStackWithTimelineCounter* m
 			}
 
 			// Add to Song
-			modelStack->song->arrangementOnlyClips.insertClipAtIndex(newClip, 0); // Can't fail
+			// Can't fail - space reserved by ensureEnoughSpaceAllocated(1) above
+			(void)modelStack->song->arrangementOnlyClips.insertClipAtIndex(newClip, 0);
 
 			expectNoFurtherTicks(modelStack->song, false); // Don't sound
 

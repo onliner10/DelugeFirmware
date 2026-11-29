@@ -226,7 +226,8 @@ Song::Song() : backedUpParamManagers(sizeof(BackedUpParamManager)) {
 
 	masterTransposeInterval = 0;
 
-	dirPath.set("SONGS");
+	// Out of RAM this leaves it empty, and the song browsers just start at the card root instead of SONGS
+	(void)dirPath.set("SONGS");
 
 	thresholdRecordingMode = FlashStorage::defaultThresholdRecordingMode;
 }
@@ -448,10 +449,13 @@ bool Song::ensureAtLeastOneSessionClip() {
 	                                                                                Availability::ANY);
 	if (result) {
 		String newPresetName;
-		result.value()->getFilenameWithoutExtension(&newPresetName);
-		error =
-		    StorageManager::loadInstrumentFromFile(this, firstClip, OutputType::SYNTH, false, &newInstrument,
-		                                           &result.value()->filePointer, &newPresetName, &Browser::currentDir);
+		// Out of RAM to cut off the extension, the synth would be named "SYNT000.XML": use the default one instead
+		error = result.value()->getFilenameWithoutExtension(&newPresetName);
+		if (error == Error::NONE) {
+			error = StorageManager::loadInstrumentFromFile(this, firstClip, OutputType::SYNTH, false, &newInstrument,
+			                                               &result.value()->filePointer, &newPresetName,
+			                                               &Browser::currentDir);
+		}
 
 		Browser::emptyFileItems();
 		if (error != Error::NONE) {
@@ -486,10 +490,12 @@ couldntLoad:
 		display->displayError(error); // E.g. show the CARD error.
 	}
 
-	newInstrument->loadAllAudioFiles(true);
+	// If its samples couldn't load, the synth just stays silent - but say so
+	display->displayError(newInstrument->loadAllAudioFiles(true));
 
-	firstClip->setAudioInstrument(newInstrument, this, true, &newParamManager);
-	// TODO: error checking?
+	// Can't fail: the default synth's ParamManager was set up by createNewInstrument() and is taken from
+	// newParamManager, and for a loaded preset loadInstrumentFromFile() made sure a backed-up one exists to take
+	(void)firstClip->setAudioInstrument(newInstrument, this, true, &newParamManager);
 	addOutput(newInstrument);
 
 	currentClip = firstClip;
@@ -1174,7 +1180,8 @@ Clip* Song::getNextSessionClipWithOutput(int32_t offset, Output* output, Clip* p
 }
 
 void Song::writeTemplateSong(const char* templatePath) {
-	name.set("DEFAULT");
+	// writeToFile() doesn't write the name, so out of RAM this only leaves the Song in memory unnamed, as a new one is
+	(void)name.set("DEFAULT");
 	Error error = StorageManager::createXMLFile(templatePath, smSerializer, false, false);
 	if (error != Error::NONE) {
 		return;
@@ -1660,11 +1667,16 @@ Error Song::readFromFile(Deserializer& reader) {
 		default:
 unknownTag:
 			if (!strcmp(tagName, "firmwareVersion") || !strcmp(tagName, "earliestCompatibleFirmware")) {
-				reader.tryReadingFirmwareTagFromFile(tagName, false);
+				// A song that needs a newer firmware than this one mustn't load, as for kits and synths
+				Error result = reader.tryReadingFirmwareTagFromFile(tagName, false);
+				if (result != Error::NONE && result != Error::RESULT_TAG_UNUSED) {
+					return result;
+				}
 				reader.exitTag(tagName);
 			}
 			else if (!strcmp(tagName, "preview") || !strcmp(tagName, "previewNumPads")) {
-				reader.tryReadingFirmwareTagFromFile(tagName, false);
+				// Not a firmware tag, so this only returns RESULT_TAG_UNUSED; exitTag() below skips it
+				(void)reader.tryReadingFirmwareTagFromFile(tagName, false);
 				reader.exitTag(tagName);
 			}
 			else if (!strcmp(tagName, "sessionLayout")) {
@@ -2056,7 +2068,10 @@ unknownTag:
 							return Error::INSUFFICIENT_RAM;
 						}
 						reader.match('{');
-						newOutput = new (memory) SoundInstrument();
+						newOutput = constructOrFree<SoundInstrument>(memory);
+						if (newOutput == nullptr) {
+							return Error::INSUFFICIENT_RAM;
+						}
 						defaultDirPath = "SYNTHS";
 
 setDirPathFirst:
@@ -2437,7 +2452,8 @@ readClip:
 				return error;
 			}
 
-			clipArray->insertClipAtIndex(newClip, clipArray->getNumElements()); // We made sure enough space, above
+			// Can't fail: ensureEnoughSpaceAllocated(1) above reserved the space
+			(void)clipArray->insertClipAtIndex(newClip, clipArray->getNumElements());
 
 			reader.exitTag(nullptr, true); // exit value object
 			reader.match('}');             // exit box.
@@ -2470,16 +2486,24 @@ void Song::loadAllSamples(bool mayActuallyReadFiles) {
 		}
 	}
 
+	// An Output whose folder path couldn't be set up (no RAM) loads none of its samples. Carry on with the others, but
+	// say so rather than leave it silently quiet
+	Error firstError = Error::NONE;
 	for (Output* thisOutput = firstOutput; thisOutput; thisOutput = thisOutput->next) {
+		Error error;
 		// A synth in the arrangement is left out: the arrangement can start its Clips with no time to load
 		if (thisOutput->type == OutputType::SYNTH && samplesMayLoadLazily
 		    && !thisOutput->clipInstances.getNumElements()) {
-			static_cast<SoundInstrument*>(thisOutput)->loadAudioFilesLazily(this, mayActuallyReadFiles);
+			error = static_cast<SoundInstrument*>(thisOutput)->loadAudioFilesLazily(this, mayActuallyReadFiles);
 		}
 		else {
-			thisOutput->loadAllAudioFiles(mayActuallyReadFiles);
+			error = thisOutput->loadAllAudioFiles(mayActuallyReadFiles);
+		}
+		if (firstError == Error::NONE) {
+			firstError = error;
 		}
 	}
+	display->displayError(firstError); // Shows nothing for NONE or ABORTED_BY_USER
 
 	// NOTE: Using AllClips instead of AudioClips to ensure we call into the audio engine during
 	// the scan, instead of only when we find audio clips!
@@ -3305,6 +3329,7 @@ void Song::deleteClipObject(Clip* clip, bool songBeingDestroyedToo, InstrumentRe
 
 		clip->prepareForDestruction(modelStack, instrumentRemovalInstruction);
 	}
+	view.forgetActiveModControllableOfClip(clip);
 
 #if ALPHA_OR_BETA_VERSION
 	if (clip->type == ClipType::AUDIO) {
@@ -4667,8 +4692,31 @@ void Song::stopAllAuditioning() {
 	}
 }
 
+// Out of RAM, backUpParamManager() can't keep a Synth's or Kit's params when its last Clip goes, so it can end up
+// hibernating with none, and switching back to it would use them (H059-H067). Delete those: they reload from their
+// preset file next time, as if they'd never been loaded
+void Song::deleteHibernatingInstrumentsWithoutParams() {
+	Instrument** prevPointer = &firstHibernatingInstrument;
+	while (*prevPointer != nullptr) {
+		Instrument* instrument = *prevPointer;
+		if ((instrument->type == OutputType::SYNTH || instrument->type == OutputType::KIT)
+		    && getBackedUpParamManagerPreferablyWithClip((ModControllableAudio*)instrument->toModControllable(),
+		                                                 nullptr)
+		           == nullptr) {
+			D_PRINTLN("Deleting hibernating instrument with no params left");
+			*prevPointer = (Instrument*)instrument->next;
+			deleteOutput(instrument);
+			continue;
+		}
+		prevPointer = (Instrument**)&instrument->next;
+	}
+}
+
 void Song::ensureAllInstrumentsHaveAClipOrBackedUpParamManager(char const* errorMessageNormal,
                                                                char const* errorMessageHibernating) {
+
+	// Called where an operation ends, so it's where the hibernating ones get repaired too (in every build)
+	deleteHibernatingInstrumentsWithoutParams();
 
 #if ALPHA_OR_BETA_VERSION
 
@@ -4791,8 +4839,9 @@ void Song::resumeClipsClonedForArrangementRecording() {
 			    modelStackClone->addTimelineCounter(clonedClip);
 			ModelStackWithTimelineCounter* modelStackWithTimelineCounterOriginal =
 			    modelStackOriginal->addTimelineCounter(originalClip);
-			clonedClip->resumeOriginalClipFromThisClone(modelStackWithTimelineCounterOriginal,
-			                                            modelStackWithTimelineCounterClone);
+			// Can't fail: it always returns NONE
+			(void)clonedClip->resumeOriginalClipFromThisClone(modelStackWithTimelineCounterOriginal,
+			                                                  modelStackWithTimelineCounterClone);
 		}
 	}
 }
@@ -5210,10 +5259,13 @@ gotAnInstrument: {}
 
 		if (!newInstrument) {
 			String newPresetName;
-			fileItem->getFilenameWithoutExtension(&newPresetName);
-			error =
-			    StorageManager::loadInstrumentFromFile(this, nullptr, newOutputType, false, &newInstrument,
-			                                           &fileItem->filePointer, &newPresetName, &Browser::currentDir);
+			// Out of RAM to cut off the extension, the preset would load named "SYNT000.XML"
+			error = fileItem->getFilenameWithoutExtension(&newPresetName);
+			if (error == Error::NONE) {
+				error = StorageManager::loadInstrumentFromFile(this, nullptr, newOutputType, false, &newInstrument,
+				                                               &fileItem->filePointer, &newPresetName,
+				                                               &Browser::currentDir);
+			}
 		}
 
 		Browser::emptyFileItems();
@@ -5229,9 +5281,10 @@ gotAnInstrument: {}
 
 		display->displayLoadingAnimationText("Loading");
 
-		newInstrument->loadAllAudioFiles(true);
+		Error loadError = newInstrument->loadAllAudioFiles(true);
 
 		display->removeWorkingAnimation();
+		display->displayError(loadError); // Samples that couldn't load just stay silent
 	}
 
 	replaceInstrument(oldInstrument, newInstrument);
@@ -5868,7 +5921,13 @@ Clip* Song::replaceInstrumentClipWithAudioClip(Clip* oldClip, int32_t clipIndex)
 	newClip->colourOffset = random(72);
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, this);
-	newClip->setOutput(modelStack->addTimelineCounter(newClip), newOutput);
+	if (newClip->setOutput(modelStack->addTimelineCounter(newClip), newOutput) != Error::NONE) {
+		// Out of RAM before the new Clip got its Output: nothing points at either yet
+		newClip->~AudioClip();
+		delugeDealloc(clipMemory);
+		deleteOutputThatIsInMainList(newOutput);
+		return nullptr;
+	}
 
 	if (defaultAudioClipOverdubOutputCloning == -1) {
 		defaultAudioClipOverdubOutputCloning = 1;
@@ -6056,16 +6115,25 @@ int32_t Song::convertSyncLevelFromInternalValueToFileValue(int32_t internalValue
 
 String Song::getSongFullPath() {
 	String fullPath;
-	fullPath.concatenate(&dirPath);
-	fullPath.concatenate("/");
-	fullPath.concatenate(&name);
-	fullPath.concatenate(".XML");
+	Error error = fullPath.concatenate(&dirPath);
+	if (error == Error::NONE) {
+		error = fullPath.concatenate("/");
+	}
+	if (error == Error::NONE) {
+		error = fullPath.concatenate(&name);
+	}
+	if (error == Error::NONE) {
+		error = fullPath.concatenate(".XML");
+	}
+	if (error != Error::NONE) {
+		fullPath.clear(); // Out of RAM: no path is better than one missing a piece (e.g. "SONGSNAME")
+	}
 	return fullPath;
 }
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wstack-usage="
-void Song::setSongFullPath(const char* fullPath) {
+Error Song::setSongFullPath(const char* fullPath) {
 	if (char* filename = strrchr((char*)fullPath, '/')) {
 		auto fullPathLength = strlen(fullPath);
 		char dir[sizeof(char) * fullPathLength + 1];
@@ -6073,12 +6141,13 @@ void Song::setSongFullPath(const char* fullPath) {
 		memset(dir, 0, sizeof(char) * fullPathLength + 1);
 		strncpy(dir, fullPath, fullPathLength - strlen(filename));
 
-		dirPath.set(dir);
-		name.set(++filename);
+		Error error = dirPath.set(dir);
+		if (error != Error::NONE) {
+			return error;
+		}
+		return name.set(++filename);
 	}
-	else {
-		name.set(fullPath);
-	}
+	return name.set(fullPath);
 }
 #pragma GCC diagnostic pop
 

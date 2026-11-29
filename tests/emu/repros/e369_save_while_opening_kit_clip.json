@@ -1,7 +1,7 @@
 {
  "bug": "E369 freeze: SAVE pressed while a kit clip is opening from song view",
  "crash": "E369",
- "open": true,
+ "open": false,
  "attempts": 3,
  "steps_human": [
   "Load SONGS/MULTISAMPLE.XML (basic card; any song whose clip at that pad is a kit clip).",

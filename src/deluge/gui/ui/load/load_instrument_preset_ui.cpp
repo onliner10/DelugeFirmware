@@ -92,14 +92,21 @@ bool LoadInstrumentPresetUI::opened() {
 
 	if (loadingSynthToKitRow) {
 		initialOutputType = outputTypeToLoad = OutputType::SYNTH;
+		// revertToInitialPreset() goes back by this name and folder, so without them it couldn't
+		Error error = Error::NONE;
 		if (soundDrumToReplace) {
-			initialName.set(soundDrumToReplace->drumName);
+			error = initialName.set(soundDrumToReplace->drumName);
 		}
 		else {
-			initialName.set("");
+			(void)initialName.set(""); // Can't fail: an empty string just clears it
 		}
-
-		initialDirPath.set("SYNTHS");
+		if (error == Error::NONE) {
+			error = initialDirPath.set("SYNTHS");
+		}
+		if (error != Error::NONE) {
+			display->displayError(error);
+			return false;
+		}
 	}
 
 	switch (instrumentToReplace->type) {
@@ -229,8 +236,13 @@ Error LoadInstrumentPresetUI::setupForOutputType() {
 		if (loadingSynthToKitRow && soundDrumToReplace) {
 
 			if (!soundDrumToReplace->drumName.empty()) {
-				enteredText.set(soundDrumToReplace->drumName);
-				searchFilename.set(soundDrumToReplace->drumName);
+				Error error = enteredText.set(soundDrumToReplace->drumName);
+				if (error == Error::NONE) {
+					error = searchFilename.set(soundDrumToReplace->drumName);
+				}
+				if (error != Error::NONE) {
+					return error;
+				}
 			}
 
 			if (&soundDrumToReplace->path) {
@@ -528,7 +540,9 @@ void LoadInstrumentPresetUI::changeOutputType(OutputType newOutputType) {
 		if (display->haveOLED()) {
 			renderUIsForOled();
 		}
-		performLoad();
+		// As currentFileChanged() does: Enter then retries the load and shows the error, rather than closing as if
+		// this preset had loaded
+		currentInstrumentLoadError = performLoad();
 	}
 }
 
@@ -651,7 +665,11 @@ void LoadInstrumentPresetUI::revertToInitialPreset() {
 				}
 			}
 
-			initialInstrument->loadAllAudioFiles(true);
+			// We're going back to it either way. If its samples didn't all load, say so rather than leave it silent
+			Error sampleError = initialInstrument->loadAllAudioFiles(true);
+			if (sampleError != Error::NONE) {
+				display->displayError(sampleError);
+			}
 		}
 	}
 
@@ -782,7 +800,9 @@ tryWholeNewSlotNumbers:
 				}
 			}
 
-			newName->set(buffer);
+			if (newName->set(buffer) != Error::NONE) {
+				return false; // Rather than a clone with no name
+			}
 		}
 		else if (oldNameLength == 4) {
 			char subSlotChar = oldNameChars[3];
@@ -977,6 +997,12 @@ giveUsedError:
 
 	display->removeLoadingAnimation();
 
+	// Out of RAM for some samples: keep the preset (those stay silent), as before, but say so
+	if (error == Error::INSUFFICIENT_RAM) {
+		display->displayError(error);
+		error = Error::NONE;
+	}
+
 	// If error, most likely because user interrupted sample loading process...
 	if (error != Error::NONE) {
 		// Probably need to do some cleaning up of the new Instrument
@@ -1061,8 +1087,12 @@ giveUsedError:
 			FilePointer tempfp;
 			bool fileExists = StorageManager::fileExists(midiInstrument->deviceDefinitionFileName.get(), &tempfp);
 			if (fileExists) {
-				StorageManager::loadMidiDeviceDefinitionFile(midiInstrument, &tempfp,
-				                                             &midiInstrument->deviceDefinitionFileName, false);
+				Error labelError = StorageManager::loadMidiDeviceDefinitionFile(
+				    midiInstrument, &tempfp, &midiInstrument->deviceDefinitionFileName, false);
+				// FILE_UNREADABLE is also what a valid file with no labels in it gives
+				if (labelError != Error::NONE && labelError != Error::FILE_UNREADABLE) {
+					display->displayError(labelError); // The preset loaded, but its CC labels didn't
+				}
 			}
 		}
 	}
@@ -1100,20 +1130,29 @@ Error LoadInstrumentPresetUI::performLoadSynthToKit() {
 	// The old drum stays in the kit, and alive, until every NoteRow has been moved off it - loading samples can run
 	// the audio routine, and NoteRows in any Clip of this Kit may still be played or rendered in the meantime.
 	display->displayLoadingAnimationText("Loading", false, true);
-	newDrum->loadAllSamples(true);
+	// If that's aborted (select knob turned) or fails, leave the row as it was, as performLoad() does
+	error = newDrum->loadAllSamples(true);
+	bool someSamplesDidntFit = error == Error::INSUFFICIENT_RAM; // Keep the drum; those stay silent
+	if (someSamplesDidntFit) {
+		error = Error::NONE;
+	}
 
 	newDrum->drumName = enteredText.get();
 	newDrum->path.set(&currentDir);
 	// Steal the ParamManager that loading backed up, so its (now empty) backup entry is removed from the Song. Take it
 	// out of the backups first - setDrum() backs up the old ParamManager, which can move the backups around
 	ParamManagerForTimeline paramManager;
-	if (!currentSong->getBackedUpParamManagerPreferablyWithClip(newDrum, instrumentClipToLoadFor, &paramManager)) {
+	if (error != Error::NONE
+	    || !currentSong->getBackedUpParamManagerPreferablyWithClip(newDrum, instrumentClipToLoadFor, &paramManager)) {
+		if (error == Error::NONE) {
+			error = Error::FILE_CORRUPTED;
+		}
 		currentSong->deleteBackedUpParamManagersForModControllable(newDrum);
 		void* toDealloc = dynamic_cast<void*>(newDrum);
 		newDrum->~SoundDrum();
 		delugeDealloc(toDealloc);
 		display->removeLoadingAnimation();
-		return Error::FILE_CORRUPTED;
+		return error;
 	}
 
 	kitToLoadFor->addDrum(newDrum);
@@ -1166,6 +1205,9 @@ Error LoadInstrumentPresetUI::performLoadSynthToKit() {
 	view.setActiveModControllableTimelineCounter(instrumentClipToLoadFor);
 
 	display->removeLoadingAnimation();
+	if (someSamplesDidntFit) {
+		display->displayError(Error::INSUFFICIENT_RAM);
+	}
 	return Error::NONE;
 }
 // Previously called "exitAndResetInstrumentToInitial()". Does just that.
@@ -1356,9 +1398,11 @@ startDoingFolders:
 	if (false) {
 doThisFolder:
 		bool anyMoreForLater = numFileItemsDeletedAtEnd || (i < (fileItems.getNumElements() - 1));
-		searchNameLocalCopy.set(fileItem->displayName);
-
-		Error error = currentDir.concatenate("/");
+		// Where to carry on from after this folder. Empty, the search would start again from the folder's beginning
+		Error error = searchNameLocalCopy.set(fileItem->displayName);
+		if (error == Error::NONE) {
+			error = currentDir.concatenate("/");
+		}
 		if (error != Error::NONE) {
 			emptyFileItems();
 			return std::unexpected{error};
@@ -1374,7 +1418,12 @@ doThisFolder:
 		                   error, {
 			                   if (error == Error::NO_FURTHER_FILES_THIS_DIRECTION) {
 				                   if (anyMoreForLater) {
-					                   currentDir.shorten(initialDirLength);
+					                   // Still in the subfolder, the search would carry on in the wrong place
+					                   Error shortenError = currentDir.shorten(initialDirLength);
+					                   if (shortenError != Error::NONE) {
+						                   emptyFileItems();
+						                   return std::unexpected{shortenError};
+					                   }
 					                   goto goAgain;
 				                   }
 				                   return result;
@@ -1685,13 +1734,18 @@ doPendingPresetNavigation:
 	display->displayLoadingAnimationText("Loading", false, true);
 	int32_t oldUIMode = currentUIMode;
 	currentUIMode = UI_MODE_LOADING_BUT_ABORT_IF_SELECT_ENCODER_TURNED;
-	loadAudioFilesForPreview(toReturn.fileItem->instrument, oldInstrument);
+	Error sampleError = loadAudioFilesForPreview(toReturn.fileItem->instrument, oldInstrument);
 	currentUIMode = oldUIMode;
 
 	// If user wants to move on...
 	if (encoders::select.pending()) {
 		D_PRINTLN("go again 3 --------------------------");
 		goto doPendingPresetNavigation;
+	}
+
+	// Out of RAM for some samples: keep the preset (those stay silent), but say so
+	if (sampleError == Error::INSUFFICIENT_RAM) {
+		display->displayError(sampleError);
 	}
 
 	if (isHibernating) {

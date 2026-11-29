@@ -211,7 +211,7 @@ public:
 	int32_t convertSyncLevelFromFileValueToInternalValue(int32_t fileValue);
 	int32_t convertSyncLevelFromInternalValueToFileValue(int32_t internalValue);
 	String getSongFullPath();
-	void setSongFullPath(const char* fullPath);
+	Error setSongFullPath(const char* fullPath);
 	int32_t getInputTickMagnitude() const { return insideWorldTickMagnitude + insideWorldTickMagnitudeOffsetFromBPM; }
 
 	GlobalEffectableForSong globalEffectable;
@@ -343,6 +343,7 @@ public:
 	void deleteBackedUpParamManagersForClip(Clip* clip);
 	void deleteBackedUpParamManagersForModControllable(ModControllableAudio* modControllable);
 	void deleteHibernatingInstrumentWithSlot(OutputType outputType, char const* name);
+	void deleteHibernatingInstrumentsWithoutParams();
 	void loadCrucialSamplesOnly();
 	Clip* getSessionClipWithOutput(Output* output, int32_t requireSection = -1, Clip* excludeClip = nullptr,
 	                               int32_t* clipIndex = nullptr, bool excludePendingOverdubs = false);

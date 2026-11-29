@@ -378,9 +378,15 @@ void doAnyPendingOLEDRendering() {
 
 		OLED::clearMainImage();
 		u = std::max(u, 0L);
-		for (; u < numUIsOpen; u++) {
-			OLED::stopScrollingAnimation();
-			uiNavigationHierarchy[u]->renderOLED(deluge::hid::display::OLED::main);
+		try {
+			for (; u < numUIsOpen; u++) {
+				OLED::stopScrollingAnimation();
+				uiNavigationHierarchy[u]->renderOLED(deluge::hid::display::OLED::main);
+			}
+		} catch (deluge::exception) {
+			// Ran out of RAM while drawing (menus build lists of their options): show what got drawn and leave it at
+			// that, rather than freeze. The next change redraws it
+			D_PRINTLN("OLED render ran out of RAM");
 		}
 
 		// Don't need to mark dirty because clearMainImage has already done that for us

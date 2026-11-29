@@ -1110,9 +1110,13 @@ Instrument* ArrangerView::createNewInstrument(OutputType newOutputType, bool* in
 
 	if (!newInstrument) {
 		String newPresetName;
-		fileItem->getFilenameWithoutExtension(&newPresetName);
-		error = StorageManager::loadInstrumentFromFile(currentSong, nullptr, newOutputType, false, &newInstrument,
-		                                               &fileItem->filePointer, &newPresetName, &Browser::currentDir);
+		// On failure the name would keep its ".XML" extension, so don't load under it
+		error = fileItem->getFilenameWithoutExtension(&newPresetName);
+		if (error == Error::NONE) {
+			error =
+			    StorageManager::loadInstrumentFromFile(currentSong, nullptr, newOutputType, false, &newInstrument,
+			                                           &fileItem->filePointer, &newPresetName, &Browser::currentDir);
+		}
 	}
 
 	Browser::emptyFileItems();
@@ -2067,7 +2071,7 @@ void ArrangerView::copyClipInstanceToSquare(Output* output, int32_t y, int32_t s
 		newClip = (Clip*)modelStack->getTimelineCounter();
 		newClip->section = 255;
 		newClip->activeIfNoSolo = false; // Always need to set arrangement-only Clips like this on create
-		currentSong->arrangementOnlyClips.insertClipAtIndex(newClip, 0);
+		(void)currentSong->arrangementOnlyClips.insertClipAtIndex(newClip, 0); // Can't fail: space ensured above
 
 		// Undo removes the instance first, then this clip
 		if (action != nullptr
@@ -2178,7 +2182,7 @@ void ArrangerView::createNewClipForClipInstance(Output* output, ClipInstance* cl
 		output->setActiveClip(modelStack);
 	}
 
-	currentSong->arrangementOnlyClips.insertClipAtIndex(newClip, 0);
+	(void)currentSong->arrangementOnlyClips.insertClipAtIndex(newClip, 0); // Can't fail: space ensured on entry
 
 	Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
 	if (action) {
@@ -2588,6 +2592,16 @@ itsInvalid:
 		}
 	}
 
+	// Make room for the instance and the Clip's fallback params before changing anything: running out of RAM halfway
+	// used to leave the instance or the Clip with the wrong Output (or index -1 into the instances)
+	bool changingOutput = newOutputToDragInto != pressedClipInstanceOutput && clip;
+	ParamManagerForTimeline spareParams;
+	if (!newOutputToDragInto->clipInstances.ensureEnoughSpaceAllocated(1)
+	    || (changingOutput && AudioClip::makeSpareParams(spareParams) != Error::NONE)) {
+		display->displayError(Error::INSUFFICIENT_RAM);
+		return false;
+	}
+
 	pressedClipInstanceIsInValidPosition = true;
 
 	int32_t length = clipInstance->length;
@@ -2610,10 +2624,10 @@ itsInvalid:
 			action->recordClipInstanceExistenceChange(pressedClipInstanceOutput, clipInstance,
 			                                          ExistenceChangeType::DELETE);
 		}
-		pressedClipInstanceOutput->clipInstances.deleteAtIndex(pressedClipInstanceIndex);
+		// Keep the memory: the room made above must still be there if it's the same Output
+		pressedClipInstanceOutput->clipInstances.deleteAtIndex(pressedClipInstanceIndex, 1, false);
 
-		pressedClipInstanceIndex = newOutputToDragInto->clipInstances.insertAtKey(newStartPos);
-		// TODO: error check
+		pressedClipInstanceIndex = newOutputToDragInto->clipInstances.insertAtKey(newStartPos); // Room made above
 		clipInstance = newOutputToDragInto->clipInstances.getElement(pressedClipInstanceIndex);
 		clipInstance->clip = clip;
 		clipInstance->length = length;
@@ -2626,7 +2640,9 @@ itsInvalid:
 			char modelStackMemory[MODEL_STACK_MAX_SIZE];
 			ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, currentSong);
 
-			((AudioClip*)clip)->changeOutput(modelStack->addTimelineCounter(clip), newOutputToDragInto);
+			// Can't fail: the fallback params were made above
+			(void)((AudioClip*)clip)
+			    ->changeOutput(modelStack->addTimelineCounter(clip), newOutputToDragInto, &spareParams);
 
 			pressedClipInstanceOutput->pickAnActiveClipIfPossible(modelStack, true);
 

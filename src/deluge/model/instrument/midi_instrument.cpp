@@ -242,6 +242,11 @@ expressionParam:
 		break;
 
 	default:
+		// A MIDI Clip that ran out of RAM for its params when it became MIDI has none yet: make them now
+		if (!modelStack->paramManager->containsAnyMainParamCollections()
+		    && modelStack->paramManager->setupMIDI() != Error::NONE) {
+			goto noParam;
+		}
 		summary = modelStack->paramManager->getMIDIParamCollectionSummary();
 		break;
 	}
@@ -469,7 +474,9 @@ bool MIDIInstrument::readTagFromFile(Deserializer& reader, char const* tagName) 
 	char const* subSlotXMLTag = getSubSlotXMLTag();
 
 	if (!strcmp(tagName, "modKnobs")) {
-		readModKnobAssignmentsFromFile(
+		// Can't fail: with no ParamManager it only reads CC numbers, and readMIDIParamFromFile() only fails when
+		// creating a param's automation
+		(void)readModKnobAssignmentsFromFile(
 		    kMaxSequenceLength); // Not really ideal, but we don't know the number and can't easily get
 		                         // it. I think it'd only be relevant for pre-V2.0 song file... maybe?
 	}
@@ -514,7 +521,10 @@ bool MIDIInstrument::readTagFromFile(Deserializer& reader, char const* tagName) 
 		channelSuffix = reader.readTagOrAttributeValueInt();
 	}
 	else if (!strcmp(tagName, "midiDevice")) {
-		readDeviceDefinitionFile(reader, true);
+		// Its other results just say whether labels were there. Out of RAM, the definition file's name was lost
+		if (readDeviceDefinitionFile(reader, true) == Error::INSUFFICIENT_RAM) {
+			reader.noteError(Error::INSUFFICIENT_RAM);
+		}
 	}
 	else if (NonAudioInstrument::readTagFromFile(reader, tagName)) {
 		return true;

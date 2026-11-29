@@ -290,6 +290,7 @@ Error ParamManager::cloneParamCollectionsFrom(ParamManager const* other, bool co
 	// Now the memories have been allocated, go through and do the cloning
 	newSummary = newSummaries;
 	otherSummary = other->summaries;
+	Error cloneError = Error::NONE;
 	while (otherSummary != otherStopAt) {
 
 		memcpy(newSummary->paramCollection, otherSummary->paramCollection, otherSummary->paramCollection->objectSize);
@@ -297,13 +298,40 @@ Error ParamManager::cloneParamCollectionsFrom(ParamManager const* other, bool co
 			static_cast<PatchCableSet*>(newSummary->paramCollection)->patchCables.adoptClone(cable_overflow);
 		}
 
-		newSummary->paramCollection->beenCloned(
-		    copyAutomation, reverseDirectionWithLength); // Ignore error - just means automation doesn't get cloned.
+		// Carry on after an error, so that every copy owns its memory before being destructed below
+		Error error = newSummary->paramCollection->beenCloned(copyAutomation, reverseDirectionWithLength);
+		if (cloneError == Error::NONE) {
+			cloneError = error;
+		}
 
 		newSummary->cloneFlagsFrom(otherSummary);
 
 		newSummary++;
 		otherSummary++;
+	}
+
+	// Out of RAM to copy some automation: fail the clone as a whole, rather than hand back params that silently lost it
+	// (which saving would then make permanent). The destination stays as it was
+	if (cloneError != Error::NONE) {
+		for (ParamCollectionSummary* summary = newSummaries; summary != newSummary; summary++) {
+			bool ownAllocation = (summary - newSummaries) == other->expressionParamSetOffset
+			                     || hasOwnAllocation(summary->paramCollection);
+			summary->paramCollection->~ParamCollection();
+			if (ownAllocation) {
+				delugeDealloc(summary->paramCollection);
+			}
+		}
+		if (main_memory != nullptr) {
+			delugeDealloc(main_memory);
+		}
+		if (this == other) {
+			// As above: a shallow copy's pointers aren't ours, so don't keep any of them
+			for (auto& summary : summaries) {
+				summary = {0};
+			}
+			expressionParamSetOffset = 0;
+		}
+		return cloneError;
 	}
 
 	// Paul: If we move allocation position of the same clip mpe data was allocated above and doesn't require special

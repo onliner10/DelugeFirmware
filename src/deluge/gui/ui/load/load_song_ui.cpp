@@ -283,7 +283,12 @@ void LoadSongUI::doQueueLoadNextSongIfAvailable(int8_t offset) {
 
 		if (currentFileItem != nullptr) {
 			// Only now that we know there is one - this dereferences the current FileItem
-			Browser::setEnteredTextFromCurrentFilename();
+			// performLoad() names the song from enteredText, so don't load it nameless or as "SONG001.XML"
+			Error error = Browser::setEnteredTextFromCurrentFilename();
+			if (error != Error::NONE) {
+				display->displayError(error);
+				break;
+			}
 
 			// Check if it's a directory...
 			if (currentFileItem->isFolder) {
@@ -310,6 +315,11 @@ void LoadSongUI::doQueueLoadNextSongIfAvailable(int8_t offset) {
 
 // Before calling this, you must set loadButtonReleased.
 void LoadSongUI::performLoad() {
+	// It yields while it waits for the song swap, and input handled meanwhile (LOAD pressed again once something has
+	// reset currentUIMode) mustn't start a second load on top of this one
+	if (performingLoad) {
+		return;
+	}
 	performingLoad = true;
 	FileItem* currentFileItem = getCurrentFileItem();
 
@@ -407,9 +417,11 @@ gotErrorAfterCreatingSong:
 
 	AudioEngine::logAction("initialized new song");
 
-	// Will return false if we ran out of RAM. This isn't currently detected for while loading ParamNodes, but chances
-	// are, after failing on one of those, it'd try to load something else and that would fail.
+	// Fails if we ran out of RAM - including for automation, which the reader notes and takeStickyError() reports
 	error = preLoadedSong->readFromFile(*activeDeserializer);
+	if (error == Error::NONE) {
+		error = activeDeserializer->takeStickyError(); // Automation cut short for lack of RAM
+	}
 	if (error != Error::NONE) {
 		goto gotErrorAfterCreatingSong;
 	}
@@ -505,11 +517,13 @@ gotErrorAfterCreatingSong:
 		preLoadedSong->loadAllSamples(true);
 		AudioEngine::logAction("waiting for samples");
 #ifdef USE_TASK_MANAGER
-		// make sure we don't get stuck
-		yield([]() {
-			return currentUIMode != UI_MODE_LOADING_SONG_UNESSENTIAL_SAMPLES_ARMED
-			       && currentUIMode != UI_MODE_LOADING_SONG_UNESSENTIAL_SAMPLES_UNARMED;
-		});
+		// Wait for the swap itself, not for currentUIMode to change: input handled meanwhile can reset that first, and
+		// the old Song would then be deleted below while it's still playing (E410)
+		yield([]() { return preLoadedSong == nullptr || !playbackHandler.isEitherClockActive(); });
+		if (preLoadedSong != nullptr) {
+			// Playback stopped before the swap launched: swap now, as when not playing
+			playbackHandler.doSongSwap();
+		}
 #else
 		// If any more waiting required before the song swap actually happens, do that
 		while (currentUIMode != UI_MODE_LOADING_SONG_NEW_SONG_PLAYING) {
@@ -566,8 +580,12 @@ swapDone:
 				FilePointer tempfp;
 				bool fileExists = StorageManager::fileExists(midiInstrument->deviceDefinitionFileName.get(), &tempfp);
 				if (fileExists) {
-					StorageManager::loadMidiDeviceDefinitionFile(midiInstrument, &tempfp,
-					                                             &midiInstrument->deviceDefinitionFileName, false);
+					Error labelError = StorageManager::loadMidiDeviceDefinitionFile(
+					    midiInstrument, &tempfp, &midiInstrument->deviceDefinitionFileName, false);
+					// FILE_UNREADABLE is also what a valid file with no labels in it gives
+					if (labelError != Error::NONE && labelError != Error::FILE_UNREADABLE) {
+						display->displayError(labelError); // The song loaded, but these CC labels didn't
+					}
 				}
 			}
 		}

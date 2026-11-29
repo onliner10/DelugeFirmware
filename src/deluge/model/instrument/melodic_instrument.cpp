@@ -149,10 +149,11 @@ void MelodicInstrument::receivedNote(ModelStackWithTimelineCounter* modelStack, 
 						}
 						else if (currentUIMode == UI_MODE_RECORD_COUNT_IN) {
 recordingEarly:
-							earlyNotes[note] = {
-							    .velocity = static_cast<uint8_t>(velocity),
-							    .still_active = instrumentClip->allowNoteTails(modelStackWithNoteRow),
-							};
+							rememberEarlyNote(note,
+							                  {
+							                      .velocity = static_cast<uint8_t>(velocity),
+							                      .still_active = instrumentClip->allowNoteTails(modelStackWithNoteRow),
+							                  });
 							goto justAuditionNote;
 						}
 
@@ -537,9 +538,9 @@ void MelodicInstrument::beginAuditioningForNote(ModelStack* modelStack, int32_t 
 	}
 
 	if (!activeClip || ((InstrumentClip*)activeClip)->allowNoteTails(modelStackWithNoteRow)) {
-		notesAuditioned[note] = {
-		    .velocity = static_cast<uint8_t>(velocity),
-		};
+		rememberAuditionedNote(note, {
+		                                 .velocity = static_cast<uint8_t>(velocity),
+		                             });
 	}
 
 	ParamManager* paramManager = getParamManager(modelStackWithNoteRow->song);
@@ -548,6 +549,22 @@ void MelodicInstrument::beginAuditioningForNote(ModelStack* modelStack, int32_t 
 
 	sendNote(modelStackWithThreeMainThings, true, note, mpeValues, fromMIDIChannel, velocity, sampleSyncLength);
 	deluge::skipback::noteOn(this, note, velocity);
+}
+
+void MelodicInstrument::rememberEarlyNote(int16_t note, EarlyNoteInfo info) noexcept {
+	try {
+		earlyNotes[note] = info;
+	} catch (deluge::exception) {
+		// Out of RAM: the note won't be recorded early
+	}
+}
+
+void MelodicInstrument::rememberAuditionedNote(int16_t note, EarlyNoteInfo info) noexcept {
+	try {
+		notesAuditioned[note] = info;
+	} catch (deluge::exception) {
+		// Out of RAM: the note won't be kept as auditioned
+	}
 }
 
 void MelodicInstrument::endAuditioningForNote(ModelStack* modelStack, int32_t note, int32_t velocity) {

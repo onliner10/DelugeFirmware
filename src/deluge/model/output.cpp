@@ -425,7 +425,10 @@ bool Output::readTagFromFile(Deserializer& reader, char const* tagName) {
 	}
 
 	else if (!strcmp(tagName, getNameXMLTag())) {
-		reader.readTagOrAttributeValueString(&name);
+		// An empty or cut-short name would fail the load as "corrupted", or match the wrong track
+		if (reader.readTagOrAttributeValueString(&name) == Error::INSUFFICIENT_RAM) {
+			reader.noteError(Error::INSUFFICIENT_RAM);
+		}
 	}
 
 	else {
@@ -459,6 +462,9 @@ Error Output::possiblyBeginArrangementRecording(Song* song, int32_t newPos) {
 	// up calling Song::getClipWithOutput(), which searches through ClipInstances for this Output!
 	int32_t i = clipInstances.insertAtKey(newPos); // Can't fail, we checked above.
 	if (i == -1) {
+		void* toDealloc = dynamic_cast<void*>(newClip); // In no array yet: just free it
+		newClip->~Clip();
+		delugeDealloc(toDealloc);
 		return Error::INSUFFICIENT_RAM;
 	}
 
@@ -468,7 +474,8 @@ Error Output::possiblyBeginArrangementRecording(Song* song, int32_t newPos) {
 	newClip->section = 255;
 	newClip->loopLength = kMaxSequenceLength;
 
-	song->arrangementOnlyClips.insertClipAtIndex(newClip, 0); // Will succeed - we checked above
+	// Can't fail: ensureEnoughSpaceAllocated(1) above reserved the space
+	(void)song->arrangementOnlyClips.insertClipAtIndex(newClip, 0);
 
 	// Set the ClipInstance's length to just 1, which kinda is how long it logically "is" at this point in time before
 	// recording has started. This leaves space directly after it, which the user might choose to suddenly to create
@@ -487,11 +494,14 @@ Error Output::possiblyBeginArrangementRecording(Song* song, int32_t newPos) {
 	newClip->setPos(modelStackWithTimelineCounter, 0, false);
 	setActiveClip(modelStackWithTimelineCounter);
 
-	newClip->beginLinearRecording(modelStackWithTimelineCounter, 0);
+	// For an audio track, this fails if there's no RAM for the recorder. The Clip is in the arrangement already, and
+	// ends like any other when recording stops (empty, for audio), so leave that as it is - but let the caller tell
+	// the user nothing is being recorded
+	Error error = newClip->beginLinearRecording(modelStackWithTimelineCounter, 0);
 
 	recordingInArrangement = true;
 
-	return Error::NONE;
+	return error;
 }
 
 void Output::endAnyArrangementRecording(Song* song, int32_t actualEndPosInternalTicks, uint32_t timeRemainder) {

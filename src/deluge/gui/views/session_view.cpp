@@ -1717,9 +1717,13 @@ Error setPresetOrNextUnlaunchedOne(InstrumentClip* clip, OutputType outputType, 
 
 	if (!newInstrument) {
 		String newPresetName;
-		fileItem->getFilenameWithoutExtension(&newPresetName);
-		error = StorageManager::loadInstrumentFromFile(currentSong, nullptr, outputType, false, &newInstrument,
-		                                               &fileItem->filePointer, &newPresetName, &Browser::currentDir);
+		// On failure the name would keep its ".XML" extension, so don't load under it
+		error = fileItem->getFilenameWithoutExtension(&newPresetName);
+		if (error == Error::NONE) {
+			error =
+			    StorageManager::loadInstrumentFromFile(currentSong, nullptr, outputType, false, &newInstrument,
+			                                           &fileItem->filePointer, &newPresetName, &Browser::currentDir);
+		}
 	}
 
 	Browser::emptyFileItems();
@@ -1739,9 +1743,13 @@ Error setPresetOrNextUnlaunchedOne(InstrumentClip* clip, OutputType outputType, 
 		display->displayLoadingAnimation();
 	}
 
-	newInstrument->loadAllAudioFiles(true);
+	Error loadError = newInstrument->loadAllAudioFiles(true);
 
 	display->removeWorkingAnimation();
+
+	if (loadError != Error::NONE) {
+		display->displayError(loadError); // Some samples didn't load. The Instrument is still usable, so carry on
+	}
 
 	if (copyDrumsFromClip) {
 		error = clip->setAudioInstrument(newInstrument, currentSong, true, nullptr); // Does a setupPatching()
@@ -2325,8 +2333,8 @@ ramError:
 		newIndex = currentSong->sessionClips.getNumElements();
 	}
 
-	currentSong->sessionClips.insertClipAtIndex(newClip,
-	                                            newIndex); // Can't fail - we ensured enough space in advance
+	(void)currentSong->sessionClips.insertClipAtIndex(newClip,
+	                                                  newIndex); // Can't fail - we ensured enough space in advance
 
 	redrawClipsOnScreen();
 }
@@ -3711,7 +3719,11 @@ bool SessionView::createNewTrackForAudioClip(AudioClip* newClip) {
 
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, currentSong);
-	newClip->setOutput(modelStack->addTimelineCounter(newClip), newOutput);
+	if (newClip->setOutput(modelStack->addTimelineCounter(newClip), newOutput) != Error::NONE) {
+		// Out of RAM before the new Clip got its Output: nothing points at the new Output yet
+		currentSong->deleteOutputThatIsInMainList(newOutput);
+		return false;
+	}
 
 	return true;
 }
@@ -3877,7 +3889,7 @@ void SessionView::copyClipName(Clip* source, Clip* target, Output* targetOutput)
 		newName.truncate(end);
 		newName.appendInt(counter++);
 	}
-	target->name.set(newName.data());
+	(void)target->name.set(newName.data()); // On failure the copy is just left unnamed
 }
 #pragma GCC diagnostic pop
 
@@ -4009,7 +4021,9 @@ Clip* SessionView::gridCreateClip(uint32_t targetSection, Output* targetOutput, 
 
 			if (targetOutput && targetOutput != sourceClip->output && targetOutput->type == OutputType::AUDIO) {
 				((AudioOutput*)targetOutput)->cloneFrom((AudioOutput*)(sourceClip->output));
-				newAudioClip->setOutput(modelStack, targetOutput);
+				// Can't fail: the clone already owns its ParamManager, so setOutput() needs no spare params and
+				// solicitParamManager() returns NONE straight away
+				(void)newAudioClip->setOutput(modelStack, targetOutput);
 			}
 		}
 	}

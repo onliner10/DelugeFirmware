@@ -24,6 +24,7 @@
 #include "io/midi/midi_device.h"
 #include "memory/general_memory_allocator.h"
 #include "model/action/action.h"
+#include "model/action/action_logger.h"
 #include "model/clip/deferred_note_ons.h"
 #include "model/clip/instrument_clip.h"
 #include "model/consequence/consequence_note_existence.h"
@@ -501,9 +502,12 @@ addNewNote:
 
 			// We have a tail! But if tails aren't allowed, cut it off and make a new note here instead
 			if (!noteHasTail(note, allowNoteTails, modelStack->song)) {
-				if (action) {
-					action->recordNoteArrayChangeIfNotAlreadySnapshotted(
-					    (InstrumentClip*)modelStack->getTimelineCounter(), modelStack->noteRowId, &notes, false);
+				if (action
+				    && action->recordNoteArrayChangeIfNotAlreadySnapshotted(
+				           (InstrumentClip*)modelStack->getTimelineCounter(), modelStack->noteRowId, &notes, false)
+				           != Error::NONE) {
+					// Can't record this change, so earlier undo steps would no longer match
+					actionLogger.invalidateLogs(UndoBarrier::LOW_MEMORY);
 				}
 				note->setLength(note->getLength() - (noteEnd - squareStart));
 				goto addNewNote;
@@ -694,10 +698,13 @@ addNewNote:
 		newNotes.deleteAtIndex(nextIndexToCopyTo, numToDelete);
 	}
 
-	// Record change, stealing the old note data
+	// Record change, stealing the old note data. Nothing's been changed yet, so if that fails, change nothing
 	if (action) {
-		action->recordNoteArrayChangeIfNotAlreadySnapshotted((InstrumentClip*)modelStack->getTimelineCounter(),
-		                                                     modelStack->noteRowId, &notes, true);
+		error = action->recordNoteArrayChangeIfNotAlreadySnapshotted((InstrumentClip*)modelStack->getTimelineCounter(),
+		                                                             modelStack->noteRowId, &notes, true);
+		if (error != Error::NONE) {
+			return error;
+		}
 	}
 
 	// Swap the new temporary note data into the permanent place
@@ -1017,10 +1024,13 @@ thatsDone:
 		newNotes.deleteAtIndex(nextIndexToCopyTo, numToDelete);
 	}
 
-	// Record change, stealing the old note data
+	// Record change, stealing the old note data. Nothing's been changed yet, so if that fails, change nothing
 	if (action) {
-		action->recordNoteArrayChangeIfNotAlreadySnapshotted((InstrumentClip*)modelStack->getTimelineCounter(),
-		                                                     modelStack->noteRowId, &notes, true);
+		error = action->recordNoteArrayChangeIfNotAlreadySnapshotted((InstrumentClip*)modelStack->getTimelineCounter(),
+		                                                             modelStack->noteRowId, &notes, true);
+		if (error != Error::NONE) {
+			return error;
+		}
 	}
 
 	// Swap the new temporary note data into the permanent place
@@ -1132,13 +1142,18 @@ modifyNote:
 		if (newLength <= 0) {
 			newLength = 1;
 		}
-		if (action) {
-			action->recordNoteArrayChangeIfNotAlreadySnapshotted((InstrumentClip*)modelStack->getTimelineCounter(),
-			                                                     modelStack->noteRowId, &notes, false);
+		if (action
+		    && action->recordNoteArrayChangeIfNotAlreadySnapshotted((InstrumentClip*)modelStack->getTimelineCounter(),
+		                                                            modelStack->noteRowId, &notes, false)
+		           != Error::NONE) {
+			// Can't record this change, so earlier undo steps would no longer match
+			actionLogger.invalidateLogs(UndoBarrier::LOW_MEMORY);
 		}
 
-		// Doing a wrap while reversed is unique because we have to move our note from one end of the array to the other
-		if (wrapping && reversed) {
+		// Doing a wrap while reversed is unique because we have to move our note from one end of the array to the
+		// other. A lone note already is at both ends - and deleting it would free the array's memory, which the insert
+		// below would then have to allocate again.
+		if (wrapping && reversed && notes.getNumElements() > 1) {
 			int32_t probability = note->getProbability();
 			Iterance iterance = note->getIterance();
 			int32_t fill = note->getFill();
@@ -1147,7 +1162,9 @@ modifyNote:
 			AnchorMarker anchorMarker = note->anchorMarker;
 			notes.deleteAtIndex(0, 1, false);
 			i = notes.getNumElements();
-			notes.insertAtIndex(i); // Shouldn't be able to fail.
+			// Can't fail: deleteAtIndex(..., false) left a note in place and kept the memory, so the freed slot is
+			// reused
+			(void)notes.insertAtIndex(i);
 			note = notes.getElement(i);
 			note->setProbability(probability);
 			note->setVelocity(noteOnVelocity);
@@ -1189,16 +1206,22 @@ void NoteRow::complexSetNoteLength(Note* thisNote, uint32_t newLength, ModelStac
 				areaWidth = thisNote->length - newLength;
 			}
 
-			clearArea(areaStart, areaWidth, modelStack, action,
-			          ((InstrumentClip*)modelStack->getTimelineCounter())->getWrapEditLevel(), true);
+			Error error = clearArea(areaStart, areaWidth, modelStack, action,
+			                        ((InstrumentClip*)modelStack->getTimelineCounter())->getWrapEditLevel(), true);
+			if (error != Error::NONE) {
+				display->displayError(error); // The length didn't change
+			}
 		}
 	}
 
 	// If not wrap-editing, it's easy - we can just set the length of this one Note
 	else {
-		if (action) {
-			action->recordNoteArrayChangeIfNotAlreadySnapshotted((InstrumentClip*)modelStack->getTimelineCounter(),
-			                                                     modelStack->noteRowId, &notes, false);
+		if (action
+		    && action->recordNoteArrayChangeIfNotAlreadySnapshotted((InstrumentClip*)modelStack->getTimelineCounter(),
+		                                                            modelStack->noteRowId, &notes, false)
+		           != Error::NONE) {
+			// Can't record this change, so earlier undo steps would no longer match
+			actionLogger.invalidateLogs(UndoBarrier::LOW_MEMORY);
 		}
 		thisNote->setLength(newLength);
 	}
@@ -1383,8 +1406,12 @@ Error NoteRow::editNoteRepeatAcrossAllScreens(int32_t editPos, int32_t squareWid
 	if (action) {
 		// We "definitely" store the change, because unusually, we may want to revert individual Consequences in the
 		// Action one by one
-		action->recordNoteArrayChangeDefinitely((InstrumentClip*)modelStack->getTimelineCounter(),
-		                                        modelStack->noteRowId, &notes, true);
+		// Nothing's been changed yet, so if that fails, change nothing
+		error = action->recordNoteArrayChangeDefinitely((InstrumentClip*)modelStack->getTimelineCounter(),
+		                                                modelStack->noteRowId, &notes, true);
+		if (error != Error::NONE) {
+			return error;
+		}
 	}
 
 	// Swap the new temporary note data into the permanent place
@@ -1682,8 +1709,12 @@ Error NoteRow::nudgeNotesAcrossAllScreens(int32_t editPos, ModelStackWithNoteRow
 	if (action) {
 		// We "definitely" store the change, because unusually, we may want to revert individual Consequences in the
 		// Action one by one
-		action->recordNoteArrayChangeDefinitely((InstrumentClip*)modelStack->getTimelineCounter(),
-		                                        modelStack->noteRowId, &notes, true);
+		// Nothing's been changed yet, so if that fails, change nothing
+		error = action->recordNoteArrayChangeDefinitely((InstrumentClip*)modelStack->getTimelineCounter(),
+		                                                modelStack->noteRowId, &notes, true);
+		if (error != Error::NONE) {
+			return error;
+		}
 	}
 
 	// Swap the new temporary note data into the permanent place
@@ -1826,9 +1857,12 @@ Error NoteRow::changeNotesAcrossAllScreens(int32_t editPos, ModelStackWithNoteRo
 	}
 
 	if (action) {
-		action->recordNoteArrayChangeIfNotAlreadySnapshotted((InstrumentClip*)modelStack->getTimelineCounter(),
-		                                                     modelStack->noteRowId, &notes,
-		                                                     false); // Snapshot for undoability. Don't steal data.
+		// Snapshot for undoability. Don't steal data. Nothing's been changed yet, so if that fails, change nothing
+		Error error = action->recordNoteArrayChangeIfNotAlreadySnapshotted(
+		    (InstrumentClip*)modelStack->getTimelineCounter(), modelStack->noteRowId, &notes, false);
+		if (error != Error::NONE) {
+			return error;
+		}
 	}
 
 	return forNotesAcrossAllScreens(editPos, modelStack, [&](Note& thisNote) {
@@ -2152,8 +2186,13 @@ int32_t NoteRow::processCurrentPos(ModelStackWithNoteRow* modelStack, int32_t ti
 
 				int32_t whichRepeatThisIs = (uint32_t)effectiveLength / (uint32_t)otherNoteRow->loopLengthIfIndependent;
 
-				appendNoteRow(modelStack, otherModelStackWithNoteRow, effectiveLength, whichRepeatThisIs,
-				              otherNoteRow->loopLengthIfIndependent);
+				Error error = appendNoteRow(modelStack, otherModelStackWithNoteRow, effectiveLength, whichRepeatThisIs,
+				                            otherNoteRow->loopLengthIfIndependent);
+				if (error != Error::NONE) {
+					// This repeat's notes are missing. Still extend below: its automation may already have been
+					// appended, and the next repeat must go after it
+					display->displayError(error);
+				}
 
 				loopLengthIfIndependent += otherNoteRow->loopLengthIfIndependent;
 				effectiveLength = loopLengthIfIndependent; // Re-get, since we changed it.
@@ -2860,6 +2899,8 @@ basicTrim:
 				NoteVector newNotes;
 				Error error = newNotes.insertAtIndex(0, newNumNotes);
 				if (error != Error::NONE) {
+					// No snapshot then: the trim can't be undone, so earlier undo steps would no longer match
+					actionLogger.invalidateLogs(UndoBarrier::LOW_MEMORY);
 					goto basicTrim;
 				}
 
@@ -2878,7 +2919,10 @@ basicTrim:
 					}
 				}
 
-				action->recordNoteArrayChangeDefinitely(clip, noteRowId, &notes, true);
+				if (action->recordNoteArrayChangeDefinitely(clip, noteRowId, &notes, true) != Error::NONE) {
+					// The trim has to happen anyway, and can't be undone, so earlier undo steps would no longer match
+					actionLogger.invalidateLogs(UndoBarrier::LOW_MEMORY);
+				}
 
 				// And, need to swap the new Notes in
 				notes.swapStateWith(&newNotes);
@@ -2888,8 +2932,11 @@ basicTrim:
 
 	// Or if no notes afterwards...
 	else {
-		if (action) {
-			action->recordNoteArrayChangeIfNotAlreadySnapshotted(clip, noteRowId, &notes, true); // Steal them
+		if (action
+		    && action->recordNoteArrayChangeIfNotAlreadySnapshotted(clip, noteRowId, &notes, true) // Steal them
+		           != Error::NONE) {
+			// The notes go anyway, and can't be brought back, so earlier undo steps would no longer match
+			actionLogger.invalidateLogs(UndoBarrier::LOW_MEMORY);
 		}
 		notes.empty(); // Delete them - in case no action, or the above chose not to steal them
 	}
@@ -2923,8 +2970,12 @@ bool NoteRow::generateRepeats(ModelStackWithNoteRow* modelStack, uint32_t oldLoo
 	}
 
 	// Snapshot how Notes were before, in bulk
-	if (action) {
-		action->recordNoteArrayChangeIfNotAlreadySnapshotted(clip, modelStack->noteRowId, &notes, false);
+	if (action
+	    && action->recordNoteArrayChangeIfNotAlreadySnapshotted(clip, modelStack->noteRowId, &notes, false)
+	           != Error::NONE) {
+		// The automation has already been repeated and the notes have to follow, so earlier undo steps would no longer
+		// match
+		actionLogger.invalidateLogs(UndoBarrier::LOW_MEMORY);
 	}
 
 	// Deal with single droning note case - but don't do this for samples in CUT or STRETCH mode
@@ -3909,9 +3960,9 @@ void NoteRow::setDrum(Drum* newDrum, Kit* kit, ModelStackWithNoteRow* modelStack
 			if (favourClipForCloningParamManager) {
 				NoteRow* noteRow = favourClipForCloningParamManager->getNoteRowForDrum(soundDrum);
 				if (noteRow) {
-					paramManager.cloneParamCollectionsFrom(&noteRow->paramManager, false, true);
-					// That might not work if there was insufficient RAM, but we'll still try the other options
-					// below
+					// That might not work if there was insufficient RAM (which leaves paramManager as it was, with no
+					// main collections), but we'll still try the other options below
+					(void)paramManager.cloneParamCollectionsFrom(&noteRow->paramManager, false, true);
 				}
 			}
 
@@ -3933,24 +3984,29 @@ void NoteRow::setDrum(Drum* newDrum, Kit* kit, ModelStackWithNoteRow* modelStack
 					    modelStack->song->findParamManagerForDrum(kit, soundDrum);
 
 					if (paramManagerForDrum) {
-						paramManager.cloneParamCollectionsFrom(paramManagerForDrum, false, true);
-
-						// If there also was no RAM...
-						if (!paramManager.containsAnyMainParamCollections()) {
-							FREEZE_WITH_ERROR("E101");
-						}
+						// A failure leaves paramManager with no main collections, which is checked just below
+						(void)paramManager.cloneParamCollectionsFrom(paramManagerForDrum, false, true);
 					}
 
-					// If there is no NoteRow for this Drum... Oh dear. Make a blank ParamManager and pray?
-					else {
-						Error error = paramManager.setupWithPatching();
-						if (error != Error::NONE) {
-							FREEZE_WITH_ERROR("E010"); // If there also was no RAM, we're really in trouble.
+					// If there was no NoteRow for this Drum, or no RAM to clone its params (that used to freeze with
+					// E101): make blank ones
+					if (!paramManager.containsAnyMainParamCollections()) {
+						if (paramManager.setupWithPatching() != Error::NONE) {
+							// Not even that (this used to freeze with E010, then crash using the missing params). Leave
+							// the NoteRow without its Drum, a state Kits already handle - it plays nothing
+							D_PRINTLN("No RAM for a kit row's params - left without its drum");
+							display->displayError(Error::INSUFFICIENT_RAM);
+							return;
 						}
 						Sound::initParams(&paramManager);
 
 						// This is at least not ideal, so we'd better tell the user
-						display->displayPopup("E073");
+						if (paramManagerForDrum) {
+							display->displayError(Error::INSUFFICIENT_RAM); // Its params are back to defaults
+						}
+						else {
+							display->displayPopup("E073");
+						}
 					}
 				}
 			}
@@ -4232,9 +4288,12 @@ bool NoteRow::paste(ModelStackWithNoteRow* modelStack, CopiedNoteRow* copiedNote
 
 	if (action) {
 		// Snapshot how Notes were before, in bulk. It's quite likely that this has already been done as the
-		// area was cleared - but not if notes was empty
-		action->recordNoteArrayChangeIfNotAlreadySnapshotted((InstrumentClip*)modelStack->getTimelineCounter(),
-		                                                     modelStack->noteRowId, &notes, false);
+		// area was cleared - but not if notes was empty. Nothing's been pasted yet, so if that fails, paste nothing
+		Error error = action->recordNoteArrayChangeIfNotAlreadySnapshotted(
+		    (InstrumentClip*)modelStack->getTimelineCounter(), modelStack->noteRowId, &notes, false);
+		if (error != Error::NONE) {
+			return false;
+		}
 	}
 
 	// TODO: this could be done without all these many inserts, and could be improved further by "stealing" the

@@ -383,9 +383,13 @@ Error Kit::loadAllAudioFiles(bool mayActuallyReadFiles) {
 			error = Error::ABORTED_BY_USER;
 			goto getOut;
 		}
-		error = thisDrum->loadAllSamples(mayActuallyReadFiles);
-		if (error != Error::NONE) {
+		Error drumError = thisDrum->loadAllSamples(mayActuallyReadFiles);
+		if (drumError == Error::ABORTED_BY_USER) {
+			error = drumError;
 			goto getOut;
+		}
+		if (error == Error::NONE) {
+			error = drumError; // Out of RAM for some of its samples: still load the other drums
 		}
 	}
 
@@ -412,7 +416,9 @@ void Kit::loadCrucialAudioFilesOnly() {
 	for (int32_t i = 0; i < ((InstrumentClip*)activeClip)->noteRows.getNumElements(); i++) {
 		NoteRow* thisNoteRow = ((InstrumentClip*)activeClip)->noteRows.getElement(i);
 		if (!thisNoteRow->muted && !thisNoteRow->hasNoNotes() && thisNoteRow->drum) {
-			thisNoteRow->drum->loadAllSamples(true); // Why don't we deal with the error?
+			// Just the first pass of a song load while playing: later in the same load, LoadSongUI calls
+			// Song::loadAllSamples(), which loads every Drum again and displays the first error
+			(void)thisNoteRow->drum->loadAllSamples(true);
 		}
 	}
 

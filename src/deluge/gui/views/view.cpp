@@ -891,7 +891,19 @@ void View::midiLearnFlash() {
 	}
 }
 
+// The ParamManager kept for a kit row is the one inside its NoteRow, and the Clip's NoteRows move when their array is
+// reallocated (rows added or removed), so the kept pointer could point at freed or reused memory by the time a knob
+// moves (E410 / E411 / data aborts seen in fuzzing). Re-derive them from the Clip before each use instead
+void View::refreshActiveModControllable() {
+	if (activeModControllableModelStack.timelineCounterIsSet()) {
+		activeModControllableModelStack.getTimelineCounter()->getActiveModControllable(
+		    (ModelStackWithTimelineCounter*)&activeModControllableModelStack);
+	}
+}
+
 void View::modEncoderAction(int32_t whichModEncoder, int32_t offset) {
+	refreshActiveModControllable();
+
 	// this routine used to exit if shift was held, but the shift+encoder combo does not seem used anywhere else either
 	//  if (Buttons::isShiftButtonPressed()) {
 	//  	return;
@@ -1499,6 +1511,7 @@ void View::instrumentBeenEdited() {
 }
 
 void View::modEncoderButtonAction(uint8_t whichModEncoder, bool on) {
+	refreshActiveModControllable();
 
 	// If the learn button is pressed, user is trying to copy or paste, and the fact that we've ended up here means they
 	// can't
@@ -1549,6 +1562,7 @@ void View::modEncoderButtonAction_changeModControllable(uint8_t whichModEncoder,
 }
 
 void View::setKnobIndicatorLevels() {
+	refreshActiveModControllable();
 	if (!getRootUI()) {
 		return; // What's this?
 	}
@@ -1670,6 +1684,7 @@ static const uint32_t modButtonUIModes[] = {UI_MODE_AUDITIONING,
                                             0};
 
 void View::modButtonAction(uint8_t whichButton, bool on) {
+	refreshActiveModControllable();
 	RootUI* rootUI = getRootUI();
 
 	// ignore modButtonAction when in the Automation View Automation Editor
@@ -2080,6 +2095,15 @@ void View::setActiveModControllableTimelineCounter(TimelineCounter* timelineCoun
 	}
 }
 
+void View::forgetActiveModControllableOfClip(Clip* clip) {
+	if (activeModControllableModelStack.getTimelineCounterAllowNull() != clip) {
+		return;
+	}
+	activeModControllableModelStack.setTimelineCounter(nullptr);
+	activeModControllableModelStack.modControllable = nullptr;
+	activeModControllableModelStack.paramManager = nullptr;
+}
+
 void View::setActiveModControllableWithoutTimelineCounter(ModControllable* modControllable,
                                                           ParamManager* paramManager) {
 
@@ -2447,7 +2471,11 @@ void View::navigateThroughAudioOutputsForAudioClip(int32_t offset, AudioClip* cl
 		char modelStackMemory[MODEL_STACK_MAX_SIZE];
 		ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, currentSong);
 
-		clip->changeOutput(modelStack->addTimelineCounter(clip), newOutput);
+		Error error = clip->changeOutput(modelStack->addTimelineCounter(clip), newOutput);
+		if (error != Error::NONE) {
+			display->displayError(error); // Out of RAM: the Clip kept its Output
+			return;
+		}
 
 		oldOutput->pickAnActiveClipIfPossible(modelStack, true);
 	}

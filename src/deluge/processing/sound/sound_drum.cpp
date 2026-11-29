@@ -33,7 +33,11 @@
 
 bool SoundDrum::readTagFromFile(Deserializer& reader, char const* tagName) {
 	if (!strcmp(tagName, "path")) {
-		reader.readTagOrAttributeValueString(&path);
+		// Only RAM errors: an odd-shaped tag has always just left the path empty. A kit saved with a lost path would
+		// lose it for good, so fail the load instead
+		if (reader.readTagOrAttributeValueString(&path) == Error::INSUFFICIENT_RAM) {
+			reader.noteError(Error::INSUFFICIENT_RAM);
+		}
 		reader.exitTag("path");
 	}
 	else if (readDrumTagFromFile(reader, tagName)) {

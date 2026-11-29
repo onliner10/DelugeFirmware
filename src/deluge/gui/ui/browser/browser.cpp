@@ -192,6 +192,16 @@ doCull:
 	return thisItem;
 }
 
+/// Sets @p boundary to @p name, or leaves it untouched and returns false if there's no RAM for the copy.
+static bool setCullBoundary(String& boundary, char const* name) {
+	String newBoundary;
+	if (newBoundary.set(name) != Error::NONE) {
+		return false;
+	}
+	boundary.set(&newBoundary);
+	return true;
+}
+
 void Browser::cullSomeFileItems() {
 	sortFileItems();
 
@@ -205,18 +215,27 @@ void Browser::cullSomeFileItems() {
 	// If we already know what side we want to be deleting on...
 	if (catalogSearchDirection == CATALOG_SEARCH_LEFT || catalogSearchDirection == CATALOG_SEARCH_LEFT_INCLUSIVE) {
 deleteFromLeftSide:
+		// The boundary goes via a temporary, as a failed set() clears the String and would lose the previous one too.
+		// Without it, items deleted here couldn't be told apart later, so skip this cull: the list is just left longer.
+		if (!setCullBoundary(firstFileItemRemaining,
+		                     ((FileItem*)fileItems.getElementAddress(numFileItemsDeletingNow))->displayName)) {
+			return;
+		}
 		numFileItemsDeletedAtStart += numFileItemsDeletingNow;
 		startAt = 0;
 		stopAt = numFileItemsDeletingNow;
-		firstFileItemRemaining.set(((FileItem*)fileItems.getElementAddress(numFileItemsDeletingNow))->displayName);
 	}
 	else if (catalogSearchDirection == CATALOG_SEARCH_RIGHT
 	         || catalogSearchDirection == CATALOG_SEARCH_RIGHT_INCLUSIVE) {
 deleteFromRightSide:
-		numFileItemsDeletedAtEnd += numFileItemsDeletingNow;
 		stopAt = fileItems.getNumElements();
 		startAt = stopAt - numFileItemsDeletingNow;
-		lastFileItemRemaining.set(((FileItem*)fileItems.getElementAddress(startAt - 1))->displayName);
+		// As above
+		if (!setCullBoundary(lastFileItemRemaining,
+		                     ((FileItem*)fileItems.getElementAddress(startAt - 1))->displayName)) {
+			return;
+		}
+		numFileItemsDeletedAtEnd += numFileItemsDeletingNow;
 	}
 
 	// Or if we've been using a search term *and* searching both directions, try to tend towards keeping equal amounts
@@ -454,7 +473,13 @@ Error Browser::setFileByFullPath(OutputType outputType, char const* fullPath) {
 	// std::string temporary that was already destroyed by the time we read it.
 	char const* slashPos = strrchr(fullPath, '/');
 	if (slashPos) {
-		currentDir.set(fullPath, (int32_t)(slashPos - fullPath));
+		// Via a temporary: a failed set() would leave currentDir empty while the browser still shows the old folder
+		String newDir;
+		Error error = newDir.set(fullPath, (int32_t)(slashPos - fullPath));
+		if (error != Error::NONE) {
+			return error;
+		}
+		currentDir.set(&newDir);
 	}
 	else {
 		currentDir.clear();
@@ -474,7 +499,12 @@ Error Browser::setFileByFullPath(OutputType outputType, char const* fullPath) {
 
 	// Update the Display
 	scrollPosVertical = fileIndexSelected;
-	setEnteredTextFromCurrentFilename();
+	// The entered text names the preset when it's loaded, so don't go on with it left empty
+	error = setEnteredTextFromCurrentFilename();
+	if (error != Error::NONE) {
+		renderUIsForOled(); // Still show the folder we've arrived in
+		return error;
+	}
 	renderUIsForOled();
 
 	// Inform the Load UI that the File has changed
@@ -620,7 +650,12 @@ public:
 				return;
 			}
 			if (highest.isEmpty() || strcmpspecial(name, highest.get()) > 0) {
-				highest.set(name); // On failure we keep the previous maximum, which is still a valid floor.
+				// Via a temporary, as a failed set() clears the String: on failure we keep the previous maximum, which
+				// is still a valid floor.
+				String candidate;
+				if (candidate.set(name) == Error::NONE) {
+					highest.set(&candidate);
+				}
 			}
 		});
 
@@ -1222,7 +1257,10 @@ gotErrorAfterAllocating:
 notFound:
 		if (display->haveOLED() && !mayDefaultToBrandNewNameOnEntry) {
 			if (fileIndexSelected >= 0) {
-				setEnteredTextFromCurrentFilename(); // Set it back
+				Error textError = setEnteredTextFromCurrentFilename(); // Set it back
+				if (textError != Error::NONE) {
+					display->displayError(textError); // The name shown is now empty, not the selected file's
+				}
 			}
 			return false;
 		}
@@ -1297,7 +1335,10 @@ void Browser::currentFileDeleted() {
 		enteredTextEditPos = 0;
 	}
 	else {
-		setEnteredTextFromCurrentFilename();
+		Error error = setEnteredTextFromCurrentFilename();
+		if (error != Error::NONE) {
+			display->displayError(error); // The name shown is now empty, not the newly selected file's
+		}
 	}
 	// Deleting the last visible item can leave the top row past the new end of the list.
 	clampFileSelectionAndScroll();
@@ -1640,7 +1681,11 @@ ActionResult Browser::padAction(int32_t x, int32_t y, int32_t on) {
 				const std::string favouritePath = favouritesManager.getFavouriteFilename(x);
 				favouritesChanged();
 				if (!favouritePath.empty()) {
-					setFileByFullPath(outputTypeToLoad, favouritePath.c_str());
+					// E.g. the file has been deleted or moved since it was made a favourite
+					Error error = setFileByFullPath(outputTypeToLoad, favouritePath.c_str());
+					if (error != Error::NONE) {
+						display->displayError(error);
+					}
 				}
 				else {
 					display->displayPopup(l10n::get(l10n::String::STRING_FOR_FAVOURITES_EMPTY));
@@ -1803,7 +1848,7 @@ Error Browser::goUpOneDirectoryLevel() {
 	if (error != Error::NONE) {
 		return error;
 	}
-	currentDir.shorten(slashPos);
+	error = currentDir.shorten(slashPos);
 	if (error != Error::NONE) {
 		return error;
 	}

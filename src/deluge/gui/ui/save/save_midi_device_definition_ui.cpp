@@ -69,7 +69,10 @@ doReturnFalse:
 
 	// is empty we just start with nothing. currentSlot etc remain set to "zero" from before
 	if (enteredText.isEmpty()) {
-		currentDir.set(MIDI_DEVICES_DEFINITION_DEFAULT_FOLDER);
+		error = currentDir.set(MIDI_DEVICES_DEFINITION_DEFAULT_FOLDER);
+		if (error != Error::NONE) {
+			goto gotError;
+		}
 	}
 	else {
 		char const* fullPath = enteredText.get();
@@ -79,7 +82,10 @@ doReturnFalse:
 
 		if (!slash) {
 			// No directory in stored string -> use default folder, and keep the text as-is
-			currentDir.set(MIDI_DEVICES_DEFINITION_DEFAULT_FOLDER);
+			error = currentDir.set(MIDI_DEVICES_DEFINITION_DEFAULT_FOLDER);
+			if (error != Error::NONE) {
+				goto gotError;
+			}
 		}
 		else {
 			// Directory = everything before last slash
@@ -90,10 +96,16 @@ doReturnFalse:
 			memcpy(dir, fullPath, dirLen);
 			dir[dirLen] = 0;
 
-			currentDir.set(dir);
+			error = currentDir.set(dir);
+			if (error != Error::NONE) {
+				goto gotError;
+			}
 
 			// Filename = everything after last slash
-			enteredText.set(slash + 1);
+			error = enteredText.set(slash + 1);
+			if (error != Error::NONE) {
+				goto gotError;
+			}
 		}
 
 		// Strip ".xml" from enteredText if SaveUI appends it
@@ -103,7 +115,10 @@ doReturnFalse:
 			char base[nameLen - 4 + 1];
 			memcpy(base, name, nameLen - 4);
 			base[nameLen - 4] = 0;
-			enteredText.set(base);
+			error = enteredText.set(base);
+			if (error != Error::NONE) {
+				goto gotError;
+			}
 		}
 
 		enteredTextEditPos = enteredText.getLength();

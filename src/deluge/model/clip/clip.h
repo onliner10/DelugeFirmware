@@ -240,6 +240,9 @@ protected:
 	                                                                       // modelStack if new Clip got created
 	virtual bool
 	cloneOutput(ModelStackWithTimelineCounter* modelStack) = 0; // Returns whether a new Output was in fact created
+	/// Out of RAM to clone this Clip's params, or none kept for its Output: the defaults a new Output of its type
+	/// starts with, rather than none at all
+	Error setupDefaultParamManager();
 	Error solicitParamManager(Song* song, ParamManager* newParamManager = nullptr,
 	                          Clip* favourClipForCloningParamManager = nullptr);
 	virtual void pingpongOccurred(ModelStackWithTimelineCounter* modelStack) {}

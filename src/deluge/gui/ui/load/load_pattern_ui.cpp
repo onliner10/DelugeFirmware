@@ -98,7 +98,11 @@ bool LoadPatternUI::opened() {
 	}
 
 	favouritesChanged();
-	currentDir.set(defaultDir.c_str());
+	error = currentDir.set(defaultDir.c_str());
+	if (error != Error::NONE) {
+		display->displayError(error);
+		return false;
+	}
 
 	error = beginSlotSession(); // Requires currentDir to be set. (Not anymore?)
 	if (error != Error::NONE) {
@@ -130,7 +134,9 @@ void LoadPatternUI::setupLoadPatternUI(bool overwriteExistingState, bool noScali
 		instrumentClipView.patternClear();
 		display->displayPopup(l10n::get(l10n::String::STRING_FOR_PATTERN_NOSCALING));
 	}
-	performLoad();
+	// Only a preview of the file selected on opening (an empty folder has none, which isn't an error). If it fails, no
+	// preview shows (paste errors display themselves) and loading a file is still up to the user.
+	(void)performLoad();
 }
 
 void LoadPatternUI::selectEncoderAction(int8_t offset) {
@@ -215,7 +221,10 @@ void LoadPatternUI::enterKeyPress() {
 
 	else {
 		previewOnly = false;
-		performLoad();
+		Error error = performLoad();
+		if (error != Error::NONE) {
+			display->displayError(error);
+		}
 		close();
 	}
 }
@@ -235,10 +244,15 @@ ActionResult LoadPatternUI::buttonAction(deluge::hid::Button b, bool on, bool in
 			if (on) {
 				previewOnly = true;
 
-				performLoad();
+				Error error = performLoad();
 				// rerenndering Keyboard
 				renderingNeededRegardlessOfUI();
-				display->displayPopup(l10n::get(l10n::String::STRING_FOR_PATTERN_PREVIEW));
+				if (error != Error::NONE) {
+					display->displayError(error);
+				}
+				else {
+					display->displayPopup(l10n::get(l10n::String::STRING_FOR_PATTERN_PREVIEW));
+				}
 			}
 		}
 		instrumentClipView.patternPreview();
@@ -294,11 +308,13 @@ Error LoadPatternUI::performLoad() {
 		actionLogger.getNewAction(ActionType::PATTERN_PASTE, ActionAddition::ALLOWED);
 	}
 
+	// loadPatternFile() opens the file through filePointer and never reads fileName, so a name left incomplete by a
+	// failed allocation here does no harm
 	String fileName;
-	fileName.set(currentDir.get());
-	fileName.concatenate("/");
-	fileName.concatenate(enteredText.get());
-	fileName.concatenate(".XML");
+	(void)fileName.set(currentDir.get());
+	(void)fileName.concatenate("/");
+	(void)fileName.concatenate(enteredText.get());
+	(void)fileName.concatenate(".XML");
 
 	Error error = StorageManager::loadPatternFile(&currentFileItem->filePointer, &fileName, overwriteExisting,
 	                                              noScaling, previewOnly, selectedDrumOnly);

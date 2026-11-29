@@ -79,7 +79,7 @@ Error ConsequenceClipExistence::revert(TimeType time, ModelStack* modelStack) {
 		}
 #endif
 
-		clipArray->insertClipAtIndex(clip, clipIndex);
+		(void)clipArray->insertClipAtIndex(clip, clipIndex); // Can't fail: space ensured above
 
 		clip->activeIfNoSolo = false;   // So we can toggle it back on, below
 		clip->armState = ArmState::OFF; // In case was left on before

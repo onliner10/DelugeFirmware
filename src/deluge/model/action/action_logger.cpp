@@ -1089,16 +1089,26 @@ bool ActionLogger::undoJustOneConsequencePerNoteRow(ModelStack* modelStack) {
 		// If multiple Consequences per NoteRow, just revert most recent one per NoteRow - everything before the next
 		// Consequence for the same NoteRow
 		if (nextForSameNoteRow) {
+			Error revertError = Error::NONE;
 			while (firstConsequence != nextForSameNoteRow) {
-				firstConsequence->revert(BEFORE,
-				                         modelStack); // Unlike reverting a whole Action, this doesn't update anything
-				                                      // visually or call any expectEvent() functions
+				Error error = firstConsequence->revert(
+				    BEFORE, modelStack); // Unlike reverting a whole Action, this doesn't update anything
+				                         // visually or call any expectEvent() functions
+				if (error != Error::NONE && revertError == Error::NONE) {
+					revertError = error;
+				}
 				firstAction[BEFORE]->firstConsequence = firstConsequence->next;
 
 				firstConsequence->prepareForDestruction(BEFORE, modelStack->song);
 				firstConsequence->~Consequence();
 				delugeDealloc(firstConsequence);
 				firstConsequence = firstAction[BEFORE]->firstConsequence;
+			}
+
+			// A change that didn't get reverted is gone from the log all the same, so the rest of it would no longer
+			// match the song
+			if (revertError != Error::NONE) {
+				invalidateLogs((revertError == Error::INSUFFICIENT_RAM) ? UndoBarrier::LOW_MEMORY : UndoBarrier::NONE);
 			}
 
 			D_PRINTLN("did secret undo, just one Consequence");

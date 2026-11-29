@@ -1793,8 +1793,12 @@ ramError:
 			ModelStackWithNoteRow* modelStackWithNoteRow = modelStack->addNoteRow(noteRowId, thisNoteRow);
 
 			if (overwriteExisting && selectedDrumOnly) {
-				thisNoteRow->clearArea(startPos, endPos - startPos, modelStackWithNoteRow, action,
-				                       getCurrentInstrumentClip()->loopLength); // No cross-screen
+				// If it couldn't be cleared, pasting would merge into the old notes instead of replacing them
+				if (thisNoteRow->clearArea(startPos, endPos - startPos, modelStackWithNoteRow, action,
+				                           getCurrentInstrumentClip()->loopLength) // No cross-screen
+				    != Error::NONE) {
+					goto ramError;
+				}
 			}
 
 			bool success = thisNoteRow->paste(modelStackWithNoteRow, thisCopiedNoteRow, scaleFactor, endPos, action);
@@ -1903,7 +1907,12 @@ ramError:
 		if (!strcmp(tagName, "attributes")) {
 			while (*(tagName = reader.readNextTagOrAttributeName())) {
 				if (!strcmp(tagName, "patternVersion")) {
-					reader.readTagOrAttributeValueString(&patternVersion);
+					Error versionError = reader.readTagOrAttributeValueString(&patternVersion);
+					if (versionError != Error::NONE) {
+						// Say what really went wrong, rather than call the file the wrong version
+						display->displayError(versionError);
+						return versionError;
+					}
 					if (!patternVersion.equals(PATTERN_FILE_VERSION)) {
 						display->displayError(Error::INVALID_PATTERN_VERSION);
 						return Error::INVALID_PATTERN_VERSION;
@@ -2868,10 +2877,12 @@ void InstrumentClipView::editPadAction(bool state, uint8_t yDisplay, uint8_t xDi
 						areaWidth = oldLength - newLength;
 					}
 
-					noteRow->clearArea(areaStart, areaWidth, modelStackWithNoteRow, action, clip->getWrapEditLevel(),
-					                   actuallyExtendNoteAtStartOfArea);
-
-					if (!editPadPresses[i].isBlurredSquare) {
+					Error clearError = noteRow->clearArea(areaStart, areaWidth, modelStackWithNoteRow, action,
+					                                      clip->getWrapEditLevel(), actuallyExtendNoteAtStartOfArea);
+					if (clearError != Error::NONE) {
+						display->displayError(clearError); // The note keeps its length, so the press must too
+					}
+					else if (!editPadPresses[i].isBlurredSquare) {
 						editPadPresses[i].intendedLength = newLength;
 					}
 					editPadPresses[i].deleteOnDepress = false;
@@ -3133,10 +3144,16 @@ void InstrumentClipView::editPadAction(bool state, uint8_t yDisplay, uint8_t xDi
 
 				int32_t wrapEditLevel = clip->getWrapEditLevel();
 
-				noteRow->clearArea(squareStart, getSquareWidth(xDisplay, modelStackWithNoteRow->getLoopLength()),
-				                   modelStackWithNoteRow, action, wrapEditLevel);
-
-				noteRow->clearMPEUpUntilNextNote(modelStackWithNoteRow, squareStart, wrapEditLevel, true);
+				Error clearError =
+				    noteRow->clearArea(squareStart, getSquareWidth(xDisplay, modelStackWithNoteRow->getLoopLength()),
+				                       modelStackWithNoteRow, action, wrapEditLevel);
+				if (clearError != Error::NONE) {
+					// The note is still there, so leave its MPE data alone too
+					display->displayError(clearError);
+				}
+				else {
+					noteRow->clearMPEUpUntilNextNote(modelStackWithNoteRow, squareStart, wrapEditLevel, true);
+				}
 
 				if (rootUI == this) {
 					uiNeedsRendering(this, 1 << yDisplay, 0);
@@ -3243,6 +3260,8 @@ void InstrumentClipView::adjustVelocity(int32_t velocityChange, bool display_val
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
 
+	Error editError = Error::NONE; // If any notes couldn't be changed for lack of RAM
+
 	for (int32_t i = 0; i < edit_targets.size(); i++) {
 		if (edit_targets[i].isActive) {
 			edit_targets[i].deleteOnDepress = false;
@@ -3263,8 +3282,12 @@ void InstrumentClipView::adjustVelocity(int32_t velocityChange, bool display_val
 					// value) in automation view we change it right away because you see the value on the display when
 					// pressing pad
 					if (display->hasPopup() || inAutomationView || inSoundEditor) {
-						noteRow->changeNotesAcrossAllScreens(note->pos, modelStackWithNoteRow, action,
-						                                     CORRESPONDING_NOTES_ADJUST_VELOCITY, velocityChange);
+						Error error =
+						    noteRow->changeNotesAcrossAllScreens(note->pos, modelStackWithNoteRow, action,
+						                                         CORRESPONDING_NOTES_ADJUST_VELOCITY, velocityChange);
+						if (error != Error::NONE) {
+							editError = error;
+						}
 					}
 
 					updateVelocityValue(velocityValue, note->getVelocity());
@@ -3286,10 +3309,16 @@ void InstrumentClipView::adjustVelocity(int32_t velocityChange, bool display_val
 				if (display->hasPopup() || inAutomationView || inSoundEditor) {
 					// Sean: We're adjusting the intendedVelocity here because this is the velocity that is used to
 					// audition the pad press note so you can hear the velocity changes as you're holding the note down
+					auto oldVelocity = edit_targets[i].intendedVelocity;
 					edit_targets[i].intendedVelocity =
 					    std::clamp<int32_t>((int32_t)edit_targets[i].intendedVelocity + velocityChange, 1, 127);
-					noteRow->changeNotesAcrossAllScreens(edit_targets[i].intendedPos, modelStackWithNoteRow, action,
-					                                     CORRESPONDING_NOTES_ADJUST_VELOCITY, velocityChange);
+					Error error =
+					    noteRow->changeNotesAcrossAllScreens(edit_targets[i].intendedPos, modelStackWithNoteRow, action,
+					                                         CORRESPONDING_NOTES_ADJUST_VELOCITY, velocityChange);
+					if (error != Error::NONE) {
+						edit_targets[i].intendedVelocity = oldVelocity; // The note didn't change
+						editError = error;
+					}
 				}
 
 				updateVelocityValue(velocityValue, edit_targets[i].intendedVelocity);
@@ -3337,6 +3366,10 @@ void InstrumentClipView::adjustVelocity(int32_t velocityChange, bool display_val
 	// update instrument default velocity value
 	if (velocityValue != 255) {
 		getCurrentInstrument()->defaultVelocity = velocityValue;
+	}
+
+	if (editError != Error::NONE) {
+		display->displayError(editError); // Over the velocity popup, which would show a change that didn't happen
 	}
 
 	reassessAllAuditionStatus();
@@ -3487,6 +3520,7 @@ void InstrumentClipView::adjustNoteParameterValue(int32_t withOffset, int32_t wi
 		withOffset = 1;
 	}
 	int32_t parameterValue = -1;
+	Error editError = Error::NONE; // If any notes couldn't be changed for lack of RAM
 
 	bool prevBase = false; // only used by probability parameter for latching states
 
@@ -3669,8 +3703,11 @@ void InstrumentClipView::adjustNoteParameterValue(int32_t withOffset, int32_t wi
 					ModelStackWithNoteRow* modelStackWithNoteRow = get_note_edit_row(modelStack, edit_targets[i]);
 					NoteRow* noteRow = modelStackWithNoteRow->getNoteRow();
 
-					noteRow->changeNotesAcrossAllScreens(edit_targets[i].intendedPos, modelStackWithNoteRow, action,
-					                                     changeType, parameterValue);
+					Error error = noteRow->changeNotesAcrossAllScreens(
+					    edit_targets[i].intendedPos, modelStackWithNoteRow, action, changeType, parameterValue);
+					if (error != Error::NONE) {
+						editError = error;
+					}
 
 					// if we're in the note editor, refresh grid to show edited note(s)
 					if (getCurrentUI() == &soundEditor && soundEditor.inNoteEditor()) {
@@ -3883,8 +3920,11 @@ multiplePresses:
 									changeValue = edit_targets[i].intendedProbability;
 								}
 							}
-							noteRow->changeNotesAcrossAllScreens(note->pos, modelStackWithNoteRow, action, changeType,
-							                                     changeValue);
+							Error error = noteRow->changeNotesAcrossAllScreens(note->pos, modelStackWithNoteRow, action,
+							                                                   changeType, changeValue);
+							if (error != Error::NONE) {
+								editError = error;
+							}
 
 							noteI++;
 							note = noteRow->notes.getElement(noteI);
@@ -3901,8 +3941,11 @@ multiplePresses:
 								changeValue = edit_targets[i].intendedProbability;
 							}
 						}
-						noteRow->changeNotesAcrossAllScreens(edit_targets[i].intendedPos, modelStackWithNoteRow, action,
-						                                     changeType, changeValue);
+						Error error = noteRow->changeNotesAcrossAllScreens(
+						    edit_targets[i].intendedPos, modelStackWithNoteRow, action, changeType, changeValue);
+						if (error != Error::NONE) {
+							editError = error;
+						}
 					}
 				}
 			}
@@ -3916,7 +3959,10 @@ multiplePresses:
 		}
 	}
 
-	if (!inNoteEditor && parameterValue != -1) {
+	if (editError != Error::NONE) {
+		display->displayError(editError); // Rather than show a value the notes didn't get
+	}
+	else if (!inNoteEditor && parameterValue != -1) {
 		if (changeType == CORRESPONDING_NOTES_SET_PROBABILITY) {
 			displayProbability(parameterValue, prevBase);
 		}
@@ -4672,9 +4718,14 @@ int32_t InstrumentClipView::setNoteRowParameterValue(int32_t withOffset, int32_t
 			return -1;
 		}
 
-		action->recordNoteArrayChangeIfNotAlreadySnapshotted((InstrumentClip*)modelStack->getTimelineCounter(),
-		                                                     modelStackWithNoteRow->noteRowId, &noteRow->notes,
-		                                                     false); // Snapshot for undoability. Don't steal data.
+		// Snapshot for undoability. Don't steal data.
+		if (action->recordNoteArrayChangeIfNotAlreadySnapshotted((InstrumentClip*)modelStack->getTimelineCounter(),
+		                                                         modelStackWithNoteRow->noteRowId, &noteRow->notes,
+		                                                         false)
+		    != Error::NONE) {
+			// The edit itself needs no RAM, so it goes ahead, but it can't be undone. Frees action - not used below
+			actionLogger.deleteAllLogs(UndoBarrier::LOW_MEMORY);
+		}
 
 		// Covers probabily, iterance, and fill (set based on offset)
 		if (withOffset != 0) {
@@ -5955,11 +6006,14 @@ void InstrumentClipView::recordNoteOnEarly(int32_t velocity, int32_t yDisplay, I
 	else {
 		// NoteRow is allowed to be NULL in this case.
 		int32_t yNote = getCurrentInstrumentClip()->getYNoteFromYDisplay(yDisplay, currentSong);
-		static_cast<MelodicInstrument*>(instrument)->earlyNotes[yNote] = {
-		    .velocity =
-		        (velocity == USE_DEFAULT_VELOCITY) ? instrument->defaultVelocity : static_cast<uint8_t>(velocity),
-		    .still_active = getCurrentInstrumentClip()->allowNoteTails(modelStackWithNoteRowOnCurrentClip),
-		};
+		static_cast<MelodicInstrument*>(instrument)
+		    ->rememberEarlyNote(
+		        yNote,
+		        {
+		            .velocity = (velocity == USE_DEFAULT_VELOCITY) ? instrument->defaultVelocity
+		                                                           : static_cast<uint8_t>(velocity),
+		            .still_active = getCurrentInstrumentClip()->allowNoteTails(modelStackWithNoteRowOnCurrentClip),
+		        });
 	}
 }
 
@@ -6192,12 +6246,14 @@ void InstrumentClipView::enterDrumCreator(ModelStackWithNoteRow* modelStack, boo
 		prefix = "U";
 	}
 
-	soundName.set(prefix);
+	Error error = soundName.set(prefix);
 
 	// safe since we can't get here without being in a kit
 	Kit* kit = getCurrentKit();
 
-	Error error = kit->makeDrumNameUnique(&soundName, 1);
+	if (error == Error::NONE) {
+		error = kit->makeDrumNameUnique(&soundName, 1);
+	}
 	if (error != Error::NONE) {
 doDisplayError:
 		display->displayError(error);
@@ -6218,7 +6274,11 @@ doDisplayError:
 	}
 
 	Sound::initParams(&paramManager);
-	SoundDrum* newDrum = new (memory) SoundDrum();
+	SoundDrum* newDrum = constructOrFree<SoundDrum>(memory);
+	if (newDrum == nullptr) {
+		error = Error::INSUFFICIENT_RAM;
+		goto doDisplayError;
+	}
 	newDrum->setupAsSample(&paramManager);
 
 	modelStack->song->backUpParamManager(newDrum, modelStack->song->getCurrentClip(), &paramManager, true);
@@ -7665,12 +7725,17 @@ void InstrumentClipView::commandQuantizeNotes(int8_t offset, NudgeMode nudgeMode
 			continue;
 		}
 
-		if (action != nullptr) {
-			action->recordNoteArrayChangeDefinitely(currentClip, modelStackWithNoteRow->noteRowId, &thisNoteRow->notes,
-			                                        false);
+		if (action != nullptr
+		    && action->recordNoteArrayChangeDefinitely(currentClip, modelStackWithNoteRow->noteRowId,
+		                                               &thisNoteRow->notes, false)
+		           != Error::NONE) {
+			// Quantizing needs no RAM, so it goes ahead, but it can't be undone
+			actionLogger.deleteAllLogs(UndoBarrier::LOW_MEMORY); // Frees action
+			action = nullptr;
 		}
 
-		thisNoteRow->quantize(modelStackWithNoteRow, squareSize, quantizeAmount);
+		// Always returns Error::NONE: it only moves, trims and deletes the existing notes, never allocates
+		(void)thisNoteRow->quantize(modelStackWithNoteRow, squareSize, quantizeAmount);
 	}
 
 	// root UI in case called from automation note editor
@@ -7738,12 +7803,18 @@ void InstrumentClipView::editNoteRepeat(int32_t offset) {
 
 		else {
 			Action* action = actionLogger.getNewAction(ActionType::NOTE_REPEAT_EDIT, ActionAddition::ALLOWED);
+
+			Error error = modelStackWithNoteRow->getNoteRow()->editNoteRepeatAcrossAllScreens(
+			    squareStart, squareWidth, modelStackWithNoteRow, action, currentClip->getWrapEditLevel(), newNumNotes);
+			if (error != Error::NONE) {
+				// Nothing changed. Don't show the new count, and don't mark the action for a "secret undo" by the next
+				// turn, which would revert an earlier step
+				display->displayError(error);
+				return;
+			}
 			if (action) {
 				action->offset = offset;
 			}
-
-			modelStackWithNoteRow->getNoteRow()->editNoteRepeatAcrossAllScreens(
-			    squareStart, squareWidth, modelStackWithNoteRow, action, currentClip->getWrapEditLevel(), newNumNotes);
 			D_PRINTLN("did actual note repeat edit");
 		}
 
@@ -8584,10 +8655,14 @@ justDisplayOldNumNotes:
 					}
 
 					// Record change, stealing the old note data
-					if (action) {
-						// We "definitely" store the change, because unusually, we may want to revert individual
-						// Consequences in the Action one by one
-						action->recordNoteArrayChangeDefinitely(clip, modelStack->noteRowId, &noteRow->notes, true);
+					// We "definitely" store the change, because unusually, we may want to revert individual
+					// Consequences in the Action one by one
+					if (action
+					    && action->recordNoteArrayChangeDefinitely(clip, modelStack->noteRowId, &noteRow->notes, true)
+					           != Error::NONE) {
+						// The new notes are already allocated, so the edit goes ahead, but it can't be undone - and a
+						// later "partial undo" mustn't revert an older step instead. Frees action - not used below
+						actionLogger.deleteAllLogs(UndoBarrier::LOW_MEMORY);
 					}
 
 					// Swap the new temporary note data into the permanent place

@@ -49,7 +49,9 @@ bool DxSyxBrowser::opened() {
 	if (error != Error::NONE)
 		goto sdError;
 
-	currentDir.set("DX7");
+	error = currentDir.set("DX7");
+	if (error != Error::NONE)
+		goto sdError;
 
 	// TODO: fill in last used name!
 	error = arrivedInNewFolder(1, "", "DX7");
@@ -109,7 +111,11 @@ void DxSyxBrowser::enterKeyPress() {
 	else {
 		// TODO: c.f. slotbrowser, we might just be able to pass a file pointer to the FAT loader
 		String path;
-		getCurrentFilePath(&path);
+		Error error = getCurrentFilePath(&path);
+		if (error != Error::NONE) {
+			display->displayError(error); // Rather than do nothing when the user picked a file
+			return;
+		}
 
 		if (!path.isEmpty()) {
 			if (menu_item::dxCartridge.tryLoad(path.get())) {

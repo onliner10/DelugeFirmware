@@ -114,9 +114,14 @@ ChangeResult changeLocks(ModelStackWithNoteRow* rowStack, const EditPadPress& ta
 			// Undo / redo swap the snapshot back; old pool entries stay valid while the undo log can refer to them
 			Action* action = actionLogger.getNewAction(ActionType::NOTE_EDIT, ActionAddition::ALLOWED);
 			if (action != nullptr) {
-				action->recordNoteArrayChangeIfNotAlreadySnapshotted(
+				Error error = action->recordNoteArrayChangeIfNotAlreadySnapshotted(
 				    static_cast<InstrumentClip*>(rowStack->getTimelineCounter()), rowStack->noteRowId, &row->notes,
 				    false);
+				if (error != Error::NONE) {
+					// Nothing on this row has changed yet: keep its locks rather than make an edit undo would miss
+					result.failed = true;
+					return;
+				}
 			}
 			snapshotted = true;
 		}
@@ -126,7 +131,10 @@ ChangeResult changeLocks(ModelStackWithNoteRow* rowStack, const EditPadPress& ta
 
 	// Visiting the copies only changes lockSet, never moves notes, so the walk over the square stays valid
 	forEachNoteOfPress(*row, target, [&](Note& note) {
-		row->forNotesAcrossAllScreens(note.pos, rowStack, [&apply](Note& copy) { apply(copy); });
+		Error error = row->forNotesAcrossAllScreens(note.pos, rowStack, [&apply](Note& copy) { apply(copy); });
+		if (error != Error::NONE) {
+			result.failed = true; // No RAM to find the copies: this note (and its copies) kept its locks
+		}
 	});
 	return result;
 }

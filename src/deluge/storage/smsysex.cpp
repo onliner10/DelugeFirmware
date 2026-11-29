@@ -137,7 +137,7 @@ void smSysex::sendMsg(MIDICable& cable, JsonSerializer& writer) {
 
 FILdata* smSysex::openFIL(const char* fPath, int forWrite, uint32_t* fsize, FRESULT* eCode) {
 	FILdata* fp = findEmptyFIL();
-	fp->fName.set(fPath);
+	(void)fp->fName.set(fPath); // fName is never read back, so a name lost to low RAM changes nothing
 	fp->fileID = FIDcounter++;
 	noteFileIdUse(fp);
 	BYTE mode = FA_READ;
@@ -229,13 +229,14 @@ void smSysex::openFile(MIDICable& cable, JsonDeserializer& reader) {
 	char const* tagName;
 	uint32_t date = 0;
 	uint32_t time = 0;
+	bool pathLost = false;
 	reader.match('{');
 	while (*(tagName = reader.readNextTagOrAttributeName())) {
 		if (!strcmp(tagName, "write")) {
 			forWrite = reader.readTagOrAttributeValueInt();
 		}
 		else if (!strcmp(tagName, "path")) {
-			reader.readTagOrAttributeValueString(&path);
+			pathLost = (reader.readTagOrAttributeValueString(&path) != Error::NONE);
 		}
 		// Since you can't change the date/time of an open file, we use date/time
 		// only for created directoris.
@@ -255,8 +256,15 @@ void smSysex::openFile(MIDICable& cable, JsonDeserializer& reader) {
 retry:
 	FRESULT errCode;
 	uint32_t fSize = 0;
+	FILdata* fp = nullptr;
 
-	FILdata* fp = openFIL(path.get(), forWrite, &fSize, &errCode);
+	if (pathLost) {
+		// Couldn't read the path (out of RAM): report that, rather than evict an open file's slot to open an empty path
+		errCode = FRESULT::FR_NOT_ENOUGH_CORE;
+	}
+	else {
+		fp = openFIL(path.get(), forWrite, &fSize, &errCode);
+	}
 
 	if (fp != nullptr) {
 		fSize = fp->fSize;
@@ -311,7 +319,8 @@ void smSysex::deleteFile(MIDICable& cable, JsonDeserializer& reader) {
 	reader.match('{');
 	while (*(tagName = reader.readNextTagOrAttributeName())) {
 		if (!strcmp(tagName, "path")) {
-			reader.readTagOrAttributeValueString(&path);
+			// A failed read leaves the path empty, which is skipped below with nothing deleted
+			(void)reader.readTagOrAttributeValueString(&path);
 		}
 		else {
 			reader.exitTag();
@@ -343,7 +352,8 @@ void smSysex::createDirectory(MIDICable& cable, JsonDeserializer& reader) {
 	reader.match('{');
 	while (*(tagName = reader.readNextTagOrAttributeName())) {
 		if (!strcmp(tagName, "path")) {
-			reader.readTagOrAttributeValueString(&path);
+			// A failed read leaves the path empty, which is skipped below with no folder made
+			(void)reader.readTagOrAttributeValueString(&path);
 		}
 		else if (!strcmp(tagName, "date")) {
 			date = reader.readTagOrAttributeValueInt();
@@ -386,11 +396,12 @@ void smSysex::rename(MIDICable& cable, JsonDeserializer& reader) {
 	String toName;
 	reader.match('{');
 	while (*(tagName = reader.readNextTagOrAttributeName())) {
+		// A failed read leaves that name empty, which is skipped below with nothing renamed
 		if (!strcmp(tagName, "from")) {
-			reader.readTagOrAttributeValueString(&fromName);
+			(void)reader.readTagOrAttributeValueString(&fromName);
 		}
 		else if (!strcmp(tagName, "to")) {
-			reader.readTagOrAttributeValueString(&toName);
+			(void)reader.readTagOrAttributeValueString(&toName);
 		}
 		else {
 			reader.exitTag();
@@ -420,11 +431,12 @@ void smSysex::rename(MIDICable& cable, JsonDeserializer& reader) {
 // Returns a block of directory entries as a Json array.
 void smSysex::getDirEntries(MIDICable& cable, JsonDeserializer& reader) {
 	String path;
-	path.set("/");
 	uint32_t lineOffset = 0;
 	uint32_t linesWanted = 20;
 
 	FRESULT errCode = FRESULT::FR_OK;
+	// Out of RAM even for the default "/", report the error below rather than list whatever an empty path opens
+	bool pathLost = (path.set("/") != Error::NONE);
 	char const* tagName;
 	reader.match('{');
 	while (*(tagName = reader.readNextTagOrAttributeName())) {
@@ -435,7 +447,7 @@ void smSysex::getDirEntries(MIDICable& cable, JsonDeserializer& reader) {
 			linesWanted = reader.readTagOrAttributeValueInt();
 		}
 		else if (!strcmp(tagName, "path")) {
-			reader.readTagOrAttributeValueString(&path);
+			pathLost = (reader.readTagOrAttributeValueString(&path) != Error::NONE);
 		}
 		else {
 			reader.exitTag();
@@ -448,12 +460,20 @@ void smSysex::getDirEntries(MIDICable& cable, JsonDeserializer& reader) {
 
 	const char* pathVal = path.get();
 	const TCHAR* pathTC = (const TCHAR*)pathVal;
+	if (pathLost) {
+		// Couldn't read the path (out of RAM): it'd now name the root, so reply with an error rather than list the
+		// wrong folder
+		errCode = FRESULT::FR_NOT_ENOUGH_CORE;
+		linesWanted = 0;
+		goto errorFound;
+	}
 	if (lineOffset == 0 || strcmp(activeDirName.get(), pathVal) || lineOffset != dirOffsetCounter) {
 		errCode = f_opendir(&sxDIR, pathTC);
 		if (errCode != FRESULT::FR_OK)
 			goto errorFound;
 		dirOffsetCounter = 0;
-		activeDirName.set(pathVal);
+		// If this fails it's left empty, so the next request just doesn't match and reopens the folder
+		(void)activeDirName.set(pathVal);
 		if (lineOffset > 0) {
 			FILINFO fno;
 			for (uint32_t ix = 0; ix < lineOffset; ++ix) {
@@ -680,7 +700,8 @@ void smSysex::updateTime(MIDICable& cable, JsonDeserializer& reader) {
 	reader.match('{');
 	while (*(tagName = reader.readNextTagOrAttributeName())) {
 		if (!strcmp(tagName, "path")) {
-			reader.readTagOrAttributeValueString(&path);
+			// A failed read leaves the path empty, which is answered below with FR_INVALID_PARAMETER
+			(void)reader.readTagOrAttributeValueString(&path);
 		}
 		else if (!strcmp(tagName, "date")) {
 			date = reader.readTagOrAttributeValueInt();
@@ -719,7 +740,9 @@ void smSysex::assignSession(MIDICable& cable, JsonDeserializer& reader) {
 	reader.match('{');
 	while (*(tagName = reader.readNextTagOrAttributeName())) {
 		if (!strcmp(tagName, "tag")) {
-			reader.readTagOrAttributeValueString(&tag);
+			// The tag is only echoed back to the client; if RAM runs out it's echoed empty and the session still
+			// assigned
+			(void)reader.readTagOrAttributeValueString(&tag);
 		}
 		else {
 			reader.exitTag();
@@ -858,11 +881,12 @@ bool smSysex::parseFileOpParams(JsonDeserializer& reader, FileOpParams& params) 
 	char const* tagName;
 	reader.match('{');
 	while (*(tagName = reader.readNextTagOrAttributeName())) {
+		// A failed read leaves that name empty, so this returns false and the caller does nothing
 		if (!strcmp(tagName, "from")) {
-			reader.readTagOrAttributeValueString(&params.fromName);
+			(void)reader.readTagOrAttributeValueString(&params.fromName);
 		}
 		else if (!strcmp(tagName, "to")) {
-			reader.readTagOrAttributeValueString(&params.toName);
+			(void)reader.readTagOrAttributeValueString(&params.toName);
 		}
 		else if (!strcmp(tagName, "date")) {
 			params.date = reader.readTagOrAttributeValueInt();

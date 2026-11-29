@@ -60,7 +60,11 @@ private:
 	void loadFavouritesBank();
 	void saveFavouriteBank() const;
 
-	std::string getFilenameForSave() const;
+	/// The bank's file path, built in a buffer so that it can't run out of RAM
+	struct FilePath {
+		char chars[96];
+	};
+	FilePath getFilenameForSave() const;
 	mutable bool unsavedChanges = false;
 
 	std::string currentCategory;
