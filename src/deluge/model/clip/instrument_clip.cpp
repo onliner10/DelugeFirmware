@@ -2444,7 +2444,10 @@ someError:
 		int32_t temp;
 
 		if (!strcmp(tagName, "clipName")) {
-			reader.readTagOrAttributeValueString(&name);
+			// Out of RAM the name would be lost or cut short, and saving would then write that over the file's
+			if (reader.readTagOrAttributeValueString(&name) == Error::INSUFFICIENT_RAM) {
+				reader.noteError(Error::INSUFFICIENT_RAM);
+			}
 		}
 		else if (!strcmp(tagName, "inKeyMode")) {
 			inScaleMode = reader.readTagOrAttributeValueInt();
@@ -2626,7 +2629,10 @@ someError:
 			}
 
 			if (loopLength) {
-				paramManager.getMIDIParamCollection()->makeInterpolatedCCsGoodAgain(loopLength);
+				error = paramManager.getMIDIParamCollection()->makeInterpolatedCCsGoodAgain(loopLength);
+				if (error != Error::NONE) {
+					return error;
+				}
 			}
 		}
 
@@ -3074,9 +3080,11 @@ expressionParam:
 							// Or if pitch bend, it'll no longer interpolate, so go place some new nodes. Actually even
 							// without this step, you can only just tell there's any problem.
 							else {
-								param->makeInterpolationGoodAgain(
-								    loopLength,
-								    22); // 22 is picked somewhat arbitrarily - see comment for function itself.
+								// 22 is picked somewhat arbitrarily - see comment for function itself.
+								Error error = param->makeInterpolationGoodAgain(loopLength, 22);
+								if (error != Error::NONE) {
+									return error;
+								}
 							}
 						}
 					}
@@ -3770,10 +3778,13 @@ Instrument* InstrumentClip::changeOutputType(ModelStackWithTimelineCounter* mode
 
 		if (!newInstrument) {
 			String newPresetName;
-			fileItem->getFilenameWithoutExtension(&newPresetName);
-			error =
-			    StorageManager::loadInstrumentFromFile(modelStack->song, nullptr, newOutputType, false, &newInstrument,
-			                                           &fileItem->filePointer, &newPresetName, &Browser::currentDir);
+			// Out of RAM to cut off the extension, the preset would load named "SYNT000.XML"
+			error = fileItem->getFilenameWithoutExtension(&newPresetName);
+			if (error == Error::NONE) {
+				error = StorageManager::loadInstrumentFromFile(modelStack->song, nullptr, newOutputType, false,
+				                                               &newInstrument, &fileItem->filePointer, &newPresetName,
+				                                               &Browser::currentDir);
+			}
 		}
 
 		Browser::emptyFileItems();
@@ -4260,7 +4271,8 @@ ramError:
 	}
 
 	InstrumentClip* newInstrumentClip = new (clipMemory) InstrumentClip(modelStack->song);
-	newInstrumentClip->setInstrument((Instrument*)output, modelStack->song, &newParamManager);
+	// Can't fail: for MIDI / CV it always returns NONE, and a synth or kit takes the ParamManager just cloned above
+	(void)newInstrumentClip->setInstrument((Instrument*)output, modelStack->song, &newParamManager);
 
 	newInstrumentClip->setupForRecordingAsAutoOverdub(
 	    this, modelStack->song,
