@@ -466,7 +466,13 @@ void QwertyUI::processBackspace() {
 		enteredTextEditPos--;
 	}
 	if (!enteredText.isEmpty()) {
-		enteredText.shorten(enteredTextEditPos);
+		// Shortening a String that shares its memory needs a copy. Without RAM for it nothing gets deleted, so say so
+		// (the cursor has just moved left, which is still a valid place for it)
+		Error error = enteredText.shorten(enteredTextEditPos);
+		if (error != Error::NONE) {
+			display->displayError(error);
+			return;
+		}
 		predictExtendedText();
 		predictionInterrupted = false;
 		displayText();
