@@ -154,7 +154,7 @@ All four findings are fixed; their recordings are marked `"open": false`.
   it now waits for the swap itself. Replaying both recordings 8 times: base 2 freezes, fixed 0.
 - **E411, sound editor (finding 3):** `setupKitGlobalFXMenu` could be left set after Affect Entire was turned off, so
   the sound menu used the kit's params with the drum menu. Minimized to `e411_kit_menu_after_affect_entire.json`
-  (15 gestures, base 3/3 E411, fixed 0/3).
+  (6 gestures, base 3/3 E411, fixed 0/3).
 - **RN01 (finding 4):** "Rename drum" isn't offered when the kit has no selected drum.
 
 Fault-injection fuzzing (`-DDELUGE_OOM_INJECT=N`, see CMakeLists.txt) found and fixed further freezes: C++
