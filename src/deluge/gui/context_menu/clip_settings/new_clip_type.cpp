@@ -17,6 +17,7 @@
 
 #include "gui/context_menu/clip_settings/new_clip_type.h"
 #include "definitions_cxx.hpp"
+#include "gui/combos/input.h"
 #include "gui/l10n/l10n.h"
 #include "gui/ui/root_ui.h"
 #include "gui/ui/ui.h"
@@ -144,7 +145,8 @@ bool NewClipType::acceptCurrentOption() {
 		b = CV;
 	}
 
-	sessionView.clipCreationButtonPressed(b, 1, sdRoutineLock); // let the grid handle this
+	sessionView.clipCreationButtonPressed(
+	    deluge::gui::combos::ButtonInput{b, true, sdRoutineLock}); // let the grid handle this
 
 	return true;
 }
@@ -164,7 +166,8 @@ ActionResult NewClipType::buttonAction(deluge::hid::Button b, bool on, bool inCa
 		acceptCurrentOption();
 	}
 	else {
-		sessionView.clipCreationButtonPressed(b, on, inCardRoutine); // let the grid handle this
+		sessionView.clipCreationButtonPressed(
+		    deluge::gui::combos::ButtonInput{b, on, inCardRoutine}); // let the grid handle this
 	}
 
 	display->setNextTransitionDirection(-1);
