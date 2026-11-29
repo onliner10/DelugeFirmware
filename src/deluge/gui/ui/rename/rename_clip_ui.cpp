@@ -38,6 +38,13 @@ bool RenameClipUI::trySetName(std::string_view name) {
 		display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_DUPLICATE_NAMES));
 		return false;
 	}
-	clip->name.set(name);
+	// Build the new name first: a failed set() would leave the clip with no name at all
+	String newName;
+	Error error = newName.set(name);
+	if (error != Error::NONE) {
+		display->displayError(error);
+		return false;
+	}
+	clip->name.set(&newName); // Shares newName's memory, so can't fail
 	return true;
 }
