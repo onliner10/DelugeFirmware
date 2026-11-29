@@ -1765,6 +1765,11 @@ void ArrangerView::cloneClipInstanceToWhite(Output* output, int32_t x, int32_t y
 				recordEditPadPress(output, clipInstance, x, y, xScroll);
 				// Every instance of this clip changes colour
 				uiNeedsRendering(this);
+				// Shift + pad does the opposite on a white clip than on a section one: say which happened
+				char buffer[40];
+				snprintf(buffer, sizeof(buffer), display->haveOLED() ? "White clip is now section %d" : "SEC%d",
+				         static_cast<int>(oldClip->section) + 1);
+				display->displayPopup(buffer);
 			}
 			return;
 		}
@@ -1783,6 +1788,7 @@ void ArrangerView::cloneClipInstanceToWhite(Output* output, int32_t x, int32_t y
 			else {
 				recordEditPadPress(output, clipInstance, x, y, xScroll);
 				uiNeedsRendering(this, 1 << y, 0);
+				display->displayPopup(display->haveOLED() ? "Made unique (white clip)" : "UNIQ");
 			}
 		}
 	}

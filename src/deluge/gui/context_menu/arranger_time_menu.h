@@ -28,10 +28,13 @@ public:
 	char const* getTitle() override;
 	std::span<char const*> getOptions() override;
 	bool acceptCurrentOption() override;
+	bool isCurrentOptionAvailable() override;
 	bool canSeeViewUnderneath() override { return true; }
 
 private:
 	char title[32]{};
+	char switchText[24]{};
+	char deleteText[24]{};
 };
 
 extern ArrangerTimeMenu arrangerTimeMenu;

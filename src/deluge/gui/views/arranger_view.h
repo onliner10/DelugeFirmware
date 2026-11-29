@@ -167,7 +167,19 @@ public:
 	void applySelectionState(SelectionState state);
 
 	// The actions the Select menu offers on the selection (gui/context_menu/arranger_time_menu.cpp)
-	enum class SelectionAction { CUT, CLEAR, INSERT_GAP, DUPLICATE, LOOP, NAME_PART, DESELECT };
+	enum class SelectionAction {
+		CUT,
+		CLEAR,
+		INSERT_GAP,
+		DUPLICATE,
+		LOOP,
+		NAME_PART,
+		NEXT_PART,
+		PREVIOUS_PART,
+		SWITCH_VERSION,
+		DELETE_VERSION,
+		DESELECT
+	};
 	void doSelectionAction(SelectionAction selectionAction);
 	[[nodiscard]] bool selectionIsLooping() const;
 	void formatSelectionTitle(char* buffer, int32_t bufferSize);
@@ -217,6 +229,9 @@ private:
 	char const* selectedPartName();
 	bool remapParts(TimePiece const* pieces, int32_t numPieces, bool apply, Action* action);
 	bool versionSongButton();
+	void stepPart(int32_t offset);
+	void switchVersion();
+	void deleteOtherVersion();
 	bool pendingPartName = false; // Learn + Select pressed: open the name editor when Learn is let go
 	void toggleSelectionLoop();
 	bool moveSelectedTime(int32_t padPos, bool copy);

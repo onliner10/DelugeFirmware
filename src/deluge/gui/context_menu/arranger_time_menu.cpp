@@ -18,6 +18,8 @@
 #include "gui/context_menu/arranger_time_menu.h"
 #include "gui/views/arranger_view.h"
 #include "hid/display/display.h"
+#include "model/song/song.h"
+#include <cstdio>
 
 namespace deluge::gui::context_menu {
 
@@ -25,9 +27,11 @@ PLACE_SDRAM_BSS ArrangerTimeMenu arrangerTimeMenu{};
 
 namespace {
 using Action = ArrangerView::SelectionAction;
-// In menu order
-constexpr Action kActions[] = {Action::CUT,  Action::CLEAR,     Action::INSERT_GAP, Action::DUPLICATE,
-                               Action::LOOP, Action::NAME_PART, Action::DESELECT};
+// In menu order. Ones that don't apply right now are skipped (see isCurrentOptionAvailable()).
+constexpr Action kActions[] = {Action::CUT,      Action::CLEAR,          Action::INSERT_GAP,    Action::DUPLICATE,
+                               Action::LOOP,     Action::NAME_PART,      Action::NEXT_PART,     Action::PREVIOUS_PART,
+                               Action::DESELECT, Action::SWITCH_VERSION, Action::DELETE_VERSION};
+constexpr int32_t kNumActions = sizeof(kActions) / sizeof(kActions[0]);
 } // namespace
 
 char const* ArrangerTimeMenu::getTitle() {
@@ -36,18 +40,45 @@ char const* ArrangerTimeMenu::getTitle() {
 }
 
 std::span<char const*> ArrangerTimeMenu::getOptions() {
+	ArrangementVersion const& version = currentSong->arrangementVersion;
+	char live = version.liveLetter();
+	char other = (live == 'A') ? 'B' : 'A';
+	bool oled = display->haveOLED();
+	if (oled) {
+		snprintf(switchText, sizeof(switchText), version.exists() ? "Use version %c" : "New version %c", other);
+		snprintf(deleteText, sizeof(deleteText), "Delete ver. %c", other);
+	}
+	else {
+		snprintf(switchText, sizeof(switchText), version.exists() ? "TO %c" : "VERB", other);
+		snprintf(deleteText, sizeof(deleteText), "DEL%c", other);
+	}
 	bool looping = arrangerView.selectionIsLooping();
 	bool named = arrangerView.selectionIsPart();
-	if (display->haveOLED()) {
-		static char const* options[] = {"Cut out", "Clear",        "Insert gap", "Duplicate",
-		                                "Loop",    "Name as part", "Deselect"};
-		options[4] = looping ? "Stop looping" : "Loop";
-		options[5] = named ? "Rename part" : "Name as part";
-		return {options, 7};
+	static char const* options[kNumActions];
+	options[0] = oled ? "Cut out" : "CUT";
+	options[1] = oled ? "Clear" : "CLR";
+	options[2] = oled ? "Insert gap" : "GAP";
+	options[3] = oled ? "Duplicate" : "DUPL";
+	options[4] = oled ? (looping ? "Stop looping" : "Loop") : (looping ? "UNLP" : "LOOP");
+	options[5] = oled ? (named ? "Rename part" : "Name as part") : "NAME";
+	options[6] = oled ? "Next part" : "NEXT";
+	options[7] = oled ? "Previous part" : "PREV";
+	options[8] = oled ? "Deselect" : "DONE";
+	options[9] = switchText;
+	options[10] = deleteText;
+	return {options, static_cast<size_t>(kNumActions)};
+}
+
+bool ArrangerTimeMenu::isCurrentOptionAvailable() {
+	switch (kActions[currentOption]) {
+	case Action::NEXT_PART:
+	case Action::PREVIOUS_PART:
+		return currentSong->arrangerParts.size() > 0;
+	case Action::DELETE_VERSION:
+		return currentSong->arrangementVersion.exists();
+	default:
+		return true;
 	}
-	static char const* options[] = {"CUT", "CLR", "GAP", "DUPL", "LOOP", "NAME", "DONE"};
-	options[4] = looping ? "UNLP" : "LOOP";
-	return {options, 7};
 }
 
 bool ArrangerTimeMenu::acceptCurrentOption() {

@@ -113,15 +113,12 @@ std::optional<ActionResult> ArrangerView::timeSelectionPadAction(int32_t x, int3
 		if (timeSelectionGrab.held && timeSelectionGrab.x == x && timeSelectionGrab.y == y) {
 			timeSelectionGrab.held = false;
 			timeSelectionPadsHeld[y] &= ~(1u << x);
-			// A pad in the selection pressed and let go without doing anything ends it, like any other pad -
-			// except while it loops: then a tap on a clip opens it, and the loop carries on
+			// A tap on a clip in the selection opens it, like anywhere in the arranger. The selection (and its
+			// loop) stays for when you come back.
 			if (!timeSelectionGrab.used && timeSelectionActive) {
-				if (!(arrangement.hasLoop() && openClipInLoop(x, y))) {
-					deluge::gui::combos::used(deluge::gui::combos::gesture::arranger::EndTimeSelection);
-					clearTimeSelection();
-				}
+				(void)openClipInLoop(x, y);
 			}
-			else if (getCurrentUI() == this) {
+			if (getCurrentUI() == this) {
 				renderDisplay();
 			}
 			return ActionResult::DEALT_WITH;
@@ -161,10 +158,9 @@ std::optional<ActionResult> ArrangerView::timeSelectionPadAction(int32_t x, int3
 			timeSelectionGrab.y = y;
 			renderDisplay(); // The selection screen shows what the held pad does
 		}
-		// Any other pad lets go of the selection, and does nothing else
+		// Pads outside it work as usual, and the selection stays (Back, a tap on Learn or Deselect end it)
 		else {
-			deluge::gui::combos::used(deluge::gui::combos::gesture::arranger::EndTimeSelection);
-			clearTimeSelection();
+			return std::nullopt;
 		}
 	}
 	else {
@@ -1342,8 +1338,8 @@ void ArrangerView::renderTimeSelectionOLED(deluge::hid::display::oled_canvas::Ca
 	yPos += kTextTitleSizeY + 3;
 	char const* lines[4];
 	if (timeSelectionGrab.held) {
-		lines[0] = "Move: press a pad";
-		lines[1] = "Copy: Shift + pad";
+		lines[0] = "Pad: move it before";
+		lines[1] = "Shift+pad: copy there";
 		lines[2] = arrangement.hasLoop() ? "Unloop: Play" : "Loop: Play";
 		lines[3] = nullptr;
 	}
@@ -1473,6 +1469,18 @@ void ArrangerView::doSelectionAction(SelectionAction selectionAction) {
 		renameArrangerPartUI.start = timeSelectionStart;
 		renameArrangerPartUI.end = timeSelectionEnd;
 		openUI(&renameArrangerPartUI);
+		break;
+	case SelectionAction::NEXT_PART:
+		stepPart(1);
+		break;
+	case SelectionAction::PREVIOUS_PART:
+		stepPart(-1);
+		break;
+	case SelectionAction::SWITCH_VERSION:
+		switchVersion();
+		break;
+	case SelectionAction::DELETE_VERSION:
+		deleteOtherVersion();
 		break;
 	case SelectionAction::DESELECT:
 		clearTimeSelection();
