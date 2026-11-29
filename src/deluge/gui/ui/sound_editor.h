@@ -167,6 +167,7 @@ public:
 	void setupExclusiveShortcutBlink(int32_t x, int32_t y);
 	void setShortcutsVersion(int32_t newVersion);
 	ModelStackWithThreeMainThings* getCurrentModelStack(void* memory);
+	void refreshCurrentParamManager();
 
 	void cutSound();
 	AudioFileHolder* getCurrentAudioFileHolder();

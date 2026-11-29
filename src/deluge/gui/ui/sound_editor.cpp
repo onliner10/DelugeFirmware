@@ -603,6 +603,7 @@ void SoundEditor::enterSubmenu(MenuItem* newItem, MenuItem* navigatedBackwardFro
 }
 
 ActionResult SoundEditor::buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) {
+	refreshCurrentParamManager();
 	using namespace deluge::hid::button;
 
 	Clip* clip = nullptr;
@@ -1327,6 +1328,7 @@ bool SoundEditor::editingReverbSidechain() {
 }
 
 ActionResult SoundEditor::horizontalEncoderAction(int32_t offset) {
+	refreshCurrentParamManager();
 	if (inNoteEditor()) {
 		return instrumentClipView.handleNoteEditorHorizontalEncoderAction(offset);
 	}
@@ -1353,6 +1355,7 @@ const uint32_t selectEncoderUIModes[] = {UI_MODE_HOLDING_AFFECT_ENTIRE_IN_SOUND_
                                          UI_MODE_AUDITIONING, UI_MODE_STUTTERING, 0};
 
 void SoundEditor::selectEncoderAction(int8_t offset) {
+	refreshCurrentParamManager();
 	int8_t scaledOffset = offset;
 	// 5x acceleration of select encoder when holding the shift button
 	if (Buttons::isButtonPressed(deluge::hid::button::SHIFT)) {
@@ -1761,6 +1764,7 @@ void SoundEditor::enterOrUpdateSoundEditor(bool on) {
 extern uint16_t batteryMV;
 
 ActionResult SoundEditor::padAction(int32_t x, int32_t y, int32_t on) {
+	refreshCurrentParamManager();
 	if (sdRoutineLock) {
 		return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 	}
@@ -1892,6 +1896,7 @@ bool SoundEditor::isEditingAutomationViewParam() {
 }
 
 ActionResult SoundEditor::verticalEncoderAction(int32_t offset, bool inCardRoutine) {
+	refreshCurrentParamManager();
 	if (inNoteEditor()) {
 		return instrumentClipView.handleNoteEditorVerticalEncoderAction(offset, inCardRoutine);
 	}
@@ -1938,6 +1943,7 @@ bool SoundEditor::pitchBendReceived(MIDICable& cable, uint8_t channel, uint8_t d
 }
 
 void SoundEditor::modEncoderAction(int32_t whichModEncoder, int32_t offset) {
+	refreshCurrentParamManager();
 	if (getRootUI() == &automationView) {
 		automationView.modEncoderAction(whichModEncoder, offset);
 	}
@@ -1964,6 +1970,7 @@ void SoundEditor::modEncoderAction(int32_t whichModEncoder, int32_t offset) {
 }
 
 void SoundEditor::modEncoderButtonAction(uint8_t whichModEncoder, bool on) {
+	refreshCurrentParamManager();
 	if (getRootUI() == &automationView) {
 		automationView.modEncoderButtonAction(whichModEncoder, on);
 	}
@@ -2350,14 +2357,39 @@ AudioFileHolder* SoundEditor::getCurrentAudioFileHolder() {
 	}
 }
 
+// A kit row's ParamManager is the one inside its NoteRow, and the clip's NoteRows move when their array is reallocated
+// (a row added or removed), so the pointer kept since setup() could point at freed or reused memory - the same
+// trouble the gold knobs had (E410 / E411). While the same drum is being edited, re-derive it from its NoteRow
+void SoundEditor::refreshCurrentParamManager() {
+	if (!rootUIIsClipMinderScreen() || getCurrentOutputType() != OutputType::KIT || setupKitGlobalFXMenu) {
+		return;
+	}
+	InstrumentClip* clip = getCurrentInstrumentClip();
+	if (clip == nullptr) {
+		return;
+	}
+	Drum* selectedDrum = static_cast<Kit*>(clip->output)->selectedDrum;
+	if (selectedDrum == nullptr || selectedDrum->type != DrumType::SOUND
+	    || static_cast<ModControllableAudio*>(static_cast<SoundDrum*>(selectedDrum)) != currentModControllable) {
+		return;
+	}
+	NoteRow* noteRow = clip->getNoteRowForDrum(selectedDrum);
+	if (noteRow != nullptr && currentParamManager != &noteRow->paramManager) {
+		currentParamManager = &noteRow->paramManager;
+		view.setSoundEditorParamManager(currentParamManager);
+	}
+}
+
 ModelStackWithThreeMainThings* SoundEditor::getCurrentModelStack(void* memory) {
+	refreshCurrentParamManager();
 	InstrumentClip* clip = getCurrentInstrumentClip();
 	Instrument* instrument = getCurrentInstrument();
 
 	if (!rootUIIsClipMinderScreen()) {
 		return currentSong->setupModelStackWithSongAsTimelineCounter(memory);
 	}
-	else if (instrument->type == OutputType::KIT && clip->affectEntire) {
+	// The same test setup() chose the params with, so the model stack matches them
+	else if (instrument->type == OutputType::KIT && setupKitGlobalFXMenu) {
 		ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(memory);
 
 		return modelStack->addOtherTwoThingsButNoNoteRow(currentModControllable, currentParamManager);
@@ -2446,6 +2478,7 @@ std::optional<std::span<HorizontalMenu* const>> SoundEditor::getCurrentHorizonta
 }
 
 void SoundEditor::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
+	refreshCurrentParamManager();
 
 	// Sorry - extremely ugly hack here.
 	MenuItem* currentMenuItem = getCurrentMenuItem();
