@@ -346,6 +346,7 @@ void InstrumentClipMinder::focusRegained() {
 // Save / load shortcuts, shared by every view of an instrument clip. Command search lists them from this same
 // table.
 namespace {
+using deluge::gui::combos::Category;
 using deluge::gui::combos::Held;
 using deluge::gui::combos::kNoButton;
 using deluge::gui::combos::Shortcut;
@@ -435,20 +436,20 @@ ActionResult loadInstrumentOfType(Button b) {
 
 // clang-format off
 PLACE_SDRAM_RODATA constexpr Shortcut kShortcuts[] = {
-    {Held::SAVE, button::X_ENC,         kNoButton,                 STRING_FOR_SHORTCUT_SAVE_PATTERN,            nullptr,     savePattern, "midi file"},
-    {Held::SAVE, button::SYNTH,         kNoButton,                 STRING_FOR_SHORTCUT_PRESET,             isSynthClip, saveInstrumentPreset, "synth kit sound"},
-    {Held::SAVE, button::KIT,           kNoButton,                 STRING_FOR_SHORTCUT_PRESET,             isKitClip,   saveInstrumentPreset, "synth kit sound"},
-    {Held::SAVE, button::MIDI,          kNoButton,                 STRING_FOR_SHORTCUT_PRESET,             isMIDIClip,  saveInstrumentPreset, "synth kit sound"},
-    {Held::SAVE, button::MOD_ENCODER_0, kNoButton,                 STRING_FOR_SHORTCUT_SAVE_MIDI_DEVICE,        isMIDIClip,  saveMIDIDeviceDefinition},
-    {Held::SAVE, button::MOD_ENCODER_1, kNoButton,                 STRING_FOR_SHORTCUT_SAVE_MIDI_DEVICE,        isMIDIClip,  saveMIDIDeviceDefinition},
-    {Held::LOAD, button::X_ENC,         button::CROSS_SCREEN_EDIT, STRING_FOR_SHORTCUT_PATTERN_MERGE,      nullptr,     loadPatternMerging, "midi file"},
-    {Held::LOAD, button::X_ENC,         button::SCALE_MODE,        STRING_FOR_SHORTCUT_PATTERN_NO_SCALING, nullptr,     loadPatternUnscaled, "midi file length"},
-    {Held::LOAD, button::X_ENC,         kNoButton,                 STRING_FOR_SHORTCUT_LOAD_PATTERN,            nullptr,     loadPatternReplacing, "midi file"},
-    {Held::LOAD, button::SYNTH,         kNoButton,                 STRING_FOR_SHORTCUT_LOAD_SYNTH,         nullptr,     loadInstrumentOfType},
-    {Held::LOAD, button::KIT,           kNoButton,                 STRING_FOR_SHORTCUT_LOAD_KIT,         nullptr,     loadInstrumentOfType},
-    {Held::LOAD, button::MIDI,          kNoButton,                 STRING_FOR_SHORTCUT_LOAD_MIDI,         nullptr,     loadInstrumentOfType},
-    {Held::LOAD, button::MOD_ENCODER_0, kNoButton,                 STRING_FOR_SHORTCUT_LOAD_MIDI_DEVICE,        isMIDIClip,  loadMIDIDeviceDefinition},
-    {Held::LOAD, button::MOD_ENCODER_1, kNoButton,                 STRING_FOR_SHORTCUT_LOAD_MIDI_DEVICE,        isMIDIClip,  loadMIDIDeviceDefinition},
+    {Held::SAVE, button::X_ENC,         kNoButton,                 STRING_FOR_SHORTCUT_SAVE_PATTERN, Category::FILES,            nullptr,     savePattern, "midi file"},
+    {Held::SAVE, button::SYNTH,         kNoButton,                 STRING_FOR_SHORTCUT_PRESET, Category::FILES,             isSynthClip, saveInstrumentPreset, "synth kit sound"},
+    {Held::SAVE, button::KIT,           kNoButton,                 STRING_FOR_SHORTCUT_PRESET, Category::FILES,             isKitClip,   saveInstrumentPreset, "synth kit sound"},
+    {Held::SAVE, button::MIDI,          kNoButton,                 STRING_FOR_SHORTCUT_PRESET, Category::FILES,             isMIDIClip,  saveInstrumentPreset, "synth kit sound"},
+    {Held::SAVE, button::MOD_ENCODER_0, kNoButton,                 STRING_FOR_SHORTCUT_SAVE_MIDI_DEVICE, Category::FILES,        isMIDIClip,  saveMIDIDeviceDefinition},
+    {Held::SAVE, button::MOD_ENCODER_1, kNoButton,                 STRING_FOR_SHORTCUT_SAVE_MIDI_DEVICE, Category::FILES,        isMIDIClip,  saveMIDIDeviceDefinition},
+    {Held::LOAD, button::X_ENC,         button::CROSS_SCREEN_EDIT, STRING_FOR_SHORTCUT_PATTERN_MERGE, Category::FILES,      nullptr,     loadPatternMerging, "midi file"},
+    {Held::LOAD, button::X_ENC,         button::SCALE_MODE,        STRING_FOR_SHORTCUT_PATTERN_NO_SCALING, Category::FILES, nullptr,     loadPatternUnscaled, "midi file length"},
+    {Held::LOAD, button::X_ENC,         kNoButton,                 STRING_FOR_SHORTCUT_LOAD_PATTERN, Category::FILES,            nullptr,     loadPatternReplacing, "midi file"},
+    {Held::LOAD, button::SYNTH,         kNoButton,                 STRING_FOR_SHORTCUT_LOAD_SYNTH, Category::SOUND,         nullptr,     loadInstrumentOfType},
+    {Held::LOAD, button::KIT,           kNoButton,                 STRING_FOR_SHORTCUT_LOAD_KIT, Category::SOUND,         nullptr,     loadInstrumentOfType},
+    {Held::LOAD, button::MIDI,          kNoButton,                 STRING_FOR_SHORTCUT_LOAD_MIDI, Category::SOUND,         nullptr,     loadInstrumentOfType},
+    {Held::LOAD, button::MOD_ENCODER_0, kNoButton,                 STRING_FOR_SHORTCUT_LOAD_MIDI_DEVICE, Category::FILES,        isMIDIClip,  loadMIDIDeviceDefinition},
+    {Held::LOAD, button::MOD_ENCODER_1, kNoButton,                 STRING_FOR_SHORTCUT_LOAD_MIDI_DEVICE, Category::FILES,        isMIDIClip,  loadMIDIDeviceDefinition},
 };
 // clang-format on
 static_assert(deluge::gui::combos::isValidTable(kShortcuts));

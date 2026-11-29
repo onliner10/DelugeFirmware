@@ -18,6 +18,7 @@
 #include "gui/combos/command_search.h"
 #include "definitions_cxx.hpp"
 #include "extern.h"
+#include "gui/combos/gesture_list.h"
 #include "gui/combos/tables.h"
 #include "gui/l10n/l10n.h"
 #include "gui/menu_item/horizontal_menu.h"
@@ -77,8 +78,26 @@ bool isWordStart(std::string_view text, size_t pos) {
 	return pos == 0 || text[pos - 1] == ' ' || text[pos - 1] == ',' || text[pos - 1] == '-';
 }
 
-/// How well one typed word matches: 0 best ... 3 worst, -1 no match
-int32_t tokenScore(std::string_view name, std::string_view keywords, std::string_view token) {
+/// Whether `token` starts `text` at `pos` with at most one typo: a wrong, missing, extra or swapped letter
+bool startsWithAtOneTypo(std::string_view text, size_t pos, std::string_view token) {
+	size_t i = 0;
+	while (i < token.size() && pos + i < text.size() && lower(text[pos + i]) == lower(token[i])) {
+		i++;
+	}
+	if (i == token.size()) {
+		return true;
+	}
+	size_t j = pos + i; // First difference: token[i] vs text[j]
+	auto rest = [&](size_t tokenFrom, size_t textFrom) {
+		return tokenFrom >= token.size() || startsWithAt(text, textFrom, token.substr(tokenFrom));
+	};
+	bool swapped = i + 1 < token.size() && j + 1 < text.size() && lower(text[j]) == lower(token[i + 1])
+	               && lower(text[j + 1]) == lower(token[i]) && rest(i + 2, j + 2);
+	return rest(i + 1, j + 1) || rest(i + 1, j) || rest(i, j + 1) || swapped;
+}
+
+/// How well one typed word matches: 0 best ... 5 worst, -1 no match
+int32_t tokenScore(std::string_view name, std::string_view keywords, std::string_view token, bool typos) {
 	if (startsWithAt(name, 0, token)) {
 		return 0;
 	}
@@ -91,16 +110,36 @@ int32_t tokenScore(std::string_view name, std::string_view keywords, std::string
 			inName = true;
 		}
 	}
+	bool inKeywords = false;
 	for (size_t pos = 0; pos < keywords.size(); pos++) {
-		if (isWordStart(keywords, pos) && startsWithAt(keywords, pos, token)) {
-			return 2;
+		if (startsWithAt(keywords, pos, token)) {
+			if (isWordStart(keywords, pos)) {
+				return 2;
+			}
+			inKeywords = true;
 		}
 	}
-	return inName ? 3 : -1;
+	if (inName) {
+		return 3;
+	}
+	if (inKeywords) {
+		return 4; // Inside a keyword: "sample" finds "resample"
+	}
+	// A typo, in words long enough that one wrong letter still says which word was meant
+	if (typos && token.size() >= 4) {
+		for (std::string_view text : {name, keywords}) {
+			for (size_t pos = 0; pos < text.size(); pos++) {
+				if (isWordStart(text, pos) && startsWithAtOneTypo(text, pos, token)) {
+					return 5;
+				}
+			}
+		}
+	}
+	return -1;
 }
 
 /// Every typed word has to match somewhere; the total says how well. -1: no match.
-int32_t matchScore(std::string_view name, std::string_view keywords, std::string_view query) {
+int32_t matchScore(std::string_view name, std::string_view keywords, std::string_view query, bool typos) {
 	int32_t total = 0;
 	size_t start = 0;
 	while (start < query.size()) {
@@ -109,7 +148,7 @@ int32_t matchScore(std::string_view name, std::string_view keywords, std::string
 			end = query.size();
 		}
 		if (end > start) {
-			int32_t score = tokenScore(name, keywords, query.substr(start, end - start));
+			int32_t score = tokenScore(name, keywords, query.substr(start, end - start), typos);
 			if (score < 0) {
 				return -1;
 			}
@@ -362,13 +401,17 @@ bool CommandSearchUI::opened() {
 	}
 	scrollPosHorizontal = 0;
 	collectCandidates();
-	search();
+	level_ = Level::TOPICS;
+	topic_ = 0;
+	searching_ = false;
+	buildTopics(); // Nothing typed yet
 	drawKeys();
 	renderUIsForOled();
 	return true;
 }
 
-void CommandSearchUI::addCandidate(Result const& result, std::string_view name, std::string_view keywords) {
+void CommandSearchUI::addCandidate(Result const& result, std::string_view name, std::string_view keywords,
+                                   Category category, Where where) {
 	if (numCandidates_ == kMaxResults) {
 		return;
 	}
@@ -388,31 +431,131 @@ void CommandSearchUI::addCandidate(Result const& result, std::string_view name, 
 	candidate.result = result;
 	candidate.name[name.copy(candidate.name, sizeof(candidate.name) - 1)] = 0;
 	candidate.keywords = keywords;
+	candidate.category = category;
+	candidate.where = where;
+}
+
+bool CommandSearchUI::haveActionCalled(std::string_view name) const {
+	for (size_t i = 0; i < numCandidates_; i++) {
+		if (candidates_[i].result.param == nullptr && name == candidates_[i].name) {
+			return true;
+		}
+	}
+	return false;
 }
 
 void CommandSearchUI::collectCandidates() {
+	namespace c = deluge::gui::combos;
 	numCandidates_ = 0;
 	Sources sources = sourcesHere();
 
+	auto add = [&](Shortcut const& shortcut, Where where) {
+		addCandidate({.combo = &shortcut}, deluge::l10n::getView(shortcut.name),
+		             shortcut.keywords ? shortcut.keywords : "", shortcut.category, where);
+	};
+	auto addGesture = [&](Gesture const* gesture, Where where) {
+		addCandidate({.gesture = gesture}, deluge::l10n::getView(gesture->name),
+		             gesture->keywords ? gesture->keywords : "", gesture->category, where);
+	};
+
+	// What works here and now
 	for (std::span<const Shortcut> table : sources.shortcuts) {
 		for (Shortcut const& shortcut : table) {
 			if (isAvailable(shortcut)) {
-				addCandidate({.combo = &shortcut}, deluge::l10n::getView(shortcut.name),
-				             shortcut.keywords ? shortcut.keywords : "");
+				add(shortcut, Where::HERE);
 			}
 		}
 	}
 	for (Gestures table : sources.gestures) {
 		for (Gesture const* gesture : table) {
 			if (applies(*gesture)) {
-				addCandidate({.gesture = gesture}, deluge::l10n::getView(gesture->name),
-				             gesture->keywords ? gesture->keywords : "");
+				addGesture(gesture, Where::HERE);
 			}
 		}
 	}
 	if (sources.params) {
 		AudioEngine::routineWithClusterLoading(); // Main loop: let audio render between the lists
 		collectParams();
+	}
+
+	AudioEngine::routineWithClusterLoading(); // Each of these passes is a few ms in a debug build
+
+	// This view's actions that don't apply now, unless one called the same does (the same thing on another button)
+	for (std::span<const Shortcut> table : sources.shortcuts) {
+		for (Shortcut const& shortcut : table) {
+			if (!isAvailable(shortcut) && !haveActionCalled(deluge::l10n::getView(shortcut.name))) {
+				add(shortcut, Where::NOT_NOW);
+			}
+		}
+	}
+	for (Gestures table : sources.gestures) {
+		for (Gesture const* gesture : table) {
+			// Which of the PLAY variants starts from where is a setting, not something to do: only list the one that
+			// applies
+			namespace g = c::gesture;
+			auto a = gesture->applies;
+			bool playSetting = a == g::applies_restartx || a == g::applies_restartcross || a == g::applies_fromscreenx
+			                   || a == g::applies_fromstartx || a == g::applies_fromscreencross
+			                   || a == g::applies_fromstartcross;
+			if (!applies(*gesture) && !playSetting && !haveActionCalled(deluge::l10n::getView(gesture->name))) {
+				addGesture(gesture, Where::NOT_NOW);
+			}
+		}
+	}
+
+	AudioEngine::routineWithClusterLoading();
+
+	// Other views' actions, so browsing shows everything there is. Their conditions aren't asked: they're about a view
+	// that isn't open.
+	auto isHere = [&](void const* table) {
+		for (std::span<const Shortcut> here : sources.shortcuts) {
+			if (here.data() == table) {
+				return true;
+			}
+		}
+		for (Gestures here : sources.gestures) {
+			if (here.data() == table) {
+				return true;
+			}
+		}
+		return false;
+	};
+	struct ShortcutTable {
+		std::span<const Shortcut> table;
+		Where where;
+	};
+	for (ShortcutTable other : {ShortcutTable{InstrumentClipView::shortcuts(), Where::CLIP_VIEW},
+	                            ShortcutTable{InstrumentClipMinder::shortcuts(), Where::CLIP_VIEW}}) {
+		if (!isHere(other.table.data())) {
+			for (Shortcut const& shortcut : other.table) {
+				if (!haveActionCalled(deluge::l10n::getView(shortcut.name))) {
+					add(shortcut, other.where);
+				}
+			}
+		}
+	}
+	struct GestureTable {
+		Gestures table;
+		Where where;
+	};
+	for (GestureTable other : {
+	         GestureTable{c::instrumentClipGestures(), Where::CLIP_VIEW},
+	         GestureTable{c::clipGestures(), Where::CLIP_VIEW},
+	         GestureTable{c::timelineGestures(), Where::CLIP_VIEW},
+	         GestureTable{c::keyboardGestures(), Where::KEYBOARD},
+	         GestureTable{c::automationGestures(), Where::AUTOMATION},
+	         GestureTable{c::audioClipGestures(), Where::AUDIO_CLIP},
+	         GestureTable{c::sessionGestures(), Where::SONG},
+	         GestureTable{c::arrangerGestures(), Where::ARRANGER},
+	     }) {
+		if (!isHere(other.table.data())) {
+			AudioEngine::routineWithClusterLoading();
+			for (Gesture const* gesture : other.table) {
+				if (!haveActionCalled(deluge::l10n::getView(gesture->name))) {
+					addGesture(gesture, other.where);
+				}
+			}
+		}
 	}
 }
 
@@ -461,11 +604,12 @@ void CommandSearchUI::collectParams() {
 			}
 			// The menu it's in ("Reverb") finds it too
 			if (item != kComingSoon && SoundEditor::shortcutIsRelevant(target, item, x)) {
-				addCandidate({.param = item, .x = x, .y = y}, paramName(item), parentTitle(item, menus));
+				addCandidate({.param = item, .x = x, .y = y}, paramName(item), parentTitle(item, menus),
+				             Category::PARAMS, Where::HERE);
 			}
 			if (SoundEditor::shortcutIsRelevant(target, secondLayer, x)) {
 				addCandidate({.param = secondLayer, .x = x, .y = y, .secondLayer = true}, paramName(secondLayer),
-				             parentTitle(secondLayer, menus));
+				             parentTitle(secondLayer, menus), Category::PARAMS, Where::HERE);
 			}
 		}
 	}
@@ -498,19 +642,20 @@ void CommandSearchUI::search() {
 	numResults_ = 0;
 	selected_ = 0;
 
-	for (size_t i = 0; i < numCandidates_; i++) {
-		Candidate const& candidate = candidates_[i];
-		int32_t score;
-		if (query.empty()) {
-			// What was used lately, then everything else alphabetically - so turning select browses it all
-			score = static_cast<int32_t>(std::find(recent_.begin(), recent_.end(), candidate.result) - recent_.begin());
+	// Typos only when nothing matches as typed: checking every word for one is most of the time a search takes
+	for (bool typos : {false, true}) {
+		for (size_t i = 0; i < numCandidates_; i++) {
+			Candidate const& candidate = candidates_[i];
+			int32_t score = matchScore(candidate.name, candidate.keywords, query, typos);
+			if (score >= 0) {
+				// What works here first, then what doesn't now, then other views' - however well those match
+				score += candidate.where == Where::HERE ? 0 : candidate.where == Where::NOT_NOW ? 100 : 200;
+				scores_[i] = score;
+				results_[numResults_++] = static_cast<uint16_t>(i);
+			}
 		}
-		else {
-			score = matchScore(candidate.name, candidate.keywords, query);
-		}
-		if (score >= 0) {
-			scores_[i] = score;
-			results_[numResults_++] = static_cast<uint16_t>(i);
+		if (numResults_ > 0) {
+			break;
 		}
 	}
 
@@ -523,8 +668,193 @@ void CommandSearchUI::search() {
 	});
 }
 
+bool CommandSearchUI::browsing() const {
+	return enteredText.isEmpty();
+}
+
+void CommandSearchUI::buildTopics() {
+	std::array<uint16_t, kNumTopics> counts{};
+	for (size_t i = 0; i < numCandidates_; i++) {
+		counts[static_cast<size_t>(candidates_[i].category)]++;
+	}
+	size_t numRecent = 0;
+	for (Result const& recent : recent_) {
+		for (size_t i = 0; i < numCandidates_ && !recent.empty(); i++) {
+			if (candidates_[i].result == recent) {
+				numRecent++;
+				break;
+			}
+		}
+	}
+	numTopics_ = 0;
+	if (numRecent > 0) {
+		topics_[numTopics_] = Category::NONE;
+		topicCounts_[numTopics_++] = numRecent;
+	}
+	for (size_t c = 1; c < kNumTopics; c++) {
+		if (counts[c] > 0) {
+			topics_[numTopics_] = static_cast<Category>(c);
+			topicCounts_[numTopics_++] = counts[c];
+		}
+	}
+	topic_ = std::min(topic_, numTopics_ > 0 ? numTopics_ - 1 : 0);
+}
+
+void CommandSearchUI::buildGroups() {
+	// Sound params by the menu they're in. Ones in no menu go last, as "Other".
+	numGroups_ = 0;
+	for (size_t i = 0; i < numCandidates_; i++) {
+		if (candidates_[i].category != Category::PARAMS) {
+			continue;
+		}
+		size_t g = 0;
+		while (g < numGroups_ && candidates_[groups_[g]].keywords != candidates_[i].keywords) {
+			g++;
+		}
+		if (g == numGroups_) {
+			if (numGroups_ == kMaxGroups) {
+				continue;
+			}
+			groups_[numGroups_] = static_cast<uint16_t>(i);
+			groupCounts_[numGroups_++] = 0;
+		}
+		groupCounts_[g]++;
+	}
+	// Sort both arrays together; a few dozen groups, so insertion sort
+	for (size_t i = 1; i < numGroups_; i++) {
+		for (size_t j = i; j > 0; j--) {
+			std::string_view a = candidates_[groups_[j - 1]].keywords;
+			std::string_view b = candidates_[groups_[j]].keywords;
+			bool inOrder = b.empty() || (!a.empty() && compareNames(a, b) <= 0);
+			if (inOrder) {
+				break;
+			}
+			std::swap(groups_[j - 1], groups_[j]);
+			std::swap(groupCounts_[j - 1], groupCounts_[j]);
+		}
+	}
+	group_ = std::min(group_, numGroups_ > 0 ? numGroups_ - 1 : 0);
+}
+
+void CommandSearchUI::buildEntries() {
+	numResults_ = 0;
+	selected_ = 0;
+	if (numTopics_ == 0) {
+		return;
+	}
+	Category category = topics_[topic_];
+	if (category == Category::NONE) {
+		// Recently used, most recent first
+		for (Result const& recent : recent_) {
+			for (size_t i = 0; i < numCandidates_ && !recent.empty(); i++) {
+				if (candidates_[i].result == recent) {
+					results_[numResults_++] = static_cast<uint16_t>(i);
+					break;
+				}
+			}
+		}
+		return;
+	}
+	std::string_view group =
+	    (category == Category::PARAMS && numGroups_ > 0) ? candidates_[groups_[group_]].keywords : std::string_view{};
+	for (size_t i = 0; i < numCandidates_; i++) {
+		Candidate const& candidate = candidates_[i];
+		if (candidate.category == category && (category != Category::PARAMS || candidate.keywords == group)) {
+			results_[numResults_++] = static_cast<uint16_t>(i);
+		}
+	}
+	// What works here first, then the rest by where it works; alphabetically within each
+	std::sort(results_.begin(), results_.begin() + numResults_, [this](uint16_t a, uint16_t b) {
+		if (candidates_[a].where != candidates_[b].where) {
+			return candidates_[a].where < candidates_[b].where;
+		}
+		return compareNames(candidates_[a].name, candidates_[b].name) < 0;
+	});
+}
+
+std::string_view CommandSearchUI::topicName(size_t topic) const {
+	using enum deluge::l10n::String;
+	Category category = topics_[topic];
+	return deluge::l10n::getView(category == Category::NONE ? STRING_FOR_COMMAND_SEARCH_RECENT
+	                                                        : deluge::gui::combos::categoryName(category));
+}
+
+std::string_view CommandSearchUI::groupName(size_t group) const {
+	std::string_view name = candidates_[groups_[group]].keywords;
+	return name.empty() ? deluge::l10n::getView(deluge::l10n::String::STRING_FOR_COMMAND_SEARCH_GROUP_OTHER) : name;
+}
+
+void CommandSearchUI::enterSelected() {
+	if (!browsing() || level_ == Level::CARD) {
+		runSelected();
+		return;
+	}
+	switch (level_) {
+	case Level::TOPICS:
+		if (numTopics_ == 0) {
+			return;
+		}
+		if (topics_[topic_] == Category::PARAMS) {
+			group_ = 0;
+			buildGroups();
+			level_ = Level::GROUPS;
+		}
+		else {
+			buildEntries();
+			level_ = Level::ENTRIES;
+		}
+		break;
+	case Level::GROUPS:
+		buildEntries();
+		level_ = Level::ENTRIES;
+		break;
+	case Level::ENTRIES:
+		if (numResults_ > 0 && topics_[topic_] == Category::NONE) {
+			runSelected(); // Recently used: already seen, so straight away
+			return;
+		}
+		if (numResults_ > 0) {
+			level_ = Level::CARD;
+		}
+		break;
+	default:
+		break;
+	}
+	renderUIsForOled();
+}
+
+void CommandSearchUI::goBack() {
+	if (!browsing()) {
+		exit();
+		return;
+	}
+	switch (level_) {
+	case Level::CARD:
+		level_ = Level::ENTRIES;
+		break;
+	case Level::ENTRIES:
+		level_ = (numTopics_ > 0 && topics_[topic_] == Category::PARAMS) ? Level::GROUPS : Level::TOPICS;
+		break;
+	case Level::GROUPS:
+		level_ = Level::TOPICS;
+		break;
+	case Level::TOPICS:
+		exit();
+		return;
+	}
+	renderUIsForOled();
+}
+
 void CommandSearchUI::displayText(bool blinkImmediately) {
-	search(); // The text changed
+	// The text may have changed. Just emptied: back to the topics. Still empty: stay where the browsing was.
+	if (!browsing()) {
+		search();
+	}
+	else if (searching_) {
+		level_ = Level::TOPICS;
+		buildTopics();
+	}
+	searching_ = !browsing();
 	if (display->haveOLED()) {
 		renderUIsForOled();
 	}
@@ -533,36 +863,182 @@ void CommandSearchUI::displayText(bool blinkImmediately) {
 	}
 }
 
-void CommandSearchUI::renderOLED(Canvas& canvas) {
-	canvas.clearAreaExact(0, kTop, kRight, OLED_MAIN_HEIGHT_PIXELS - 1);
+namespace {
 
-	// What's typed, and where we are in the matches
-	drawTextForOLEDEditing(3, kRight - 24, kTop, 15, canvas);
-	if (enteredText.isEmpty()) {
-		canvas.drawString(deluge::l10n::get(deluge::l10n::String::STRING_FOR_COMMAND_SEARCH_HINT),
-		                  3 + kTextSpacingX + 3, kTop + 2, kTextSmallSpacingX, kTextSmallSizeY);
+/// A short tag for where an action works, by CommandSearchUI::Where
+deluge::l10n::String whereName(uint8_t where) {
+	using enum deluge::l10n::String;
+	constexpr deluge::l10n::String kNames[] = {
+	    STRING_FOR_COMMAND_SEARCH_NOT_NOW,       // HERE: not shown
+	    STRING_FOR_COMMAND_SEARCH_NOT_NOW,       // NOT_NOW
+	    STRING_FOR_COMMAND_SEARCH_IN_CLIP,       // CLIP_VIEW
+	    STRING_FOR_COMMAND_SEARCH_IN_AUDIO_CLIP, // AUDIO_CLIP
+	    STRING_FOR_COMMAND_SEARCH_IN_AUTOMATION, // AUTOMATION
+	    STRING_FOR_COMMAND_SEARCH_IN_KEYBOARD,   // KEYBOARD
+	    STRING_FOR_COMMAND_SEARCH_IN_SONG,       // SONG
+	    STRING_FOR_COMMAND_SEARCH_IN_ARRANGER,   // ARRANGER
+	};
+	return kNames[std::min<size_t>(where, std::size(kNames) - 1)];
+}
+
+/// A number, for counts and the "12/40" counter
+std::string_view numberText(char* buffer, size_t value) {
+	size_t n = 0;
+	if (value >= 100) {
+		buffer[n++] = static_cast<char>('0' + value / 100 % 10);
 	}
-	if (numResults_ > 0) {
-		char counter[10];
-		size_t n = 0;
-		auto put = [&](size_t value) {
-			if (value >= 100) {
-				counter[n++] = static_cast<char>('0' + value / 100);
-			}
-			if (value >= 10) {
-				counter[n++] = static_cast<char>('0' + value / 10 % 10);
-			}
-			counter[n++] = static_cast<char>('0' + value % 10);
-		};
-		put(selected_ + 1);
-		counter[n++] = '/';
-		put(numResults_);
-		counter[n] = 0;
-		canvas.drawStringAlignRight(counter, kTop + 2, kTextSmallSpacingX, kTextSmallSizeY, kRight - 1);
+	if (value >= 10) {
+		buffer[n++] = static_cast<char>('0' + value / 10 % 10);
+	}
+	buffer[n++] = static_cast<char>('0' + value % 10);
+	buffer[n] = 0;
+	return {buffer, n};
+}
+
+int32_t smallWidth(Canvas& canvas, std::string_view text) {
+	return text.empty() ? 0 : textWidth(canvas, text, kSmallKeys);
+}
+
+/// Small text, right-aligned to `right`; returns where it starts
+int32_t drawSmallRight(Canvas& canvas, std::string_view text, int32_t right, int32_t y) {
+	char buffer[24];
+	buffer[text.copy(buffer, sizeof(buffer) - 1)] = 0;
+	int32_t left = right - smallWidth(canvas, text);
+	canvas.drawString(buffer, left, y, kTextSmallSpacingX, kTextSmallSizeY);
+	return left;
+}
+
+// Lists: three lines below the header, like the menus
+constexpr int32_t kListTop = kTop + 12;
+constexpr size_t kListRows = 3;
+
+} // namespace
+
+void CommandSearchUI::renderHeader(Canvas& canvas, std::string_view title, std::string_view tag, size_t position,
+                                   size_t count) {
+	// Right: how far through the list we are, and where the action works (inverted). Left: what's typed, or where we
+	// are.
+	int32_t right = kRight - 1;
+	if (count > 0) {
+		char buffer[12];
+		size_t n = numberText(buffer, position).size();
+		buffer[n++] = '/';
+		numberText(buffer + n, count);
+		right = drawSmallRight(canvas, buffer, right, kTop + 2) - 5;
+	}
+	if (!tag.empty()) {
+		int32_t left = drawSmallRight(canvas, tag, right, kTop + 2);
+		canvas.invertArea(left - 2, right - left + 4, kTop, kTop + 8);
+		right = left - 6;
+	}
+	if (title.empty()) {
+		drawTextForOLEDEditing(3, std::min<int32_t>(right, kRight - 24), kTop, 15, canvas);
+		if (enteredText.isEmpty()) {
+			canvas.drawString(deluge::l10n::get(deluge::l10n::String::STRING_FOR_COMMAND_SEARCH_HINT),
+			                  3 + kTextSpacingX + 3, kTop + 2, kTextSmallSpacingX, kTextSmallSizeY, 0, right);
+		}
+	}
+	else {
+		canvas.drawString(title, 3, kTop + 1, kTextSpacingX, kTextSpacingY, 0, right);
 	}
 	for (int32_t x = 0; x <= kRight; x += 2) {
 		canvas.drawPixel(x, kTop + 10);
 	}
+}
+
+void CommandSearchUI::renderOLED(Canvas& canvas) {
+	canvas.clearAreaExact(0, kTop, kRight, OLED_MAIN_HEIGHT_PIXELS - 1);
+	if (!browsing() || level_ == Level::CARD) {
+		renderCard(canvas);
+	}
+	else {
+		renderList(canvas);
+	}
+}
+
+void CommandSearchUI::renderList(Canvas& canvas) {
+	// Topics, a topic's groups, or its entries - each line with something small on the right: a count, or where the
+	// action works when it isn't here
+	size_t count;
+	size_t selected;
+	std::string_view title;
+	switch (level_) {
+	case Level::TOPICS:
+		count = numTopics_;
+		selected = topic_;
+		break;
+	case Level::GROUPS:
+		count = numGroups_;
+		selected = group_;
+		title = topicName(topic_);
+		break;
+	default:
+		count = numResults_;
+		selected = selected_;
+		title = topics_[topic_] == Category::PARAMS ? groupName(group_) : topicName(topic_);
+		break;
+	}
+	renderHeader(canvas, title, {}, selected + 1, count);
+
+	if (count == 0) {
+		canvas.drawStringCentred(deluge::l10n::get(deluge::l10n::String::STRING_FOR_COMMAND_SEARCH_NO_MATCH),
+		                         kNameY + 2, kTextSpacingX, kTextSpacingY);
+		return;
+	}
+
+	// The selection stays on the middle line, except at the ends
+	size_t first = selected > 0 ? selected - 1 : 0;
+	first = count > kListRows ? std::min(first, count - kListRows) : 0;
+
+	for (size_t row = 0; row < kListRows && first + row < count; row++) {
+		size_t i = first + row;
+		int32_t y = kListTop + static_cast<int32_t>(row) * kTextSpacingY;
+		std::string_view name;
+		std::string_view side;
+		char number[6];
+		switch (level_) {
+		case Level::TOPICS:
+			name = topicName(i);
+			side = numberText(number, topicCounts_[i]);
+			break;
+		case Level::GROUPS:
+			name = groupName(i);
+			side = numberText(number, groupCounts_[i]);
+			break;
+		default: {
+			Candidate const& candidate = candidates_[results_[i]];
+			name = candidate.name;
+			if (candidate.where != Where::HERE) {
+				side = deluge::l10n::getView(whereName(static_cast<uint8_t>(candidate.where)));
+			}
+			break;
+		}
+		}
+
+		int32_t endX = kRight;
+		if (!side.empty()) {
+			endX = drawSmallRight(canvas, side, kRight - 1, y + 2) - 4;
+		}
+		canvas.drawString(name, 4, y, kTextSpacingX, kTextSpacingY, 0, endX);
+		if (i == selected) {
+			canvas.invertLeftEdgeForMenuHighlighting(0, OLED_MAIN_WIDTH_PIXELS, y, y + 8);
+			deluge::hid::display::OLED::setupSideScroller(0, name, 4, endX, y, y + 8, kTextSpacingX, kTextSpacingY,
+			                                              true);
+		}
+	}
+}
+
+void CommandSearchUI::renderCard(Canvas& canvas) {
+	// Header: browsing, the topic it's in; searching, what's typed
+	std::string_view title;
+	if (browsing()) {
+		title = topics_[topic_] == Category::PARAMS ? groupName(group_) : topicName(topic_);
+	}
+	std::string_view tag;
+	if (numResults_ > 0 && candidates_[results_[selected_]].where != Where::HERE) {
+		tag = deluge::l10n::getView(whereName(static_cast<uint8_t>(candidates_[results_[selected_]].where)));
+	}
+	renderHeader(canvas, title, tag, selected_ + 1, numResults_);
 
 	if (numResults_ == 0) {
 		canvas.drawStringCentred(deluge::l10n::get(deluge::l10n::String::STRING_FOR_COMMAND_SEARCH_NO_MATCH),
@@ -663,28 +1139,54 @@ size_t CommandSearchUI::comboText(Result const& result, char* text, size_t size)
 }
 
 void CommandSearchUI::selectEncoderAction(int8_t offset) {
-	if (numResults_ == 0) {
-		return;
-	}
 	// No wrapping: the end of the list is the end, and the ▼ goes away
-	if (offset > 0 && selected_ + 1 < numResults_) {
-		selected_++;
+	auto step = [offset](size_t& position, size_t count) {
+		if (offset > 0 && position + 1 < count) {
+			position++;
+		}
+		else if (offset < 0 && position > 0) {
+			position--;
+		}
+	};
+	if (browsing() && level_ == Level::TOPICS) {
+		step(topic_, numTopics_);
 	}
-	else if (offset < 0 && selected_ > 0) {
-		selected_--;
+	else if (browsing() && level_ == Level::GROUPS) {
+		step(group_, numGroups_);
+	}
+	else {
+		step(selected_, numResults_);
 	}
 	renderUIsForOled();
 }
 
 void CommandSearchUI::enterKeyPress() {
-	runSelected();
+	enterSelected();
 }
 
 void CommandSearchUI::runSelected() {
 	if (numResults_ == 0) {
 		return;
 	}
-	Result result = candidates_[results_[selected_]].result;
+	Candidate const& candidate = candidates_[results_[selected_]];
+	Result result = candidate.result;
+
+	// Listed for finding out about, not for doing here: say where it works and stay
+	if (candidate.where != Where::HERE) {
+		if (candidate.where == Where::NOT_NOW) {
+			display->popupTextTemporary(deluge::l10n::get(deluge::l10n::String::STRING_FOR_COMMAND_SEARCH_UNAVAILABLE));
+		}
+		else {
+			char text[40];
+			std::string_view prefix = deluge::l10n::getView(deluge::l10n::String::STRING_FOR_COMMAND_SEARCH_ONLY_IN);
+			std::string_view where = deluge::l10n::getView(whereName(static_cast<uint8_t>(candidate.where)));
+			size_t n = prefix.copy(text, sizeof(text) - 1);
+			n += where.copy(text + n, sizeof(text) - 1 - n);
+			text[n] = 0;
+			display->popupTextTemporary(text);
+		}
+		return;
+	}
 
 	// Remember it, most recent first
 	auto it = std::find(recent_.begin(), recent_.end(), result);
@@ -735,10 +1237,10 @@ ActionResult CommandSearchUI::buttonAction(deluge::hid::Button b, bool on, bool 
 				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 			}
 			if (b == button::BACK) {
-				exit();
+				goBack();
 			}
 			else {
-				runSelected();
+				enterSelected();
 			}
 		}
 		return ActionResult::DEALT_WITH;

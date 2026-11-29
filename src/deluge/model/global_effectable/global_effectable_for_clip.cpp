@@ -143,11 +143,9 @@ GlobalEffectableForClip::GlobalEffectableForClip() {
 
 	// Render saturation
 	if (saturation != 0u) {
-		const deluge::dsp::SaturationSetting& setting = getSaturationSetting();
-		for (StereoSample& sample : global_effectable_audio) {
-			sample.l = setting.apply(sample.l, &lastSaturationTanHWorkingValue[0]);
-			sample.r = setting.apply(sample.r, &lastSaturationTanHWorkingValue[1]);
-		}
+		// The NEON block version: bit for bit what apply() on every sample gives, at a fraction of the cost
+		getSaturationSetting().applyBlock<2>(&global_effectable_audio.data()->l, 2 * global_effectable_audio.size(),
+		                                     lastSaturationTanHWorkingValue.data());
 	}
 
 	if (renderedLastTime) {

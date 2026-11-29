@@ -37,6 +37,31 @@ enum class Held : uint8_t {
 	SHIFT, // Shift (sticky too), Entries say in `available` which UI modes they work in.
 };
 
+/// What an action is for, so command search can list everything by topic when nothing is typed. In the order it lists
+/// them. Every combo and gesture has one (checked at compile time); Shift + pad params are all PARAMS.
+enum class Category : uint8_t {
+	NONE, // Not given: rejected by the table checks
+	PLAYBACK,
+	NOTES,
+	ROWS,
+	SCALE,
+	CLIP,
+	SONG,
+	ARRANGER,
+	PARAMS,
+	SOUND,
+	AUTOMATION,
+	KEYBOARD,
+	RECORD,
+	VIEWS,
+	FILES,
+	SETTINGS,
+	COUNT,
+};
+
+/// A category's name as command search lists it
+l10n::String categoryName(Category category);
+
 inline constexpr hid::Button kNoButton = 0; // No real button has code 0
 
 /// Pads by what they're for, to hold or press in a Gesture. No button has these codes.
@@ -59,6 +84,7 @@ struct Shortcut {
 	hid::Button with;
 	/// The action, as command search shows it ("Copy notes")
 	l10n::String name;
+	Category category;
 	/// Whether it applies right now (instrument type etc.). Null means always. When false, command search leaves it out
 	/// and the press goes on to whatever the button does otherwise.
 	bool (*available)();
@@ -88,6 +114,7 @@ struct Gesture {
 	hid::Button input; // What's pressed or turned
 	Action action;
 	l10n::String name;
+	Category category = Category::NONE;
 	/// Whether it makes sense here: clip type, a setting. Never what's held - command search lists with nothing held.
 	bool (*applies)() = nullptr;
 	char const* keywords = nullptr;
@@ -189,6 +216,10 @@ constexpr std::string_view buttonName(hid::Button b) {
 /// and no entry is shadowed by an earlier one for the same trigger that doesn't need `with`.
 consteval bool isValidTable(std::span<const Shortcut> table) {
 	for (size_t i = 0; i < table.size(); i++) {
+		if (table[i].category == Category::NONE || table[i].category == Category::COUNT
+		    || table[i].category == Category::PARAMS) {
+			return false; // Every combo is listed under a topic (PARAMS is for Shift + pad params)
+		}
 		if (table[i].trigger == kNoButton || table[i].run == nullptr || buttonName(table[i].trigger) == "?"
 		    || (table[i].with != kNoButton && buttonName(table[i].with) == "?")) {
 			return false; // Every button in a table needs a command search name

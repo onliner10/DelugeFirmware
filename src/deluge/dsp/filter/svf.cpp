@@ -15,6 +15,8 @@
  * If not, see <https://www.gnu.org/licenses/>.
  */
 #include "dsp/filter/svf.h"
+#include "util/waves.h"
+#include <algorithm>
 
 namespace deluge::dsp::filter {
 // Performance notes for doFilter()/doFilterStereo(). Same approach as LpLadderFilter, see the notes in lpladder.cpp.
@@ -74,11 +76,16 @@ template <bool kBand>
 }
 
 q31_t SVFilter::setConfig(q31_t freq, q31_t res, FilterMode lpfMode, q31_t lpfMorph, q31_t filterGain) {
-	curveFrequency(freq);
-	// multiply by 1.25 to loosely correct for equivalency to ladders
-	// Caused by the actual svf cutoff being sin inverse of this fc
-	constexpr q31_t POINT_25 = ONE_Q31 * 0.25;
-	fc = fc + multiply_32x32_rshift32(fc, POINT_25);
+	// The loop runs a Chamberlin SVF twice per sample, so at 2 fs its coefficient for cutoff F is 2 sin(pi F / (2 fs)).
+	// curveFrequency()'s tan table is tan(theta), theta = pi F / fs = 0.0225 rad per 2^25 of its input, so the sine
+	// of half that angle comes straight from the same input, with no tan and no divide. (This used to be
+	// tan / (1 + tan / 2) times 1.125, which put the cutoff up to 2 semitones high at the bottom and 6 low at the top.)
+	// The coefficient stays below 0.99, 14.5 kHz, where the doubled-up Chamberlin loop is still stable at any q
+	constexpr uint32_t kPhasePerInput = 984333997; // 0.0225 / 2^25 / 2 rad, as a phase (2^32 = 2 pi), times 2^32
+	constexpr uint32_t kMaxPhase = 353973909;      // asin(0.99 / 2)
+	uint32_t const phase = std::min<uint32_t>(
+	    multiply_32x32_rshift32(lshiftAndSaturate<5>(freq), static_cast<int32_t>(kPhasePerInput >> 1)) << 1, kMaxPhase);
+	fc = getSine(phase) << 1;
 
 	band_mode = (lpfMode == FilterMode::SVF_BAND);
 	// raw resonance is 0 - 536870896 (2^28ish, don't know where it comes from)

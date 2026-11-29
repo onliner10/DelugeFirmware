@@ -544,6 +544,7 @@ struct InstrumentClipViewShortcuts {
 };
 
 namespace {
+using deluge::gui::combos::Category;
 using deluge::gui::combos::Held;
 using deluge::gui::combos::kNoButton;
 using deluge::gui::combos::Shortcut;
@@ -553,21 +554,21 @@ using S = InstrumentClipViewShortcuts;
 
 // clang-format off
 PLACE_SDRAM_RODATA constexpr Shortcut kShortcuts[] = {
-    {Held::SAVE,  button::RECORD,        kNoButton,     STRING_FOR_SHORTCUT_STEM_EXPORT,      S::isKitClip,    S::exportDrumStems, "bounce render audio"},
-    {Held::LEARN, button::X_ENC,         button::SHIFT, STRING_FOR_SHORTCUT_PASTE_NOTES,      nullptr,         S::pasteNotes, "duplicate clone bar"},
-    {Held::LEARN, button::X_ENC,         kNoButton,     STRING_FOR_SHORTCUT_COPY_NOTES,       nullptr,         S::copyNotes, "duplicate clone bar"},
-    {Held::LEARN, button::MOD_ENCODER_0, button::SHIFT, STRING_FOR_SHORTCUT_PASTE_AUTOMATION, nullptr,         S::pasteAutomation, "knob param"},
-    {Held::LEARN, button::MOD_ENCODER_1, button::SHIFT, STRING_FOR_SHORTCUT_PASTE_AUTOMATION, nullptr,         S::pasteAutomation, "knob param"},
-    {Held::LEARN, button::MOD_ENCODER_0, kNoButton,     STRING_FOR_SHORTCUT_COPY_AUTOMATION,  nullptr,         S::copyAutomation, "knob param"},
-    {Held::LEARN, button::MOD_ENCODER_1, kNoButton,     STRING_FOR_SHORTCUT_COPY_AUTOMATION,  nullptr,         S::copyAutomation, "knob param"},
-    {Held::LEARN, button::SCALE_MODE,    kNoButton,     STRING_FOR_SHORTCUT_LEARN_SCALE,      S::isNotKitClip, S::learnUserScale, "key notes"},
-    {Held::SHIFT, button::X_ENC,         button::CROSS_SCREEN_EDIT, STRING_FOR_SHORTCUT_PASTE_NOTES, S::noUIMode, S::pasteNotesWithCross},
-    {Held::SHIFT, button::CROSS_SCREEN_EDIT, kNoButton, STRING_FOR_LOOP_VIEW_ON,              S::noUIMode,     S::loopView, "play window bar section repeat", true},
-    {Held::SHIFT, button::X_ENC,         kNoButton,     STRING_FOR_SHORTCUT_DOUBLE_CLIP,      S::noUIMode,         S::doubleClip, "multiply length repeat copy"},
-    {Held::SHIFT, button::SCALE_MODE,    kNoButton,     STRING_FOR_SHORTCUT_SELECT_SCALE,     S::inScaleModeNotKit, S::selectScale, "key mode change"},
-    {Held::SHIFT, button::SYNTH,         kNoButton,     STRING_FOR_SHORTCUT_NEW_SYNTH,        S::canMakeSynth,        S::newSynth, "instrument create preset"},
-    {Held::SHIFT, button::KIT,           kNoButton,     STRING_FOR_SHORTCUT_NEW_KIT,          S::noUIMode,         S::newKit, "instrument create drums"},
-    {Held::SHIFT, button::SAVE,          button::KIT,   STRING_FOR_SHORTCUT_DELETE_UNUSED_ROWS, S::canDeleteUnusedRows, S::deleteUnusedRows, "kit empty clean drums"},
+    {Held::SAVE,  button::RECORD,        kNoButton,     STRING_FOR_SHORTCUT_STEM_EXPORT, Category::RECORD,      S::isKitClip,    S::exportDrumStems, "bounce render audio"},
+    {Held::LEARN, button::X_ENC,         button::SHIFT, STRING_FOR_SHORTCUT_PASTE_NOTES, Category::NOTES,      nullptr,         S::pasteNotes, "duplicate clone bar"},
+    {Held::LEARN, button::X_ENC,         kNoButton,     STRING_FOR_SHORTCUT_COPY_NOTES, Category::NOTES,       nullptr,         S::copyNotes, "duplicate clone bar"},
+    {Held::LEARN, button::MOD_ENCODER_0, button::SHIFT, STRING_FOR_SHORTCUT_PASTE_AUTOMATION, Category::AUTOMATION, nullptr,         S::pasteAutomation, "knob param"},
+    {Held::LEARN, button::MOD_ENCODER_1, button::SHIFT, STRING_FOR_SHORTCUT_PASTE_AUTOMATION, Category::AUTOMATION, nullptr,         S::pasteAutomation, "knob param"},
+    {Held::LEARN, button::MOD_ENCODER_0, kNoButton,     STRING_FOR_SHORTCUT_COPY_AUTOMATION, Category::AUTOMATION,  nullptr,         S::copyAutomation, "knob param"},
+    {Held::LEARN, button::MOD_ENCODER_1, kNoButton,     STRING_FOR_SHORTCUT_COPY_AUTOMATION, Category::AUTOMATION,  nullptr,         S::copyAutomation, "knob param"},
+    {Held::LEARN, button::SCALE_MODE,    kNoButton,     STRING_FOR_SHORTCUT_LEARN_SCALE, Category::SCALE,      S::isNotKitClip, S::learnUserScale, "key notes"},
+    {Held::SHIFT, button::X_ENC,         button::CROSS_SCREEN_EDIT, STRING_FOR_SHORTCUT_PASTE_NOTES, Category::NOTES, S::noUIMode, S::pasteNotesWithCross},
+    {Held::SHIFT, button::CROSS_SCREEN_EDIT, kNoButton, STRING_FOR_LOOP_VIEW_ON, Category::PLAYBACK,              S::noUIMode,     S::loopView, "play window bar section repeat", true},
+    {Held::SHIFT, button::X_ENC,         kNoButton,     STRING_FOR_SHORTCUT_DOUBLE_CLIP, Category::CLIP,      S::noUIMode,         S::doubleClip, "multiply length repeat copy"},
+    {Held::SHIFT, button::SCALE_MODE,    kNoButton,     STRING_FOR_SHORTCUT_SELECT_SCALE, Category::SCALE,     S::inScaleModeNotKit, S::selectScale, "key mode change"},
+    {Held::SHIFT, button::SYNTH,         kNoButton,     STRING_FOR_SHORTCUT_NEW_SYNTH, Category::SOUND,        S::canMakeSynth,        S::newSynth, "instrument create preset"},
+    {Held::SHIFT, button::KIT,           kNoButton,     STRING_FOR_SHORTCUT_NEW_KIT, Category::SOUND,          S::noUIMode,         S::newKit, "instrument create drums"},
+    {Held::SHIFT, button::SAVE,          button::KIT,   STRING_FOR_SHORTCUT_DELETE_UNUSED_ROWS, Category::ROWS, S::canDeleteUnusedRows, S::deleteUnusedRows, "kit empty clean drums"},
 };
 // clang-format on
 static_assert(deluge::gui::combos::isValidTable(kShortcuts));
