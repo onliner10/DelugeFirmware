@@ -30,7 +30,7 @@ public:
 	RootUI() = default;
 
 	/// Views see a button as a ButtonInput (gui/combos/input.h), which can only be compared with declared entries
-	ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) override {
+	ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) final {
 		return handleButton(deluge::gui::combos::ButtonInput{b, on, inCardRoutine});
 	}
 	/// A front-panel button pressed or released while this view is the current UI

@@ -450,10 +450,34 @@ PLACE_SDRAM_RODATA constexpr ButtonGesture NamePart{{.hold = gbtn::LEARN, .input
 PLACE_SDRAM_RODATA constexpr ButtonGesture SwitchVersion{{.hold = gbtn::LEARN, .input = gbtn::SESSION_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SWITCH_ARRANGEMENT_VERSION, .category = Category::ARRANGER, .keywords = "version alternative compare ab b copy try experiment"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture DeleteVersion{{.hold = gbtn::LEARN, .hold2 = gbtn::SHIFT, .input = gbtn::SESSION_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_DELETE_ARRANGEMENT_VERSION, .category = Category::ARRANGER, .keywords = "version alternative ab b forget remove"}};
 } // namespace arranger
+namespace performance {
+PLACE_SDRAM_RODATA constexpr ButtonGesture EnterClip{{.input = gbtn::CLIP_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_ENTER_CLIP, .category = Category::VIEWS, .keywords = "edit"}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture RecordArrangement{{.hold = gbtn::RECORD, .input = gbtn::SESSION_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_RECORD_ARRANGEMENT, .category = Category::RECORD, .keywords = "arranger"}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture ResetFx{{.hold = gbtn::X_ENC, .input = gbtn::BACK, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_RESET_PERFORMANCE_FX, .category = Category::SOUND, .keywords = "performance clear held"}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture LeaveEditing{{.input = gbtn::BACK, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_LEAVE_EDITING_MODE, .category = Category::SOUND, .keywords = "performance exit"}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture SaveLayout{{.hold = gbtn::SAVE, .input = gbtn::KEYBOARD, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SAVE_FX_LAYOUT, .category = Category::FILES, .keywords = "performance defaults"}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture LoadLayout{{.hold = gbtn::LOAD, .input = gbtn::KEYBOARD, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_LOAD_FX_LAYOUT, .category = Category::FILES, .keywords = "performance defaults"}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture FxMenu{{.input = gbtn::SELECT_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_PERFORM_FX_MENU, .category = Category::SOUND, .keywords = "performance settings"}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture EditingMode{{.hold = gbtn::SHIFT, .input = gbtn::KEYBOARD, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_PERFORMANCE_EDITING_MODE, .category = Category::SOUND, .keywords = "performance values params"}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture Leave{{.input = gbtn::KEYBOARD, .action = Action::TAP, .name = l10n::String::STRING_FOR_GESTURE_LEAVE_PERFORMANCE_VIEW, .category = Category::VIEWS, .keywords = "exit song arranger"}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture ShowScale{{.input = gbtn::Y_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SHOW_SCALE, .category = Category::SCALE, .keywords = "key root"}};
+PLACE_SDRAM_RODATA constexpr PadGesture FxParamMenu{{.hold = gbtn::SHIFT, .input = pad::GRID, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_FX_PARAM_MENU, .category = Category::SOUND, .keywords = "performance shortcut"}};
+} // namespace performance
 // clang-format on
 
 // Every input has a command search name
 constexpr Gesture const* kAll[] = {
+    &performance::EnterClip,
+    &performance::RecordArrangement,
+    &performance::ResetFx,
+    &performance::LeaveEditing,
+    &performance::SaveLayout,
+    &performance::LoadLayout,
+    &performance::FxMenu,
+    &performance::EditingMode,
+    &performance::Leave,
+    &performance::ShowScale,
+    &performance::FxParamMenu,
     &global::Play,
     &global::RestartPlay,
     &global::RestartPlayCross,

@@ -357,5 +357,19 @@ extern ButtonGesture const SwitchVersion;
 extern ButtonGesture const DeleteVersion;
 } // namespace arranger
 
+namespace performance { // Handled in gui/views/performance_view.cpp
+extern ButtonGesture const EnterClip;
+extern ButtonGesture const RecordArrangement;
+extern ButtonGesture const ResetFx;
+extern ButtonGesture const LeaveEditing;
+extern ButtonGesture const SaveLayout;
+extern ButtonGesture const LoadLayout;
+extern ButtonGesture const FxMenu;
+extern ButtonGesture const EditingMode;
+extern ButtonGesture const Leave;
+extern ButtonGesture const ShowScale;
+extern PadGesture const FxParamMenu;
+} // namespace performance
+
 } // namespace deluge::gui::combos::gesture
 // clang-format on
