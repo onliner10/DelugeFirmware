@@ -30,6 +30,7 @@ class MenuItem;
 ///
 /// With nothing typed it's a browser for when you don't know what to search for: topics (Notes, Clip, ...), then the
 /// actions in one, three lines at a time, then one action with its combo. Sound params go by their menu in between.
+/// Picking one of the recently used actions does it straight away.
 /// Actions of other views, and ones that don't apply right now, are listed too, last and tagged with where they work.
 class CommandSearchUI final : public QwertyUI {
 public:

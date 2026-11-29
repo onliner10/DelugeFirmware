@@ -809,6 +809,10 @@ void CommandSearchUI::enterSelected() {
 		level_ = Level::ENTRIES;
 		break;
 	case Level::ENTRIES:
+		if (numResults_ > 0 && topics_[topic_] == Category::NONE) {
+			runSelected(); // Recently used: already seen, so straight away
+			return;
+		}
 		if (numResults_ > 0) {
 			level_ = Level::CARD;
 		}
