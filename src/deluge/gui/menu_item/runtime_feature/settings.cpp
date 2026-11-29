@@ -92,6 +92,7 @@ SkipbackSetting menuSkipback(RuntimeFeatureSettingType::Skipback);
 SkipbackSetting menuSkipbackSource(RuntimeFeatureSettingType::SkipbackSource);
 SkipbackSetting menuSkipbackRecord(RuntimeFeatureSettingType::SkipbackRecord);
 SettingToggle menuSafeDelayFeedback(RuntimeFeatureSettingType::SafeDelayFeedback);
+SettingToggle menuSaturationTreble(RuntimeFeatureSettingType::SaturationTreble);
 
 std::array<MenuItem*, RuntimeFeatureSettingType::MaxElement - kNonTopLevelSettings> subMenuEntries{
     &menuDrumRandomizer,
@@ -125,7 +126,8 @@ std::array<MenuItem*, RuntimeFeatureSettingType::MaxElement - kNonTopLevelSettin
     &menuSkipback,
     &menuSkipbackSource,
     &menuSkipbackRecord,
-    &menuSafeDelayFeedback};
+    &menuSafeDelayFeedback,
+    &menuSaturationTreble};
 
 Settings::Settings(l10n::String name, l10n::String title) : menu_item::Submenu(name, title, subMenuEntries) {
 }

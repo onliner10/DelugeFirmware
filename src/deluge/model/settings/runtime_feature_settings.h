@@ -78,6 +78,7 @@ enum RuntimeFeatureSettingType : uint32_t {
 	SkipbackSource, // 0: the selected clip's track, 1: the master output
 	SkipbackRecord, // 0: always, 1: only while playing
 	SafeDelayFeedback,
+	SaturationTreble,
 	MaxElement // Keep as boundary
 };
 

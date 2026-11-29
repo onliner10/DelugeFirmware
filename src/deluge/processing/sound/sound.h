@@ -339,11 +339,15 @@ public:
 		return saturationSetting_;
 	}
 	///	Saturate every sample of a block, in place. The block holds kNumChannels interleaved channels, each with its
-	/// own working value. The saturation amount must be greater than 0! Check before calling
+	/// own working value, and the treble compensation's state (used while that community feature is on). The
+	/// saturation amount must be greater than 0! Check before calling
 	template <size_t kNumChannels>
-	void saturateBlock(int32_t* data, size_t count, uint32_t* workingValues) {
-		getSaturationSetting().applyBlock<kNumChannels>(data, count, workingValues);
+	void saturateBlock(int32_t* data, size_t count, uint32_t* workingValues, std::array<int32_t, 4>& trebleHistory) {
+		getSaturationSetting().applyBlock<kNumChannels>(data, count, workingValues,
+		                                                saturationTreble_ ? &trebleHistory : nullptr);
 	}
+	/// The Saturation Treble community feature, read once per render
+	bool saturationTreble_ = false;
 	deluge::dsp::SaturationSetting saturationSetting_;
 	uint32_t getSyncedLFOPhaseIncrement(const LFOConfig& config);
 
@@ -395,6 +399,7 @@ private:
 	int32_t sharedFilterGain_ = 0;
 	/// The drive's working values for the shared filter's mix (each voice has its own otherwise)
 	std::array<uint32_t, 2> sharedSaturationState_{};
+	std::array<int32_t, 4> sharedSaturationTreble_{};
 
 	uint32_t getGlobalLFOPhaseIncrement(LFO_ID lfoId, deluge::modulation::params::Global param);
 	void recalculateFineTuner();

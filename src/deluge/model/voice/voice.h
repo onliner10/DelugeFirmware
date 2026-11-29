@@ -75,6 +75,8 @@ public:
 	int32_t portaEnvelopeMaxAmplitude;
 
 	std::array<uint32_t, 2> lastSaturationTanHWorkingValue;
+	/// The saturation's treble compensation state (see dsp::compensateSaturationTreble())
+	std::array<int32_t, 4> saturationTrebleHistory;
 
 	int32_t overallOscAmplitudeLastTime;
 	std::array<int32_t, kNumSources> sourceAmplitudesLastTime;

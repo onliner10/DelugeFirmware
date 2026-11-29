@@ -21,6 +21,7 @@
 #include "dsp/saturation_curves.h"
 #include "util/fixedpoint.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 
@@ -103,9 +104,11 @@ struct SaturationSetting {
 		return y;
 	}
 
-	/// A block of kNumChannels interleaved channels, in place
+	/// A block of kNumChannels interleaved channels, in place. With trebleHistory, the treble the antialiasing takes
+	/// away is put back after it (compensateSaturationTreble()), with that state
 	template <size_t kNumChannels>
-	void applyBlock(int32_t* data, size_t count, uint32_t* workingValues) const {
+	void applyBlock(int32_t* data, size_t count, uint32_t* workingValues,
+	                std::array<int32_t, 4>* trebleHistory = nullptr) const {
 		size_t const vectorCount = count & ~size_t{3};
 		if (preGain != 0) {
 			for (size_t i = 0; i < vectorCount; i += 4) {
@@ -116,14 +119,16 @@ struct SaturationSetting {
 			}
 		}
 		saturateTanHAntialiased<kNumChannels>(data, count, workingValues, tanhShift, outShift, table);
-		if (postGain == 0) {
-			return;
+		if (postGain != 0) {
+			for (size_t i = 0; i < vectorCount; i += 4) {
+				vst1q_s32(&data[i], vqdmulhq_n_s32(vld1q_s32(&data[i]), postGain));
+			}
+			for (size_t i = vectorCount; i < count; i++) {
+				data[i] = doublingMultiplyHigh(data[i], postGain);
+			}
 		}
-		for (size_t i = 0; i < vectorCount; i += 4) {
-			vst1q_s32(&data[i], vqdmulhq_n_s32(vld1q_s32(&data[i]), postGain));
-		}
-		for (size_t i = vectorCount; i < count; i++) {
-			data[i] = doublingMultiplyHigh(data[i], postGain);
+		if (trebleHistory != nullptr) {
+			compensateSaturationTreble<kNumChannels>(data, count, *trebleHistory);
 		}
 	}
 };

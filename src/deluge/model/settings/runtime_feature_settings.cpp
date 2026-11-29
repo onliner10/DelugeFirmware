@@ -259,6 +259,11 @@ void RuntimeFeatureSettings::init() {
 	SetupOnOffSetting(settings[RuntimeFeatureSettingType::SafeDelayFeedback],
 	                  STRING_FOR_COMMUNITY_FEATURE_SAFE_DELAY_FEEDBACK, "safeDelayFeedback",
 	                  RuntimeFeatureStateToggle::On);
+
+	// Saturation Treble: put back the treble the saturation's antialiasing takes away (off: as it always sounded)
+	SetupOnOffSetting(settings[RuntimeFeatureSettingType::SaturationTreble],
+	                  STRING_FOR_COMMUNITY_FEATURE_SATURATION_TREBLE, "saturationTreble",
+	                  RuntimeFeatureStateToggle::Off);
 }
 
 void RuntimeFeatureSettings::factoryReset(bool showPopup) {
