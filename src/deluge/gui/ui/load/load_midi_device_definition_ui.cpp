@@ -130,8 +130,14 @@ Error LoadMidiDeviceDefinitionUI::setupForLoadingMidiDeviceDefinition() {
 			memset(dir, 0, sizeof(char) * fullPathLength + 1);
 			strncpy(dir, fullPath, fullPathLength - strlen(filename));
 
-			currentDir.set(dir);
-			searchFilename.set(++filename);
+			Error error = currentDir.set(dir);
+			if (error != Error::NONE) {
+				return error;
+			}
+			error = searchFilename.set(++filename);
+			if (error != Error::NONE) {
+				return error;
+			}
 		}
 	}
 

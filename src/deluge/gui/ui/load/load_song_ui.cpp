@@ -283,7 +283,12 @@ void LoadSongUI::doQueueLoadNextSongIfAvailable(int8_t offset) {
 
 		if (currentFileItem != nullptr) {
 			// Only now that we know there is one - this dereferences the current FileItem
-			Browser::setEnteredTextFromCurrentFilename();
+			// performLoad() names the song from enteredText, so don't load it nameless or as "SONG001.XML"
+			Error error = Browser::setEnteredTextFromCurrentFilename();
+			if (error != Error::NONE) {
+				display->displayError(error);
+				break;
+			}
 
 			// Check if it's a directory...
 			if (currentFileItem->isFolder) {
