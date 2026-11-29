@@ -3986,23 +3986,27 @@ void NoteRow::setDrum(Drum* newDrum, Kit* kit, ModelStackWithNoteRow* modelStack
 					if (paramManagerForDrum) {
 						// A failure leaves paramManager with no main collections, which is checked just below
 						(void)paramManager.cloneParamCollectionsFrom(paramManagerForDrum, false, true);
-
-						// If there also was no RAM...
-						if (!paramManager.containsAnyMainParamCollections()) {
-							FREEZE_WITH_ERROR("E101");
-						}
 					}
 
-					// If there is no NoteRow for this Drum... Oh dear. Make a blank ParamManager and pray?
-					else {
-						Error error = paramManager.setupWithPatching();
-						if (error != Error::NONE) {
-							FREEZE_WITH_ERROR("E010"); // If there also was no RAM, we're really in trouble.
+					// If there was no NoteRow for this Drum, or no RAM to clone its params (that used to freeze with
+					// E101): make blank ones
+					if (!paramManager.containsAnyMainParamCollections()) {
+						if (paramManager.setupWithPatching() != Error::NONE) {
+							// Not even that (this used to freeze with E010, then crash using the missing params). Leave
+							// the NoteRow without its Drum, a state Kits already handle - it plays nothing
+							D_PRINTLN("No RAM for a kit row's params - left without its drum");
+							display->displayError(Error::INSUFFICIENT_RAM);
+							return;
 						}
 						Sound::initParams(&paramManager);
 
 						// This is at least not ideal, so we'd better tell the user
-						display->displayPopup("E073");
+						if (paramManagerForDrum) {
+							display->displayError(Error::INSUFFICIENT_RAM); // Its params are back to defaults
+						}
+						else {
+							display->displayPopup("E073");
+						}
 					}
 				}
 			}
