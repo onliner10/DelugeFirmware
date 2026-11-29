@@ -445,6 +445,8 @@ PLACE_SDRAM_RODATA constexpr Gesture MoveTime{.hold = pad::CLIP, .input = pad::G
 PLACE_SDRAM_RODATA constexpr Gesture CopyTime{.hold = pad::CLIP, .hold2 = gbtn::SHIFT, .input = pad::GRID, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_COPY_SELECTED_TIME, .applies = applies_timeselection, .keywords = "selection duplicate repeat part section"};
 PLACE_SDRAM_RODATA constexpr Gesture LoopTime{.hold = pad::CLIP, .input = gbtn::PLAY, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_LOOP_SELECTED_TIME, .applies = applies_timeselection, .keywords = "selection cycle repeat playback focus"};
 PLACE_SDRAM_RODATA constexpr Gesture OpenClipInLoop{.input = pad::CLIP, .action = Action::TAP, .name = l10n::String::STRING_FOR_GESTURE_OPEN_CLIP_IN_LOOP, .applies = applies_timeselection, .keywords = "enter edit focus selection loop"};
+PLACE_SDRAM_RODATA constexpr Gesture SelectPart{.hold = gbtn::LEARN, .input = gbtn::SELECT_ENC, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_SELECT_PART, .keywords = "section verse chorus intro structure marker jump"};
+PLACE_SDRAM_RODATA constexpr Gesture NamePart{.hold = gbtn::LEARN, .input = gbtn::SELECT_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_NAME_PART, .keywords = "section verse chorus marker label rename delete"};
 } // namespace arranger
 // clang-format on
 
@@ -708,6 +710,8 @@ constexpr Gesture const* kAll[] = {
     &arranger::CopyTime,
     &arranger::LoopTime,
     &arranger::OpenClipInLoop,
+    &arranger::SelectPart,
+    &arranger::NamePart,
 };
 static_assert(isValidGestureTable(kAll));
 

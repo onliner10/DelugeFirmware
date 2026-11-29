@@ -144,16 +144,27 @@ void ArrangerView::updatePositionReadout(bool force) {
 
 	int32_t bar = pos / (int32_t)currentSong->getBarLength() + 1;
 	int32_t second = (int32_t)secondsAtArrangementPos(pos);
-	if (!force && positionShown && bar == positionDrawnBar && second == positionDrawnSecond) {
+	int32_t part = currentSong->arrangerParts.indexAt(pos);
+	if (!force && positionShown && bar == positionDrawnBar && second == positionDrawnSecond
+	    && part == positionDrawnPart) {
 		return;
 	}
 
 	char time[12];
 	formatSongTime(second, time, sizeof(time));
-	char text[32];
-	snprintf(text, sizeof(text), "Bar %d  %s", (int)bar, time);
-	if (canvas.getStringWidthInPixels(text, kTextSpacingY) > kRightLimit) {
-		snprintf(text, sizeof(text), "%d %s", (int)bar, time);
+	char text[48];
+	// Inside a named part, its name instead of the bar (the scroll popup still gives the bar)
+	if (part >= 0) {
+		snprintf(text, sizeof(text), "%s  %s", currentSong->arrangerParts[part].name, time);
+		if (canvas.getStringWidthInPixels(text, kTextSpacingY) > kRightLimit) {
+			snprintf(text, sizeof(text), "%s", currentSong->arrangerParts[part].name);
+		}
+	}
+	else {
+		snprintf(text, sizeof(text), "Bar %d  %s", (int)bar, time);
+		if (canvas.getStringWidthInPixels(text, kTextSpacingY) > kRightLimit) {
+			snprintf(text, sizeof(text), "%d %s", (int)bar, time);
+		}
 	}
 
 	canvas.clearAreaExact(0, kTop, kRightLimit, kY + kTextSpacingY);
@@ -162,6 +173,7 @@ void ArrangerView::updatePositionReadout(bool force) {
 	positionShown = true;
 	positionDrawnBar = bar;
 	positionDrawnSecond = second;
+	positionDrawnPart = part;
 }
 
 // The scroll popup: the bar, beat and sixteenth at the left edge of the screen, and on the OLED the time there too

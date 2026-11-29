@@ -132,6 +132,8 @@ PLACE_SDRAM_RODATA constexpr deluge::gui::combos::Gesture const* kGestures[] = {
     &deluge::gui::combos::gesture::arranger::CopyTime,
     &deluge::gui::combos::gesture::arranger::LoopTime,
     &deluge::gui::combos::gesture::arranger::OpenClipInLoop,
+    &deluge::gui::combos::gesture::arranger::SelectPart,
+    &deluge::gui::combos::gesture::arranger::NamePart,
 };
 } // namespace
 
@@ -337,7 +339,26 @@ ActionResult ArrangerView::buttonAction(deluge::hid::Button b, bool on, bool inC
 		if (!on && timeSelectionActive) {
 			indicator_leds::setLedState(IndicatorLED::LEARN, true);
 		}
+		if (!on) {
+			uiNeedsRendering(this, 0xFFFFFFFF, 0); // The parts shown while Learn was held go
+			if (pendingPartName) {
+				openPartNameEditor();
+			}
+		}
+		else if (currentSong->arrangerParts.size() > 0) {
+			uiNeedsRendering(this, 0xFFFFFFFF, 0); // Show the parts
+		}
 		return result;
+	}
+
+	// Learn + Select names the selection as a part
+	if (b == SELECT_ENC && on && currentUIMode == UI_MODE_MIDI_LEARN) {
+		if (inCardRoutine) {
+			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+		}
+		if (partsSelectButton()) {
+			return ActionResult::DEALT_WITH;
+		}
 	}
 
 	// Play while holding a pad in the selection loops it
@@ -676,6 +697,8 @@ void ArrangerView::clearArrangement() {
 	}
 
 	Action* action = actionLogger.getNewAction(ActionType::ARRANGEMENT_CLEAR, ActionAddition::NOT_ALLOWED);
+	recordArrangerPartsForUndo(action);
+	currentSong->arrangerParts.clear();
 
 	// if this setting is on, clearing of automation is restricted to automation view
 	if (!FlashStorage::automationClear) {
@@ -2708,6 +2731,7 @@ bool ArrangerView::renderMainPads(uint32_t whichRows, RGB image[][kDisplayWidth 
 	    doActualRender(currentSong->xScroll[NAVIGATION_ARRANGEMENT], currentSong->xZoom[NAVIGATION_ARRANGEMENT],
 	                   whichRows, &image[0][0], occupancyMask, kDisplayWidth, kDisplayWidth + kSideBarWidth);
 
+	renderParts(whichRows, image);
 	renderTimeSelection(whichRows, image);
 
 	// Add negative region indicator when dragging clip instances left to the start
@@ -2982,6 +3006,10 @@ ActionResult ArrangerView::timerCallback() {
 }
 
 void ArrangerView::selectEncoderAction(int8_t offset) {
+	// Learn + Select steps through the parts
+	if (partsSelectEncoder(offset)) {
+		return;
+	}
 
 	Output* output = outputsOnScreen[yPressedEffective];
 
@@ -3319,6 +3347,18 @@ ActionResult ArrangerView::horizontalEncoderAction(int32_t offset) {
 				shiftAutomationHorizontally(offset, scroll_amount, action);
 
 				shiftClipsHorizontally(offset, scroll_amount, action);
+
+				// Parts follow the inserted or deleted time
+				if (currentSong->arrangerParts.size() > 0) {
+					recordArrangerPartsForUndo(action);
+					int32_t pos = currentSong->xScroll[NAVIGATION_ARRANGEMENT];
+					if (scroll_amount >= 0) {
+						currentSong->arrangerParts.insertTime(pos, scroll_amount);
+					}
+					else {
+						currentSong->arrangerParts.cutTime(pos, -scroll_amount);
+					}
+				}
 
 				lastInteractedPos += scroll_amount;
 

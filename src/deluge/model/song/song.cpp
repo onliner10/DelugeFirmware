@@ -1371,6 +1371,8 @@ weAreInArrangementEditorOrInClipInstance:
 		writer.writeArrayEnding("arrangementOnlyTracks");
 	}
 
+	arrangerParts.writeToFile(writer);
+
 	// Chord mem
 
 	int maxChordPosToSave = 0;
@@ -2133,6 +2135,10 @@ loadOutput:
 					return error;
 				}
 				reader.exitTag();
+			}
+
+			else if (!strcmp(tagName, "arrangerParts")) {
+				arrangerParts.readFromFile(reader);
 			}
 
 			else if (!strcmp(tagName, "arrangementOnlyTracks") || !strcmp(tagName, "arrangementOnlyClips")) {

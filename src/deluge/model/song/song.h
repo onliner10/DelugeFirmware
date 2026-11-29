@@ -32,6 +32,7 @@
 #include "model/scale/preset_scales.h"
 #include "model/scale/scale_change.h"
 #include "model/scale/scale_mapper.h"
+#include "model/song/arranger_parts.h"
 #include "model/sync.h"
 #include "model/timeline_counter.h"
 #include "modulation/params/param.h"
@@ -218,6 +219,7 @@ public:
 
 	ClipArray sessionClips;
 	ClipArray arrangementOnlyClips;
+	ArrangerParts arrangerParts; // Named stretches of the arrangement
 
 	Output* firstOutput;
 	Instrument*

@@ -1,0 +1,229 @@
+/*
+ * Copyright © 2026 Synthstrom Audible Limited
+ *
+ * This file is part of The Synthstrom Audible Deluge Firmware.
+ *
+ * The Synthstrom Audible Deluge Firmware is free software: you can redistribute it and/or modify it under the
+ * terms of the GNU General Public License as published by the Free Software Foundation,
+ * either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program.
+ * If not, see <https://www.gnu.org/licenses/>.
+ */
+
+// Parts: named stretches of the arrangement ("Intro", "Verse", "Chorus"...), stored in the song.
+//
+//   Learn + press Select    names the selected time as a part (or renames the part it is; an empty name deletes it)
+//   Learn + turn Select     selects the next / previous part, scrolling to it
+//   Learn held              shows the parts on the empty pads, each in its own colour
+//
+// A selected part is an ordinary time selection, so it can be cut, moved, copied and looped like one. Parts follow
+// every time edit: cutting time shortens or removes them, inserting time inside one makes it longer, and moving or
+// copying time takes the parts in it along (a copy of a part is a part with the same name).
+
+#include "definitions_cxx.hpp"
+#include "gui/combos/gesture_list.h"
+#include "gui/ui/rename/rename_arranger_part_ui.h"
+#include "gui/views/arranger_view.h"
+#include "hid/buttons.h"
+#include "hid/display/display.h"
+#include "model/action/action.h"
+#include "model/song/song.h"
+#include "playback/mode/arrangement.h"
+#include <algorithm>
+
+// Learn + turn Select: steps through the parts. Returns whether it took the turn.
+bool ArrangerView::partsSelectEncoder(int8_t offset) {
+	if (currentUIMode != UI_MODE_MIDI_LEARN || !Buttons::isButtonPressed(deluge::hid::button::LEARN)
+	    || getCurrentUI() != this || offset == 0) {
+		return false;
+	}
+	timeSelectionGesture.used = true; // Learn's release mustn't end the selection this makes
+	deluge::gui::combos::used(deluge::gui::combos::gesture::arranger::SelectPart);
+
+	ArrangerParts const& parts = currentSong->arrangerParts;
+	if (parts.size() == 0) {
+		display->displayPopup(display->haveOLED() ? "No parts yet: select time, Learn + Select names it" : "NONE");
+		return true;
+	}
+
+	int32_t target;
+	int32_t current = timeSelectionActive ? parts.indexOf(timeSelectionStart, timeSelectionEnd) : -1;
+	if (current >= 0) {
+		target = std::clamp<int32_t>(current + offset, 0, parts.size() - 1);
+	}
+	else {
+		// From the selection, or the screen's left edge: the next part starting after the selection's start (or at
+		// or after the screen's edge), or the last one starting before it
+		int32_t pos = timeSelectionActive ? timeSelectionStart : currentSong->xScroll[NAVIGATION_ARRANGEMENT];
+		target = -1;
+		if (offset > 0) {
+			int32_t from = timeSelectionActive ? pos + 1 : pos;
+			for (int32_t i = 0; i < parts.size() && target < 0; i++) {
+				if (parts[i].start >= from) {
+					target = i;
+				}
+			}
+		}
+		else {
+			for (int32_t i = parts.size() - 1; i >= 0 && target < 0; i--) {
+				if (parts[i].start < pos) {
+					target = i;
+				}
+			}
+		}
+		if (target < 0) {
+			target = (offset > 0) ? parts.size() - 1 : 0;
+		}
+	}
+	selectPart(target);
+	return true;
+}
+
+void ArrangerView::selectPart(int32_t i) {
+	ArrangerParts const& parts = currentSong->arrangerParts;
+	if (i < 0 || i >= parts.size()) {
+		return;
+	}
+	timeSelectionStart = parts[i].start;
+	timeSelectionEnd = parts[i].end;
+	timeSelectionActive = true;
+	timeSelectionSong = currentSong;
+	timeSelectionGesture.hasAnchor = false;
+	if (arrangement.hasLoop()) {
+		arrangement.setLoop(timeSelectionStart, timeSelectionEnd); // The loop follows the selection
+	}
+
+	// Bring its start on screen, a screen's worth left of it if it's off to the right
+	int32_t xScroll = currentSong->xScroll[NAVIGATION_ARRANGEMENT];
+	int32_t screenWidth = currentSong->xZoom[NAVIGATION_ARRANGEMENT] * kDisplayWidth;
+	if (timeSelectionStart < xScroll || timeSelectionStart >= xScroll + screenWidth) {
+		int32_t squareWidth = currentSong->xZoom[NAVIGATION_ARRANGEMENT];
+		int32_t newScroll = timeSelectionStart / squareWidth * squareWidth;
+		initiateXScroll(newScroll);
+	}
+
+	if (display->haveOLED()) {
+		renderDisplay();
+	}
+	else {
+		display->displayPopup(parts[i].name);
+	}
+	uiNeedsRendering(this, 0xFFFFFFFF, 0);
+}
+
+// Learn + press Select: remembered, and the name editor opens once Learn is let go (it's MIDI learn mode until then)
+bool ArrangerView::partsSelectButton() {
+	if (currentUIMode != UI_MODE_MIDI_LEARN || !Buttons::isButtonPressed(deluge::hid::button::LEARN)
+	    || getCurrentUI() != this) {
+		return false;
+	}
+	timeSelectionGesture.used = true;
+	deluge::gui::combos::used(deluge::gui::combos::gesture::arranger::NamePart);
+	if (!timeSelectionActive) {
+		display->displayPopup(display->haveOLED() ? "Select time first (Learn + pads)" : "SEL");
+		return true;
+	}
+	pendingPartName = true;
+	return true;
+}
+
+void ArrangerView::openPartNameEditor() {
+	pendingPartName = false;
+	if (!timeSelectionActive || getCurrentUI() != this) {
+		return;
+	}
+	renameArrangerPartUI.start = timeSelectionStart;
+	renameArrangerPartUI.end = timeSelectionEnd;
+	openUI(&renameArrangerPartUI);
+}
+
+// While Learn is held, the empty pads of each part's columns light in the part's colour
+void ArrangerView::renderParts(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth]) {
+	ArrangerParts const& parts = currentSong->arrangerParts;
+	if (parts.size() == 0 || currentUIMode != UI_MODE_MIDI_LEARN) {
+		return;
+	}
+	RGB colour[kDisplayWidth];
+	bool inPart[kDisplayWidth];
+	for (int32_t x = 0; x < kDisplayWidth; x++) {
+		int32_t i = parts.indexAt(getPosFromSquare(x));
+		if (i < 0) {
+			i = parts.indexAt(getPosFromSquare(x + 1) - 1); // A part starting inside the column
+		}
+		inPart[x] = i >= 0;
+		if (inPart[x]) {
+			// Neighbouring parts get far-apart hues
+			colour[x] = RGB::fromHue(i * 72 + 8).dim(3);
+		}
+	}
+	for (int32_t yDisplay = 0; yDisplay < kDisplayHeight; yDisplay++) {
+		if (!(whichRows & (1 << yDisplay))) {
+			continue;
+		}
+		for (int32_t x = 0; x < kDisplayWidth; x++) {
+			if (inPart[x] && image[yDisplay][x] == deluge::gui::colours::black) {
+				image[yDisplay][x] = colour[x];
+			}
+		}
+	}
+}
+
+// The name of the part the selection is, or nullptr
+char const* ArrangerView::selectedPartName() {
+	if (!timeSelectionActive) {
+		return nullptr;
+	}
+	ArrangerParts const& parts = currentSong->arrangerParts;
+	int32_t i = parts.indexOf(timeSelectionStart, timeSelectionEnd);
+	return (i >= 0) ? parts[i].name : nullptr;
+}
+
+// Parts follow a move or copy of the selected time like clip instances do: each piece of a part goes where its time
+// goes, and pieces of one part that end up next to each other join up again. Without apply, only checks they fit.
+bool ArrangerView::remapParts(TimePiece const* pieces, int32_t numPieces, bool apply, Action* action) {
+	ArrangerParts const& parts = currentSong->arrangerParts;
+	if (parts.size() == 0) {
+		return true;
+	}
+	ArrangerParts result;
+	for (int32_t p = 0; p < parts.size(); p++) {
+		ArrangerPart const& part = parts[p];
+		int32_t lastEnd = -1;
+		for (int32_t k = 0; k < numPieces; k++) {
+			int32_t from = std::max(part.start, pieces[k].srcStart);
+			int32_t to = std::min(part.end, pieces[k].srcEnd);
+			if (from >= to) {
+				continue;
+			}
+			int32_t destStart = pieces[k].destStart + (from - pieces[k].srcStart);
+			int32_t destEnd = destStart + (to - from);
+			// Pieces come in the order they end up in, so a piece starting where the last one ended joins it
+			if (destStart == lastEnd && result.size() > 0) {
+				int32_t last = result.size() - 1;
+				char name[ArrangerPart::kMaxNameLength + 1];
+				int32_t lastStart = result[last].start;
+				std::copy(result[last].name, result[last].name + sizeof(name), name);
+				result.remove(last);
+				result.append(lastStart, destEnd, name);
+			}
+			else if (!result.append(destStart, destEnd, part.name)) {
+				if (!apply) {
+					display->displayPopup(display->haveOLED() ? "Too many parts" : "FULL");
+				}
+				return false;
+			}
+			lastEnd = destEnd;
+		}
+	}
+	if (apply) {
+		recordArrangerPartsForUndo(action);
+		result.normalise();
+		currentSong->arrangerParts = result;
+	}
+	return true;
+}

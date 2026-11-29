@@ -171,12 +171,23 @@ private:
 	int32_t positionLastPos = -1;
 	int32_t positionDrawnBar = -1;
 	int32_t positionDrawnSecond = -1;
+	int32_t positionDrawnPart = -2;
 
 	enum class TimeEdit { CUT, INSERT, CLEAR };
 
 	std::optional<ActionResult> timeSelectionPadAction(int32_t x, int32_t y, int32_t velocity);
 	bool timeSelectionPlayButton();
 	bool openClipInLoop(int32_t x, int32_t y);
+
+	// Parts (arranger_parts_view.cpp): named stretches of the arrangement
+	bool partsSelectEncoder(int8_t offset);
+	bool partsSelectButton();
+	void selectPart(int32_t i);
+	void openPartNameEditor();
+	void renderParts(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth]);
+	char const* selectedPartName();
+	bool remapParts(TimePiece const* pieces, int32_t numPieces, bool apply, Action* action);
+	bool pendingPartName = false; // Learn + Select pressed: open the name editor when Learn is let go
 	void toggleSelectionLoop();
 	bool moveSelectedTime(int32_t padPos, bool copy);
 	int32_t makeTimePieces(bool copy, int32_t dest, TimePiece* pieces);

@@ -308,6 +308,17 @@ bool ArrangerView::editSelectedTime(TimeEdit edit) {
 	}
 	discardTimeEditCopies(); // Only ones the edit didn't use, which shouldn't happen
 
+	// Parts follow the time
+	if (edit != TimeEdit::CLEAR && currentSong->arrangerParts.size() > 0) {
+		recordArrangerPartsForUndo(action);
+		if (edit == TimeEdit::CUT) {
+			currentSong->arrangerParts.cutTime(timeSelectionStart, length);
+		}
+		else {
+			currentSong->arrangerParts.insertTime(timeSelectionStart, length);
+		}
+	}
+
 	// Song-level automation
 	switch (edit) {
 	case TimeEdit::CUT:
@@ -931,6 +942,9 @@ bool ArrangerView::moveSelectedTime(int32_t padPos, bool copy) {
 	int32_t numPieces = makeTimePieces(copy, dest, pieces);
 
 	// Everything that can fail happens before anything changes, so a refusal leaves the song and the undo history
+	if (!remapParts(pieces, numPieces, false, nullptr)) {
+		return false;
+	}
 	int32_t maxPieces = 0;
 	if (!planBlockEdit(pieces, numPieces, &maxPieces)) {
 		return false;
@@ -968,6 +982,7 @@ bool ArrangerView::moveSelectedTime(int32_t padPos, bool copy) {
 	}
 	discardTimeEditCopies(); // Only ones the edit didn't use, which shouldn't happen
 	remapSongAutomation(pieces, numPieces, action, true, static_cast<ParamNode*>(nodeScratch), &maxNodes);
+	remapParts(pieces, numPieces, true, action);
 
 	if (instanceScratch != nullptr) {
 		delugeDealloc(instanceScratch);
@@ -1148,7 +1163,12 @@ void ArrangerView::renderTimeSelectionOLED(deluge::hid::display::oled_canvas::Ca
 	deluge::hid::display::OLED::clearMainImage();
 
 	char range[40];
-	formatTimeRange(timeSelectionStart, timeSelectionEnd, range, sizeof(range));
+	if (char const* partName = selectedPartName()) {
+		snprintf(range, sizeof(range), "%s", partName);
+	}
+	else {
+		formatTimeRange(timeSelectionStart, timeSelectionEnd, range, sizeof(range));
+	}
 	if (arrangement.hasLoop()) {
 		size_t used = strlen(range);
 		snprintf(range + used, sizeof(range) - used, " loop");
