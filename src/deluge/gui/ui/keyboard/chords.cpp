@@ -23,6 +23,9 @@
 #include <array>
 #include <stdlib.h>
 
+// Last: button reads go through gesture and route entries from here on
+#include "gui/combos/input_only.h"
+
 namespace deluge::gui::ui::keyboard {
 
 ChordQuality getChordQuality(NoteSet& notes) {

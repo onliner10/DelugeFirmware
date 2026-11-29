@@ -16,6 +16,7 @@
  */
 
 #include "gui/combos/input.h"
+#include "gui/menu_item/menu_item.h"
 #include "hid/buttons.h"
 
 namespace deluge::gui::combos {
@@ -39,21 +40,29 @@ static bool holdsDown(Gesture const& gesture) {
 }
 
 bool held(Route const& route) {
-	return isHeldForGesture(route.button) && isHeldForGesture(route.hold);
+	bool down = route.physical ? Buttons::isButtonPressed(route.button) : isHeldForGesture(route.button);
+	return down && isHeldForGesture(route.hold);
+}
+
+// MOD_ENCODER_0 in an entry means either gold knob
+static bool sameButton(hid::Button pressed, hid::Button entry) {
+	return pressed == entry || (entry == hid::button::MOD_ENCODER_0 && pressed == hid::button::MOD_ENCODER_1);
 }
 
 bool ButtonInput::is(ButtonGesture const& gesture) const {
-	return b_ == gesture.input && holdsDown(gesture);
+	return sameButton(b_, gesture.input) && holdsDown(gesture);
 }
 
 bool ButtonInput::is(Route const& route) const {
-	return b_ == route.button && isHeldForGesture(route.hold);
+	return sameButton(b_, route.button) && isHeldForGesture(route.hold);
 }
 
 bool TurnInput::is(TurnGesture const& gesture) const {
-	bool sameEncoder = gesture.input == encoder_
-	                   || (encoder_ == hid::button::MOD_ENCODER_0 && gesture.input == hid::button::MOD_ENCODER_1);
-	return sameEncoder && holdsDown(gesture);
+	return sameButton(encoder_, gesture.input) && holdsDown(gesture);
+}
+
+ActionResult forwardToMenu(MenuItem& item, ButtonInput const& in) {
+	return item.buttonAction(in.b_, in.on_, in.inCardRoutine_);
 }
 
 bool PadInput::is(PadGesture const& gesture) const {

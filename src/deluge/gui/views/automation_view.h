@@ -94,7 +94,7 @@ public:
 	}
 
 	// button action
-	ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) override;
+	ActionResult handleButton(deluge::gui::combos::ButtonInput const& in) override;
 
 	// pad action
 	ActionResult padAction(int32_t x, int32_t y, int32_t velocity) override;
@@ -180,13 +180,13 @@ private:
 	// button action functions
 	void handleSessionButtonAction(Clip* clip, bool on);
 	void handleKeyboardButtonAction(bool on);
-	void handleClipButtonAction(bool on, bool isAudioClip);
+	void handleClipButtonAction(deluge::gui::combos::ButtonInput const& in, bool isAudioClip);
 	void handleCrossScreenButtonAction(bool on);
 	void handleKitButtonAction(OutputType outputType, bool on);
 	void handleSynthButtonAction(OutputType outputType, bool on);
 	void handleMidiButtonAction(OutputType outputType, bool on);
 	void handleCVButtonAction(OutputType outputType, bool on);
-	bool handleHorizontalEncoderButtonAction(bool on, bool isAudioClip);
+	bool handleHorizontalEncoderButtonAction(deluge::gui::combos::ButtonInput const& in, bool isAudioClip);
 	bool handleBackAndHorizontalEncoderButtonComboAction(Clip* clip, bool on);
 	void handleVerticalEncoderButtonAction(bool on);
 	void handleSelectEncoderButtonAction(bool on);

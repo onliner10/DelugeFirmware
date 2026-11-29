@@ -105,6 +105,9 @@
 #include <string.h>
 #include <vector>
 
+// Last: button reads go through gesture and route entries from here on
+#include "gui/combos/input_only.h"
+
 // Gestures handled in this view, for command search (gui/combos/gesture_list.h)
 namespace {
 PLACE_SDRAM_RODATA constexpr deluge::gui::combos::Gesture const* kGestures[] = {
@@ -467,7 +470,7 @@ struct InstrumentClipViewShortcuts {
 	static bool noUIMode() { return currentUIMode == UI_MODE_NONE; }
 	static bool inScaleModeNotKit() { return isNotKitClip() && getCurrentInstrumentClip()->inScaleMode; }
 	// MOD7 + SYNTH makes an FM one
-	static bool canMakeSynth() { return noUIMode() && !Buttons::isButtonPressed(deluge::hid::button::MOD7); }
+	static bool canMakeSynth() { return noUIMode() && !held(deluge::gui::combos::route::FmModifier); }
 	static bool canDeleteUnusedRows() {
 		return noUIMode() && isKitClip()
 		       && runtimeFeatureSettings.get(RuntimeFeatureSettingType::DeleteUnusedKitRows)
@@ -475,8 +478,8 @@ struct InstrumentClipViewShortcuts {
 	}
 
 	// Still held after the shortcut, e.g. for rotating a single row
-	static void holdingHorizontalEncoder(Button b) {
-		if (Buttons::isButtonPressed(b)) {
+	static void holdingHorizontalEncoder(Button) {
+		if (held(deluge::gui::combos::route::XPushed)) { // Both shortcuts that call this are on <>
 			enterUIMode(UI_MODE_HOLDING_HORIZONTAL_ENCODER_BUTTON);
 		}
 	}
@@ -579,13 +582,15 @@ std::span<const deluge::gui::combos::Shortcut> InstrumentClipView::shortcuts() {
 	return kShortcuts;
 }
 
-ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) {
-	using namespace deluge::hid::button;
+ActionResult InstrumentClipView::handleButton(deluge::gui::combos::ButtonInput const& in) {
+	using namespace deluge::gui::combos;
+	bool on = in.on();
+	bool inCardRoutine = in.inCardRoutine();
 
-	maybeStartShortcutOverview(b, on);
+	maybeStartShortcutOverview(in);
 
 	// Learn: a tap on its own ends the note selection
-	if (b == LEARN) {
+	if (in.is(gesture::instrumentClip::EndSelection)) {
 		if (inCardRoutine) {
 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 		}
@@ -600,9 +605,9 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 			}
 			clearNoteSelection();
 		}
-		ActionResult result = InstrumentClipMinder::buttonAction(b, on, inCardRoutine);
+		ActionResult result = InstrumentClipMinder::handleButton(in);
 		if (result == ActionResult::NOT_DEALT_WITH) {
-			result = ClipView::buttonAction(b, on, inCardRoutine);
+			result = ClipView::handleButton(in);
 		}
 		if (!on && noteSelectionUsable()) {
 			indicator_leds::setLedState(IndicatorLED::LEARN, true);
@@ -611,8 +616,8 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 	}
 
 	// Undo / redo: whatever the note selection did so far is one step, closed now
-	if (b == BACK && on && noteSelection.isActive()) {
-		if (Buttons::isShiftButtonPressed()) {
+	if (in.is(route::SelectionUndoStep) && on && noteSelection.isActive()) {
+		if (held(route::Shift)) {
 			noteSelection.endSession();
 		}
 		else {
@@ -621,13 +626,13 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 	}
 
 	// Shift + Save/Delete deletes the selected notes
-	if (b == SAVE && on && Buttons::isShiftButtonPressed() && currentUIMode == UI_MODE_NONE && noteSelectionUsable()) {
+	if (in.is(gesture::instrumentClip::DeleteSelection) && on && currentUIMode == UI_MODE_NONE
+	    && noteSelectionUsable()) {
 		if (inCardRoutine) {
 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 		}
 		char modelStackMemory[MODEL_STACK_MAX_SIZE];
 		ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
-		deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::DeleteSelection);
 		int32_t count = noteSelection.countNotes(modelStack);
 		noteSelectionEdited(noteSelection.deleteNotes(modelStack));
 		char buffer[24];
@@ -637,19 +642,18 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 	}
 
 	for (auto table : {shortcuts(), InstrumentClipMinder::shortcuts()}) {
-		if (auto result =
-		        deluge::gui::combos::dispatch(table, deluge::gui::combos::ButtonInput{b, on, inCardRoutine})) {
+		if (auto result = dispatch(table, in)) {
 			return *result;
 		}
 	}
 
 	// Scale mode button
-	if (b == SCALE_MODE && currentUIMode != UI_MODE_HOLDING_LOAD_BUTTON) {
+	if (in.is(gesture::instrumentClip::ScaleMode) && currentUIMode != UI_MODE_HOLDING_LOAD_BUTTON) {
 		return handleScaleButtonAction(on, inCardRoutine);
 	}
 
 	// Song view button
-	else if (b == SESSION_VIEW) {
+	else if (in.is(gesture::instrumentClip::SongView)) {
 		if (on) {
 			if (currentUIMode == UI_MODE_NONE) {
 				currentUIMode = UI_MODE_HOLDING_SONG_BUTTON;
@@ -683,20 +687,18 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 				return ActionResult::DEALT_WITH;
 			}
 
-			deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::SongView);
 			ClipMinder::transitionToArrangerOrSession();
 		}
 	}
 
 	// Clip view button
-	else if (b == CLIP_VIEW) {
-		D_PRINTLN("InstrumentClipView::buttonAction(CLIP_VIEW) %d", (int)b);
+	else if (in.is(gesture::instrumentClip::AutomationView)) {
+		D_PRINTLN("InstrumentClipView::buttonAction(CLIP_VIEW)");
 		if (on && currentUIMode == UI_MODE_NONE) {
 			if (inCardRoutine) {
 				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 			}
 			D_PRINTLN("- yes");
-			deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::AutomationView);
 			changeRootUI(&automationView);
 		}
 		else {
@@ -705,19 +707,18 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 	}
 
 	// Keyboard button
-	else if (b == KEYBOARD) {
+	else if (in.is(gesture::instrumentClip::KeyboardView)) {
 		if (on && currentUIMode == UI_MODE_NONE) {
 			if (inCardRoutine) {
 				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 			}
 
-			deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::KeyboardView);
 			changeRootUI(&keyboardScreen); // Shift + keyboard (command search) is in Buttons::buttonAction
 		}
 	}
 
 	// Wrap edit button
-	else if (b == CROSS_SCREEN_EDIT) {
+	else if (in.is(gesture::instrumentClip::CrossScreen)) {
 		if (!on && currentUIMode == UI_MODE_NONE) {
 			// if another button wasn't pressed while cross screen was held
 			if (Buttons::considerCrossScreenReleaseForCrossScreenMode) {
@@ -726,7 +727,6 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 				}
 
 				// Shift + cross screen (loop view) is in kShortcuts
-				deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::CrossScreen);
 				if (getCurrentInstrumentClip()->wrapEditing) {
 					getCurrentInstrumentClip()->wrapEditing = false;
 				}
@@ -744,7 +744,8 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 	}
 
 	// Record button if holding audition pad
-	else if (b == RECORD && (currentUIMode == UI_MODE_ADDING_DRUM_NOTEROW || currentUIMode == UI_MODE_AUDITIONING)) {
+	else if (in.is(gesture::instrumentClip::RecordToRow)
+	         && (currentUIMode == UI_MODE_ADDING_DRUM_NOTEROW || currentUIMode == UI_MODE_AUDITIONING)) {
 		if (on && getCurrentOutputType() == OutputType::KIT && audioRecorder.recordingSource == AudioInputChannel::NONE
 		    && playbackHandler.recording == RecordingMode::OFF
 		    && (!playbackHandler.isEitherClockActive() || !playbackHandler.ticksLeftInCountIn)) {
@@ -753,7 +754,6 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 			}
 
-			deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::RecordToRow);
 			char modelStackMemory[MODEL_STACK_MAX_SIZE];
 			ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
 
@@ -796,10 +796,10 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 	}
 
 	// Record with save held only does the stem export shortcut (kits); don't let it start recording
-	else if (b == RECORD && currentUIMode == UI_MODE_HOLDING_SAVE_BUTTON) {}
+	else if (in.is(route::RecordWithSaveHeld) && currentUIMode == UI_MODE_HOLDING_SAVE_BUTTON) {}
 
 	// cancel stem export process
-	else if (b == BACK && stemExport.processStarted) {
+	else if (in.is(route::CancelStemExport) && stemExport.processStarted) {
 		if (on) {
 			bool available = context_menu::cancelStemExport.setupAndCheckAvailability();
 
@@ -811,7 +811,7 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 	}
 
 	// Back button if adding Drum
-	else if (b == BACK && currentUIMode == UI_MODE_ADDING_DRUM_NOTEROW) {
+	else if (in.is(route::CancelNewKitRow) && currentUIMode == UI_MODE_ADDING_DRUM_NOTEROW) {
 		if (on) {
 			if (inCardRoutine) {
 				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
@@ -826,7 +826,8 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 	}
 
 	// Load / Kit button if creating new NoteRow for Drum
-	else if (currentUIMode == UI_MODE_ADDING_DRUM_NOTEROW && ((b == LOAD) || (b == KIT))) {
+	else if (currentUIMode == UI_MODE_ADDING_DRUM_NOTEROW
+	         && (in.is(gesture::instrumentClip::BrowseRowSample) || in.is(route::BrowseRowSampleKit))) {
 		if (on) {
 			if (inCardRoutine) {
 				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
@@ -855,7 +856,8 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 	}
 
 	// Load / kit button if auditioning
-	else if (currentUIMode == UI_MODE_AUDITIONING && ((b == LOAD) || (b == KIT))
+	else if (currentUIMode == UI_MODE_AUDITIONING
+	         && (in.is(gesture::instrumentClip::BrowseRowSample) || in.is(route::BrowseRowSampleKit))
 	         && (!playbackHandler.isEitherClockActive() || !playbackHandler.ticksLeftInCountIn)) {
 
 		if (on) {
@@ -898,18 +900,17 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 
 	// Kit button. Unlike the other instrument-type buttons, whose code is in InstrumentClipMinder, this one is only
 	// allowed in the InstrumentClipView
-	else if (b == KIT && currentUIMode == UI_MODE_NONE) {
+	else if (in.is(gesture::instrumentClip::ToKit) && currentUIMode == UI_MODE_NONE) {
 		if (on) {
 			if (inCardRoutine) {
 				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 			}
 
-			deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::ToKit);
 			handleInstrumentChange(OutputType::KIT);
 		}
 	}
 
-	else if (b == SYNTH && currentUIMode != UI_MODE_HOLDING_SAVE_BUTTON
+	else if (in.is(gesture::instrumentClip::ToSynth) && currentUIMode != UI_MODE_HOLDING_SAVE_BUTTON
 	         && currentUIMode != UI_MODE_HOLDING_LOAD_BUTTON) {
 		if (on) {
 			if (inCardRoutine) {
@@ -917,7 +918,6 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 			}
 
 			if (currentUIMode == UI_MODE_NONE) {
-				deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::ToSynth);
 				handleInstrumentChange(OutputType::SYNTH);
 			}
 			else if (currentUIMode == UI_MODE_ADDING_DRUM_NOTEROW || currentUIMode == UI_MODE_AUDITIONING) {
@@ -928,7 +928,7 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 		}
 	}
 
-	else if (b == MIDI && currentUIMode != UI_MODE_HOLDING_SAVE_BUTTON
+	else if (in.is(gesture::instrumentClip::ToMidi) && currentUIMode != UI_MODE_HOLDING_SAVE_BUTTON
 	         && currentUIMode != UI_MODE_HOLDING_LOAD_BUTTON) {
 		if (on) {
 			if (inCardRoutine) {
@@ -936,7 +936,6 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 			}
 
 			if (currentUIMode == UI_MODE_NONE) {
-				deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::ToMidi);
 				changeOutputType(OutputType::MIDI_OUT);
 
 				// Drop out of scale mode if the clip is now routed to MIDI transpose,
@@ -956,14 +955,13 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 		}
 	}
 
-	else if (b == CV) {
+	else if (in.is(gesture::instrumentClip::ToCv)) {
 		if (on) {
 			if (inCardRoutine) {
 				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 			}
 
 			if (currentUIMode == UI_MODE_NONE) {
-				deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::ToCv);
 				changeOutputType(OutputType::CV);
 			}
 			else if (currentUIMode == UI_MODE_ADDING_DRUM_NOTEROW || currentUIMode == UI_MODE_AUDITIONING) {
@@ -972,10 +970,9 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 			}
 		}
 	}
-	else if (b == SAVE && currentUIMode == UI_MODE_AUDITIONING) {
+	else if (in.is(gesture::instrumentClip::SaveRow) && currentUIMode == UI_MODE_AUDITIONING) {
 		NoteRow* noteRow = getCurrentInstrumentClip()->getNoteRowOnScreen(lastAuditionedYDisplay, currentSong, nullptr);
 		if (noteRow->drum->type == DrumType::SOUND) {
-			deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::SaveRow);
 			saveKitRowUI.setup((SoundDrum*)noteRow->drum, &noteRow->paramManager);
 			AudioEngine::stopAnyPreviewing();
 			cancelAllAuditioning();
@@ -984,7 +981,7 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 		}
 	}
 	// Save / delete button if NoteRow held down
-	else if (b == SAVE && currentUIMode == UI_MODE_NOTES_PRESSED) {
+	else if (in.is(gesture::instrumentClip::DeleteRow) && currentUIMode == UI_MODE_NOTES_PRESSED) {
 		InstrumentClip* clip = getCurrentInstrumentClip();
 
 		if (on && numEditPadPresses == 1 && getCurrentOutputType() == OutputType::KIT && clip->getNumNoteRows() >= 2) {
@@ -993,7 +990,6 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 			}
 
-			deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::DeleteRow);
 			int32_t i;
 			for (i = 0; i < kEditPadPressBufferSize; i++) {
 				if (editPadPresses[i].isActive) {
@@ -1062,17 +1058,17 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 		}
 	}
 
-	else if (b == TEMPO_ENC && isUIModeActive(UI_MODE_AUDITIONING)
+	else if (in.is(route::QuantizeHint) && isUIModeActive(UI_MODE_AUDITIONING)
 	         && runtimeFeatureSettings.get(RuntimeFeatureSettingType::Quantize) == RuntimeFeatureStateToggle::On) {
 		// Prevent Tempo pop-up when auditioning: audition + tempo press is how quantize/humanize all starts.
 		// Intentionally not using PopupType::QUANITZE, so we display the info for the direction on first detent.
 		display->popupTextTemporary(deluge::l10n::get(deluge::l10n::String::STRING_FOR_HUMANIZE_OR_QUANTIZE_ALL));
 	}
 	// Horizontal encoder button
-	else if (b == X_ENC) {
+	else if (in.is(gesture::timeline::ShowZoom)) {
 
 		// If user wants to "multiple" Clip contents
-		if (on && Buttons::isShiftButtonPressed() && !isUIModeActiveExclusively(UI_MODE_NOTES_PRESSED)) {
+		if (on && held(route::Shift) && !isUIModeActiveExclusively(UI_MODE_NOTES_PRESSED)) {
 			// With no UI mode, shift + this doubles the clip (see kShortcuts). In other modes we still need to be in
 			// this UI mode, e.g. for rotating individual NoteRow
 			enterUIMode(UI_MODE_HOLDING_HORIZONTAL_ENCODER_BUTTON);
@@ -1100,7 +1096,7 @@ doCancelPopup:
 	}
 
 	// Vertical encoder button
-	else if (b == Y_ENC) {
+	else if (in.is(gesture::instrumentClip::MoveKitRowHere)) { // Pushing ^v
 
 		// If holding notes down...
 		if (isUIModeActiveExclusively(UI_MODE_NOTES_PRESSED)) {
@@ -1158,11 +1154,10 @@ doCancelPopup:
 		}
 	}
 
-	else if (b == SELECT_ENC) {
+	else if (in.is(gesture::instrumentClip::NoteEditor)) { // Pushing select
 		if (on) {
 			if (currentUIMode == UI_MODE_NOTES_PRESSED) {
 				if (enterNoteEditor()) {
-					deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::NoteEditor);
 					return ActionResult::DEALT_WITH;
 				}
 			}
@@ -1177,23 +1172,21 @@ doCancelPopup:
 	}
 	else {
 passToOthers:
-		ActionResult result = InstrumentClipMinder::buttonAction(b, on, inCardRoutine);
+		ActionResult result = InstrumentClipMinder::handleButton(in);
 		if (result != ActionResult::NOT_DEALT_WITH) {
 			return result;
 		}
 
-		return ClipView::buttonAction(b, on, inCardRoutine);
+		return ClipView::handleButton(in);
 	}
 
 	return ActionResult::DEALT_WITH;
 }
 
 ActionResult InstrumentClipView::timerCallback() {
-	using namespace deluge::hid::button;
-
 	// Reveal the macro sidebar only once the Session button has been held past the long-press threshold.
 	if (isUIModeActive(UI_MODE_HOLDING_SONG_BUTTON) && !sessionMacroSidebarActive
-	    && Buttons::isButtonPressed(SESSION_VIEW)) {
+	    && held(deluge::gui::combos::route::SongButtonHeld)) {
 		deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::SessionMacros);
 		sessionMacroSidebarActive = true;
 		uiNeedsRendering(this, 0, 0xFFFFFFFF);
@@ -1225,7 +1218,7 @@ ActionResult InstrumentClipView::handleScaleButtonAction(bool on, bool inCardRou
 
 	bool inScaleMode = getCurrentInstrumentClip()->inScaleMode;
 
-	if (on && inScaleMode && Buttons::isShiftButtonPressed()) {
+	if (on && inScaleMode && held(deluge::gui::combos::route::Shift)) {
 		// If we're note in scale mode, we defer to commands that
 		// will instead enter the scale mode.
 		return commandSelectScale();
@@ -1276,12 +1269,12 @@ bool InstrumentClipView::handleInstrumentChange(OutputType outputType) {
 	bool isMIDIorCV = util::one_of(outputType, {OutputType::MIDI_OUT, OutputType::CV});
 
 	if (outputType == OutputType::SYNTH) {
-		is_fm = Buttons::isButtonPressed(deluge::hid::button::MOD7)
+		is_fm = held(deluge::gui::combos::route::FmModifier)
 		        && (runtimeFeatureSettings.get(RuntimeFeatureSettingType::EnableDX7Engine)
 		            == RuntimeFeatureStateToggle::On);
 	}
 
-	if (!isMIDIorCV && (is_fm || Buttons::isShiftButtonPressed())) {
+	if (!isMIDIorCV && (is_fm || held(deluge::gui::combos::route::Shift))) {
 		if (is_fm) {
 			deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::NewFmSynth);
 		}
@@ -1390,9 +1383,9 @@ void InstrumentClipView::modEncoderButtonAction(uint8_t whichModEncoder, bool on
 
 	// Learn + knob copy / paste (the automation overview forwards knob presses here). Releases always go on, to stop
 	// stutter.
-	deluge::hid::Button knob =
-	    whichModEncoder ? deluge::hid::button::MOD_ENCODER_1 : deluge::hid::button::MOD_ENCODER_0;
-	if (!deluge::gui::combos::dispatch(shortcuts(), deluge::gui::combos::ButtonInput{knob, on, false})) {
+	deluge::gui::combos::ButtonInput in{
+	    whichModEncoder ? deluge::hid::button::MOD_ENCODER_1 : deluge::hid::button::MOD_ENCODER_0, on, false};
+	if (!deluge::gui::combos::dispatch(shortcuts(), in)) {
 		view.modEncoderButtonAction(whichModEncoder, on);
 	}
 }
@@ -2154,13 +2147,12 @@ void InstrumentClipView::selectEncoderAction(int8_t offset) {
 	uiNeedsRendering(this);
 	// User may be trying to edit noteCode...
 	if (currentUIMode == UI_MODE_AUDITIONING) {
-		if (Buttons::isButtonPressed(deluge::hid::button::SELECT_ENC)) {
+		if (deluge::gui::combos::kTurnSelect.is(deluge::gui::combos::gesture::instrumentClip::RowPitch)) {
 
 			if (playbackHandler.isEitherClockActive() && playbackHandler.ticksLeftInCountIn) {
 				return;
 			}
 
-			deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::RowPitch);
 			cutAuditionedNotesToOne();
 			offsetNoteCodeAction(offset);
 		}
@@ -2172,7 +2164,7 @@ void InstrumentClipView::selectEncoderAction(int8_t offset) {
 
 	// Or set / create a new Drum
 	else if (currentUIMode == UI_MODE_ADDING_DRUM_NOTEROW) {
-		if (Buttons::isButtonPressed(deluge::hid::button::SELECT_ENC)) {
+		if (held(deluge::gui::combos::route::SelectPushed)) {
 			drumForNewNoteRow = flipThroughAvailableDrums(offset, drumForNewNoteRow, true);
 			// setSelectedDrum(drumForNewNoteRow); // Can't - it doesn't have a NoteRow, and so we don't really know
 			// where its ParamManager is!
@@ -2251,7 +2243,8 @@ ActionResult InstrumentClipView::padAction(int32_t x, int32_t y, int32_t velocit
 	// Drum Randomizer
 	if (x == 15 && y == 2 && velocity > 0
 	    && runtimeFeatureSettings.get(RuntimeFeatureSettingType::DrumRandomizer) == RuntimeFeatureStateToggle::On
-	    && getCurrentOutputType() == OutputType::KIT && Buttons::isButtonPressed(deluge::hid::button::LOAD)) {
+	    && getCurrentOutputType() == OutputType::KIT
+	    && deluge::gui::combos::kPad.is(deluge::gui::combos::gesture::instrumentClip::RandomizeDrum)) {
 
 		if (sdRoutineLock) {
 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
@@ -2391,7 +2384,9 @@ possiblyAuditionPad:
 
 			// Actual basic audition pad press:
 			else if (!velocity || isUIModeWithinRange(auditionPadActionUIModes)) {
-				return auditionPadAction(velocity, y, Buttons::isShiftButtonPressed());
+				return auditionPadAction(
+				    velocity, y,
+				    deluge::gui::combos::kPad.is(deluge::gui::combos::gesture::instrumentClip::SilentAudition));
 			}
 		}
 	}
@@ -2412,8 +2407,7 @@ ActionResult InstrumentClipView::potentiallyRandomizeDrumSamples() {
 	bool randomizeAll = false;
 	int32_t nRows = 8;
 	int32_t rowsRandomized = 0;
-	if (Buttons::isButtonPressed(deluge::hid::button::AFFECT_ENTIRE)) {
-		deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::RandomizeAllDrums);
+	if (deluge::gui::combos::kPad.is(deluge::gui::combos::gesture::instrumentClip::RandomizeAllDrums)) {
 		nRows = instrumentClip->noteRows.getNumElements();
 		randomizeAll = true;
 	}
@@ -4344,28 +4338,29 @@ ActionResult InstrumentClipView::handleNoteEditorHorizontalEncoderAction(int32_t
 	return horizontalEncoderAction(offset);
 }
 
-ActionResult InstrumentClipView::handleNoteEditorButtonAction(deluge::hid::Button b, bool on, bool inCardRoutine) {
-	using namespace deluge::hid::button;
+ActionResult InstrumentClipView::handleNoteEditorButtonAction(deluge::gui::combos::ButtonInput const& in) {
+	using namespace deluge::gui::combos;
 
 	// to allow you to switch between items in horizontal menu
-	if (util::one_of<hid::Button>(b, {SYNTH, KIT, MIDI, CV})) {
-		return soundEditor.getCurrentMenuItem()->buttonAction(b, on, inCardRoutine);
+	if (in.is(route::EditorMenuSynth) || in.is(route::EditorMenuKit) || in.is(route::EditorMenuMidi)
+	    || in.is(route::EditorMenuCv)) {
+		return forwardToMenu(*soundEditor.getCurrentMenuItem(), in);
 	}
 	// and between its pages (Param locks is on the second). Never on to the clip view (scale / wrap edit toggles).
-	if (b == CROSS_SCREEN_EDIT || b == SCALE_MODE) {
-		soundEditor.getCurrentMenuItem()->buttonAction(b, on, inCardRoutine);
+	if (in.is(route::EditorMenuCross) || in.is(route::EditorMenuScale)) {
+		forwardToMenu(*soundEditor.getCurrentMenuItem(), in);
 		return ActionResult::DEALT_WITH;
 	}
 
 	// to allow you to zoom in / out
 	// to allow you to toggle fill
-	if (b == X_ENC || b == SYNC_SCALING) {
-		return buttonAction(b, on, inCardRoutine);
+	if (in.is(route::EditorViewX) || in.is(route::EditorViewSync)) {
+		return handleButton(in);
 	}
 	// to allow you to toggle playback on / off
 	// to allow you to toggle shift on / off
 	// to allow you to toggle mod encoders on / off
-	if (b == PLAY || b == SHIFT || b == MOD_ENCODER_0 || b == MOD_ENCODER_1) {
+	if (in.is(route::EditorPassPlay) || in.is(route::EditorPassShift) || in.is(route::EditorPassKnob)) {
 		return ActionResult::NOT_DEALT_WITH;
 	}
 
@@ -4531,7 +4526,7 @@ void InstrumentClipView::handleNoteRowEditorAuditionPadAction(int32_t y) {
 }
 
 ActionResult InstrumentClipView::handleNoteRowEditorVerticalEncoderAction(int32_t offset, bool inCardRoutine) {
-	bool isHoldingVerticalEncoder = Buttons::isButtonPressed(deluge::hid::button::Y_ENC);
+	bool isHoldingVerticalEncoder = held(deluge::gui::combos::route::YPushed);
 	bool isInHorizontalMenu = display->haveOLED() && runtimeFeatureSettings.get(HorizontalMenus) == On;
 
 	// if you haven't selected a row and you are holding down vertical encoder
@@ -4568,7 +4563,7 @@ ActionResult InstrumentClipView::handleNoteRowEditorHorizontalEncoderAction(int3
 		return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE; // Just be safe - maybe not necessary
 	}
 
-	if (Buttons::isButtonPressed(deluge::hid::button::X_ENC)) {
+	if (deluge::gui::combos::kTurnX.is(deluge::gui::combos::gesture::instrumentClip::RotateRow)) { // <> pushed
 		// nudge notes
 		if (isUIModeActive(UI_MODE_NOTES_PRESSED)) {
 			nudgeNotes(offset);
@@ -4597,21 +4592,23 @@ ActionResult InstrumentClipView::handleNoteRowEditorHorizontalEncoderAction(int3
 	return ClipView::horizontalEncoderAction(offset);
 }
 
-ActionResult InstrumentClipView::handleNoteRowEditorButtonAction(deluge::hid::Button b, bool on, bool inCardRoutine) {
-	using namespace deluge::hid::button;
+ActionResult InstrumentClipView::handleNoteRowEditorButtonAction(deluge::gui::combos::ButtonInput const& in) {
+	using namespace deluge::gui::combos;
+	bool on = in.on();
 
 	// to allow you to switch between items in horizontal menu
-	if (util::one_of<hid::Button>(b, {SYNTH, KIT, MIDI, CV})) {
-		return soundEditor.getCurrentMenuItem()->buttonAction(b, on, inCardRoutine);
+	if (in.is(route::EditorMenuSynth) || in.is(route::EditorMenuKit) || in.is(route::EditorMenuMidi)
+	    || in.is(route::EditorMenuCv)) {
+		return forwardToMenu(*soundEditor.getCurrentMenuItem(), in);
 	}
 
 	// to allow you to zoom in / out
 	// to allow you to toggle fill
-	if (b == X_ENC || b == SYNC_SCALING) {
-		return buttonAction(b, on, inCardRoutine);
+	if (in.is(route::EditorViewX) || in.is(route::EditorViewSync)) {
+		return handleButton(in);
 	}
 	// to allow you to toggle affect entire on / off in kits
-	if (on && b == AFFECT_ENTIRE) {
+	if (on && in.is(gesture::instrumentClip::AffectEntire)) {
 		InstrumentClip* clip = getCurrentInstrumentClip();
 		if (clip->output->type == OutputType::KIT) {
 			clip->affectEntire = !clip->affectEntire;
@@ -4621,7 +4618,7 @@ ActionResult InstrumentClipView::handleNoteRowEditorButtonAction(deluge::hid::Bu
 	// to allow you to toggle playback on / off
 	// to allow you to toggle shift on / off
 	// to allow you to toggle mod encoders on / off
-	else if (b == PLAY || b == SHIFT || b == MOD_ENCODER_0 || b == MOD_ENCODER_1) {
+	else if (in.is(route::EditorPassPlay) || in.is(route::EditorPassShift) || in.is(route::EditorPassKnob)) {
 		return ActionResult::NOT_DEALT_WITH;
 	}
 
@@ -6123,7 +6120,7 @@ bool InstrumentClipView::startAuditioningRow(int32_t velocity, int32_t yDisplay,
 	// because of shortcut presses (shift or euclidean)
 	if (!doSilentAudition) {
 		// If won't be actually sounding Instrument...
-		if (shiftButtonDown || Buttons::isButtonPressed(deluge::hid::button::Y_ENC)) {
+		if (shiftButtonDown || held(deluge::gui::combos::route::SilentWithY)) {
 			deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::SilentAudition);
 			fileBrowserShouldNotPreview = true;
 
@@ -6167,9 +6164,8 @@ bool InstrumentClipView::startAuditioningRow(int32_t velocity, int32_t yDisplay,
 	}
 
 	// Begin resampling / output-recording
-	if (Buttons::isButtonPressed(deluge::hid::button::RECORD)
+	if (deluge::gui::combos::kPad.is(deluge::gui::combos::gesture::instrumentClip::ResampleRow)
 	    && audioRecorder.recordingSource == AudioInputChannel::NONE) {
-		deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::ResampleRow);
 		audioRecorder.beginOutputRecording();
 		Buttons::recordButtonPressUsedUp = true;
 	}
@@ -6974,15 +6970,16 @@ ActionResult InstrumentClipView::verticalEncoderAction(int32_t offset, bool inCa
 
 	// Note selection: transpose it by a row (a scale step, or a kit row), with shift by a semitone, pushed in by an
 	// octave
-	if (getCurrentUI() == this && isNoUIModeActive() && !Buttons::isButtonPressed(deluge::hid::button::X_ENC)
+	if (getCurrentUI() == this && isNoUIModeActive() && !held(deluge::gui::combos::route::XPushed)
 	    && noteSelectionUsable()) {
 		if (inCardRoutine) {
 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 		}
 		using Step = ClipNoteSelection::Step;
-		Step step = Buttons::isShiftButtonPressed()                        ? Step::SEMITONE
-		            : Buttons::isButtonPressed(deluge::hid::button::Y_ENC) ? Step::OCTAVE
-		                                                                   : Step::ROW;
+		using namespace deluge::gui::combos;
+		Step step = kTurnY.is(gesture::instrumentClip::SelectionSemitone) ? Step::SEMITONE
+		            : kTurnY.is(gesture::instrumentClip::SelectionOctave) ? Step::OCTAVE
+		                                                                  : Step::ROW;
 		deluge::gui::combos::used(
 		    (step == Step::SEMITONE ? deluge::gui::combos::gesture::instrumentClip::SelectionSemitone
 		     : step == Step::OCTAVE ? deluge::gui::combos::gesture::instrumentClip::SelectionOctave
@@ -6998,21 +6995,17 @@ ActionResult InstrumentClipView::verticalEncoderAction(int32_t offset, bool inCa
 	}
 
 	// If horizontal encoder button pressed, rotate notes within octave
-	if (Buttons::isButtonPressed(deluge::hid::button::X_ENC)) {
+	if (deluge::gui::combos::kTurnY.is(deluge::gui::combos::gesture::instrumentClip::TransposeScreen)) { // <> pushed
 		if (getCurrentOutputType() != OutputType::KIT) {
-			if (Buttons::isButtonPressed(hid::button::Y_ENC)) {
-				deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::TransposeInOctave);
-			}
-			else {
-				deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::TransposeScreen);
-			}
-			commandTransposeScreen(offset, Buttons::isButtonPressed(hid::button::Y_ENC));
+			commandTransposeScreen(offset, deluge::gui::combos::kTurnY.is(
+			                                   deluge::gui::combos::gesture::instrumentClip::TransposeInOctave));
 			return ActionResult::DEALT_WITH;
 		}
 	}
 
 	// If encoder button pressed
-	else if (Buttons::isButtonPressed(deluge::hid::button::Y_ENC)) {
+	else if (deluge::gui::combos::kTurnY.is(
+	             deluge::gui::combos::gesture::instrumentClip::TransposeOctave)) { // ^v pushed
 		// User may be trying to move a noteCode...
 		if (isUIModeActiveExclusively(UI_MODE_AUDITIONING)) {
 			deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::Euclidean);
@@ -7034,7 +7027,8 @@ ActionResult InstrumentClipView::verticalEncoderAction(int32_t offset, bool inCa
 
 	// Or, if shift key is pressed
 	// no colour shifting in note row editor
-	else if (Buttons::isShiftButtonPressed() && !inNoteRowEditor) {
+	else if (deluge::gui::combos::kTurnY.is(deluge::gui::combos::gesture::instrumentClip::ClipColour)
+	         && !inNoteRowEditor) {
 		// Holding note(s) in a scale-mode clip: move them by a semitone, which may leave the scale
 		if (isUIModeActiveExclusively(UI_MODE_NOTES_PRESSED) && getCurrentOutputType() != OutputType::KIT
 		    && getCurrentInstrumentClip()->isScaleModeClip()) {
@@ -7158,7 +7152,9 @@ ActionResult InstrumentClipView::commandTransposeKey(int32_t offset, bool inCard
 	ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
 
 	InstrumentClip* clip = getCurrentInstrumentClip();
-	auto nudgeType = Buttons::isShiftButtonPressed() ? VerticalNudgeType::ROW : VerticalNudgeType::OCTAVE;
+	auto nudgeType = deluge::gui::combos::kTurnY.is(deluge::gui::combos::gesture::instrumentClip::TransposeClip)
+	                     ? VerticalNudgeType::ROW
+	                     : VerticalNudgeType::OCTAVE;
 	if (nudgeType == VerticalNudgeType::ROW) {
 		deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::TransposeClip);
 	}
@@ -7442,18 +7438,16 @@ ActionResult InstrumentClipView::horizontalEncoderAction(int32_t offset) {
 	}
 
 	// Note selection: move it, or with shift put a copy of it beside it. Pushed in, the encoder still zooms.
-	if (getCurrentUI() == this && isNoUIModeActive() && !Buttons::isButtonPressed(deluge::hid::button::Y_ENC)
+	if (getCurrentUI() == this && isNoUIModeActive() && !held(deluge::gui::combos::route::YPushed)
 	    && noteSelectionUsable()) {
 		char modelStackMemory[MODEL_STACK_MAX_SIZE];
 		ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
 		int32_t direction = (offset > 0) ? 1 : -1;
-		deluge::gui::combos::used(Buttons::isShiftButtonPressed()
-		                              ? deluge::gui::combos::gesture::instrumentClip::DuplicateSelection
-		                              : deluge::gui::combos::gesture::instrumentClip::MoveSelection);
+		bool duplicate =
+		    deluge::gui::combos::kTurnX.is(deluge::gui::combos::gesture::instrumentClip::DuplicateSelection);
 		ClipNoteSelection::Result result =
-		    Buttons::isShiftButtonPressed()
-		        ? noteSelection.duplicate(modelStack, direction)
-		        : noteSelection.move(modelStack, offset * (getPosFromSquare(1) - getPosFromSquare(0)));
+		    duplicate ? noteSelection.duplicate(modelStack, direction)
+		              : noteSelection.move(modelStack, offset * (getPosFromSquare(1) - getPosFromSquare(0)));
 		noteSelectionFollow(false);
 		noteSelectionEdited(result);
 		return ActionResult::DEALT_WITH;
@@ -7462,7 +7456,7 @@ ActionResult InstrumentClipView::horizontalEncoderAction(int32_t offset) {
 	// If holding down notes
 	if (isUIModeActive(UI_MODE_NOTES_PRESSED)) {
 
-		if (!Buttons::isShiftButtonPressed()) {
+		if (!held(deluge::gui::combos::route::Shift)) {
 
 			// If nothing else held down, adjust velocity
 			if (isUIModeActiveExclusively(UI_MODE_NOTES_PRESSED)) {
@@ -9252,7 +9246,8 @@ std::optional<ActionResult> InstrumentClipView::noteSelectionPadAction(int32_t x
 		return std::nullopt;
 	}
 
-	bool learnHeld = currentUIMode == UI_MODE_MIDI_LEARN && Buttons::isButtonPressed(deluge::hid::button::LEARN);
+	bool learnHeld = currentUIMode == UI_MODE_MIDI_LEARN
+	                 && deluge::gui::combos::kPad.is(deluge::gui::combos::gesture::instrumentClip::SelectNotes);
 
 	if (x < kDisplayWidth) {
 		if (learnHeld) {
@@ -9262,7 +9257,7 @@ std::optional<ActionResult> InstrumentClipView::noteSelectionPadAction(int32_t x
 			noteSelectionCornerPress(x, y);
 		}
 		// Any pad pressed outside a selection gesture lets go of the selection, and does nothing else
-		else if (noteSelectionUsable() && currentUIMode == UI_MODE_NONE && !Buttons::isShiftButtonPressed()) {
+		else if (noteSelectionUsable() && currentUIMode == UI_MODE_NONE && !held(deluge::gui::combos::route::Shift)) {
 			clearNoteSelection();
 		}
 		else {

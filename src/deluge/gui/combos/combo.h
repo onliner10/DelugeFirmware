@@ -125,14 +125,6 @@ struct Gesture {
 	int8_t padY = -1;
 };
 
-/// Called by the code that handles a gesture. Debug builds log it and check the held buttons; release builds: nothing.
-#if ENABLE_TEXT_OUTPUT
-void used(Gesture const& gesture);
-#else
-inline void used(Gesture const&) {
-}
-#endif
-
 /// "TURN ^v", "TAP SCALE": a gesture's input as command search shows it
 std::string_view inputName(hid::Button input, Action action, char (&buffer)[24]);
 

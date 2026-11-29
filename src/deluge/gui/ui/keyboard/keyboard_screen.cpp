@@ -58,6 +58,9 @@
 #include "model/song/note_spelling.h"
 #include "util/functions.h"
 
+// Last: button reads go through gesture and route entries from here on
+#include "gui/combos/input_only.h"
+
 // Gestures handled in this view, for command search (gui/combos/gesture_list.h)
 namespace {
 PLACE_SDRAM_RODATA constexpr deluge::gui::combos::Gesture const* kGestures[] = {
@@ -350,9 +353,8 @@ void KeyboardScreen::updateActiveNotes() {
 			enterUIMode(UI_MODE_AUDITIONING);
 
 			// Begin resampling - yup this is even allowed if we're in the card routine!
-			if (Buttons::isButtonPressed(deluge::hid::button::RECORD)
+			if (deluge::gui::combos::kPad.is(deluge::gui::combos::gesture::keyboard::Resample)
 			    && audioRecorder.recordingSource == AudioInputChannel::NONE) {
-				deluge::gui::combos::used(deluge::gui::combos::gesture::keyboard::Resample);
 				audioRecorder.beginOutputRecording();
 				Buttons::recordButtonPressUsedUp = true;
 			}
@@ -440,15 +442,17 @@ void KeyboardScreen::noteOff(ModelStack& modelStack, Instrument& activeInstrumen
 	}
 }
 
-ActionResult KeyboardScreen::buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) {
-	using namespace deluge::hid::button;
+ActionResult KeyboardScreen::handleButton(deluge::gui::combos::ButtonInput const& in) {
+	using namespace deluge::gui::combos;
+	bool on = in.on();
+	bool inCardRoutine = in.inCardRoutine();
 
 	if (inCardRoutine) {
 		return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 	}
 
 	// Scale mode button
-	if (b == SCALE_MODE) {
+	if (in.is(gesture::keyboard::ScaleMode)) {
 		if ((getCurrentOutputType() == OutputType::KIT)) {
 			// Kits can't do scales!
 			display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_KEYBOARD_VIEW_CANT_ENTER_SCALE));
@@ -463,8 +467,7 @@ ActionResult KeyboardScreen::buttonAction(deluge::hid::Button b, bool on, bool i
 			if (currentUIMode == UI_MODE_NONE || currentUIMode == UI_MODE_SCALE_MODE_BUTTON_PRESSED) {
 
 				// If user holding shift and we're already in scale mode, pick a scale from a list
-				if (Buttons::isShiftButtonPressed() && inScaleMode) {
-					deluge::gui::combos::used(deluge::gui::combos::gesture::keyboard::SelectScale);
+				if (in.is(gesture::keyboard::SelectScale) && inScaleMode) {
 					if (gui::context_menu::selectScale.setupAndCheckAvailability()) {
 						openUI(&gui::context_menu::selectScale);
 					}
@@ -500,7 +503,6 @@ ActionResult KeyboardScreen::buttonAction(deluge::hid::Button b, bool on, bool i
 			}
 
 			if (toggleScaleModeOnButtonRelease && isShortPress(scaleButtonPressTime)) {
-				deluge::gui::combos::used(deluge::gui::combos::gesture::keyboard::ScaleMode);
 				toggleScaleModeOnButtonRelease = false;
 				if (inScaleMode) {
 					display->cancelPopup();
@@ -517,7 +519,7 @@ ActionResult KeyboardScreen::buttonAction(deluge::hid::Button b, bool on, bool i
 	}
 
 	// Keyboard button - exit mode
-	else if (b == KEYBOARD) {
+	else if (in.is(gesture::keyboard::BackToClip)) {
 		if (on) { // Reset used flag on key up
 			keyboardButtonUsed = false;
 		}
@@ -526,7 +528,6 @@ ActionResult KeyboardScreen::buttonAction(deluge::hid::Button b, bool on, bool i
 		if (currentUIMode == UI_MODE_NONE && !keyboardButtonActive
 		    && !keyboardButtonUsed) { // Leave if key up and not used
 
-			deluge::gui::combos::used(deluge::gui::combos::gesture::keyboard::BackToClip);
 			instrumentClipView.recalculateColours();
 			if (getCurrentClip()->onAutomationClipView) {
 				changeRootUI(&automationView);
@@ -540,16 +541,14 @@ ActionResult KeyboardScreen::buttonAction(deluge::hid::Button b, bool on, bool i
 	}
 
 	// Song view button
-	else if (b == SESSION_VIEW && on && currentUIMode == UI_MODE_NONE) {
-		deluge::gui::combos::used(deluge::gui::combos::gesture::keyboard::SongView);
+	else if (in.is(gesture::keyboard::SongView) && on && currentUIMode == UI_MODE_NONE) {
 		ClipMinder::transitionToArrangerOrSession();
 	}
 
 	// toggle UI to go back to after you exit keyboard mode between automation instrument clip view and regular
 	// instrument clip view
-	else if (b == CLIP_VIEW) {
+	else if (in.is(gesture::keyboard::ReturnTarget)) {
 		if (on) {
-			deluge::gui::combos::used(deluge::gui::combos::gesture::keyboard::ReturnTarget);
 			if (getCurrentClip()->onAutomationClipView) {
 				getCurrentClip()->onAutomationClipView = false;
 				indicator_leds::setLedState(IndicatorLED::CLIP_VIEW, true);
@@ -562,67 +561,55 @@ ActionResult KeyboardScreen::buttonAction(deluge::hid::Button b, bool on, bool i
 	}
 
 	// Kit button
-	else if (b == KIT && currentUIMode == UI_MODE_NONE) {
+	else if (in.is(gesture::keyboard::ToKit) && currentUIMode == UI_MODE_NONE) {
 		if (on) {
-			if (Buttons::isShiftButtonPressed()) {
-				deluge::gui::combos::used(deluge::gui::combos::gesture::keyboard::NewKit);
-			}
-			else {
-				deluge::gui::combos::used(deluge::gui::combos::gesture::keyboard::ToKit);
-			}
+			// With shift (keyboard::NewKit) handleInstrumentChange makes a new one
 			if (instrumentClipView.handleInstrumentChange(OutputType::KIT)) {
 				selectLayout(0);
 			}
 		}
 	}
 
-	else if (b == SYNTH && currentUIMode == UI_MODE_NONE) {
+	else if (in.is(gesture::keyboard::ToSynth) && currentUIMode == UI_MODE_NONE) {
 		if (on) {
-			if (Buttons::isShiftButtonPressed()) {
-				deluge::gui::combos::used(deluge::gui::combos::gesture::keyboard::NewSynth);
-			}
-			else {
-				deluge::gui::combos::used(deluge::gui::combos::gesture::keyboard::ToSynth);
-			}
+			// With shift (keyboard::NewSynth) handleInstrumentChange makes a new one
 			if (instrumentClipView.handleInstrumentChange(OutputType::SYNTH)) {
 				selectLayout(0);
 			}
 		}
 	}
 
-	else if (b == MIDI && currentUIMode == UI_MODE_NONE) {
+	else if (in.is(gesture::keyboard::ToMidi) && currentUIMode == UI_MODE_NONE) {
 		if (on) {
-			deluge::gui::combos::used(deluge::gui::combos::gesture::keyboard::ToMidi);
 			if (changeOutputType(OutputType::MIDI_OUT)) {
 				selectLayout(0);
 			}
 		}
 	}
 
-	else if (b == CV && currentUIMode == UI_MODE_NONE) {
+	else if (in.is(gesture::keyboard::ToCv) && currentUIMode == UI_MODE_NONE) {
 		if (on) {
-			deluge::gui::combos::used(deluge::gui::combos::gesture::keyboard::ToCv);
 			if (changeOutputType(OutputType::CV)) {
 				selectLayout(0);
 			}
 		}
 	}
 
-	else if (b == SELECT_ENC && on && getCurrentInstrumentClip()->inScaleMode
+	else if (in.is(gesture::keyboard::CycleScales) && on && getCurrentInstrumentClip()->inScaleMode
 	         && currentUIMode == UI_MODE_SCALE_MODE_BUTTON_PRESSED) {
-		deluge::gui::combos::used(deluge::gui::combos::gesture::keyboard::CycleScales);
 		toggleScaleModeOnButtonRelease = false;
 		cycleThroughScales();
 		onScaleChanged();
 	}
 
 	// store if the user is holding the x encoder
-	else if (b == X_ENC) {
+	else if (in.is(route::KeyboardXPushed)) {
 		xEncoderActive = on;
 	}
 
 	// Load / kit button if auditioning
-	else if (currentUIMode == UI_MODE_AUDITIONING && ((b == LOAD) || (b == KIT))
+	else if (currentUIMode == UI_MODE_AUDITIONING
+	         && (in.is(gesture::keyboard::BrowseDrumSample) || in.is(route::BrowseRowSampleKit))
 	         && (!playbackHandler.isEitherClockActive() || !playbackHandler.ticksLeftInCountIn)) {
 
 		if (on) {
@@ -655,13 +642,13 @@ ActionResult KeyboardScreen::buttonAction(deluge::hid::Button b, bool on, bool i
 	}
 
 	else {
-		ActionResult result = InstrumentClipMinder::buttonAction(b, on, inCardRoutine);
+		ActionResult result = InstrumentClipMinder::handleButton(in);
 		if (result != ActionResult::NOT_DEALT_WITH) {
 			return result;
 		}
 
 		// This might potentially do something while inCardRoutine but the condition above discards the call anyway
-		return view.buttonAction(b, on, inCardRoutine);
+		return view.handleButton(in);
 	}
 
 	return ActionResult::DEALT_WITH;
@@ -672,8 +659,8 @@ ActionResult KeyboardScreen::verticalEncoderAction(int32_t offset, bool inCardRo
 		return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE; // Allow sometimes.
 	}
 
-	if (Buttons::isShiftButtonPressed() && currentUIMode == UI_MODE_NONE) {
-		deluge::gui::combos::used(deluge::gui::combos::gesture::keyboard::Colours);
+	if (deluge::gui::combos::kTurnY.is(deluge::gui::combos::gesture::keyboard::Colours)
+	    && currentUIMode == UI_MODE_NONE) {
 		getCurrentInstrumentClip()->colourOffset += offset;
 		layout_list[getCurrentInstrumentClip()->keyboardState.currentLayout]->precalculate();
 	}
@@ -692,7 +679,7 @@ ActionResult KeyboardScreen::verticalEncoderAction(int32_t offset, bool inCardRo
 ActionResult KeyboardScreen::horizontalEncoderAction(int32_t offset) {
 
 	layout_list[getCurrentInstrumentClip()->keyboardState.currentLayout]->handleHorizontalEncoder(
-	    offset, (Buttons::isShiftButtonPressed() && isUIModeWithinRange(padActionUIModes)), pressedPads,
+	    offset, (held(deluge::gui::combos::route::Shift) && isUIModeWithinRange(padActionUIModes)), pressedPads,
 	    xEncoderActive);
 
 	if (isUIModeWithinRange(padActionUIModes)) {

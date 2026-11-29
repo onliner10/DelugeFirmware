@@ -74,6 +74,9 @@
 #include <cstring>
 #include <limits>
 
+// Last: button reads go through gesture and route entries from here on
+#include "gui/combos/input_only.h"
+
 namespace {
 
 // Whether a clip instance's content, from delta ticks in, is what its clip plays from the start of its loop - so a
@@ -136,19 +139,20 @@ std::optional<ActionResult> ArrangerView::timeSelectionPadAction(int32_t x, int3
 		return std::nullopt;
 	}
 
-	bool learnHeld = currentUIMode == UI_MODE_MIDI_LEARN && Buttons::isButtonPressed(deluge::hid::button::LEARN);
+	bool learnHeld = currentUIMode == UI_MODE_MIDI_LEARN
+	                 && deluge::gui::combos::kPad.is(deluge::gui::combos::gesture::arranger::SelectTime);
 	if (learnHeld) {
 		timeSelectionPadPress(x);
 	}
 	// Holding a pad in the selection: this pad is where it goes
 	else if (timeSelectionGrab.held && timeSelectionActive) {
 		timeSelectionGrab.used = true;
-		bool copy = Buttons::isShiftButtonPressed();
+		bool copy = deluge::gui::combos::kPad.is(deluge::gui::combos::gesture::arranger::CopyTime);
 		deluge::gui::combos::used(copy ? deluge::gui::combos::gesture::arranger::CopyTime
 		                               : deluge::gui::combos::gesture::arranger::MoveTime);
 		moveSelectedTime(std::max(getPosFromSquare(x), 0_i32), copy);
 	}
-	else if (timeSelectionActive && currentUIMode == UI_MODE_NONE && !Buttons::isShiftButtonPressed()) {
+	else if (timeSelectionActive && currentUIMode == UI_MODE_NONE && !held(deluge::gui::combos::route::Shift)) {
 		// A pad in the selection holds it, for moving, copying or looping it
 		if (getPosFromSquare(x) < timeSelectionEnd && getPosFromSquare(x + 1) > timeSelectionStart) {
 			timeSelectionGrab.held = true;

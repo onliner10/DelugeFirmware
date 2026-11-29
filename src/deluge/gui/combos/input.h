@@ -20,6 +20,7 @@
 #include "gui/combos/combo.h"
 
 class RootUI;
+class MenuItem;
 
 /// Input as the views see it. A view can't ask which button was pressed or whether one is held: it can only ask
 /// whether the input is a declared entry - a gesture (gesture_list.h), which command search lists, or a route
@@ -42,6 +43,8 @@ struct Route {
 	hid::Button button;
 	/// Also held. Pads aren't checked.
 	hid::Button hold = kNoButton;
+	/// held(): the button itself must be down, so sticky shift doesn't count
+	bool physical = false;
 };
 
 /// Whether a button is down the way the gestures mean it: SHIFT counts sticky shift, either gold knob counts for
@@ -69,6 +72,7 @@ private:
 	// Only these see the button itself: RootUI to hand it to the UIs that still take buttons, the shortcut tables
 	friend class ::RootUI;
 	friend std::optional<ActionResult> dispatch(std::span<const Shortcut> table, ButtonInput const& in);
+	friend ActionResult forwardToMenu(MenuItem& item, ButtonInput const& in);
 
 	hid::Button b_;
 	bool on_;
@@ -98,6 +102,19 @@ public:
 /// If a press matches a shortcut table entry, runs it (or, in card routine, asks to be called again) and returns the
 /// result. Returns nullopt when nothing matched, so the caller carries on with its own handling.
 std::optional<ActionResult> dispatch(std::span<const Shortcut> table, ButtonInput const& in);
+
+/// Names the pad gesture the code is handling, for the pad gestures that a UI mode rather than a held button tells
+/// apart (so there's nothing for PadInput::is to check). Debug builds log it and check the held buttons; release
+/// builds: nothing.
+#if ENABLE_TEXT_OUTPUT
+void used(Gesture const& gesture);
+#else
+inline void used(Gesture const&) {
+}
+#endif
+
+/// Hands a press on to a menu item, which still takes buttons: menus aren't views, so their presses have no entries
+ActionResult forwardToMenu(MenuItem& item, ButtonInput const& in);
 
 /// Input to the horizontal / vertical / select encoder handlers
 inline constexpr TurnInput kTurnX{hid::button::X_ENC};

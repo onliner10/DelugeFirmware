@@ -61,6 +61,9 @@
 
 extern "C" {
 #include "RZA1/uart/sio_char.h"
+
+// Last: button reads go through gesture and route entries from here on
+#include "gui/combos/input_only.h"
 }
 
 int16_t InstrumentClipMinder::defaultRootNote;
@@ -84,14 +87,14 @@ void InstrumentClipMinder::selectEncoderAction(int32_t offset) {
 
 			int32_t newCC;
 
-			if (!Buttons::isButtonPressed(deluge::hid::button::SELECT_ENC)) {
-				deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::KnobMidiCc);
+			if (deluge::gui::combos::kTurnSelect.is(deluge::gui::combos::gesture::instrumentClip::KnobMidiCc)
+			    && !held(deluge::gui::combos::route::SelectPushed)) {
 				newCC = instrument->changeControlNumberForModKnob(offset, editingMIDICCForWhichModKnob,
 				                                                  instrument->modKnobMode);
 				view.setKnobIndicatorLevels();
 			}
-			else {
-				deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::MoveCcAutomation);
+			else if (deluge::gui::combos::kTurnSelect.is(
+			             deluge::gui::combos::gesture::instrumentClip::MoveCcAutomation)) {
 				newCC = instrument->moveAutomationToDifferentCC(offset, editingMIDICCForWhichModKnob,
 				                                                instrument->modKnobMode, modelStackWithThreeMainThings);
 				if (newCC == -1) {
@@ -106,8 +109,7 @@ void InstrumentClipMinder::selectEncoderAction(int32_t offset) {
 			drawMIDIControlNumber(newCC, automationExists);
 		}
 	}
-	else {
-		deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::BrowsePresets);
+	else if (deluge::gui::combos::kTurnSelect.is(deluge::gui::combos::gesture::instrumentClip::BrowsePresets)) {
 		view.navigateThroughPresetsForInstrumentClip(offset, modelStack);
 	}
 }
@@ -460,15 +462,15 @@ std::span<const deluge::gui::combos::Shortcut> InstrumentClipMinder::shortcuts()
 	return kShortcuts;
 }
 
-ActionResult InstrumentClipMinder::buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) {
-	using namespace deluge::hid::button;
+ActionResult InstrumentClipMinder::handleButton(deluge::gui::combos::ButtonInput const& in) {
+	using namespace deluge::gui::combos;
+	bool on = in.on();
 
-	if (inCardRoutine) {
+	if (in.inCardRoutine()) {
 		return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 	}
 
-	if (auto result =
-	        deluge::gui::combos::dispatch(shortcuts(), deluge::gui::combos::ButtonInput{b, on, inCardRoutine})) {
+	if (auto result = dispatch(shortcuts(), in)) {
 		return *result;
 	}
 
@@ -482,9 +484,8 @@ ActionResult InstrumentClipMinder::buttonAction(deluge::hid::Button b, bool on, 
 	else if (currentUIMode == UI_MODE_HOLDING_LOAD_BUTTON && on) {}
 
 	// Select button, without shift
-	else if (b == SELECT_ENC && !Buttons::isShiftButtonPressed()) {
+	else if (in.is(gesture::instrumentClip::SoundMenu) && !held(route::Shift)) {
 		if (on && currentUIMode == UI_MODE_NONE) {
-			deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::SoundMenu);
 			// todo: this should probably be inside the sound editor but I don't want to deal with it right now
 			// Set it both ways: one left over from earlier would open the drum menu on the kit's params (E411)
 			soundEditor.setupKitGlobalFXMenu = SoundEditor::shouldEditKitAffectEntire();
@@ -497,10 +498,9 @@ ActionResult InstrumentClipMinder::buttonAction(deluge::hid::Button b, bool on, 
 	}
 
 	// Affect-entire
-	else if (b == AFFECT_ENTIRE) {
+	else if (in.is(gesture::instrumentClip::AffectEntire)) {
 		if (on && currentUIMode == UI_MODE_NONE) {
 			if (getCurrentOutputType() == OutputType::KIT) {
-				deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::AffectEntire);
 				getCurrentInstrumentClip()->affectEntire = !getCurrentInstrumentClip()->affectEntire;
 				view.setActiveModControllableTimelineCounter(getCurrentInstrumentClip());
 			}
@@ -508,10 +508,9 @@ ActionResult InstrumentClipMinder::buttonAction(deluge::hid::Button b, bool on, 
 	}
 
 	// Back button to clear Clip
-	else if (b == BACK && currentUIMode == UI_MODE_HOLDING_HORIZONTAL_ENCODER_BUTTON) {
+	else if (in.is(gesture::instrumentClip::ClearClip) && currentUIMode == UI_MODE_HOLDING_HORIZONTAL_ENCODER_BUTTON) {
 		if (on) {
 			// Clear Clip
-			deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::ClearClip);
 			Action* action = actionLogger.getNewAction(ActionType::CLIP_CLEAR, ActionAddition::NOT_ALLOWED);
 
 			char modelStackMemory[MODEL_STACK_MAX_SIZE];
@@ -556,38 +555,34 @@ ActionResult InstrumentClipMinder::buttonAction(deluge::hid::Button b, bool on, 
 	}
 
 	// Which-instrument-type buttons
-	else if (b == SYNTH) {
+	else if (in.is(gesture::instrumentClip::ToSynth)) {
 		if (on && currentUIMode == UI_MODE_NONE) {
-			if (Buttons::isButtonPressed(MOD7)) { // FM
-				deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::NewFmSynth);
+			if (in.is(gesture::instrumentClip::NewFmSynth)) {
 				createNewInstrument(OutputType::SYNTH, true);
 			}
-			else if (Buttons::isShiftButtonPressed()) {
+			else if (held(route::Shift)) { // Shift + synth (new synth) is in the instrument clip view's table
 				createNewInstrument(OutputType::SYNTH);
 			}
 			else {
-				deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::ToSynth);
 				changeOutputType(OutputType::SYNTH);
 			}
 		}
 	}
 
-	else if (b == MIDI) {
+	else if (in.is(gesture::instrumentClip::ToMidi)) {
 		if (on && currentUIMode == UI_MODE_NONE) {
-			deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::ToMidi);
 			changeOutputType(OutputType::MIDI_OUT);
 		}
 	}
 
-	else if (b == CV) {
+	else if (in.is(gesture::instrumentClip::ToCv)) {
 		if (on && currentUIMode == UI_MODE_NONE) {
-			deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::ToCv);
 			changeOutputType(OutputType::CV);
 		}
 	}
 
 	else {
-		return ClipMinder::buttonAction(b, on);
+		return ClipMinder::handleButton(in);
 	}
 
 	return ActionResult::DEALT_WITH;

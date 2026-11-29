@@ -31,6 +31,9 @@
 #include "util/lookuptables/lookuptables.h"
 #include <limits>
 
+// Last: button reads go through gesture and route entries from here on
+#include "gui/combos/input_only.h"
+
 #define LEFT_COL kDisplayWidth
 #define RIGHT_COL (kDisplayWidth + 1)
 

@@ -23,6 +23,9 @@
 #include <hid/buttons.h>
 #include <stdint.h>
 
+// Last: button reads go through gesture and route entries from here on
+#include "gui/combos/input_only.h"
+
 namespace deluge::gui::ui::keyboard::layout {
 
 void KeyboardLayoutVelocityDrums::evaluatePads(PressedPad presses[kMaxNumKeyboardPadPresses]) {
@@ -102,9 +105,8 @@ void KeyboardLayoutVelocityDrums::handleHorizontalEncoder(int32_t offset, bool s
                                                           bool encoderPressed) {
 	KeyboardStateDrums& state = getState().drums;
 	bool zoom_level_changed = false;
-	if (shiftEnabled || Buttons::isButtonPressed(hid::button::X_ENC)) { // zoom control
-		deluge::gui::combos::used(shiftEnabled ? deluge::gui::combos::gesture::keyboard::DrumZoom
-		                                       : deluge::gui::combos::gesture::keyboard::DrumZoomX);
+	if (shiftEnabled // zoom control (keyboard::DrumZoom)
+	    || deluge::gui::combos::kTurnX.is(deluge::gui::combos::gesture::keyboard::DrumZoomX)) {
 		if (state.zoom_level + offset >= k_min_zoom_level && state.zoom_level + offset <= k_max_zoom_level) {
 			state.zoom_level += offset;
 			zoom_level_changed = true;

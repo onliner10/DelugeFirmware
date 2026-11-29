@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include "gui/combos/input.h"
 #include <span>
 
 #include "definitions_cxx.hpp"
@@ -45,7 +46,7 @@ public:
 	bool createNewInstrument(OutputType newOutputType, bool is_dx = false);
 	void setLedStates();
 	virtual void focusRegained();
-	virtual ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine);
+	virtual ActionResult handleButton(deluge::gui::combos::ButtonInput const& in);
 	/// Save / load button combos (see gui/combos/combo.h)
 	static std::span<const deluge::gui::combos::Shortcut> shortcuts();
 	void calculateDefaultRootNote();

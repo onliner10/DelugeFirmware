@@ -52,14 +52,17 @@
 #include <cstdio>
 #include <new>
 
+// Last: button reads go through gesture and route entries from here on
+#include "gui/combos/input_only.h"
+
 // Learn + turn Select: steps through the parts. Returns whether it took the turn.
 bool ArrangerView::partsSelectEncoder(int8_t offset) {
-	if (currentUIMode != UI_MODE_MIDI_LEARN || !Buttons::isButtonPressed(deluge::hid::button::LEARN)
+	if (currentUIMode != UI_MODE_MIDI_LEARN
+	    || !deluge::gui::combos::kTurnSelect.is(deluge::gui::combos::gesture::arranger::SelectPart)
 	    || getCurrentUI() != this || offset == 0) {
 		return false;
 	}
 	timeSelectionGesture.used = true; // Learn's release mustn't end the selection this makes
-	deluge::gui::combos::used(deluge::gui::combos::gesture::arranger::SelectPart);
 
 	ArrangerParts const& parts = currentSong->arrangerParts;
 	if (parts.size() == 0) {
@@ -134,12 +137,11 @@ void ArrangerView::selectPart(int32_t i) {
 
 // Learn + press Select: remembered, and the name editor opens once Learn is let go (it's MIDI learn mode until then)
 bool ArrangerView::partsSelectButton() {
-	if (currentUIMode != UI_MODE_MIDI_LEARN || !Buttons::isButtonPressed(deluge::hid::button::LEARN)
-	    || getCurrentUI() != this) {
+	// Learn + Select reaches here as gesture::arranger::NamePart (handleButton)
+	if (currentUIMode != UI_MODE_MIDI_LEARN || !held(deluge::gui::combos::route::Learn) || getCurrentUI() != this) {
 		return false;
 	}
 	timeSelectionGesture.used = true;
-	deluge::gui::combos::used(deluge::gui::combos::gesture::arranger::NamePart);
 	if (!timeSelectionActive) {
 		display->displayPopup(display->haveOLED() ? "Select time first (Learn + pads)" : "SEL");
 		return true;
@@ -245,8 +247,8 @@ bool ArrangerView::remapParts(TimePiece const* pieces, int32_t numPieces, bool a
 }
 
 // Learn + Song: switch arrangement versions (Shift: delete the other one). Returns whether it took the press.
-bool ArrangerView::versionSongButton() {
-	if (currentUIMode != UI_MODE_MIDI_LEARN || !Buttons::isButtonPressed(deluge::hid::button::LEARN)
+bool ArrangerView::versionSongButton(deluge::gui::combos::ButtonInput const& in) {
+	if (currentUIMode != UI_MODE_MIDI_LEARN || !in.is(deluge::gui::combos::gesture::arranger::SwitchVersion)
 	    || getCurrentUI() != this) {
 		return false;
 	}
@@ -254,8 +256,7 @@ bool ArrangerView::versionSongButton() {
 	ArrangementVersion& version = currentSong->arrangementVersion;
 	bool oled = display->haveOLED();
 
-	if (Buttons::isShiftButtonPressed()) {
-		deluge::gui::combos::used(deluge::gui::combos::gesture::arranger::DeleteVersion);
+	if (in.is(deluge::gui::combos::gesture::arranger::DeleteVersion)) {
 		if (!version.exists()) {
 			display->displayPopup(oled ? "No other version" : "NONE");
 			return true;
@@ -270,7 +271,6 @@ bool ArrangerView::versionSongButton() {
 		return true;
 	}
 
-	deluge::gui::combos::used(deluge::gui::combos::gesture::arranger::SwitchVersion);
 	if (playbackHandler.recording != RecordingMode::OFF) {
 		display->displayPopup(oled ? "Stop recording first" : "REC");
 		return true;

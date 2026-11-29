@@ -18,10 +18,11 @@
 #pragma once
 
 #include "definitions_cxx.hpp"
+#include "gui/combos/input.h"
 #include "hid/button.h"
 
 class ClipMinder {
 public:
-	ActionResult buttonAction(deluge::hid::Button b, bool on);
+	ActionResult handleButton(deluge::gui::combos::ButtonInput const& in);
 	void transitionToArrangerOrSession();
 };

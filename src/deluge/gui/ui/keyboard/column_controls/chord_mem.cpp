@@ -21,6 +21,9 @@
 #include "hid/buttons.h"
 #include "model/song/song.h"
 
+// Last: button reads go through gesture and route entries from here on
+#include "gui/combos/input_only.h"
+
 namespace deluge::gui::ui::keyboard::controls {
 
 void ChordMemColumn::renderColumn(RGB image[][kDisplayWidth + kSideBarWidth], int32_t column, KeyboardLayout* layout) {
@@ -57,7 +60,7 @@ void ChordMemColumn::handlePad(ModelStackWithTimelineCounter* modelStackWithTime
 	}
 	else {
 		activeChordMem = 0xFF;
-		if ((!chordMemNoteCount[pad.y] || Buttons::isShiftButtonPressed()) && currentNotesState.count) {
+		if ((!chordMemNoteCount[pad.y] || held(deluge::gui::combos::route::Shift)) && currentNotesState.count) {
 			deluge::gui::combos::used(deluge::gui::combos::gesture::keyboard::ChordMemory);
 			auto noteCount = currentNotesState.count;
 			for (int i = 0; i < noteCount && i < kMaxNotesChordMem; i++) {
@@ -65,7 +68,7 @@ void ChordMemColumn::handlePad(ModelStackWithTimelineCounter* modelStackWithTime
 			}
 			chordMemNoteCount[pad.y] = noteCount;
 		}
-		else if (Buttons::isShiftButtonPressed()) {
+		else if (held(deluge::gui::combos::route::Shift)) {
 			deluge::gui::combos::used(deluge::gui::combos::gesture::keyboard::ChordMemory);
 			chordMemNoteCount[pad.y] = 0;
 		}
