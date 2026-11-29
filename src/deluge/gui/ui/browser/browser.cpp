@@ -454,7 +454,13 @@ Error Browser::setFileByFullPath(OutputType outputType, char const* fullPath) {
 	// std::string temporary that was already destroyed by the time we read it.
 	char const* slashPos = strrchr(fullPath, '/');
 	if (slashPos) {
-		currentDir.set(fullPath, (int32_t)(slashPos - fullPath));
+		// Via a temporary: a failed set() would leave currentDir empty while the browser still shows the old folder
+		String newDir;
+		Error error = newDir.set(fullPath, (int32_t)(slashPos - fullPath));
+		if (error != Error::NONE) {
+			return error;
+		}
+		currentDir.set(&newDir);
 	}
 	else {
 		currentDir.clear();
@@ -1640,7 +1646,11 @@ ActionResult Browser::padAction(int32_t x, int32_t y, int32_t on) {
 				const std::string favouritePath = favouritesManager.getFavouriteFilename(x);
 				favouritesChanged();
 				if (!favouritePath.empty()) {
-					setFileByFullPath(outputTypeToLoad, favouritePath.c_str());
+					// E.g. the file has been deleted or moved since it was made a favourite
+					Error error = setFileByFullPath(outputTypeToLoad, favouritePath.c_str());
+					if (error != Error::NONE) {
+						display->displayError(error);
+					}
 				}
 				else {
 					display->displayPopup(l10n::get(l10n::String::STRING_FOR_FAVOURITES_EMPTY));
