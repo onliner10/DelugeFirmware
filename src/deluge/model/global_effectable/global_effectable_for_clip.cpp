@@ -24,6 +24,7 @@
 #include "model/action/action.h"
 #include "model/action/action_logger.h"
 #include "model/global_effectable/output_stage_gain.h"
+#include "model/settings/runtime_feature_settings.h"
 #include "processing/engines/audio_engine.h"
 #include <limits>
 #include <string.h>
@@ -144,8 +145,10 @@ GlobalEffectableForClip::GlobalEffectableForClip() {
 	// Render saturation
 	if (saturation != 0u) {
 		// The NEON block version: bit for bit what apply() on every sample gives, at a fraction of the cost
+		bool const treble = runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::SaturationTreble);
 		getSaturationSetting().applyBlock<2>(&global_effectable_audio.data()->l, 2 * global_effectable_audio.size(),
-		                                     lastSaturationTanHWorkingValue.data());
+		                                     lastSaturationTanHWorkingValue.data(),
+		                                     treble ? &saturationTrebleHistory : nullptr);
 	}
 
 	if (renderedLastTime) {

@@ -22,6 +22,7 @@
 #include "definitions.h"
 #include "definitions_cxx.hpp"
 #include "drivers/usb/usb_audio.h"
+#include "dsp/reverb/gate.h"
 #include "dsp/reverb/reverb.hpp"
 #include "dsp/timestretch/time_stretcher.h"
 #include "extern.h"
@@ -257,6 +258,7 @@ uint32_t rendersSinceSongTick = kTickRecoveryRenders + 1;
 constexpr int MIN_VOICES = 7;
 
 dsp::Reverb reverb{};
+dsp::reverb::Gate reverbGate{};
 PLACE_INTERNAL_FRUNK SideChain reverbSidechain{};
 int32_t reverbSidechainVolume;
 int32_t reverbSidechainShape;
@@ -320,6 +322,8 @@ uint16_t lastRoutineTime;
 
 alignas(CACHE_LINE_SIZE) std::array<StereoSample, SSI_TX_BUFFER_NUM_SAMPLES> renderingMemory;
 alignas(CACHE_LINE_SIZE) std::array<int32_t, 2 * SSI_TX_BUFFER_NUM_SAMPLES> reverbMemory;
+/// The reverb's output while its gate isn't fully open (see renderReverb())
+alignas(CACHE_LINE_SIZE) decltype(renderingMemory) gatedReverbMemory;
 
 StereoSample* renderingBufferOutputPos = renderingMemory.begin();
 StereoSample* renderingBufferOutputEnd = renderingMemory.begin();
@@ -1355,6 +1359,13 @@ void renderReverb(size_t numSamples) {
 		sidechainOutput = reverbSidechain.render(numSamples, reverbSidechainShapeInEffect);
 	}
 
+	// The reverb's gate listens to what goes into the reverb, before the reverb gets its hands on it
+	bool const gated = reverbGate.enabled();
+	dsp::reverb::Gate::Ramp gateRamp{.start = dsp::reverb::Gate::kOpen, .end = dsp::reverb::Gate::kOpen};
+	if (gated) {
+		gateRamp = reverbGate.advance(reverbBuffer);
+	}
+
 	int32_t reverbAmplitudeL;
 	int32_t reverbAmplitudeR;
 
@@ -1382,7 +1393,19 @@ void renderReverb(size_t numSamples) {
 
 		// Mix reverb into main render
 		reverb.setPanLevels(reverbAmplitudeL, reverbAmplitudeR);
-		reverb.process(reverbBuffer, renderingBuffer);
+		if (gateRamp.open()) {
+			reverb.process(reverbBuffer, renderingBuffer);
+		}
+		else {
+			// Closing, opening or shut: the reverb still runs, into a buffer of its own, and gets mixed in at the
+			// gate's gain
+			std::span gatedReverb{gatedReverbMemory.data(), numSamples};
+			std::ranges::fill(gatedReverb, StereoSample{});
+			reverb.process(reverbBuffer, gatedReverb);
+			if (!gateRamp.closed()) {
+				dsp::reverb::Gate::mix(gatedReverb, renderingBuffer, gateRamp);
+			}
+		}
 		logAction("Reverb complete");
 	}
 }
@@ -2037,6 +2060,10 @@ void getReverbParamsFromSong(Song* song) {
 	reverbSidechain.attack = song->reverbSidechainAttack;
 	reverbSidechain.release = song->reverbSidechainRelease;
 	reverbSidechain.syncLevel = song->reverbSidechainSync;
+	reverbGate.setThreshold(song->reverbGateThreshold);
+	reverbGate.setHold(song->reverbGateHold);
+	reverbGate.setRelease(song->reverbGateRelease);
+	reverbGate.reset();
 }
 
 bool wouldRefuseVoiceStart() {

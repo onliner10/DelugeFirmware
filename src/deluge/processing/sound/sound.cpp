@@ -2569,6 +2569,7 @@ void Sound::render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSa
 	Delay::State delayWorkingState{};
 	delayWorkingState.delayFeedbackAmount = paramFinalValues[params::GLOBAL_DELAY_FEEDBACK - params::FIRST_GLOBAL];
 	delayWorkingState.safeFeedback = runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::SafeDelayFeedback);
+	saturationTreble_ = runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::SaturationTreble);
 	if (delayWorkingState.safeFeedback) {
 		delayWorkingState.delayFeedbackAmount =
 		    deluge::dsp::delay_feedback::shape(delayWorkingState.delayFeedbackAmount);
@@ -2684,14 +2685,16 @@ void Sound::render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSa
 			if (voice_rendered_in_stereo) {
 				sharedFilterSet_->renderLongStereo(sound_memory, sound_memory + (sound_stereo.size() << 1));
 				if (saturation != 0 && !saturationPreFilter) {
-					saturateBlock<2>(sound_memory, sound_stereo.size() << 1, sharedSaturationState_.data());
+					saturateBlock<2>(sound_memory, sound_stereo.size() << 1, sharedSaturationState_.data(),
+					                 sharedSaturationTreble_);
 				}
 			}
 			else {
 				sharedFilterSet_->renderLong(sound_mono.data(), sound_mono.data() + sound_mono.size(),
 				                             static_cast<int32_t>(sound_mono.size()));
 				if (saturation != 0 && !saturationPreFilter) {
-					saturateBlock<1>(sound_mono.data(), sound_mono.size(), sharedSaturationState_.data());
+					saturateBlock<1>(sound_mono.data(), sound_mono.size(), sharedSaturationState_.data(),
+					                 sharedSaturationTreble_);
 				}
 			}
 		}
@@ -2733,6 +2736,7 @@ void Sound::render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSa
 			sharedFilterSet_->reset();
 			sharedFilterGain_ = 0;
 			sharedSaturationState_ = {};
+			sharedSaturationTreble_ = {};
 		}
 		if (!delayWorkingState.doDelay) {
 			reassessRenderSkippingStatus(modelStackWithSoundFlags);

@@ -208,14 +208,31 @@ void Action::recordParamChangeIfNotAlreadySnapshotted(ModelStackWithAutoParam co
 	recordParamChangeDefinitely(modelStack, stealData);
 }
 
+// Out of RAM to record something an edit changes: the edit still happens, so undoing this Action (or anything before
+// it) would leave the song half reverted. Invalidate the history instead, as the fork does elsewhere ("Undo history
+// lost: low memory"). Marks Actions stale rather than deleting them, so callers can keep adding to this one
+static void undoRecordLost() {
+	actionLogger.invalidateLogs(UndoBarrier::LOW_MEMORY);
+}
+
 void Action::recordParamChangeDefinitely(ModelStackWithAutoParam const* modelStack, bool stealData) {
 
 	void* consMemory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceParamChange));
-
-	if (consMemory) {
-		ConsequenceParamChange* newCons = new (consMemory) ConsequenceParamChange(modelStack, stealData);
-		addConsequence(newCons);
+	if (!consMemory) {
+		undoRecordLost();
+		return;
 	}
+
+	ConsequenceParamChange* newCons = new (consMemory) ConsequenceParamChange(modelStack, stealData);
+
+	// A copy that ran out of RAM comes back empty, and undoing to it would wipe the param's automation
+	if (!stealData && newCons->state.nodes.getNumElements() != modelStack->autoParam->nodes.getNumElements()) {
+		newCons->~ConsequenceParamChange();
+		delugeDealloc(consMemory);
+		undoRecordLost();
+		return;
+	}
+	addConsequence(newCons);
 }
 
 bool Action::containsConsequenceNoteArrayChange(InstrumentClip* clip, int32_t noteRowId, bool moveToFrontIfFound) {
@@ -278,23 +295,26 @@ void Action::recordNoteExistenceChange(InstrumentClip* clip, int32_t noteRowId, 
 	}
 
 	void* consMemory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceNoteExistence));
-
-	if (consMemory) {
-		ConsequenceNoteExistence* newConsequence =
-		    new (consMemory) ConsequenceNoteExistence(clip, noteRowId, note, type);
-		addConsequence(newConsequence);
+	if (!consMemory) {
+		undoRecordLost();
+		return;
 	}
+
+	ConsequenceNoteExistence* newConsequence = new (consMemory) ConsequenceNoteExistence(clip, noteRowId, note, type);
+	addConsequence(newConsequence);
 }
 
 void Action::recordClipInstanceExistenceChange(Output* output, ClipInstance* clipInstance, ExistenceChangeType type) {
 
 	void* consMemory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceClipInstanceExistence));
-
-	if (consMemory) {
-		ConsequenceClipInstanceExistence* newConsequence =
-		    new (consMemory) ConsequenceClipInstanceExistence(output, clipInstance, type);
-		addConsequence(newConsequence);
+	if (!consMemory) {
+		undoRecordLost();
+		return;
 	}
+
+	ConsequenceClipInstanceExistence* newConsequence =
+	    new (consMemory) ConsequenceClipInstanceExistence(output, clipInstance, type);
+	addConsequence(newConsequence);
 }
 
 void Action::recordClipLengthChange(Clip* clip, int32_t oldLength) {
@@ -310,16 +330,19 @@ void Action::recordClipLengthChange(Clip* clip, int32_t oldLength) {
 	}
 
 	void* consMemory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceClipLength));
-
-	if (consMemory) {
-		ConsequenceClipLength* consequenceClipLength = new (consMemory) ConsequenceClipLength(clip, oldLength);
-		addConsequence(consequenceClipLength);
+	if (!consMemory) {
+		undoRecordLost();
+		return;
 	}
+
+	ConsequenceClipLength* consequenceClipLength = new (consMemory) ConsequenceClipLength(clip, oldLength);
+	addConsequence(consequenceClipLength);
 }
 
 bool Action::recordClipExistenceChange(Song* song, ClipArray* clipArray, Clip* clip, ExistenceChangeType type) {
 	void* consMemory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceClipExistence));
 	if (!consMemory) {
+		undoRecordLost(); // Several callers ignore the result and go on recording the rest of the edit
 		return false;
 	}
 
@@ -344,10 +367,13 @@ bool Action::recordClipExistenceChange(Song* song, ClipArray* clipArray, Clip* c
 void Action::recordAudioClipSampleChange(AudioClip* clip) {
 	// for some unknown reason this doesn't work on live looping?
 	void* consMemory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceAudioClipSetSample));
-	if (consMemory) {
-		ConsequenceAudioClipSetSample* cons = new (consMemory) ConsequenceAudioClipSetSample(clip);
-		addConsequence(cons);
+	if (!consMemory) {
+		undoRecordLost();
+		return;
 	}
+
+	ConsequenceAudioClipSetSample* cons = new (consMemory) ConsequenceAudioClipSetSample(clip);
+	addConsequence(cons);
 }
 
 void Action::updateYScrollClipViewAfter(InstrumentClip* clip) {

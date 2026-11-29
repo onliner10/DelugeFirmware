@@ -1297,10 +1297,15 @@ void AutomationEditorLayoutModControllable::handleAutomationMultiPadPress(
 			// set value for pads in between
 			int32_t newValue =
 			    modelStackWithParam->paramCollection->knobPosToParamValue(newKnobPos, modelStackWithParam);
-			modelStackWithParam->autoParam->setValuePossiblyForRegion(newValue, modelStackWithParam, squareStart,
-			                                                          squareWidth);
-			modelStackWithParam->autoParam->setValuePossiblyForRegion(newValue, modelStackWithParam, squareStart,
-			                                                          squareWidth);
+			// The first and last pads' own node is already set, so their width minus that node can be nothing (or, as
+			// squareWidth is unsigned, wrap) when a square is one node wide - zoomed right in, or the last part-square
+			// of the clip. A region of length <= 0 froze alpha builds with E427
+			if (static_cast<int32_t>(squareWidth) > 0) {
+				modelStackWithParam->autoParam->setValuePossiblyForRegion(newValue, modelStackWithParam, squareStart,
+				                                                          squareWidth);
+				modelStackWithParam->autoParam->setValuePossiblyForRegion(newValue, modelStackWithParam, squareStart,
+				                                                          squareWidth);
+			}
 
 			if (!getOnArrangerView()) {
 				modelStackWithParam->getTimelineCounter()->instrumentBeenEdited();
