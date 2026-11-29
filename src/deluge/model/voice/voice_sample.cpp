@@ -511,8 +511,8 @@ bool VoiceSample::weShouldBeTimeStretchingNow(Sample* sample, SamplePlaybackGuid
 		                     && (playSample - timeStretcher->percCacheFillStartPos) * playDirection >= 0
 		                     && (timeStretcher->percCacheFillEndPos - endPos) * playDirection >= 0;
 		if (!alreadyFilled) {
-			// Out of RAM, the fill just stops short: percCacheFillEndPos isn't advanced, so it's retried next render,
-			// and the time stretcher finds hops without perc data where there's none
+			// Out of RAM, the fill just stops short: percCacheFillEndPos records only how far it got, so the rest is
+			// retried next render, and the time stretcher finds hops without perc data where there's none
 			(void)sample->fillPercCache(timeStretcher, playSample, endPos + numSamples * 4 * playDirection,
 			                            playDirection, maxNumSamplesToProcess, priorityRating);
 			timeStretcher->percCacheFillStartPos = playSample;

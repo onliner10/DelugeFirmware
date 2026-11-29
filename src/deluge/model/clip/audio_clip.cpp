@@ -254,7 +254,7 @@ void AudioClip::finishLinearRecording(ModelStackWithTimelineCounter* modelStack,
 
 	recorder = nullptr;
 
-	// The name is only for display; out of RAM it's left empty, as for an unnamed clip
+	// Out of RAM the name is left empty, which is just the normal state of an unnamed clip
 	(void)name.set(sampleHolder.filePath.get());
 }
 
@@ -1324,8 +1324,8 @@ void AudioClip::loadSample(bool mayActuallyReadFile) {
 
 	// if we have an audio clip name, don't replace it with the sample file path
 	if (name.isEmpty()) {
-		// we don't have an audio clip name, so set the sample file path. It's only for display, so out of RAM it just
-		// stays empty
+		// we don't have an audio clip name, so set the sample file path. Out of RAM it stays empty, which is just the
+		// normal state of an unnamed clip
 		(void)name.set(sampleHolder.filePath.get());
 	}
 
