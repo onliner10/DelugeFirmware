@@ -1363,6 +1363,10 @@
     "STRING_FOR_GESTURE_CUT_OUT_SELECTED_TIME": "Cut out selected time",
     "STRING_FOR_GESTURE_INSERT_GAP_CUT_SELECTION": "Insert gap / cut selection",
     "STRING_FOR_GESTURE_CLEAR_SELECTED_TIME": "Clear selected time",
+    "STRING_FOR_GESTURE_MOVE_SELECTED_TIME": "Move selected time",
+    "STRING_FOR_GESTURE_COPY_SELECTED_TIME": "Copy selected time",
+    "STRING_FOR_GESTURE_LOOP_SELECTED_TIME": "Loop selected time",
+    "STRING_FOR_GESTURE_OPEN_CLIP_IN_LOOP": "Open clip, keep looping",
     "STRING_FOR_COMMAND_SEARCH_HINT": "type to search",
     "STRING_FOR_COMMAND_SEARCH_NO_MATCH": "No match"
   }

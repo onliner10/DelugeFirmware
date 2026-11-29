@@ -125,6 +125,13 @@ void Arrangement::doTickForward(int32_t posIncrement) {
 		return;
 	}
 
+	// Looping the arranger's time selection: back to its start, and carry on from there as if playback had just
+	// started there (a 0-length first tick)
+	if (isLooping() && lastProcessedPos >= loopEnd) {
+		wrapLoop();
+		posIncrement = 0;
+	}
+
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, currentSong);
 
@@ -327,6 +334,12 @@ justDoArp:
 	if (anyChangeToSessionClipsPlaying) {
 		// use root UI in case this is called from performance view
 		sessionView.requestRendering(getRootUI(), 0, 0xFFFFFFFF);
+	}
+
+	// A loop comes back at its end, even if nothing's left to play before it
+	if (isLooping() && loopEnd > lastProcessedPos) {
+		playbackHandler.swungTicksTilNextEvent =
+		    std::min(playbackHandler.swungTicksTilNextEvent, loopEnd - lastProcessedPos);
 	}
 
 	// If nothing further in the arrangement, we usually just stop playing
@@ -708,4 +721,46 @@ void Arrangement::endAnyLinearRecording() {
 	arrangerView.mustRedrawTickSquares = true; // Tick square shouldn't be red anymore
 
 	uiNeedsRendering(&arrangerView, 0xFFFFFFFF, 0);
+}
+
+bool Arrangement::hasLoop() const {
+	return loopSong != nullptr && loopSong == currentSong && loopEnd > loopStart;
+}
+
+void Arrangement::setLoop(int32_t start, int32_t end) {
+	loopStart = start;
+	loopEnd = end;
+	loopSong = currentSong;
+}
+
+bool Arrangement::isLooping() const {
+	return hasLoop() && !isPreviewing() && playbackHandler.isInternalClockActive()
+	       && playbackHandler.recording == RecordingMode::OFF;
+}
+
+int32_t Arrangement::clampToLoop(int32_t pos) const {
+	if (hasLoop() && !isPreviewing() && playbackHandler.recording == RecordingMode::OFF
+	    && (pos < loopStart || pos >= loopEnd)) {
+		return loopStart;
+	}
+	return pos;
+}
+
+// Whatever is still sounding at the loop's end stops there, as if its instance ended, and playback picks up at the
+// loop's start the way it would if started there
+void Arrangement::wrapLoop() {
+	for (Output* output = currentSong->firstOutput; output; output = output->next) {
+		if (!currentSong->isOutputActiveInArrangement(output)) {
+			continue;
+		}
+		int32_t i = output->clipInstances.search(loopEnd, LESS);
+		ClipInstance* clipInstance = output->clipInstances.getElement(i);
+		if (clipInstance && clipInstance->clip && clipInstance->pos + clipInstance->length >= loopEnd) {
+			clipInstance->clip->expectNoFurtherTicks(currentSong);
+			clipInstance->clip->activeIfNoSolo = false;
+		}
+	}
+	resetPlayPos(loopStart);
+	// use root UI in case this is called from performance view
+	sessionView.requestRendering(getRootUI(), 0, 0xFFFFFFFF);
 }

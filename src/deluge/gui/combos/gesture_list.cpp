@@ -441,6 +441,10 @@ PLACE_SDRAM_RODATA constexpr Gesture CutTime{.hold = gbtn::SHIFT, .input = gbtn:
 PLACE_SDRAM_RODATA constexpr Gesture SelectionTime{.hold = gbtn::SHIFT, .input = gbtn::X_ENC, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_INSERT_GAP_CUT_SELECTION, .applies = applies_timeselection, .keywords = "insert silence empty bars space delete"};
 PLACE_SDRAM_RODATA constexpr Gesture ClearTime{.hold = gbtn::X_ENC, .input = gbtn::BACK, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_CLEAR_SELECTED_TIME, .applies = applies_timeselection, .keywords = "delete erase hole"};
 PLACE_SDRAM_RODATA constexpr Gesture EndTimeSelection{.input = gbtn::LEARN, .action = Action::TAP, .name = l10n::String::STRING_FOR_GESTURE_END_SELECTION, .applies = applies_timeselection, .keywords = "deselect range"};
+PLACE_SDRAM_RODATA constexpr Gesture MoveTime{.hold = pad::CLIP, .input = pad::GRID, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_MOVE_SELECTED_TIME, .applies = applies_timeselection, .keywords = "selection drag rearrange reorder part section"};
+PLACE_SDRAM_RODATA constexpr Gesture CopyTime{.hold = pad::CLIP, .hold2 = gbtn::SHIFT, .input = pad::GRID, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_COPY_SELECTED_TIME, .applies = applies_timeselection, .keywords = "selection duplicate repeat part section"};
+PLACE_SDRAM_RODATA constexpr Gesture LoopTime{.hold = pad::CLIP, .input = gbtn::PLAY, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_LOOP_SELECTED_TIME, .applies = applies_timeselection, .keywords = "selection cycle repeat playback focus"};
+PLACE_SDRAM_RODATA constexpr Gesture OpenClipInLoop{.input = pad::CLIP, .action = Action::TAP, .name = l10n::String::STRING_FOR_GESTURE_OPEN_CLIP_IN_LOOP, .applies = applies_timeselection, .keywords = "enter edit focus selection loop"};
 } // namespace arranger
 // clang-format on
 
@@ -700,6 +704,10 @@ constexpr Gesture const* kAll[] = {
     &arranger::SelectionTime,
     &arranger::ClearTime,
     &arranger::EndTimeSelection,
+    &arranger::MoveTime,
+    &arranger::CopyTime,
+    &arranger::LoopTime,
+    &arranger::OpenClipInLoop,
 };
 static_assert(isValidGestureTable(kAll));
 

@@ -128,6 +128,10 @@ PLACE_SDRAM_RODATA constexpr deluge::gui::combos::Gesture const* kGestures[] = {
     &deluge::gui::combos::gesture::arranger::SelectionTime,
     &deluge::gui::combos::gesture::arranger::ClearTime,
     &deluge::gui::combos::gesture::arranger::EndTimeSelection,
+    &deluge::gui::combos::gesture::arranger::MoveTime,
+    &deluge::gui::combos::gesture::arranger::CopyTime,
+    &deluge::gui::combos::gesture::arranger::LoopTime,
+    &deluge::gui::combos::gesture::arranger::OpenClipInLoop,
 };
 } // namespace
 
@@ -334,6 +338,16 @@ ActionResult ArrangerView::buttonAction(deluge::hid::Button b, bool on, bool inC
 			indicator_leds::setLedState(IndicatorLED::LEARN, true);
 		}
 		return result;
+	}
+
+	// Play while holding a pad in the selection loops it
+	if (b == PLAY && on && timeSelectionGrab.held) {
+		if (inCardRoutine) {
+			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+		}
+		if (timeSelectionPlayButton()) {
+			return ActionResult::DEALT_WITH;
+		}
 	}
 
 	// Shift + Save/Delete cuts the selected time out
@@ -686,8 +700,13 @@ void ArrangerView::clearArrangement() {
 
 bool ArrangerView::opened() {
 	automationView.onArrangerView = false;
-	timeSelectionActive = false;
+	// A selection (and its loop) stays while a clip is visited, so a looped part can be worked on in context
+	if (timeSelectionSong != currentSong) {
+		timeSelectionActive = false;
+		arrangement.clearLoop();
+	}
 	timeSelectionGesture.hasAnchor = false;
+	timeSelectionGrab.held = false;
 
 	mustRedrawTickSquares = true;
 
