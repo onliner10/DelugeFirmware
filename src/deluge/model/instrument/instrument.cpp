@@ -163,8 +163,12 @@ Clip* Instrument::createNewClipForArrangementRecording(ModelStack* modelStack) {
 	}
 	else if (type == OutputType::CV) {
 		if (getActiveClip()) {
-			newParamManager.cloneParamCollectionsFrom(&getActiveClip()->paramManager, false,
-			                                          true); // Because we want the bend ranges
+			Error error = newParamManager.cloneParamCollectionsFrom(&getActiveClip()->paramManager, false,
+			                                                        true); // Because we want the bend ranges
+			if (error != Error::NONE) {
+				delugeDealloc(clipMemory); // As for synths and kits, rather than record with the wrong bend ranges
+				return nullptr;
+			}
 		}
 	}
 
