@@ -1906,7 +1906,12 @@ ramError:
 		if (!strcmp(tagName, "attributes")) {
 			while (*(tagName = reader.readNextTagOrAttributeName())) {
 				if (!strcmp(tagName, "patternVersion")) {
-					reader.readTagOrAttributeValueString(&patternVersion);
+					Error versionError = reader.readTagOrAttributeValueString(&patternVersion);
+					if (versionError != Error::NONE) {
+						// Say what really went wrong, rather than call the file the wrong version
+						display->displayError(versionError);
+						return versionError;
+					}
 					if (!patternVersion.equals(PATTERN_FILE_VERSION)) {
 						display->displayError(Error::INVALID_PATTERN_VERSION);
 						return Error::INVALID_PATTERN_VERSION;
@@ -6240,12 +6245,14 @@ void InstrumentClipView::enterDrumCreator(ModelStackWithNoteRow* modelStack, boo
 		prefix = "U";
 	}
 
-	soundName.set(prefix);
+	Error error = soundName.set(prefix);
 
 	// safe since we can't get here without being in a kit
 	Kit* kit = getCurrentKit();
 
-	Error error = kit->makeDrumNameUnique(&soundName, 1);
+	if (error == Error::NONE) {
+		error = kit->makeDrumNameUnique(&soundName, 1);
+	}
 	if (error != Error::NONE) {
 doDisplayError:
 		display->displayError(error);
@@ -7726,7 +7733,8 @@ void InstrumentClipView::commandQuantizeNotes(int8_t offset, NudgeMode nudgeMode
 			action = nullptr;
 		}
 
-		thisNoteRow->quantize(modelStackWithNoteRow, squareSize, quantizeAmount);
+		// Always returns Error::NONE: it only moves, trims and deletes the existing notes, never allocates
+		(void)thisNoteRow->quantize(modelStackWithNoteRow, squareSize, quantizeAmount);
 	}
 
 	// root UI in case called from automation note editor
