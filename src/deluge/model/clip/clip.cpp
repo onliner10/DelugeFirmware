@@ -1032,9 +1032,9 @@ trimFoundParamManager:
 			}
 
 			// Ok, still here, let's do that cloning
-			paramManager.cloneParamCollectionsFrom(&favourClipForCloningParamManager->paramManager, false, true);
-			// That might not work if there was insufficient RAM - very unlikely - but we'll still try the other options
-			// below
+			(void)paramManager.cloneParamCollectionsFrom(&favourClipForCloningParamManager->paramManager, false, true);
+			// That might not work if there was insufficient RAM - very unlikely - but a failed clone leaves us with no
+			// main collections, so the check below goes on to try the other options
 		}
 
 		// If there wasn't one...
@@ -1214,7 +1214,8 @@ bool Clip::possiblyCloneForArrangementRecording(ModelStackWithTimelineCounter* m
 			}
 
 			// Add to Song
-			modelStack->song->arrangementOnlyClips.insertClipAtIndex(newClip, 0); // Can't fail
+			// Can't fail - space reserved by ensureEnoughSpaceAllocated(1) above
+			(void)modelStack->song->arrangementOnlyClips.insertClipAtIndex(newClip, 0);
 
 			expectNoFurtherTicks(modelStack->song, false); // Don't sound
 

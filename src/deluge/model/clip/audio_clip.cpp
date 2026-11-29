@@ -254,7 +254,8 @@ void AudioClip::finishLinearRecording(ModelStackWithTimelineCounter* modelStack,
 
 	recorder = nullptr;
 
-	name.set(sampleHolder.filePath.get());
+	// The name is only for display; out of RAM it's left empty, as for an unnamed clip
+	(void)name.set(sampleHolder.filePath.get());
 }
 
 Clip* AudioClip::cloneAsNewOverdub(ModelStackWithTimelineCounter* modelStackOldClip, OverDubType newOverdubNature) {
@@ -973,7 +974,8 @@ void AudioClip::posReachedEnd(ModelStackWithTimelineCounter* modelStack) {
 
 		newClip->section = 255;
 
-		modelStack->song->arrangementOnlyClips.insertClipAtIndex(newClip, 0); // Can't fail - checked above
+		// Can't fail - space reserved by ensureEnoughSpaceAllocated(1) above
+		(void)modelStack->song->arrangementOnlyClips.insertClipAtIndex(newClip, 0);
 
 		clipInstanceI++;
 
@@ -1322,8 +1324,9 @@ void AudioClip::loadSample(bool mayActuallyReadFile) {
 
 	// if we have an audio clip name, don't replace it with the sample file path
 	if (name.isEmpty()) {
-		// we don't have an audio clip name, so set the sample file path
-		name.set(sampleHolder.filePath.get());
+		// we don't have an audio clip name, so set the sample file path. It's only for display, so out of RAM it just
+		// stays empty
+		(void)name.set(sampleHolder.filePath.get());
 	}
 
 	if (error != Error::NONE) {
@@ -1445,7 +1448,7 @@ void AudioClip::clearSample(Action* action) {
 
 	sampleHolder.filePath.clear();
 	sampleHolder.setAudioFile(nullptr);
-	name.set("");
+	(void)name.set(""); // Zero length just clears, which never allocates or fails
 
 	// Now that the clip is empty, deactivate it so a looper doesn't sit active-but-empty (which never re-arms
 	// to record, since Song::getClipWithOutputAboutToBeginLinearRecording requires the clip to be inactive). A
