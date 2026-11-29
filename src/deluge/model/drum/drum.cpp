@@ -56,7 +56,11 @@ void Drum::writeMIDICommandsToFile(Serializer& writer) {
 
 bool Drum::readDrumTagFromFile(Deserializer& reader, char const* tagName) {
 	if (!strcmp(tagName, "name")) {
-		reader.readTagOrAttributeValueString(drumName);
+		// Only RAM errors: an odd-shaped tag has always just left the name as it was. A kit saved with a lost drum name
+		// would lose it for good, so fail the load instead
+		if (reader.readTagOrAttributeValueString(drumName) == Error::INSUFFICIENT_RAM) {
+			reader.noteError(Error::INSUFFICIENT_RAM);
+		}
 		reader.exitTag("name");
 	}
 	else if (!strcmp(tagName, "midiMuteCommand")) {

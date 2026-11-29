@@ -48,7 +48,8 @@ void MemoryRegion::setup(void* emptySpacesMemory, int32_t emptySpacesMemorySize,
 	*(uint32_t*)(regionEnd - 8) = SPACE_HEADER_EMPTY | memorySizeWithoutHeaders;
 	*(uint32_t*)(regionEnd - 4) = SPACE_HEADER_ALLOCATED;
 
-	emptySpaces.insertAtIndex(0);
+	// Can't fail: emptySpaces was just given its static memory, with room for at least 256 records
+	(void)emptySpaces.insertAtIndex(0);
 	EmptySpaceRecord* firstRecord = (EmptySpaceRecord*)emptySpaces.getElementAddress(0);
 	firstRecord->length = memorySizeWithoutHeaders;
 	firstRecord->address = regionBegin + 8;

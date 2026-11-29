@@ -58,7 +58,7 @@ doReturnFalse:
 		return false;
 	}
 
-	enteredText.set(soundDrumToSave->drumName);
+	(void)enteredText.set(soundDrumToSave->drumName); // On failure the name just starts empty, for the user to type
 	enteredTextEditPos = enteredText.getLength();
 	currentFolderIsEmpty = false;
 
@@ -67,7 +67,12 @@ doReturnFalse:
 	currentDir.set(&soundDrumToSave->path);
 	if (currentDir.isEmpty()) { // Would this even be able to happen?
 tryDefaultDir:
-		currentDir.set(defaultDir);
+		// Left empty, the browser would open (and save in) the card's root folder instead
+		Error dirError = currentDir.set(defaultDir);
+		if (dirError != Error::NONE) {
+			display->displayError(dirError);
+			goto doReturnFalse;
+		}
 	}
 
 	if (display->haveOLED()) {

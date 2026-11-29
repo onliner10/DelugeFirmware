@@ -264,6 +264,7 @@ void VelocityFold::adjustHeldVelocity(InstrumentClip* clip, int32_t offset) {
 		return;
 	}
 	int32_t displayVelocity = 0;
+	Error editError = Error::NONE; // If any notes couldn't be changed for lack of RAM
 	for (auto& press : padPresses) {
 		if (!press.isActive) {
 			continue;
@@ -271,14 +272,20 @@ void VelocityFold::adjustHeldVelocity(InstrumentClip* clip, int32_t offset) {
 		forEachNoteRowReaching(clip, press.startPos, [&](ModelStackWithNoteRow* modelStackWithNoteRow) {
 			NoteRow* noteRow = modelStackWithNoteRow->getNoteRow();
 			forNotesInRange(noteRow, press.startPos, press.endPos, [&](Note* note) {
-				noteRow->changeNotesAcrossAllScreens(note->pos, modelStackWithNoteRow, action,
-				                                     CORRESPONDING_NOTES_ADJUST_VELOCITY, offset);
+				Error error = noteRow->changeNotesAcrossAllScreens(note->pos, modelStackWithNoteRow, action,
+				                                                   CORRESPONDING_NOTES_ADJUST_VELOCITY, offset);
+				if (error != Error::NONE) {
+					editError = error;
+				}
 				displayVelocity = std::max<int32_t>(displayVelocity, note->getVelocity());
 			});
 		});
 	}
 	uiNeedsRendering(getAutomationView(), 0xFFFFFFFF, 0);
-	if (displayVelocity) {
+	if (editError != Error::NONE) {
+		display->displayError(editError);
+	}
+	else if (displayVelocity) {
 		renderDisplay(displayVelocity);
 	}
 }

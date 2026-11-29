@@ -103,7 +103,10 @@ doReturnFalse:
 	}
 
 tryDefaultDir:
-	currentDir.set(defaultDir.c_str());
+	error = currentDir.set(defaultDir.c_str());
+	if (error != Error::NONE) {
+		goto gotError;
+	}
 
 	fileIcon = deluge::hid::display::OLED::midiIcon;
 	fileIconPt2 = deluge::hid::display::OLED::midiIconPt2;

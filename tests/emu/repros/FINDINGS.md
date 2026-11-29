@@ -138,3 +138,25 @@ passes.
   the emulator runs slower than the hardware. Timing and audio findings need
   hardware confirmation. The ~0.25 s window in bug 1 will also differ on
   hardware.
+
+---
+
+## Status, 2026-11-29 (fork branch fix/crash-hunt)
+
+All four findings are fixed; their recordings are marked `"open": false`.
+
+- **E369 / E410 on SAVE during the zoom (finding 1):** fixed earlier on next (no clip delete with SAVE during the
+  explode animation).
+- **E410 / E411 during a song swap (finding 2):** two causes, both fixed. The view kept a pointer to the active kit
+  row's ParamManager, which lives inside the clip's NoteRow array and moves when that array is reallocated; the knob,
+  mod-button and knob-level handlers now re-derive it from the clip before each use. And `LoadSongUI::performLoad`
+  waited only for `currentUIMode` to change, so input that reset it let the old song be deleted while still playing;
+  it now waits for the swap itself. Replaying both recordings 8 times: base 2 freezes, fixed 0.
+- **E411, sound editor (finding 3):** `setupKitGlobalFXMenu` could be left set after Affect Entire was turned off, so
+  the sound menu used the kit's params with the drum menu. Minimized to `e411_kit_menu_after_affect_entire.json`
+  (6 gestures, base 3/3 E411, fixed 0/3).
+- **RN01 (finding 4):** "Rename drum" isn't offered when the kit has no selected drum.
+
+Fault-injection fuzzing (`-DDELUGE_OOM_INJECT=N`, see CMakeLists.txt) found and fixed further freezes: C++
+exceptions never worked (unsorted `.ARM.exidx`), and out-of-RAM throws or ignored errors in audition, menus,
+favourites, Sound construction, song swap, kit rows and clip output changes. See the branch's commit log.

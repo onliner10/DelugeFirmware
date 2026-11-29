@@ -341,7 +341,8 @@ void init() {
 	deluge::dsp::generateSaturationTables();
 
 	paramManagerForSamplePreview = new ((void*)paramManagerForSamplePreviewMemory) ParamManagerForTimeline();
-	paramManagerForSamplePreview->setupWithPatching(); // Shouldn't be an error at init time...
+	// Can't fail: this runs once at boot, before anything else has filled the allocator
+	(void)paramManagerForSamplePreview->setupWithPatching();
 	Sound::initParams(paramManagerForSamplePreview);
 	sampleForPreview = new ((void*)sampleForPreviewMemory) SoundDrum();
 	sampleForPreview->setupAsSample(paramManagerForSamplePreview);

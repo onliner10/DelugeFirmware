@@ -803,10 +803,14 @@ void PatchCableSet::processCurrentPos(ModelStackWithParamCollection* modelStack,
 	}
 }
 
-void PatchCableSet::beenCloned(bool copyAutomation, int32_t reverseDirectionWithLength) {
+Error PatchCableSet::beenCloned(bool copyAutomation, int32_t reverseDirectionWithLength) {
+	Error firstError = Error::NONE;
 	int32_t c;
 	for (c = 0; c < numUsablePatchCables; c++) {
-		patchCables[c].param.beenCloned(copyAutomation, reverseDirectionWithLength);
+		Error error = patchCables[c].param.beenCloned(copyAutomation, reverseDirectionWithLength);
+		if (firstError == Error::NONE) {
+			firstError = error;
+		}
 	}
 
 	// This initialization avoids a rare crash! (Ok that comment was from ages ago; not sure about now.)
@@ -860,8 +864,10 @@ void PatchCableSet::beenCloned(bool copyAutomation, int32_t reverseDirectionWith
 	}
 
 done:
+	// (Destinations that couldn't be copied are left null: they're a cache, rebuilt by setupPatching())
 	destinations[GLOBALITY_LOCAL] = newDestinations[GLOBALITY_LOCAL];
 	destinations[GLOBALITY_GLOBAL] = newDestinations[GLOBALITY_GLOBAL];
+	return firstError;
 }
 
 void PatchCableSet::readPatchCablesFromFile(Deserializer& reader, int32_t readAutomationUpToPos) {
@@ -897,7 +903,9 @@ void PatchCableSet::readPatchCablesFromFile(Deserializer& reader, int32_t readAu
 					    params::Kind::UNPATCHED_SOUND, reader.readTagOrAttributeValue(), true));
 				}
 				else if (!strcmp(tagName, "amount")) {
-					tempParam.readFromFile(reader, readAutomationUpToPos);
+					if (tempParam.readFromFile(reader, readAutomationUpToPos) == Error::INSUFFICIENT_RAM) {
+						reader.noteError(Error::INSUFFICIENT_RAM); // Its automation got cut short
+					}
 				}
 				else if (!strcmp(tagName, "rangeAdjustable")) { // Files before V3.2 had this
 					rangeAdjustable = reader.readTagOrAttributeValueInt();
@@ -919,7 +927,10 @@ void PatchCableSet::readPatchCablesFromFile(Deserializer& reader, int32_t readAu
 									rangeSource = stringToSource(reader.readTagOrAttributeValue());
 								}
 								else if (!strcmp(tagName, "amount")) {
-									tempRangeParam.readFromFile(reader, readAutomationUpToPos);
+									if (tempRangeParam.readFromFile(reader, readAutomationUpToPos)
+									    == Error::INSUFFICIENT_RAM) {
+										reader.noteError(Error::INSUFFICIENT_RAM); // Its automation got cut short
+									}
 								}
 								else if (!strcmp(tagName, "polarity")) {
 									rangePolarity = stringToPolarity(reader.readTagOrAttributeValue());

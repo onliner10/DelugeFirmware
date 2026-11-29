@@ -21,8 +21,6 @@ list(REMOVE_DUPLICATES deluge_gui_SOURCES)
 set_property(SOURCE ${deluge_gui_SOURCES} TARGET_DIRECTORY deluge
     APPEND PROPERTY COMPILE_OPTIONS -fno-lto)
 
-include(${PROJECT_SOURCE_DIR}/scripts/cmake/ignored_error_baseline.cmake)
-
 add_dependencies(deluge deluge_strings deluge_version)
 
 # Filter out DSP sources as those are built as part of the deluge_dsp library

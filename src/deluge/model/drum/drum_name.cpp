@@ -21,7 +21,9 @@
 
 DrumName::DrumName(std::string_view newName) {
 	next = nullptr;
-	name.set(newName);
+	// Out of RAM the name is left empty. When Kits are swapped it can then only match a Drum with no name, which is a
+	// Drum that would otherwise be among those left over and handed to unmatched NoteRows anyway
+	(void)name.set(newName);
 }
 
 DrumName::~DrumName() {

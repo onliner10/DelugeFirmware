@@ -1012,7 +1012,11 @@ void OLED::setupSideScroller(int32_t index, std::string_view text, int32_t start
 		return;
 	}
 
-	scroller->string_.set(text.data(), static_cast<int32_t>(text.size()));
+	if (scroller->string_.set(text.data(), static_cast<int32_t>(text.size())) != Error::NONE) {
+		// No RAM for the copy, which also cleared string_: don't scroll (text may have pointed into string_)
+		scroller->text = nullptr;
+		return;
+	}
 	scroller->text = scroller->string_.get();
 	scroller->pos = 0;
 	scroller->startX = startX;

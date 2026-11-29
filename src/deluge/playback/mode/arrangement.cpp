@@ -565,7 +565,8 @@ Error Arrangement::doUniqueCloneOnClipInstance(ClipInstance* clipInstance, int32
 	}
 
 	// Add to Song
-	currentSong->arrangementOnlyClips.insertClipAtIndex(newClip, 0);
+	// Can't fail: ensureEnoughSpaceAllocated(1) above reserved the space, and cloning doesn't add to the array
+	(void)currentSong->arrangementOnlyClips.insertClipAtIndex(newClip, 0);
 
 	rowEdited(oldClip->output, clipInstance->pos, clipInstance->pos + clipInstance->length, clipInstance->clip,
 	          nullptr);

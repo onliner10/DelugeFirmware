@@ -347,6 +347,9 @@ Error StorageManager::loadInstrumentFromFile(Song* song, InstrumentClip* clip, O
 	}
 
 	error = newInstrument->readFromFile(smDeserializer, song, clip, 0);
+	if (error == Error::NONE) {
+		error = activeDeserializer->takeStickyError(); // Automation cut short for lack of RAM
+	}
 
 	FRESULT fileSuccess = activeDeserializer->closeWriter();
 
@@ -413,7 +416,9 @@ paramManagersMissing:
 	newInstrument->name.set(name);
 	newInstrument->dirPath.set(dirPath);
 	newInstrument->mightExistOnCard = true;
-	newInstrument->loadAllAudioFiles(mayReadSamplesFromFiles); // Needs name, directory and slots set first, above.
+	// Needs name, directory and slots set first, above. Can only fail when reading files (every caller passes false
+	// today); samples that didn't load just stay silent, so the Instrument is still good
+	display->displayError(newInstrument->loadAllAudioFiles(mayReadSamplesFromFiles));
 
 	*getInstrument = newInstrument;
 	return Error::NONE;
@@ -463,7 +468,9 @@ Error StorageManager::loadMidiDeviceDefinitionFile(MIDIInstrument* midiInstrumen
 		return error;
 	}
 	else if (updateFileName) {
-		midiInstrument->deviceDefinitionFileName.set(fileName->get());
+		// Share the String rather than copy its chars: that can't run out of RAM and lose the instrument's link to the
+		// file it just loaded
+		midiInstrument->deviceDefinitionFileName.set(fileName);
 	}
 
 	return Error::NONE;
@@ -575,6 +582,9 @@ Error StorageManager::loadSynthToDrum(Song* song, InstrumentClip* clip, bool may
 	AudioEngine::logAction("loadInstrumentFromFile");
 
 	error = newDrum->readFromFile(smDeserializer, song, clip, 0);
+	if (error == Error::NONE) {
+		error = activeDeserializer->takeStickyError(); // Automation cut short for lack of RAM
+	}
 
 	// If that somehow didn't work...
 	if (activeDeserializer->closeWriter() != FR_OK && error == Error::NONE) {
@@ -632,7 +642,10 @@ paramManagerSetupError:
 			}
 			Sound::initParams(paramManager);
 		}
-		newInstrument = new (instrumentMemory) SoundInstrument();
+		newInstrument = constructOrFree<SoundInstrument>(instrumentMemory);
+		if (newInstrument == nullptr) {
+			return nullptr;
+		}
 	}
 
 	else if (newOutputType == OutputType::MIDI_OUT) {
@@ -696,7 +709,7 @@ Drum* StorageManager::createNewDrum(DrumType drumType) {
 
 	Drum* newDrum = nullptr;
 	if (drumType == DrumType::SOUND)
-		newDrum = new (drumMemory) SoundDrum();
+		newDrum = constructOrFree<SoundDrum>(drumMemory); // nullptr, like the allocation failing
 	else if (drumType == DrumType::MIDI)
 		newDrum = new (drumMemory) MIDIDrum();
 	else if (drumType == DrumType::GATE)
@@ -710,6 +723,7 @@ Error StorageManager::openXMLFile(FilePointer* filePointer, XMLDeserializer& rea
 
 	AudioEngine::logAction("openXMLFile");
 	reader.reset();
+	(void)reader.takeStickyError(); // A new file: forget the last one's
 	// Prep to read first Cluster shortly
 	openFilePointer(filePointer, reader);
 	Error err = reader.openXMLFile(filePointer, firstTagName, altTagName, ignoreIncorrectFirmware);
@@ -726,6 +740,7 @@ Error StorageManager::openJsonFile(FilePointer* filePointer, JsonDeserializer& r
 
 	AudioEngine::logAction("openJsonFile");
 	reader.reset();
+	(void)reader.takeStickyError(); // A new file: forget the last one's
 	// Prep to read first Cluster shortly
 	openFilePointer(filePointer, reader);
 	Error err = reader.openJsonFile(filePointer, firstTagName, altTagName, ignoreIncorrectFirmware);

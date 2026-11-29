@@ -34,7 +34,12 @@ bool RenameUI::opened() {
 		return false;
 	}
 
-	enteredText.set(getCurrentName());
+	// Opened empty, there'd be no old name to edit, and Enter could set an empty one
+	Error error = enteredText.set(getCurrentName());
+	if (error != Error::NONE) {
+		display->displayError(error);
+		return false;
+	}
 
 	displayText();
 	drawKeys();

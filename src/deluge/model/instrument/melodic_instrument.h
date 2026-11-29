@@ -95,6 +95,11 @@ public:
 	deluge::fast_map<int16_t, EarlyNoteInfo> earlyNotes; // note value, velocity, still_active
 	deluge::fast_map<int16_t, EarlyNoteInfo> notesAuditioned;
 
+	/// Add to the maps above. Out of RAM, the note just isn't remembered: it still sounds, but won't be recorded early
+	/// or kept as auditioned - rather than the allocation failure freezing the Deluge
+	void rememberEarlyNote(int16_t note, EarlyNoteInfo info) noexcept;
+	void rememberAuditionedNote(int16_t note, EarlyNoteInfo info) noexcept;
+
 	ModelStackWithAutoParam* getModelStackWithParam(ModelStackWithTimelineCounter* modelStack, Clip* clip,
 	                                                int32_t paramID, deluge::modulation::params::Kind paramKind,
 	                                                bool affectEntire, bool useMenuStack) override;

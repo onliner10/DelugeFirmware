@@ -32,6 +32,7 @@ public:
 
 	EditName(l10n::String newName, Target target) : MenuItem(newName), target_{target} {}
 	void beginSession(MenuItem* navigatedBackwardFrom) override;
+	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const override;
 
 private:
 	Target target_;

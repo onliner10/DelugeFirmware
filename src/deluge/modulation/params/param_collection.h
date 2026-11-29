@@ -41,7 +41,8 @@ public:
 	ParamCollection(int32_t newObjectSize, ParamCollectionSummary* summary);
 	virtual ~ParamCollection();
 
-	virtual void beenCloned(bool copyAutomation, int32_t reverseDirectionWithLength = 0) = 0;
+	/// Out of RAM to copy some automation, it's left empty (owned, never shared) and the error is returned
+	virtual Error beenCloned(bool copyAutomation, int32_t reverseDirectionWithLength = 0) = 0;
 
 	/// tick interpolation by a number of ticks
 	virtual void tickSamples(int32_t numSamples, ModelStackWithParamCollection* modelStack) = 0;

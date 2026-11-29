@@ -389,11 +389,16 @@ void setupBlankSong() {
 		// No RAM for even a blank Song. This is the last-resort fallback (we get here when we have no song at all), so
 		// there's nothing left to do but fail loudly with a code rather than placement-new a Song into a null pointer.
 		FREEZE_WITH_ERROR("E454");
-		return;
+		while (true) {} // There's no Song to carry on with
 	}
 	preLoadedSong = new (songMemory) Song();
 
-	preLoadedSong->paramManager.setupUnpatched(); // TODO: error checking
+	if (preLoadedSong->paramManager.setupUnpatched() != Error::NONE) {
+		// No RAM even for a blank Song's params (initParams() would write through null). Same last resort as above,
+		// but there's no Song to carry on with, so stop here
+		FREEZE_WITH_ERROR("E454");
+		while (true) {}
+	}
 	GlobalEffectable::initParams(&preLoadedSong->paramManager);
 	preLoadedSong->setupDefault();
 
@@ -417,7 +422,11 @@ void setupStartupSong() {
 	auto filename =
 	    startupSongMode == StartupSongMode::TEMPLATE ? defaultSongFullPath : runtimeFeatureSettings.getStartupSong();
 	String failSafePath;
-	failSafePath.concatenate("SONGS/__STARTUP_OFF_CHECK_");
+	if (failSafePath.concatenate("SONGS/__STARTUP_OFF_CHECK_") != Error::NONE) {
+		// A cut-short canary path wouldn't be found again next boot, so crash protection would be lost: skip the song
+		display->consoleText("Startup song: no RAM");
+		return;
+	}
 	auto size = strlen(filename) + 1;
 	// The messages we show to the user are mostly plain language, but
 	// for non-user facing errors we use codes. All messages are < 20 chars.
@@ -428,7 +437,10 @@ void setupStartupSong() {
 
 	char replaced[sizeof(char) * strlen(filename) + 1]; // +1 for NULL terminator
 	replace_char(replaced, filename, '/', '_');
-	failSafePath.concatenate(replaced);
+	if (failSafePath.concatenate(replaced) != Error::NONE) {
+		display->consoleText("Startup song: no RAM"); // As above - no canary, so don't load the song
+		return;
+	}
 
 	if (StorageManager::fileExists(failSafePath.get())) {
 		// canary exists, previous boot failed?
@@ -479,9 +491,12 @@ void setupStartupSong() {
 				return;
 			}
 		}
-		// Load song, if we got this far!
-		currentSong->setSongFullPath(filename);
-		if (openUI(&loadSongUI)) {
+		// Load song, if we got this far! (Out of RAM for its path, the folder or name would be empty and the wrong
+		// song could load, so don't)
+		if (currentSong->setSongFullPath(filename) != Error::NONE) {
+			display->consoleText("Startup song: no RAM");
+		}
+		else if (openUI(&loadSongUI)) {
 			loadSongUI.performLoad();
 			if (startupSongMode == StartupSongMode::TEMPLATE) {
 				// Wipe the name so the Save action asks you for a new song
@@ -936,6 +951,15 @@ extern "C" int32_t deluge_main(void) {
 	if (hid::display::have_oled_screen) {
 		deluge::hid::display::Screensaver::settingsChanged();
 	}
+
+#if ALPHA_OR_BETA_VERSION
+	extern void checkExceptionsWork();
+	checkExceptionsWork();
+#endif
+
+#if DELUGE_OOM_INJECT
+	oomInjectArmed = true;
+#endif
 
 #ifdef USE_TASK_MANAGER
 	registerTasks();

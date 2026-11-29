@@ -62,15 +62,22 @@ void setRelativeVelocityInRows(Action* action, int32_t startPos, int32_t endPos,
 	}
 	float scale = static_cast<float>(targetVelocity) / static_cast<float>(maxVelocity);
 
+	Error editError = Error::NONE; // If any notes couldn't be changed for lack of RAM
 	forEachRow([&](ModelStackWithNoteRow* modelStackWithNoteRow) {
 		NoteRow* noteRow = modelStackWithNoteRow->getNoteRow();
 		forNotesInRange(noteRow, startPos, endPos, [&](Note* note) {
 			int32_t newVelocity = std::lround(static_cast<float>(note->getVelocity()) * scale);
-			noteRow->changeNotesAcrossAllScreens(note->pos, modelStackWithNoteRow, action,
-			                                     CORRESPONDING_NOTES_SET_VELOCITY,
-			                                     std::clamp<int32_t>(newVelocity, 1, 127));
+			Error error = noteRow->changeNotesAcrossAllScreens(note->pos, modelStackWithNoteRow, action,
+			                                                   CORRESPONDING_NOTES_SET_VELOCITY,
+			                                                   std::clamp<int32_t>(newVelocity, 1, 127));
+			if (error != Error::NONE) {
+				editError = error;
+			}
 		});
 	});
+	if (editError != Error::NONE) {
+		display->displayError(editError);
+	}
 }
 
 /// relative velocity scaling of the notes starting in [startPos, endPos) of one note row

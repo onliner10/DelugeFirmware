@@ -1574,12 +1574,11 @@ Error InstrumentClip::setNonAudioInstrument(Instrument* newInstrument, Song* son
 		    setupModelStackWithModControllable(modelStackMemory, song, this, newInstrument->toModControllable());
 		restoreBackedUpParamManagerMIDI(modelStack);
 		if (!paramManager.containsAnyMainParamCollections()) {
-			Error error = paramManager.setupMIDI();
-			if (error != Error::NONE) {
-				if (ALPHA_OR_BETA_VERSION) {
-					FREEZE_WITH_ERROR("E052");
-				}
-				return error;
+			// Out of RAM, carry on without the MIDI params: the Clip still plays, and they're made when a knob or CC
+			// first needs them (MIDIInstrument::getParamToControlFromInputMIDIChannel()). Failing here instead left
+			// the Clip pointing at the Instrument being replaced, which then gets deleted (E052)
+			if (paramManager.setupMIDI() != Error::NONE) {
+				D_PRINTLN("No RAM for a MIDI clip's params - made later");
 			}
 		}
 	}
@@ -2221,11 +2220,9 @@ Error InstrumentClip::undoDetachmentFromOutput(ModelStackWithTimelineCounter* mo
 		    modelStack->addModControllableButNoNoteRow(output->toModControllable());
 		restoreBackedUpParamManagerMIDI(modelStackWithModControllable);
 
-		if (!paramManager.containsAnyMainParamCollections()) {
-			if (ALPHA_OR_BETA_VERSION) {
-				FREEZE_WITH_ERROR("E230");
-			}
-			return Error::BUG;
+		// A MIDI Clip may have no params yet if RAM ran out (see setNonAudioInstrument()): try now, else later
+		if (!paramManager.containsAnyMainParamCollections() && paramManager.setupMIDI() != Error::NONE) {
+			D_PRINTLN("No RAM for a MIDI clip's params - made later");
 		}
 	}
 	else if (output->type != OutputType::CV) {
@@ -2346,7 +2343,7 @@ void InstrumentClip::writeDataToFile(Serializer& writer, Song* song) {
 
 	Clip::writeMidiCommandsToFile(writer, song);
 
-	if (output->type == OutputType::MIDI_OUT) {
+	if (output->type == OutputType::MIDI_OUT && paramManager.containsAnyMainParamCollections()) {
 		paramManager.getMIDIParamCollection()->writeToFile(writer);
 	}
 
@@ -2447,7 +2444,10 @@ someError:
 		int32_t temp;
 
 		if (!strcmp(tagName, "clipName")) {
-			reader.readTagOrAttributeValueString(&name);
+			// Out of RAM the name would be lost or cut short, and saving would then write that over the file's
+			if (reader.readTagOrAttributeValueString(&name) == Error::INSUFFICIENT_RAM) {
+				reader.noteError(Error::INSUFFICIENT_RAM);
+			}
 		}
 		else if (!strcmp(tagName, "inKeyMode")) {
 			inScaleMode = reader.readTagOrAttributeValueInt();
@@ -2456,8 +2456,11 @@ someError:
 		else if (!strcmp(tagName, "instrumentPresetSlot")) {
 			int32_t slotHere = reader.readTagOrAttributeValueInt();
 			String slotChars;
-			slotChars.setInt(slotHere, 3);
-			slotChars.concatenate(&instrumentPresetName);
+			// The name is what this Clip gets matched to its Instrument by, so it mustn't come out wrong
+			if (slotChars.setInt(slotHere, 3) != Error::NONE
+			    || slotChars.concatenate(&instrumentPresetName) != Error::NONE) {
+				goto ramError;
+			}
 			instrumentPresetName.set(&slotChars);
 		}
 
@@ -2467,16 +2470,24 @@ someError:
 				char buffer[2];
 				buffer[0] = 'A' + subSlotHere;
 				buffer[1] = 0;
-				instrumentPresetName.concatenate(buffer);
+				if (instrumentPresetName.concatenate(buffer) != Error::NONE) {
+					goto ramError;
+				}
 			}
 		}
 
+		// These are what this Clip gets matched to its Instrument by, so they mustn't come out cut short. Only RAM
+		// errors, though: an odd-shaped tag has always just left them empty
 		else if (!strcmp(tagName, "instrumentPresetName")) {
-			reader.readTagOrAttributeValueString(&instrumentPresetName);
+			if (reader.readTagOrAttributeValueString(&instrumentPresetName) == Error::INSUFFICIENT_RAM) {
+				goto ramError;
+			}
 		}
 
 		else if (!strcmp(tagName, "instrumentPresetFolder")) {
-			reader.readTagOrAttributeValueString(&instrumentPresetDirPath);
+			if (reader.readTagOrAttributeValueString(&instrumentPresetDirPath) == Error::INSUFFICIENT_RAM) {
+				goto ramError;
+			}
 			dirPathHasBeenSpecified = true;
 		}
 
@@ -2618,7 +2629,10 @@ someError:
 			}
 
 			if (loopLength) {
-				paramManager.getMIDIParamCollection()->makeInterpolatedCCsGoodAgain(loopLength);
+				error = paramManager.getMIDIParamCollection()->makeInterpolatedCCsGoodAgain(loopLength);
+				if (error != Error::NONE) {
+					return error;
+				}
 			}
 		}
 
@@ -2682,7 +2696,10 @@ someError:
 
 					outputTypeWhileLoading = OutputType::SYNTH;
 
-					SoundInstrument* soundInstrument = new (instrumentMemory) SoundInstrument();
+					SoundInstrument* soundInstrument = constructOrFree<SoundInstrument>(instrumentMemory);
+					if (soundInstrument == nullptr) {
+						goto ramError;
+					}
 					error = soundInstrument->dirPath.set("SYNTHS");
 					if (error != Error::NONE) {
 						goto someError; // Default, in case not included in file.
@@ -3063,9 +3080,11 @@ expressionParam:
 							// Or if pitch bend, it'll no longer interpolate, so go place some new nodes. Actually even
 							// without this step, you can only just tell there's any problem.
 							else {
-								param->makeInterpolationGoodAgain(
-								    loopLength,
-								    22); // 22 is picked somewhat arbitrarily - see comment for function itself.
+								// 22 is picked somewhat arbitrarily - see comment for function itself.
+								Error error = param->makeInterpolationGoodAgain(loopLength, 22);
+								if (error != Error::NONE) {
+									return error;
+								}
 							}
 						}
 					}
@@ -3524,14 +3543,21 @@ bool InstrumentClip::doesProbabilityExist(int32_t apartFromPos, int32_t probabil
 
 void InstrumentClip::clearArea(ModelStackWithTimelineCounter* modelStack, int32_t startPos, int32_t endPos,
                                Action* action) {
+	Error firstError = Error::NONE;
 	for (int32_t i = 0; i < noteRows.getNumElements(); i++) {
 		NoteRow* thisNoteRow = noteRows.getElement(i);
 
 		int32_t noteRowId = getNoteRowId(thisNoteRow, i);
 		ModelStackWithNoteRow* modelStackWithNoteRow = modelStack->addNoteRow(noteRowId, thisNoteRow);
 
-		thisNoteRow->clearArea(startPos, endPos - startPos, modelStackWithNoteRow, action,
-		                       loopLength); // No cross-screen
+		Error error = thisNoteRow->clearArea(startPos, endPos - startPos, modelStackWithNoteRow, action,
+		                                     loopLength); // No cross-screen
+		if (error != Error::NONE && firstError == Error::NONE) {
+			firstError = error;
+		}
+	}
+	if (firstError != Error::NONE) {
+		display->displayError(firstError); // Some NoteRows didn't get cleared
 	}
 }
 
@@ -3752,10 +3778,13 @@ Instrument* InstrumentClip::changeOutputType(ModelStackWithTimelineCounter* mode
 
 		if (!newInstrument) {
 			String newPresetName;
-			fileItem->getFilenameWithoutExtension(&newPresetName);
-			error =
-			    StorageManager::loadInstrumentFromFile(modelStack->song, nullptr, newOutputType, false, &newInstrument,
-			                                           &fileItem->filePointer, &newPresetName, &Browser::currentDir);
+			// Out of RAM to cut off the extension, the preset would load named "SYNT000.XML"
+			error = fileItem->getFilenameWithoutExtension(&newPresetName);
+			if (error == Error::NONE) {
+				error = StorageManager::loadInstrumentFromFile(modelStack->song, nullptr, newOutputType, false,
+				                                               &newInstrument, &fileItem->filePointer, &newPresetName,
+				                                               &Browser::currentDir);
+			}
 		}
 
 		Browser::emptyFileItems();
@@ -3770,7 +3799,10 @@ Instrument* InstrumentClip::changeOutputType(ModelStackWithTimelineCounter* mode
 		}
 
 		display->displayLoadingAnimationText("Loading");
-		newInstrument->loadAllAudioFiles(true);
+		Error loadError = newInstrument->loadAllAudioFiles(true);
+		if (loadError != Error::NONE) {
+			display->displayError(loadError); // Some samples didn't load. The Instrument is still usable, so carry on
+		}
 	}
 
 	shouldReplaceWholeInstrument = (canReplaceWholeInstrument && !instrumentAlreadyInSong);
@@ -4180,9 +4212,12 @@ void InstrumentClip::finishLinearRecording(ModelStackWithTimelineCounter* modelS
 					}
 					int32_t noteRowId = getNoteRowId(thisNoteRow, i);
 
-					if (action) {
-						action->recordNoteArrayChangeIfNotAlreadySnapshotted(
-						    this, noteRowId, &thisNoteRow->notes, false, true); // This has probably already been done
+					if (action
+					    && action->recordNoteArrayChangeIfNotAlreadySnapshotted(
+					           this, noteRowId, &thisNoteRow->notes, false, true) // This has probably already been done
+					           != Error::NONE) {
+						// Can't record this change, so earlier undo steps would no longer match
+						actionLogger.invalidateLogs(UndoBarrier::LOW_MEMORY);
 					}
 					// moveToFrontIfAlreadySnapshotted = true because we need to make the Consequence closer to the
 					// front than any previous Clip-lengthening that took place.
@@ -4231,12 +4266,14 @@ ramError:
 
 	Error error = newParamManager.cloneParamCollectionsFrom(&paramManager, false, true);
 	if (error != Error::NONE) {
+		delugeDealloc(clipMemory);
 		display->displayError(error);
 		return nullptr;
 	}
 
 	InstrumentClip* newInstrumentClip = new (clipMemory) InstrumentClip(modelStack->song);
-	newInstrumentClip->setInstrument((Instrument*)output, modelStack->song, &newParamManager);
+	// Can't fail: for MIDI / CV it always returns NONE, and a synth or kit takes the ParamManager just cloned above
+	(void)newInstrumentClip->setInstrument((Instrument*)output, modelStack->song, &newParamManager);
 
 	newInstrumentClip->setupForRecordingAsAutoOverdub(
 	    this, modelStack->song,
@@ -4455,9 +4492,14 @@ void InstrumentClip::recordNoteOn(ModelStackWithNoteRow* modelStack, int32_t vel
 
 									int32_t whichRepeatThisIs =
 									    noteRow->loopLengthIfIndependent / otherNoteRow->loopLengthIfIndependent;
-									noteRow->appendNoteRow(modelStack, otherModelStackWithNoteRow,
-									                       noteRow->loopLengthIfIndependent, whichRepeatThisIs,
-									                       otherNoteRow->loopLengthIfIndependent);
+									Error appendError = noteRow->appendNoteRow(
+									    modelStack, otherModelStackWithNoteRow, noteRow->loopLengthIfIndependent,
+									    whichRepeatThisIs, otherNoteRow->loopLengthIfIndependent);
+									if (appendError != Error::NONE) {
+										// This repeat's notes are missing. Still extend below: its automation may
+										// already have been appended, and the next repeat must go after it
+										display->displayError(appendError);
+									}
 									noteRow->loopLengthIfIndependent += otherNoteRow->loopLengthIfIndependent;
 								}
 							}
@@ -4515,8 +4557,12 @@ doNormal: // Wrap it back to the start.
 
 	// Since recording usually involves creating lots of notes overall, we'll just snapshot all the notes in bulk
 	Action* action = actionLogger.getNewAction(ActionType::RECORD, ActionAddition::ALLOWED);
-	if (action) {
-		action->recordNoteArrayChangeIfNotAlreadySnapshotted(this, modelStack->noteRowId, &noteRow->notes, false, true);
+	if (action
+	    && action->recordNoteArrayChangeIfNotAlreadySnapshotted(this, modelStack->noteRowId, &noteRow->notes, false,
+	                                                            true)
+	           != Error::NONE) {
+		// The note gets recorded anyway, so earlier undo steps would no longer match
+		actionLogger.invalidateLogs(UndoBarrier::LOW_MEMORY);
 	}
 	// moveToFrontIfAlreadySnapshotted = true because we need to make the Consequence closer to the front than any
 	// previous Clip-lengthening that took place.

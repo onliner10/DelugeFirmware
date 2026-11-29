@@ -20,7 +20,9 @@
 #include "definitions_cxx.hpp"
 #include "memory/memory_region.h"
 #include "memory/stealable.h"
+#include "util/exceptions.h"
 #include <concepts>
+#include <new>
 
 #define MEMORY_REGION_STEALABLE 0
 #define MEMORY_REGION_INTERNAL 1
@@ -67,6 +69,11 @@ class Stealable;
  * the allocation requires that the object in question have its memory stolen too in order to make
  * up a large enough allocation.
  */
+
+#if DELUGE_OOM_INJECT
+extern bool oomInjectArmed;     ///< Set once the main loop runs: allocations may then fail on purpose
+extern uint32_t oomInjectCount; ///< How many allocations were failed on purpose
+#endif
 
 class GeneralMemoryAllocator {
 public:
@@ -134,4 +141,16 @@ private:
 extern "C" {
 void* delugeAlloc(unsigned int requiredSize, bool mayUseOnChipRam = true);
 void delugeDealloc(void* address);
+}
+
+/// Constructs a T in memory got from GeneralMemoryAllocator. If the constructor runs out of RAM (throws), frees the
+/// memory and returns nullptr - the same as the allocation failing - rather than let the exception freeze the Deluge
+template <typename T>
+T* constructOrFree(void* memory) noexcept {
+	try {
+		return new (memory) T();
+	} catch (deluge::exception) {
+		delugeDealloc(memory);
+		return nullptr;
+	}
 }

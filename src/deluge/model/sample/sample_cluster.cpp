@@ -117,9 +117,9 @@ justEnqueue:
 				FREEZE_WITH_ERROR("E236"); // Cos Chris F got an E205
 			}
 
-			// TODO: If that fails, it'll just get awkwardly forgotten about
 			CriticalSectionGuard guard;
-			audioFileManager.loadingQueue.enqueueCluster(*cluster, priorityRating, guard);
+			// Out of RAM it isn't queued and stays unloaded (silent), as after a card error; nothing waits on it
+			(void)audioFileManager.loadingQueue.enqueueCluster(*cluster, priorityRating, guard);
 
 			if (cluster && cluster->numReasonsToBeLoaded <= 0) {
 				FREEZE_WITH_ERROR("i027"); // Diversifying Ron R's i004, which was diversifying Qui's E341

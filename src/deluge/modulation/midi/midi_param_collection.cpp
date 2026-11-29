@@ -74,13 +74,17 @@ void MIDIParamCollection::tickTicks(int32_t numTicks, ModelStackWithParamCollect
 	}
 }
 
-void MIDIParamCollection::beenCloned(bool copyAutomation, int32_t reverseDirectionWithLength) {
-	params.beenCloned(); // Copies memory for all of params
+Error MIDIParamCollection::beenCloned(bool copyAutomation, int32_t reverseDirectionWithLength) {
+	Error firstError = params.beenCloned(); // Copies memory for all of params (left empty if out of RAM)
 
 	// And now, copy the memory for the automation data that each member of params references
 	for (int32_t i = 0; i < params.getNumElements(); i++) {
-		params.getElement(i)->param.beenCloned(copyAutomation, reverseDirectionWithLength);
+		Error error = params.getElement(i)->param.beenCloned(copyAutomation, reverseDirectionWithLength);
+		if (firstError == Error::NONE) {
+			firstError = error;
+		}
 	}
+	return firstError;
 }
 
 void MIDIParamCollection::setPlayPos(uint32_t pos, ModelStackWithParamCollection* modelStack, bool reversed) {

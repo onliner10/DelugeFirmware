@@ -94,9 +94,10 @@ ActionResult HorizontalMenu::buttonAction(hid::Button b, bool on, bool inCardRou
 		}
 
 		// use SYNTH / KIT / MIDI / CV buttons to select menu item in the currently displayed horizontal menu page
-		static std::map<hid::Button, int32_t> select_map = {{SYNTH, 0}, {KIT, 1}, {MIDI, 2}, {CV, 3}};
-		if (select_map.contains(b)) {
-			handleInstrumentButtonPress(paging.visiblePageItems, *current_item_, select_map[b]);
+		// (A plain lookup: a std::map here had to allocate, and running out of RAM on a button press froze the Deluge)
+		const int32_t selectIndex = b == SYNTH ? 0 : b == KIT ? 1 : b == MIDI ? 2 : b == CV ? 3 : -1;
+		if (selectIndex >= 0) {
+			handleInstrumentButtonPress(paging.visiblePageItems, *current_item_, selectIndex);
 		}
 
 		last_navigation_buttons_press_time = time;

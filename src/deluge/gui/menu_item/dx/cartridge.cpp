@@ -108,7 +108,11 @@ void DxCartridge::loadPatch() {
 		char name[11];
 		pd->getProgramName(currentValue, name);
 		if (name[0] != 0) {
-			instrument->name.set(name);
+			// Build it first: a failed set() would leave the synth with no name, rather than its old one
+			String newName;
+			if (newName.set(name) == Error::NONE) {
+				instrument->name.set(&newName); // Shares newName's memory, so can't fail
+			}
 		}
 	}
 }

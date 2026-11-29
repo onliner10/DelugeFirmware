@@ -64,7 +64,12 @@ doReturnFalse:
 	currentDir.set(&currentInstrument->dirPath);
 	if (currentDir.isEmpty()) { // Would this even be able to happen?
 tryDefaultDir:
-		currentDir.set(defaultDir);
+		// Left empty, the browser would open (and save in) the card's root folder instead
+		Error dirError = currentDir.set(defaultDir);
+		if (dirError != Error::NONE) {
+			display->displayError(dirError);
+			goto doReturnFalse;
+		}
 	}
 
 	// reset

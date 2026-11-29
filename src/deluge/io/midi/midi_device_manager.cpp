@@ -93,7 +93,8 @@ void slowRoutine() {
 
 extern "C" void giveDetailsOfDeviceBeingSetUp(int32_t ip, char const* name, uint16_t vendorId, uint16_t productId) {
 
-	usbDeviceCurrentlyBeingSetUp[ip].name.set(name); // If that fails, it'll just have a 0-length name
+	// If that fails, it'll just have a 0-length name, and be matched by vendor / product ID alone
+	(void)usbDeviceCurrentlyBeingSetUp[ip].name.set(name);
 	usbDeviceCurrentlyBeingSetUp[ip].vendorId = vendorId;
 	usbDeviceCurrentlyBeingSetUp[ip].productId = productId;
 
@@ -346,7 +347,15 @@ MIDICable* readDeviceReferenceFromFile(Deserializer& reader) {
 			productId = reader.readTagOrAttributeValueHex(0);
 		}
 		else if (!strcmp(tagName, "name")) {
-			reader.readTagOrAttributeValueString(&name);
+			// A cut-short name would create a device by that name, or rename the one matching vendor / product ID.
+			// Left empty, the device is just found by those IDs. Out of RAM, a song or preset doesn't load
+			Error error = reader.readTagOrAttributeValueString(&name);
+			if (error != Error::NONE) {
+				name.clear();
+				if (error == Error::INSUFFICIENT_RAM) {
+					reader.noteError(Error::INSUFFICIENT_RAM);
+				}
+			}
 		}
 		else if (!strcmp(tagName, "port")) {
 			char const* port = reader.readTagOrAttributeValue();
@@ -589,7 +598,11 @@ void readAHostedDeviceFromFile(Deserializer& reader) {
 			productId = reader.readTagOrAttributeValueHex(0);
 		}
 		else if (!strcmp(tagName, "name")) {
-			reader.readTagOrAttributeValueString(&name);
+			// A cut-short name would create a device by that name, or rename the one matching vendor / product ID.
+			// Left empty, the device is just found by those IDs
+			if (reader.readTagOrAttributeValueString(&name) != Error::NONE) {
+				name.clear();
+			}
 		}
 		else if (!strcmp(tagName, "input")) {
 			whichPort = MIDI_DIRECTION_INPUT_TO_DELUGE;

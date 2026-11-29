@@ -26,6 +26,7 @@
 #include "model/action/action_logger.h"
 #include "model/clip/clip_instance.h"
 #include "model/consequence/consequence_output_existence.h"
+#include "model/global_effectable/global_effectable_for_clip.h"
 #include "model/model_stack.h"
 #include "model/sample/sample.h"
 #include "model/sample/sample_recorder.h"
@@ -253,7 +254,8 @@ void AudioClip::finishLinearRecording(ModelStackWithTimelineCounter* modelStack,
 
 	recorder = nullptr;
 
-	name.set(sampleHolder.filePath.get());
+	// Out of RAM the name is left empty, which is just the normal state of an unnamed clip
+	(void)name.set(sampleHolder.filePath.get());
 }
 
 Clip* AudioClip::cloneAsNewOverdub(ModelStackWithTimelineCounter* modelStackOldClip, OverDubType newOverdubNature) {
@@ -309,7 +311,10 @@ bool AudioClip::cloneOutput(ModelStackWithTimelineCounter* modelStack) {
 	newOutput->cloneFrom((AudioOutput*)output);
 
 	newOutput->wasCreatedForAutoOverdub = true;
-	changeOutput(modelStack, newOutput);
+	if (changeOutput(modelStack, newOutput) != Error::NONE) {
+		modelStack->song->deleteOutputThatIsInMainList(newOutput); // Out of RAM: the Clip kept its Output
+		return false;
+	}
 
 	return true;
 }
@@ -969,7 +974,8 @@ void AudioClip::posReachedEnd(ModelStackWithTimelineCounter* modelStack) {
 
 		newClip->section = 255;
 
-		modelStack->song->arrangementOnlyClips.insertClipAtIndex(newClip, 0); // Can't fail - checked above
+		// Can't fail - space reserved by ensureEnoughSpaceAllocated(1) above
+		(void)modelStack->song->arrangementOnlyClips.insertClipAtIndex(newClip, 0);
 
 		clipInstanceI++;
 
@@ -1318,8 +1324,9 @@ void AudioClip::loadSample(bool mayActuallyReadFile) {
 
 	// if we have an audio clip name, don't replace it with the sample file path
 	if (name.isEmpty()) {
-		// we don't have an audio clip name, so set the sample file path
-		name.set(sampleHolder.filePath.get());
+		// we don't have an audio clip name, so set the sample file path. Out of RAM it stays empty, which is just the
+		// normal state of an unnamed clip
+		(void)name.set(sampleHolder.filePath.get());
 	}
 
 	if (error != Error::NONE) {
@@ -1328,18 +1335,50 @@ void AudioClip::loadSample(bool mayActuallyReadFile) {
 }
 
 // Keeps same ParamManager
-Error AudioClip::changeOutput(ModelStackWithTimelineCounter* modelStack, Output* newOutput) {
+// Default params made before anything changes, for setOutput() to fall back on: getting the real ones can run out of
+// RAM, and a Clip left with none crashes on its next param access (callers can't put it back)
+Error AudioClip::makeSpareParams(ParamManagerForTimeline& spare) {
+	Error error = spare.setupUnpatched();
+	if (error == Error::NONE) {
+		GlobalEffectableForClip::initParamsForAudioClip(&spare);
+	}
+	return error;
+}
+
+Error AudioClip::changeOutput(ModelStackWithTimelineCounter* modelStack, Output* newOutput,
+                              ParamManagerForTimeline* spareParams) {
+	ParamManagerForTimeline localSpare;
+	if (spareParams == nullptr) {
+		Error error = makeSpareParams(localSpare);
+		if (error != Error::NONE) {
+			return error; // Nothing changed yet
+		}
+		spareParams = &localSpare;
+	}
+
 	detachAudioClipFromOutput(modelStack->song, false, true);
 
-	return setOutput(modelStack, newOutput);
+	return setOutput(modelStack, newOutput, nullptr, spareParams);
 }
 
 Error AudioClip::setOutput(ModelStackWithTimelineCounter* modelStack, Output* newOutput,
-                           AudioClip* favourClipForCloningParamManager) {
+                           AudioClip* favourClipForCloningParamManager, ParamManagerForTimeline* spareParams) {
+	ParamManagerForTimeline localSpare;
+	if (spareParams == nullptr && !paramManager.containsAnyMainParamCollections()) {
+		Error error = makeSpareParams(localSpare);
+		if (error != Error::NONE) {
+			return error; // Nothing changed yet
+		}
+		spareParams = &localSpare;
+	}
+
 	output = newOutput;
 	Error error = solicitParamManager(modelStack->song, nullptr, favourClipForCloningParamManager);
 	if (error != Error::NONE) {
-		return error;
+		if (spareParams == nullptr || !spareParams->containsAnyMainParamCollections()) {
+			return error;
+		}
+		paramManager.stealParamCollectionsFrom(spareParams);
 	}
 
 	outputChanged(modelStack, newOutput);
@@ -1409,7 +1448,7 @@ void AudioClip::clearSample(Action* action) {
 
 	sampleHolder.filePath.clear();
 	sampleHolder.setAudioFile(nullptr);
-	name.set("");
+	(void)name.set(""); // Zero length just clears, which never allocates or fails
 
 	// Now that the clip is empty, deactivate it so a looper doesn't sit active-but-empty (which never re-arms
 	// to record, since Song::getClipWithOutputAboutToBeginLinearRecording requires the clip to be inactive). A
