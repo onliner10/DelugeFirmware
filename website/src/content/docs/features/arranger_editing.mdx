@@ -1,0 +1,127 @@
+---
+title: Arranger Editing
+---
+
+import { Aside, Badge } from "@astrojs/starlight/components"
+
+<Badge text="c1.4 Feature" variant="tip" />
+
+Tools for changing the structure of a song in the arranger without redoing it pad by pad: select a stretch of time on
+every track at once, and cut it out, open a gap, clear it, move it, copy it or loop it. Name the parts of the song
+(intro, verse, chorus...) so you can jump to them and move them around whole, and keep a second version of the
+arrangement to try ideas on and compare.
+
+Every edit here is one undo step (`BACK`; `SHIFT` + `BACK` redoes it).
+
+## Selecting time
+
+Hold `LEARN` and press a pad: its column is selected on every track. Press a second pad in the same hold to select
+everything between the two.
+
+- The selection stays when you let go of `LEARN`, and scrolls with the song. Later, `LEARN` + a pad outside it extends
+  it to that pad, and `LEARN` + a pad inside it moves the nearer edge there. To select more than fits on the screen,
+  scroll or zoom out in between.
+- The OLED shows the selected bars (or the part's name) and what you can do with it. On the pads, everything outside
+  it is dimmed and its empty pads light up grey.
+- A tap on `LEARN` alone, or on a pad outside the selection, ends it, and so does going to Song view. Visiting a clip
+  doesn't.
+
+## Cutting, adding a gap, clearing
+
+With a selection:
+
+- `SHIFT` + `SAVE`, or `SHIFT` + turn `◀︎▶︎` left: cuts the selected time out, and the rest of the song closes up behind it.
+- `SHIFT` + turn `◀︎▶︎` right: inserts that much empty time where the selection is, once per detent.
+- Hold `◀︎▶︎` + `BACK`: clears what's in the selection and leaves the gap.
+
+Clip instances crossing an edge of the selection are cut exactly at that edge, so everything keeps sounding the way it
+did. When a piece of an instance now starts in the middle of its clip's loop, it gets its own white copy of the clip
+with the content turned round to start there.
+
+<Aside>
+  Song automation (tempo, song FX) goes with the time: cut out, opened up or flattened with it.
+</Aside>
+
+## Moving and copying
+
+Hold a pad inside the selection, then:
+
+- press another pad: the selected time moves to that pad's left edge, in front of whatever is on that pad now. The song
+  closes up where it was and opens up where it goes. So to swap the verse and the chorus, select the chorus, hold a pad
+  in it and press the first pad of the verse.
+- hold `SHIFT` and press another pad: a copy goes in there instead, and the rest of the song moves along to make room.
+  Pressing the pad just after the selection repeats it.
+
+The selection follows what you moved or copied, so you can keep going: while you still hold the pad, every further pad
+moves (or with `SHIFT`, copies) it again. Scroll with `◀︎▶︎` while holding the pad to move it further than the screen.
+
+Song automation moves with the time, and so do the [parts](#parts) in it - a copy of a part is another part with the same
+name. Instances cut by the move are cut exactly at the selection's edges, like when cutting. Whole white instances that
+move keep their clip; copies of white instances get their own.
+
+A held pad let go without pressing anything ends the selection, like any other pad.
+
+<Aside type="caution">
+  Moving, copying, cutting and inserting are refused while playing. Stop, edit, then play again.
+</Aside>
+
+## Looping the selection
+
+Hold a pad inside the selection and press `PLAY`: playback starts at the selection and loops it. Do it again to stop
+looping (playback carries on). While it loops:
+
+- `PLAY` stops as usual, and starts again inside the loop.
+- `LEARN` + pads change the selection, and the loop follows.
+- A tap on a clip inside the selection opens it, and the loop keeps playing - edit the clip with the rest of the song
+  around it. Back in the arranger, the selection (and the loop) are still there.
+- Ending the selection ends the loop.
+
+Looping only works on the internal clock and when not recording.
+
+## Parts
+
+A part is a named stretch of the song: "Intro", "Verse", "Chorus". Parts are saved with the song.
+
+- **Name the selection:** hold `LEARN` and press `SELECT`, then let go of `LEARN`. Type a name (it suggests "Part 1",
+  "Part 2"...) and press `SELECT`. If the selection already is a part, this renames it. An empty name deletes it.
+- **Jump between parts:** hold `LEARN` and turn `SELECT`. The next or previous part gets selected, and the screen scrolls
+  to it. From there it's a normal selection: cut it, move it, copy it or loop it.
+- **See them:** while `LEARN` is held, the empty pads light up in each part's colour.
+- **Where you are:** while playing, the top left of the OLED shows the name of the part playing (instead of the bar),
+  and the selection screen shows the selected part's name.
+
+Parts follow every edit: cutting time shortens or removes them, inserting time inside one makes it longer, moving and
+copying take them along, and clearing the arrangement clears them.
+
+## Arrangement versions A and B
+
+Keep the arrangement you have as it is and try something else, then compare.
+
+- **Learn + `SONG`** (hold `LEARN`, press `SONG`): the first time, the arrangement as it is now is kept as **A**, and you
+  carry on working on **B** - at first an exact copy. After that, the same press switches between A and B. It works
+  while playing too: the other version takes over from the same position, so you can hear both back to back.
+- **Learn + `SHIFT` + `SONG`:** deletes the version you're not working on.
+
+The OLED shows `Arr. A` or `Arr. B` at the top left (and the letter in front of the position while playing).
+
+A version is where every clip is placed in the arrangement, the parts and the song automation. The clips themselves are
+shared: changing the notes or sound of a clip changes it in both versions - white clips that were there when you made B
+included. To change a section clip in one version only, make a white copy of it in that version first (`SHIFT` + the
+instance's pad). White clips you make after that belong to the version you made them in.
+
+Both versions are saved with the song. A switch is an undo step. Deleting the other version can't be undone, and clears
+the undo history.
+
+<Aside type="caution">
+  A track the other version still uses can't be deleted. Delete that version first, or switch to it and remove the
+  track's clips there.
+</Aside>
+
+<Aside>
+  Songs with parts or a second version still open in firmware without these features: it ignores them. Saving the song
+  there loses them, and the white clips only the other version used.
+</Aside>
+
+## Command search
+
+All of these are in the command search (`SHIFT` + `KEYBOARD`), under "time", "part", "loop", "version" and so on.

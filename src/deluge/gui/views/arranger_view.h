@@ -34,6 +34,8 @@ class Action;
 class Drum;
 class ModelStack;
 class ModelStackWithNoteRow;
+class ParamNode;
+class Song;
 
 class ArrangerView final : public TimelineView {
 public:
@@ -138,6 +140,21 @@ public:
 	[[nodiscard]] bool hasTimeSelection() const { return timeSelectionActive; }
 	void clearTimeSelection();
 
+	// Moving or copying the selected time. The song after the edit is described as pieces of the song before it, in
+	// the order they end up in; the first one starts at 0 and is what stays put.
+	struct TimePiece {
+		int32_t srcStart;
+		int32_t srcEnd; // INT32_MAX for "to the end of the song"
+		int32_t destStart;
+		bool duplicate; // A copy: instances in it never keep a white clip, which belongs to the original
+	};
+	static constexpr int32_t kMaxTimePieces = 4;
+	struct InstancePiece {
+		int32_t pos;
+		int32_t length;
+		Clip* clip;
+	};
+
 	// Song position (arranger_position.cpp): seconds from the start of the song to a position, following tempo
 	// automation, and the bar + time readout on the OLED while the arrangement plays
 	double secondsAtArrangementPos(int32_t pos);
@@ -154,10 +171,36 @@ private:
 	int32_t positionLastPos = -1;
 	int32_t positionDrawnBar = -1;
 	int32_t positionDrawnSecond = -1;
+	int32_t positionDrawnPart = -2;
 
 	enum class TimeEdit { CUT, INSERT, CLEAR };
 
 	std::optional<ActionResult> timeSelectionPadAction(int32_t x, int32_t y, int32_t velocity);
+	bool timeSelectionPlayButton();
+	bool openClipInLoop(int32_t x, int32_t y);
+
+	// Parts (arranger_parts_view.cpp): named stretches of the arrangement
+	bool partsSelectEncoder(int8_t offset);
+	bool partsSelectButton();
+	void selectPart(int32_t i);
+	void openPartNameEditor();
+	void renderParts(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth]);
+	char const* selectedPartName();
+	bool remapParts(TimePiece const* pieces, int32_t numPieces, bool apply, Action* action);
+	bool versionSongButton();
+	bool pendingPartName = false; // Learn + Select pressed: open the name editor when Learn is let go
+	void toggleSelectionLoop();
+	bool moveSelectedTime(int32_t padPos, bool copy);
+	int32_t makeTimePieces(bool copy, int32_t dest, TimePiece* pieces);
+	bool planBlockEdit(TimePiece const* pieces, int32_t numPieces, int32_t* maxPieces);
+	void applyBlockEdit(Output* output, TimePiece const* pieces, int32_t numPieces, InstancePiece* scratch,
+	                    Action* action);
+	bool remapSongAutomation(TimePiece const* pieces, int32_t numPieces, Action* action, bool apply, ParamNode* scratch,
+	                         int32_t* maxNodes);
+	Clip* takeBlockCopy(Output* output, int32_t instanceIndex, int32_t pieceIndex, Action* action);
+	bool makeTurnedCopy(Output* output, Clip* clip, int32_t turn, int32_t pieceLength, int32_t instanceIndex,
+	                    int32_t pieceIndex);
+	void formatTimeLength(int32_t length, char* buffer, int32_t bufferSize);
 	void timeSelectionLearnButton(bool on);
 	void timeSelectionPadPress(int32_t x);
 	bool editSelectedTime(TimeEdit edit);
@@ -172,7 +215,8 @@ private:
 	void formatTimeRange(int32_t start, int32_t end, char* buffer, int32_t bufferSize);
 
 	bool timeSelectionActive = false;
-	int32_t timeSelectionStart = 0; // Ticks, end exclusive
+	Song* timeSelectionSong = nullptr; // The selection lasts while the arranger is left and come back to, in this song
+	int32_t timeSelectionStart = 0;    // Ticks, end exclusive
 	int32_t timeSelectionEnd = 0;
 	struct {
 		bool used = false;      // Learn did something since it was pressed, so its release doesn't end the selection
@@ -181,13 +225,24 @@ private:
 		int32_t anchorEnd = 0;
 	} timeSelectionGesture;
 	uint16_t timeSelectionPadsHeld[kDisplayHeight]{}; // Presses the selection took, so their releases are swallowed
+	// A pad inside the selection held down: another pad moves the selected time there (Shift: copies it), Play loops
+	// it. Let go without doing anything, it ends the selection as before.
+	struct {
+		bool held = false;
+		bool used = false;
+		int8_t x = 0;
+		int8_t y = 0;
+	} timeSelectionGrab;
 
 	// White copies of clips, their content turned to start where a piece of an instance starts mid-loop. Made before
-	// an edit changes anything (at most one per track), then put in the song as the edit uses them.
+	// an edit changes anything (at most one per track for cut / gap / clear; one per moved piece for move / copy),
+	// then put in the song as the edit uses them.
 	static constexpr int32_t kMaxTimeEditCopies = 64;
 	struct TimeEditCopy {
 		Output* output;
 		Clip* clip;
+		int32_t instanceIndex = -1; // Move / copy only: which instance and piece the copy is for
+		int32_t pieceIndex = -1;
 	};
 	TimeEditCopy timeEditCopies[kMaxTimeEditCopies]{};
 	int32_t numTimeEditCopies = 0;

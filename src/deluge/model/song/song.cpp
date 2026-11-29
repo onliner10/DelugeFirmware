@@ -233,6 +233,7 @@ Song::Song() : backedUpParamManagers(sizeof(BackedUpParamManager)) {
 }
 
 Song::~Song() {
+	arrangementVersion.drop(); // Its clips and outputs go below; nothing may look at them through it
 	deluge::note_locks::liveEdits.disarmAllOf(this); // A held pad's uncommitted lock edits can't outlive their Song
 
 	// Delete existing Clips, if any
@@ -1369,7 +1370,7 @@ weAreInArrangementEditorOrInClipInstance:
 		writer.writeArrayStart("arrangementOnlyTracks");
 		for (int32_t c = 0; c < arrangementOnlyClips.getNumElements(); c++) {
 			Clip* clip = arrangementOnlyClips.getClipAtIndex(c);
-			if (!clip->output->clipHasInstance(clip)) {
+			if (!clip->output->clipHasInstance(clip) && !arrangementVersion.uses(clip)) {
 				continue; // Get rid of any redundant Clips. There shouldn't be any, but occasionally they somehow
 				          // get left over.
 			}
@@ -1377,6 +1378,9 @@ weAreInArrangementEditorOrInClipInstance:
 		}
 		writer.writeArrayEnding("arrangementOnlyTracks");
 	}
+
+	arrangerParts.writeToFile(writer);
+	arrangementVersion.writeToFile(writer, this);
 
 	// Chord mem
 
@@ -2150,6 +2154,14 @@ loadOutput:
 				reader.exitTag();
 			}
 
+			else if (!strcmp(tagName, "arrangerParts")) {
+				arrangerParts.readFromFile(reader);
+			}
+
+			else if (!strcmp(tagName, "arrangementVersion")) {
+				arrangementVersion.readFromFile(reader);
+			}
+
 			else if (!strcmp(tagName, "arrangementOnlyTracks") || !strcmp(tagName, "arrangementOnlyClips")) {
 				Error error = readClipsFromFile(reader, &arrangementOnlyClips);
 				if (error != Error::NONE) {
@@ -2353,6 +2365,9 @@ skipInstance:
 	outputClipInstanceListIsCurrentlyInvalid = false; // All clipInstances are valid now.
 
 	D_PRINTLN("aaa2");
+
+	// The other arrangement version's white clips have their instances there
+	arrangementVersion.resolveAfterLoading(this);
 
 	// Ensure no arrangement-only Clips with no ClipInstance
 	// For each Clip in arrangement
@@ -3479,6 +3494,7 @@ void Song::deleteOutputThatIsInMainList(
     bool stopAnyAuditioningFirst // Usually true, but if deleting while loading a Song due to invalid data, we don't
                                  // want this, and it'd cause an error.
 ) {
+	arrangementVersion.outputLeaving(this, output);
 
 	removeOutputFromMainList(output, stopAnyAuditioningFirst);
 
@@ -3710,6 +3726,7 @@ void Song::deleteOrAddToHibernationListOutput(Output* output) {
 
 // NOTE: for Instruments currently in the main list
 void Song::deleteOrHibernateOutput(Output* output) {
+	arrangementVersion.outputLeaving(this, output);
 	// If edited (which won't include any CV Instruments), just hibernate it. Only allowed for audio Instruments
 	if (output->type != OutputType::CV && output->type != OutputType::AUDIO) {
 		Instrument* instrument = (Instrument*)output;
@@ -4890,8 +4907,9 @@ void Song::clearArrangementBeyondPos(int32_t pos, Action* action) {
 // should be ok
 void Song::deletingClipInstanceForClip(Output* output, Clip* clip, Action* action, bool shouldPickNewActiveClip) {
 
-	// If clipInstance had a Clip, and it's a (white) arrangement-only Clip, then the whole Clip needs deleting.
-	if (clip && clip->isArrangementOnlyClip()) {
+	// If clipInstance had a Clip, and it's a (white) arrangement-only Clip, then the whole Clip needs deleting - unless
+	// the other arrangement version still has it
+	if (clip && clip->isArrangementOnlyClip() && !arrangementVersion.uses(clip)) {
 
 		void* memory = nullptr;
 

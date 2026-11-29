@@ -25,6 +25,14 @@
 //   Shift + <> right      inserts that much empty time where the selection is (one selection length per detent)
 //   Shift + <> left       cuts, like Shift + Save
 //   <> held + Back        clears what's in the selection and leaves the gap
+//   hold a pad in it, then another pad      moves the selected time to that pad's left edge, before what is on that
+//                                           pad now: the song closes up where it was and opens up where it goes
+//   hold a pad in it, then Shift + a pad    copies it there, opening up the song for it (the pad just after the
+//                                           selection repeats it)
+//   hold a pad in it, then Play             loops it (again: stops looping). Playback started while it loops starts
+//                                           in it. The loop lasts as long as the selection, which stays while a
+//                                           clip is visited: while it loops, a tap on a clip in it opens the clip.
+// A moved or copied selection stays selected where it went, so it can be moved on or copied again.
 //
 // Clip instances crossing an edge of the selection are cut exactly at that edge, so everything keeps sounding as it
 // did. A clip plays its loop from where its instance starts, so a piece that now has to start in the middle of the
@@ -43,6 +51,7 @@
 #include "hid/display/oled.h"
 #include "hid/led/indicator_leds.h"
 #include "hid/led/pad_leds.h"
+#include "memory/general_memory_allocator.h"
 #include "model/action/action.h"
 #include "model/action/action_logger.h"
 #include "model/clip/audio_clip.h"
@@ -52,11 +61,18 @@
 #include "model/output.h"
 #include "model/sample/sample.h"
 #include "model/song/song.h"
+#include "modulation/automation/auto_param.h"
+#include "modulation/params/param_manager.h"
+#include "modulation/params/param_node.h"
+#include "modulation/params/param_node_vector.h"
+#include "modulation/params/param_set.h"
 #include "playback/mode/arrangement.h"
 #include "playback/playback_handler.h"
 #include "storage/flash_storage.h"
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
+#include <limits>
 
 namespace {
 
@@ -90,6 +106,22 @@ std::optional<ActionResult> ArrangerView::timeSelectionPadAction(int32_t x, int3
 
 	// The release of a press the selection took
 	if (!velocity) {
+		if (timeSelectionGrab.held && timeSelectionGrab.x == x && timeSelectionGrab.y == y) {
+			timeSelectionGrab.held = false;
+			timeSelectionPadsHeld[y] &= ~(1u << x);
+			// A pad in the selection pressed and let go without doing anything ends it, like any other pad -
+			// except while it loops: then a tap on a clip opens it, and the loop carries on
+			if (!timeSelectionGrab.used && timeSelectionActive) {
+				if (!(arrangement.hasLoop() && openClipInLoop(x, y))) {
+					deluge::gui::combos::used(deluge::gui::combos::gesture::arranger::EndTimeSelection);
+					clearTimeSelection();
+				}
+			}
+			else if (getCurrentUI() == this) {
+				renderDisplay();
+			}
+			return ActionResult::DEALT_WITH;
+		}
 		if (timeSelectionPadsHeld[y] & (1u << x)) {
 			timeSelectionPadsHeld[y] &= ~(1u << x);
 			return ActionResult::DEALT_WITH;
@@ -108,10 +140,28 @@ std::optional<ActionResult> ArrangerView::timeSelectionPadAction(int32_t x, int3
 	if (learnHeld) {
 		timeSelectionPadPress(x);
 	}
-	// Any pad pressed outside a selection gesture lets go of the selection, and does nothing else
+	// Holding a pad in the selection: this pad is where it goes
+	else if (timeSelectionGrab.held && timeSelectionActive) {
+		timeSelectionGrab.used = true;
+		bool copy = Buttons::isShiftButtonPressed();
+		deluge::gui::combos::used(copy ? deluge::gui::combos::gesture::arranger::CopyTime
+		                               : deluge::gui::combos::gesture::arranger::MoveTime);
+		moveSelectedTime(std::max(getPosFromSquare(x), 0_i32), copy);
+	}
 	else if (timeSelectionActive && currentUIMode == UI_MODE_NONE && !Buttons::isShiftButtonPressed()) {
-		deluge::gui::combos::used(deluge::gui::combos::gesture::arranger::EndTimeSelection);
-		clearTimeSelection();
+		// A pad in the selection holds it, for moving, copying or looping it
+		if (getPosFromSquare(x) < timeSelectionEnd && getPosFromSquare(x + 1) > timeSelectionStart) {
+			timeSelectionGrab.held = true;
+			timeSelectionGrab.used = false;
+			timeSelectionGrab.x = x;
+			timeSelectionGrab.y = y;
+			renderDisplay(); // The selection screen shows what the held pad does
+		}
+		// Any other pad lets go of the selection, and does nothing else
+		else {
+			deluge::gui::combos::used(deluge::gui::combos::gesture::arranger::EndTimeSelection);
+			clearTimeSelection();
+		}
 	}
 	else {
 		return std::nullopt;
@@ -119,6 +169,23 @@ std::optional<ActionResult> ArrangerView::timeSelectionPadAction(int32_t x, int3
 
 	timeSelectionPadsHeld[y] |= (1u << x);
 	return ActionResult::DEALT_WITH;
+}
+
+// Opens the clip on that pad, if there is one. The selection and its loop stay for when the arranger is back.
+bool ArrangerView::openClipInLoop(int32_t x, int32_t y) {
+	Output* output = outputsOnScreen[y];
+	if (output == nullptr) {
+		return false;
+	}
+	int32_t pos = getPosFromSquare(x);
+	ClipInstance* clipInstance = output->clipInstances.getElement(output->clipInstances.search(pos + 1, LESS));
+	if (clipInstance == nullptr || clipInstance->clip == nullptr || clipInstance->pos + clipInstance->length <= pos) {
+		return false;
+	}
+	deluge::gui::combos::used(deluge::gui::combos::gesture::arranger::OpenClipInLoop);
+	yPressedEffective = y;
+	transitionToClipView(clipInstance);
+	return true;
 }
 
 void ArrangerView::timeSelectionPadPress(int32_t x) {
@@ -163,6 +230,10 @@ void ArrangerView::timeSelectionPadPress(int32_t x) {
 	}
 
 	timeSelectionActive = true;
+	timeSelectionSong = currentSong;
+	if (arrangement.hasLoop()) {
+		arrangement.setLoop(timeSelectionStart, timeSelectionEnd); // The loop follows the selection
+	}
 	popupTimeSelection();
 	uiNeedsRendering(this, 0xFFFFFFFF, 0);
 }
@@ -183,6 +254,11 @@ void ArrangerView::clearTimeSelection() {
 	bool wasActive = timeSelectionActive;
 	timeSelectionActive = false;
 	timeSelectionGesture.hasAnchor = false;
+	timeSelectionGrab.used = true; // Its release mustn't do anything now
+	if (arrangement.hasLoop()) {
+		arrangement.clearLoop();
+		display->displayPopup(display->haveOLED() ? "Loop off" : "LOOP");
+	}
 	if (!wasActive) {
 		return;
 	}
@@ -233,6 +309,17 @@ bool ArrangerView::editSelectedTime(TimeEdit edit) {
 	}
 	discardTimeEditCopies(); // Only ones the edit didn't use, which shouldn't happen
 
+	// Parts follow the time
+	if (edit != TimeEdit::CLEAR && currentSong->arrangerParts.size() > 0) {
+		recordArrangerPartsForUndo(action);
+		if (edit == TimeEdit::CUT) {
+			currentSong->arrangerParts.cutTime(timeSelectionStart, length);
+		}
+		else {
+			currentSong->arrangerParts.insertTime(timeSelectionStart, length);
+		}
+	}
+
 	// Song-level automation
 	switch (edit) {
 	case TimeEdit::CUT:
@@ -264,19 +351,7 @@ bool ArrangerView::editSelectedTime(TimeEdit edit) {
 	}
 
 	char lengthText[24];
-	int32_t barLength = currentSong->getBarLength();
-	int32_t beatLength = barLength / 4;
-	if (length % barLength == 0) {
-		int32_t bars = length / barLength;
-		snprintf(lengthText, sizeof(lengthText), "%d bar%s", static_cast<int>(bars), bars == 1 ? "" : "s");
-	}
-	else if (beatLength > 0 && length % beatLength == 0) {
-		int32_t beats = length / beatLength;
-		snprintf(lengthText, sizeof(lengthText), "%d beat%s", static_cast<int>(beats), beats == 1 ? "" : "s");
-	}
-	else {
-		snprintf(lengthText, sizeof(lengthText), "%d ticks", static_cast<int>(length));
-	}
+	formatTimeLength(length, lengthText, sizeof(lengthText));
 	char buffer[40];
 	if (display->haveOLED()) {
 		char const* verb = (edit == TimeEdit::CUT) ? "Cut out" : (edit == TimeEdit::INSERT) ? "Inserted" : "Cleared";
@@ -360,51 +435,67 @@ bool ArrangerView::planTimeEdit(TimeEdit edit) {
 			continue;
 		}
 
-		bool possible = (numTimeEditCopies < kMaxTimeEditCopies);
-
-		// Audio: the copy's sample window starts that much later, so it has to stay inside the sample, and the piece
-		// can't be longer than what's left of the loop (where the original wraps back to the window's start)
-		if (possible && clip->type == ClipType::AUDIO && turn != 0) {
-			AudioClip* audioClip = static_cast<AudioClip*>(clip);
-			Sample* sample = static_cast<Sample*>(audioClip->sampleHolder.audioFile);
-			possible = audioClip->recorder == nullptr && sample != nullptr && piece.length <= clip->loopLength - turn
-			           && static_cast<int64_t>(audioClip->sampleHolder.startPos) + audioClip->getSamplesFromTicks(turn)
-			                  <= static_cast<int64_t>(sample->lengthInSamples);
-		}
-
-		if (possible) {
-			char modelStackMemory[MODEL_STACK_MAX_SIZE];
-			ModelStackWithTimelineCounter* modelStack =
-			    setupModelStackWithSong(modelStackMemory, currentSong)->addTimelineCounter(clip);
-			if (!currentSong->arrangementOnlyClips.ensureEnoughSpaceAllocated(numTimeEditCopies + 1)
-			    || clip->clone(modelStack, true) != Error::NONE) {
-				discardTimeEditCopies();
-				display->displayError(Error::INSUFFICIENT_RAM);
-				return false;
-			}
-			Clip* copy = static_cast<Clip*>(modelStack->getTimelineCounter());
-			copy->section = 255;
-			copy->activeIfNoSolo = false; // Always for arrangement-only clips on creation
-			timeEditCopies[numTimeEditCopies++] = {output, copy};
-
-			// Turn its content so the loop starts where the piece starts
-			if (turn != 0) {
-				possible = copy->shiftHorizontally(modelStack, -turn, true, true);
-			}
-		}
-
-		if (!possible) {
-			discardTimeEditCopies();
-			char buffer[64];
-			if (display->haveOLED()) {
-				snprintf(buffer, sizeof(buffer), "Can't cut the audio clip on %s there", outputName(output));
-			}
-			else {
-				snprintf(buffer, sizeof(buffer), "AUDIO");
-			}
-			showRefusal(buffer);
+		if (!makeTurnedCopy(output, clip, turn, piece.length, -1, -1)) {
 			return false;
 		}
+	}
+	return true;
+}
+
+// Makes a white copy of clip with its content turned by turn ticks, for a piece of an instance pieceLength long.
+// Refuses (discarding the copies made so far, with a popup) if it can't be made.
+bool ArrangerView::makeTurnedCopy(Output* output, Clip* clip, int32_t turn, int32_t pieceLength, int32_t instanceIndex,
+                                  int32_t pieceIndex) {
+	if (numTimeEditCopies >= kMaxTimeEditCopies) {
+		discardTimeEditCopies();
+		showRefusal(display->haveOLED() ? "Too many clips to cut" : "MANY");
+		return false;
+	}
+
+	bool possible = true;
+
+	// Audio: the copy's sample window starts that much later, so it has to stay inside the sample, and the piece
+	// can't be longer than what's left of the loop (where the original wraps back to the window's start)
+	if (clip->type == ClipType::AUDIO && turn != 0) {
+		AudioClip* audioClip = static_cast<AudioClip*>(clip);
+		Sample* sample = static_cast<Sample*>(audioClip->sampleHolder.audioFile);
+		possible = audioClip->recorder == nullptr && sample != nullptr && pieceLength <= clip->loopLength - turn
+		           && static_cast<int64_t>(audioClip->sampleHolder.startPos) + audioClip->getSamplesFromTicks(turn)
+		                  <= static_cast<int64_t>(sample->lengthInSamples);
+	}
+
+	if (possible) {
+		char modelStackMemory[MODEL_STACK_MAX_SIZE];
+		ModelStackWithTimelineCounter* modelStack =
+		    setupModelStackWithSong(modelStackMemory, currentSong)->addTimelineCounter(clip);
+		if (!currentSong->arrangementOnlyClips.ensureEnoughSpaceAllocated(numTimeEditCopies + 1)
+		    || clip->clone(modelStack, true) != Error::NONE) {
+			discardTimeEditCopies();
+			display->displayError(Error::INSUFFICIENT_RAM);
+			return false;
+		}
+		Clip* copy = static_cast<Clip*>(modelStack->getTimelineCounter());
+		copy->section = 255;
+		copy->activeIfNoSolo = false; // Always for arrangement-only clips on creation
+		timeEditCopies[numTimeEditCopies++] = {output, copy, instanceIndex, pieceIndex};
+
+		// Turn its content so the loop starts where the piece starts
+		if (turn != 0) {
+			possible = copy->shiftHorizontally(modelStack, -turn, true, true);
+		}
+	}
+
+	if (!possible) {
+		discardTimeEditCopies();
+		char buffer[64];
+		if (display->haveOLED()) {
+			snprintf(buffer, sizeof(buffer), "Can't cut the audio clip on %s there", outputName(output));
+		}
+		else {
+			snprintf(buffer, sizeof(buffer), "AUDIO");
+		}
+		showRefusal(buffer);
+		return false;
 	}
 	return true;
 }
@@ -538,6 +629,436 @@ void ArrangerView::insertClipInstancePiece(Output* output, int32_t pos, int32_t 
 	}
 }
 
+// ---- Moving and copying the selected time ----
+
+namespace {
+
+constexpr int32_t kToTheEnd = std::numeric_limits<int32_t>::max();
+
+// The first instance on the track that ends after pos
+int32_t firstInstanceEndingAfter(Output* output, int32_t pos) {
+	int32_t i = output->clipInstances.search(pos, LESS);
+	ClipInstance* clipInstance = output->clipInstances.getElement(i);
+	if (clipInstance != nullptr && clipInstance->pos + clipInstance->length > pos) {
+		return i;
+	}
+	return i + 1;
+}
+
+// Whether a piece of an instance, offset ticks into it, needs a white copy of the clip rather than the clip itself:
+// it starts mid-loop, or it's a further piece of a white clip, which can only have one instance
+bool pieceNeedsCopy(Clip const* clip, int32_t offset, bool duplicate) {
+	if (clip == nullptr) {
+		return false;
+	}
+	if (clip->isArrangementOnlyClip()) {
+		return duplicate || offset != 0;
+	}
+	return clip->loopLength > 0 && offset % clip->loopLength != 0;
+}
+
+// The first position whose content the edit reads or changes: instances ending after it get replaced by their pieces
+int32_t firstTouchedPos(ArrangerView::TimePiece const* pieces, int32_t numPieces) {
+	int32_t pos = pieces[0].srcEnd;
+	for (int32_t k = 1; k < numPieces; k++) {
+		pos = std::min(pos, pieces[k].srcStart);
+	}
+	return pos;
+}
+
+// Calls f(pieceIndex, destPos, length, offset) for each piece of the instance the edit leaves
+template <typename F>
+void forEachPiece(ClipInstance const* clipInstance, ArrangerView::TimePiece const* pieces, int32_t numPieces, F f) {
+	int32_t pos = clipInstance->pos;
+	int32_t end = pos + clipInstance->length;
+	for (int32_t k = 0; k < numPieces; k++) {
+		ArrangerView::TimePiece const& piece = pieces[k];
+		int32_t from = std::max(pos, piece.srcStart);
+		int32_t to = std::min(end, piece.srcEnd);
+		if (from < to) {
+			f(k, piece.destStart + (from - piece.srcStart), to - from, from - pos);
+		}
+	}
+}
+
+} // namespace
+
+// The pieces of the song before a move or copy of the selection to dest (a position in the song before it, where the
+// selection goes in), in the order they come in the song after it. The first one, from 0, is what stays put.
+int32_t ArrangerView::makeTimePieces(bool copy, int32_t dest, TimePiece* pieces) {
+	int32_t start = timeSelectionStart;
+	int32_t end = timeSelectionEnd;
+	int32_t length = end - start;
+	if (copy) {
+		pieces[0] = {0, dest, 0, false};
+		pieces[1] = {start, end, dest, true};
+		pieces[2] = {dest, kToTheEnd, dest + length, false};
+		return 3;
+	}
+	if (dest < start) {
+		pieces[0] = {0, dest, 0, false};
+		pieces[1] = {start, end, dest, false};
+		pieces[2] = {dest, start, dest + length, false};
+		pieces[3] = {end, kToTheEnd, end, false};
+	}
+	else {
+		pieces[0] = {0, start, 0, false};
+		pieces[1] = {end, dest, start, false};
+		pieces[2] = {start, end, dest - length, false};
+		pieces[3] = {dest, kToTheEnd, dest, false};
+	}
+	return 4;
+}
+
+// Makes the copies the edit needs and the space it needs, before anything changes. Refuses (with a popup) if it can't.
+bool ArrangerView::planBlockEdit(TimePiece const* pieces, int32_t numPieces, int32_t* maxPieces) {
+	int32_t changedFrom = firstTouchedPos(pieces, numPieces);
+	numTimeEditCopies = 0;
+	*maxPieces = 0;
+
+	for (Output* output = currentSong->firstOutput; output != nullptr; output = output->next) {
+		int32_t first = firstInstanceEndingAfter(output, changedFrom);
+		int32_t numInstances = output->clipInstances.getNumElements();
+		int32_t numNew = 0;
+		bool ok = true;
+		for (int32_t i = first; i < numInstances && ok; i++) {
+			ClipInstance* clipInstance = output->clipInstances.getElement(i);
+			Clip* clip = clipInstance->clip;
+			forEachPiece(clipInstance, pieces, numPieces, [&](int32_t k, int32_t, int32_t length, int32_t offset) {
+				numNew++;
+				if (ok && pieceNeedsCopy(clip, offset, pieces[k].duplicate)) {
+					int32_t turn = (clip->loopLength > 0) ? offset % clip->loopLength : 0;
+					ok = makeTurnedCopy(output, clip, turn, length, i, k);
+				}
+			});
+		}
+		if (!ok) {
+			return false; // makeTurnedCopy() discarded the copies and said why
+		}
+		int32_t growth = numNew - (numInstances - first);
+		if (growth > 0 && !output->clipInstances.ensureEnoughSpaceAllocated(growth)) {
+			discardTimeEditCopies();
+			display->displayError(Error::INSUFFICIENT_RAM);
+			return false;
+		}
+		*maxPieces = std::max(*maxPieces, numNew);
+	}
+	return true;
+}
+
+// Puts the copy made for this piece of this instance in the song, as an undoable creation, and hands it over
+Clip* ArrangerView::takeBlockCopy(Output* output, int32_t instanceIndex, int32_t pieceIndex, Action* action) {
+	for (int32_t c = 0; c < numTimeEditCopies; c++) {
+		TimeEditCopy& entry = timeEditCopies[c];
+		if (entry.output != output || entry.instanceIndex != instanceIndex || entry.pieceIndex != pieceIndex
+		    || entry.clip == nullptr) {
+			continue;
+		}
+		Clip* copy = entry.clip;
+		entry.clip = nullptr;
+		(void)currentSong->arrangementOnlyClips.insertClipAtIndex(copy, 0); // Can't fail: space was made beforehand
+		if (action == nullptr
+		    || !action->recordClipExistenceChange(currentSong, &currentSong->arrangementOnlyClips, copy,
+		                                          ExistenceChangeType::CREATE)) {
+			actionLogger.deleteAllLogs(UndoBarrier::LOW_MEMORY);
+		}
+		return copy;
+	}
+	return nullptr;
+}
+
+// Replaces every instance the edit touches on this track with its pieces. The old ones go first (undo records keep
+// them), then the pieces go in, so the instances never overlap and each undo record finds its instance by position.
+// No clip is deleted: every white clip keeps its first piece.
+void ArrangerView::applyBlockEdit(Output* output, TimePiece const* pieces, int32_t numPieces, InstancePiece* scratch,
+                                  Action* action) {
+	int32_t first = firstInstanceEndingAfter(output, firstTouchedPos(pieces, numPieces));
+	int32_t numInstances = output->clipInstances.getNumElements();
+	if (first >= numInstances) {
+		return;
+	}
+
+	int32_t numNew = 0;
+	for (int32_t i = first; i < numInstances; i++) {
+		ClipInstance* clipInstance = output->clipInstances.getElement(i);
+		Clip* clip = clipInstance->clip;
+		forEachPiece(clipInstance, pieces, numPieces, [&](int32_t k, int32_t destPos, int32_t length, int32_t offset) {
+			Clip* pieceClip = clip;
+			if (pieceNeedsCopy(clip, offset, pieces[k].duplicate)) {
+				Clip* copy = takeBlockCopy(output, i, k, action);
+				pieceClip = (copy != nullptr) ? copy : clip;
+			}
+			scratch[numNew++] = {destPos, length, pieceClip};
+		});
+	}
+
+	for (int32_t i = numInstances - 1; i >= first; i--) {
+		if (action != nullptr) {
+			action->recordClipInstanceExistenceChange(output, output->clipInstances.getElement(i),
+			                                          ExistenceChangeType::DELETE);
+		}
+	}
+	output->clipInstances.deleteAtIndex(first, numInstances - first, false); // Keep the space for the pieces
+
+	for (int32_t n = 0; n < numNew; n++) {
+		insertClipInstancePiece(output, scratch[n].pos, scratch[n].length, scratch[n].clip, action);
+	}
+}
+
+namespace {
+
+// Writes (if out isn't null) and counts the nodes a song-level automated param has after the edit. Each moved piece
+// starts with a node holding the value it had there, and a ramp running out of a piece ends just before the piece
+// does, so every piece sounds as it did. A node at 0 pins what plays before the first node.
+int32_t remapNodes(AutoParam* param, ModelStackWithAutoParam const* modelStack, ArrangerView::TimePiece const* pieces,
+                   int32_t numPieces, ParamNode* out) {
+	int32_t count = 0;
+	auto emit = [&](int32_t pos, int32_t value, bool interpolated) {
+		if (out != nullptr) {
+			out[count].pos = pos;
+			out[count].value = value;
+			out[count].interpolated = interpolated;
+		}
+		count++;
+	};
+	ParamNodeVector* vector = param->nodes.get();
+	int32_t numNodes = (vector != nullptr) ? vector->getNumElements() : 0;
+	if (numNodes == 0) {
+		return 0;
+	}
+	ParamNodeVector& nodes = *vector;
+
+	if (pieces[0].srcEnd > 0 && nodes.getElement(0)->pos > 0) {
+		emit(0, param->getValueAtPos(0, modelStack), false);
+	}
+
+	for (int32_t k = 0; k < numPieces; k++) {
+		ArrangerView::TimePiece const& piece = pieces[k];
+		if (piece.srcStart >= piece.srcEnd) {
+			continue;
+		}
+		int32_t shift = piece.destStart - piece.srcStart;
+		int32_t i = nodes.search(piece.srcStart, GREATER_OR_EQUAL);
+		if (k > 0) {
+			emit(piece.destStart, param->getValueAtPos(piece.srcStart, modelStack), false);
+			if (i < numNodes && nodes.getElement(i)->pos == piece.srcStart) {
+				i++;
+			}
+		}
+		for (; i < numNodes; i++) {
+			ParamNode* node = nodes.getElement(i);
+			if (node->pos >= piece.srcEnd) {
+				break;
+			}
+			emit(node->pos + shift, node->value, node->interpolated);
+		}
+		// A ramp into what follows this piece in the song before the edit ends where this piece ends
+		if (piece.srcEnd != kToTheEnd && i < numNodes && nodes.getElement(i)->interpolated) {
+			int32_t last = piece.srcEnd - 1;
+			bool nodeThere = i > 0 && nodes.getElement(i - 1)->pos == last;
+			if (last > piece.srcStart && !nodeThere) {
+				emit(last + shift, param->getValueAtPos(last, modelStack), true);
+			}
+		}
+	}
+	return count;
+}
+
+} // namespace
+
+// Moves song-level automation (tempo, song FX) along with the selection. Without apply, only checks there's memory
+// for it (returning false if not) and reports the most nodes any param will have in *maxNodes.
+bool ArrangerView::remapSongAutomation(TimePiece const* pieces, int32_t numPieces, Action* action, bool apply,
+                                       ParamNode* scratch, int32_t* maxNodes) {
+	ParamCollectionSummary* summary = currentSong->paramManager.getUnpatchedParamSetSummary();
+	if (summary == nullptr || summary->paramCollection == nullptr) {
+		return true;
+	}
+	UnpatchedParamSet* params = static_cast<UnpatchedParamSet*>(summary->paramCollection);
+	char modelStackMemory[MODEL_STACK_MAX_SIZE];
+	ModelStackWithParamCollection* modelStackWithParams =
+	    currentSong->setupModelStackWithSongAsTimelineCounter(modelStackMemory)->addParamCollection(params, summary);
+
+	if (apply && action != nullptr) {
+		params->backUpAllAutomatedParamsToAction(action, modelStackWithParams);
+	}
+
+	for (int32_t p = 0; p < params->getNumParams(); p++) {
+		AutoParam* param = &params->params[p];
+		if (!param->isAutomated()) {
+			continue;
+		}
+		ModelStackWithAutoParam* modelStack = modelStackWithParams->addAutoParam(p, param);
+		int32_t numNodes = param->nodes.getNumElements();
+		if (!apply) {
+			int32_t numNew = remapNodes(param, modelStack, pieces, numPieces, nullptr);
+			if (numNew > numNodes && !param->nodes.ensureEnoughSpaceAllocated(numNew - numNodes)) {
+				return false;
+			}
+			*maxNodes = std::max(*maxNodes, numNew);
+			continue;
+		}
+		int32_t numNew = remapNodes(param, modelStack, pieces, numPieces, scratch);
+		if (numNew > numNodes) {
+			if (param->nodes.insertAtIndex(numNodes, numNew - numNodes) != Error::NONE) {
+				continue; // Space was made beforehand, so this shouldn't happen
+			}
+		}
+		else if (numNew < numNodes) {
+			param->nodes.deleteAtIndex(numNew, numNodes - numNew, false);
+		}
+		for (int32_t n = 0; n < numNew; n++) {
+			if (ParamNode* node = param->nodes.getElement(n)) {
+				*node = scratch[n];
+			}
+		}
+	}
+	return true;
+}
+
+// Moves (or copies) the selected time to padPos, before what is there now. Returns whether it was done.
+bool ArrangerView::moveSelectedTime(int32_t padPos, bool copy) {
+	if (arrangement.hasPlaybackActive() || playbackHandler.recording != RecordingMode::OFF) {
+		indicator_leds::indicateAlertOnLed(IndicatorLED::PLAY);
+		showRefusal(display->haveOLED() ? "Stop playback first" : "STOP");
+		return false;
+	}
+
+	int32_t start = timeSelectionStart;
+	int32_t end = timeSelectionEnd;
+	int32_t length = end - start;
+	// The pad's left edge is where the selection goes in: before whatever is on that pad now. Moving it into itself
+	// does nothing.
+	int32_t dest = padPos;
+	if (length <= 0 || (!copy && dest >= start && dest <= end)) {
+		return false;
+	}
+	int32_t newStart = (copy || dest < start) ? dest : dest - length;
+
+	int32_t songEnd = static_cast<int32_t>(getMaxLength());
+	int64_t newEnd = std::max(songEnd, dest) + static_cast<int64_t>(copy ? length : 0);
+	if (newEnd > kMaxSequenceLength) {
+		showRefusal(display->haveOLED() ? "Song would be too long" : "LONG");
+		return false;
+	}
+
+	TimePiece pieces[kMaxTimePieces];
+	int32_t numPieces = makeTimePieces(copy, dest, pieces);
+
+	// Everything that can fail happens before anything changes, so a refusal leaves the song and the undo history
+	if (!remapParts(pieces, numPieces, false, nullptr)) {
+		return false;
+	}
+	int32_t maxPieces = 0;
+	if (!planBlockEdit(pieces, numPieces, &maxPieces)) {
+		return false;
+	}
+	int32_t maxNodes = 0;
+	void* instanceScratch = nullptr;
+	void* nodeScratch = nullptr;
+	bool ok = remapSongAutomation(pieces, numPieces, nullptr, false, nullptr, &maxNodes);
+	if (ok && maxPieces > 0) {
+		instanceScratch = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(InstancePiece) * maxPieces);
+		ok = instanceScratch != nullptr;
+	}
+	if (ok && maxNodes > 0) {
+		nodeScratch = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ParamNode) * maxNodes);
+		ok = nodeScratch != nullptr;
+	}
+	if (!ok) {
+		if (instanceScratch != nullptr) {
+			delugeDealloc(instanceScratch);
+		}
+		discardTimeEditCopies();
+		display->displayError(Error::INSUFFICIENT_RAM);
+		return false;
+	}
+
+	ActionType actionType = ActionType::CLIP_INSTANCE_EDIT;
+	Action* action = actionLogger.getNewAction(actionType, ActionAddition::NOT_ALLOWED);
+
+	// Nothing may keep pointing into the instance arrays we're about to change
+	lastInteractedClipInstance = nullptr;
+	view.setActiveModControllableTimelineCounter(currentSong);
+
+	for (Output* output = currentSong->firstOutput; output != nullptr; output = output->next) {
+		applyBlockEdit(output, pieces, numPieces, static_cast<InstancePiece*>(instanceScratch), action);
+	}
+	discardTimeEditCopies(); // Only ones the edit didn't use, which shouldn't happen
+	remapSongAutomation(pieces, numPieces, action, true, static_cast<ParamNode*>(nodeScratch), &maxNodes);
+	remapParts(pieces, numPieces, true, action);
+
+	if (instanceScratch != nullptr) {
+		delugeDealloc(instanceScratch);
+	}
+	if (nodeScratch != nullptr) {
+		delugeDealloc(nodeScratch);
+	}
+
+	actionLogger.closeAction(actionType);
+
+	// The selection goes with what was selected
+	timeSelectionStart = newStart;
+	timeSelectionEnd = newStart + length;
+	if (arrangement.hasLoop()) {
+		arrangement.setLoop(timeSelectionStart, timeSelectionEnd);
+	}
+
+	char lengthText[24];
+	formatTimeLength(length, lengthText, sizeof(lengthText));
+	char buffer[40];
+	if (display->haveOLED()) {
+		snprintf(buffer, sizeof(buffer), "%s %s", copy ? "Copied" : "Moved", lengthText);
+	}
+	else {
+		snprintf(buffer, sizeof(buffer), copy ? "COPY" : "MOVE");
+	}
+	display->displayPopup(buffer);
+
+	uiNeedsRendering(this, 0xFFFFFFFF, 0);
+	return true;
+}
+
+// Play while holding a pad in the selection loops it (or stops looping it)
+bool ArrangerView::timeSelectionPlayButton() {
+	if (!timeSelectionActive || !timeSelectionGrab.held) {
+		return false;
+	}
+	timeSelectionGrab.used = true;
+	deluge::gui::combos::used(deluge::gui::combos::gesture::arranger::LoopTime);
+	toggleSelectionLoop();
+	return true;
+}
+
+void ArrangerView::toggleSelectionLoop() {
+	if (arrangement.hasLoop()) {
+		arrangement.clearLoop();
+		display->displayPopup(display->haveOLED() ? "Loop off" : "LOOP");
+		renderDisplay();
+		uiNeedsRendering(this, 0xFFFFFFFF, 0);
+		return;
+	}
+	if (playbackHandler.recording != RecordingMode::OFF || playbackHandler.isExternalClockActive()
+	    || (playbackHandler.playbackState && currentPlaybackMode != &arrangement)) {
+		showRefusal(display->haveOLED() ? "Can't loop now" : "CANT");
+		return;
+	}
+
+	arrangement.setLoop(timeSelectionStart, timeSelectionEnd);
+	if (!playbackHandler.playbackState) {
+		playbackHandler.setupPlaybackUsingInternalClock(); // Starts in the loop
+	}
+	else {
+		int32_t pos = arrangement.getLivePos();
+		if (pos < timeSelectionStart || pos >= timeSelectionEnd) {
+			playbackHandler.forceResetPlayPos(currentSong); // Restarts in the loop
+		}
+	}
+	display->displayPopup(display->haveOLED() ? "Looping" : "LOOP");
+	renderDisplay();
+	uiNeedsRendering(this, 0xFFFFFFFF, 0);
+}
+
 void ArrangerView::renderTimeSelection(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth]) {
 	if (!timeSelectionActive) {
 		return;
@@ -561,6 +1082,23 @@ void ArrangerView::renderTimeSelection(uint32_t whichRows, RGB image[][kDisplayW
 				colour = colour.dim(2);
 			}
 		}
+	}
+}
+
+// "4 bars", "3 beats" or "96 ticks"
+void ArrangerView::formatTimeLength(int32_t length, char* buffer, int32_t bufferSize) {
+	int32_t barLength = currentSong->getBarLength();
+	int32_t beatLength = barLength / 4;
+	if (length % barLength == 0) {
+		int32_t bars = length / barLength;
+		snprintf(buffer, bufferSize, "%d bar%s", static_cast<int>(bars), bars == 1 ? "" : "s");
+	}
+	else if (beatLength > 0 && length % beatLength == 0) {
+		int32_t beats = length / beatLength;
+		snprintf(buffer, bufferSize, "%d beat%s", static_cast<int>(beats), beats == 1 ? "" : "s");
+	}
+	else {
+		snprintf(buffer, bufferSize, "%d ticks", static_cast<int>(length));
 	}
 }
 
@@ -628,8 +1166,17 @@ void ArrangerView::popupTimeSelection() {
 void ArrangerView::renderTimeSelectionOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
 	deluge::hid::display::OLED::clearMainImage();
 
-	char range[32];
-	formatTimeRange(timeSelectionStart, timeSelectionEnd, range, sizeof(range));
+	char range[40];
+	if (char const* partName = selectedPartName()) {
+		snprintf(range, sizeof(range), "%s", partName);
+	}
+	else {
+		formatTimeRange(timeSelectionStart, timeSelectionEnd, range, sizeof(range));
+	}
+	if (arrangement.hasLoop()) {
+		size_t used = strlen(range);
+		snprintf(range + used, sizeof(range) - used, " loop");
+	}
 	int32_t yPos = OLED_MAIN_TOPMOST_PIXEL + 1;
 	if (canvas.getStringWidthInPixels(range, kTextTitleSizeY) <= OLED_MAIN_WIDTH_PIXELS) {
 		canvas.drawStringCentred(range, yPos, kTextTitleSpacingX, kTextTitleSizeY);
@@ -639,11 +1186,26 @@ void ArrangerView::renderTimeSelectionOLED(deluge::hid::display::oled_canvas::Ca
 	}
 
 	yPos += kTextTitleSizeY + 3;
-	canvas.drawString("Cut out: Shift+Save", 0, yPos, kTextSpacingX, kTextSpacingY);
-	yPos += kTextSpacingY;
-	canvas.drawString("Add gap: Shift+<>", 0, yPos, kTextSpacingX, kTextSpacingY);
-	yPos += kTextSpacingY;
-	canvas.drawString("Clear:   <> + Back", 0, yPos, kTextSpacingX, kTextSpacingY);
+	char const* lines[4];
+	if (timeSelectionGrab.held) {
+		lines[0] = "Move: press a pad";
+		lines[1] = "Copy: Shift + pad";
+		lines[2] = arrangement.hasLoop() ? "Unloop: Play" : "Loop: Play";
+		lines[3] = nullptr;
+	}
+	else {
+		// Three lines fit under the title. Clear (<> + Back) is in the command search.
+		lines[0] = "Cut out: Shift+Save";
+		lines[1] = "Add gap: Shift+<>";
+		lines[2] = "Hold pad: move/loop";
+		lines[3] = nullptr;
+	}
+	for (char const* line : lines) {
+		if (line != nullptr) {
+			canvas.drawString(line, 0, yPos, kTextSpacingX, kTextSpacingY);
+			yPos += kTextSpacingY;
+		}
+	}
 
 	deluge::hid::display::OLED::markChanged();
 }

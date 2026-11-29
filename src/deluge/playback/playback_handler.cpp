@@ -423,6 +423,11 @@ void PlaybackHandler::setupPlaybackUsingInternalClock(int32_t buttonPressLatency
 		newPos = currentSong->xScroll[navSys];
 	}
 
+	// Looping the arranger's time selection: start inside the loop
+	if (currentPlaybackMode == &arrangement) {
+		newPos = arrangement.clampToLoop(newPos);
+	}
+
 	// See if we're gonna do a tempoless record
 	bool doingTempolessRecord = currentPlaybackMode->wantsToDoTempolessRecord(newPos);
 

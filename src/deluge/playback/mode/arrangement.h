@@ -64,6 +64,21 @@ public:
 	int32_t previewStartPos = 0;
 	int32_t previewEndPos = 0;
 	bool previewReachedEnd = false;
+
+	// Loop over the arranger's time selection: on reaching loopEnd, playback carries on from loopStart. Only while
+	// playing the arrangement on the internal clock and not recording; set by the arranger, for loopSong only.
+	[[nodiscard]] bool isLooping() const;
+	void setLoop(int32_t start, int32_t end);
+	void clearLoop() { loopSong = nullptr; }
+	[[nodiscard]] bool hasLoop() const;
+	/// Where playback starting from pos should start instead: the loop's start, if pos is outside the loop
+	[[nodiscard]] int32_t clampToLoop(int32_t pos) const;
+	int32_t loopStart = 0;
+	int32_t loopEnd = 0;
+
+private:
+	void wrapLoop();
+	Song* loopSong = nullptr;
 };
 
 extern Arrangement arrangement;
