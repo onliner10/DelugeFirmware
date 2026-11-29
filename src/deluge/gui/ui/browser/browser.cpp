@@ -502,6 +502,7 @@ Error Browser::setFileByFullPath(OutputType outputType, char const* fullPath) {
 	// The entered text names the preset when it's loaded, so don't go on with it left empty
 	error = setEnteredTextFromCurrentFilename();
 	if (error != Error::NONE) {
+		renderUIsForOled(); // Still show the folder we've arrived in
 		return error;
 	}
 	renderUIsForOled();

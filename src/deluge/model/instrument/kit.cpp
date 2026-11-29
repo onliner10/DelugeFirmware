@@ -416,8 +416,8 @@ void Kit::loadCrucialAudioFilesOnly() {
 	for (int32_t i = 0; i < ((InstrumentClip*)activeClip)->noteRows.getNumElements(); i++) {
 		NoteRow* thisNoteRow = ((InstrumentClip*)activeClip)->noteRows.getElement(i);
 		if (!thisNoteRow->muted && !thisNoteRow->hasNoNotes() && thisNoteRow->drum) {
-			// Just the first pass of a song load while playing: LoadSongUI calls Song::loadAllSamples(true) straight
-			// after, which loads every Drum again and reports what failed
+			// Just the first pass of a song load while playing: later in the same load, LoadSongUI calls
+			// Song::loadAllSamples(), which loads every Drum again and displays the first error
 			(void)thisNoteRow->drum->loadAllSamples(true);
 		}
 	}

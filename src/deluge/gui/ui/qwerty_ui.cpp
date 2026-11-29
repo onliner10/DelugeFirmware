@@ -470,6 +470,7 @@ void QwertyUI::processBackspace() {
 		// (the cursor has just moved left, which is still a valid place for it)
 		Error error = enteredText.shorten(enteredTextEditPos);
 		if (error != Error::NONE) {
+			displayText();
 			display->displayError(error);
 			return;
 		}

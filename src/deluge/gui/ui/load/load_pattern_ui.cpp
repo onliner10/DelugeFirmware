@@ -98,8 +98,11 @@ bool LoadPatternUI::opened() {
 	}
 
 	favouritesChanged();
-	// On failure currentDir is just left empty: setupForLoadingPattern() below sets it again and reports any error
-	(void)currentDir.set(defaultDir.c_str());
+	error = currentDir.set(defaultDir.c_str());
+	if (error != Error::NONE) {
+		display->displayError(error);
+		return false;
+	}
 
 	error = beginSlotSession(); // Requires currentDir to be set. (Not anymore?)
 	if (error != Error::NONE) {
