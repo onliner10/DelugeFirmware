@@ -62,6 +62,26 @@ if dead:
         print(f"  {d}", file=sys.stderr)
     sys.exit(1)
 
-print(f"{len(entries)} gestures, all handled")
+# Every file of the views must read input through the entries: input_only.h, after all its other includes
+unguarded = []
+for folder in ("gui/views", "gui/ui/keyboard"):
+    for path in sorted((root / folder).rglob("*.cpp")):
+        includes = re.findall(
+            r'^#include "([^"]+)"', path.read_text(encoding="utf-8"), re.MULTILINE
+        )
+        if not includes or includes[-1] != "gui/combos/input_only.h":
+            unguarded.append(str(path.relative_to(root)))
+if unguarded:
+    print(
+        'View files must include "gui/combos/input_only.h" last, so reading a button directly doesn\'t compile:',
+        file=sys.stderr,
+    )
+    for u in unguarded:
+        print(f"  {u}", file=sys.stderr)
+    sys.exit(1)
+
+print(
+    f"{len(entries)} gestures, all handled; view files all take input through the entries"
+)
 if len(sys.argv) > 2:
     Path(sys.argv[2]).touch()

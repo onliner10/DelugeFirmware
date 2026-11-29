@@ -47,9 +47,10 @@
 #include "util/d_string.h"
 #include "util/functions.h"
 
+#include "gui/combos/tables.h"
+
 // Last: button reads go through gesture and route entries from here on
 #include "gui/combos/input_only.h"
-#include "gui/combos/tables.h"
 
 // Gestures handled in this view, for command search (gui/combos/gesture_list.h)
 namespace {

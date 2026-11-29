@@ -21,6 +21,9 @@
 #include "model/note/note_row.h"
 #include "model/song/song.h"
 
+// Last: button reads go through gesture and route entries from here on
+#include "gui/combos/input_only.h"
+
 namespace {
 /// Washed-out version of a row colour, for notes outside the song's scale
 RGB accidentalColour(RGB c) {

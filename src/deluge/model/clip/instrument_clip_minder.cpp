@@ -87,14 +87,15 @@ void InstrumentClipMinder::selectEncoderAction(int32_t offset) {
 
 			int32_t newCC;
 
-			if (deluge::gui::combos::kTurnSelect.is(deluge::gui::combos::gesture::instrumentClip::KnobMidiCc)
-			    && !held(deluge::gui::combos::route::SelectPushed)) {
+			// The gold knob is held in this mode (that's what the gestures' holds say)
+			if (!held(deluge::gui::combos::route::SelectPushed)) {
+				deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::KnobMidiCc);
 				newCC = instrument->changeControlNumberForModKnob(offset, editingMIDICCForWhichModKnob,
 				                                                  instrument->modKnobMode);
 				view.setKnobIndicatorLevels();
 			}
-			else if (deluge::gui::combos::kTurnSelect.is(
-			             deluge::gui::combos::gesture::instrumentClip::MoveCcAutomation)) {
+			else {
+				deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::MoveCcAutomation);
 				newCC = instrument->moveAutomationToDifferentCC(offset, editingMIDICCForWhichModKnob,
 				                                                instrument->modKnobMode, modelStackWithThreeMainThings);
 				if (newCC == -1) {

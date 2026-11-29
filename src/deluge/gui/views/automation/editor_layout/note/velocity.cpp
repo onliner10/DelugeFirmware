@@ -21,6 +21,9 @@
 #include "model/clip/instrument_clip.h"
 #include "model/note/note.h"
 
+// Last: button reads go through gesture and route entries from here on
+#include "gui/combos/input_only.h"
+
 // namespace deluge::gui::views::automation::editor_layout::note {
 
 using namespace deluge::gui;

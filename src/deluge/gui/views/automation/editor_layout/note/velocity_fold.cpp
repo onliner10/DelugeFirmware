@@ -24,6 +24,9 @@
 #include "model/song/song.h"
 #include <algorithm>
 
+// Last: button reads go through gesture and route entries from here on
+#include "gui/combos/input_only.h"
+
 using namespace deluge::gui;
 using namespace velocity_edit;
 
