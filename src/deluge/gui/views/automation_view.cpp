@@ -2799,7 +2799,8 @@ void AutomationView::selectEncoderAction(int8_t offset) {
 	}
 
 	// 5x acceleration of select encoder when holding the shift button
-	if (held(deluge::gui::combos::route::FastParamSelectShift)) { // FastParamSelect: Shift without sticky shift
+	if (held(deluge::gui::combos::route::FastParamSelectShift)) { // Shift itself: sticky shift doesn't count
+		deluge::gui::combos::used(deluge::gui::combos::gesture::automation::FastParamSelect);
 		offset = offset * 5;
 	}
 

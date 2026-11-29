@@ -7439,7 +7439,8 @@ ActionResult InstrumentClipView::horizontalEncoderAction(int32_t offset) {
 
 	// Note selection: move it, or with shift put a copy of it beside it. Pushed in, the encoder still zooms.
 	if (getCurrentUI() == this && isNoUIModeActive() && !held(deluge::gui::combos::route::YPushed)
-	    && noteSelectionUsable()) {
+	    && noteSelectionUsable()
+	    && deluge::gui::combos::kTurnX.is(deluge::gui::combos::gesture::instrumentClip::MoveSelection)) {
 		char modelStackMemory[MODEL_STACK_MAX_SIZE];
 		ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
 		int32_t direction = (offset > 0) ? 1 : -1;

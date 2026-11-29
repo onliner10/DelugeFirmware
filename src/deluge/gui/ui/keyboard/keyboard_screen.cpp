@@ -563,7 +563,8 @@ ActionResult KeyboardScreen::handleButton(deluge::gui::combos::ButtonInput const
 	// Kit button
 	else if (in.is(gesture::keyboard::ToKit) && currentUIMode == UI_MODE_NONE) {
 		if (on) {
-			// With shift (keyboard::NewKit) handleInstrumentChange makes a new one
+			// With shift, handleInstrumentChange makes a new one
+			used(in.is(gesture::keyboard::NewKit) ? gesture::keyboard::NewKit : gesture::keyboard::ToKit);
 			if (instrumentClipView.handleInstrumentChange(OutputType::KIT)) {
 				selectLayout(0);
 			}
@@ -572,7 +573,8 @@ ActionResult KeyboardScreen::handleButton(deluge::gui::combos::ButtonInput const
 
 	else if (in.is(gesture::keyboard::ToSynth) && currentUIMode == UI_MODE_NONE) {
 		if (on) {
-			// With shift (keyboard::NewSynth) handleInstrumentChange makes a new one
+			// With shift, handleInstrumentChange makes a new one
+			used(in.is(gesture::keyboard::NewSynth) ? gesture::keyboard::NewSynth : gesture::keyboard::ToSynth);
 			if (instrumentClipView.handleInstrumentChange(OutputType::SYNTH)) {
 				selectLayout(0);
 			}
