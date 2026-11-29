@@ -23,6 +23,7 @@
 #include "gui/colour/colour.h"
 #include "gui/combos/combo.h"
 #include "gui/combos/gesture_list.h"
+#include "gui/combos/input.h"
 #include "gui/combos/tables.h"
 #include "gui/context_menu/clear_song.h"
 #include "gui/context_menu/clip_settings/clip_settings.h"
@@ -232,7 +233,8 @@ ActionResult View::buttonAction(deluge::hid::Button b, bool on, bool inCardRouti
 	using namespace deluge::hid::button;
 
 	// Down here, so the views' own handling of these buttons comes first
-	if (auto result = deluge::gui::combos::dispatch(kViewShortcuts, b, on, inCardRoutine)) {
+	if (auto result =
+	        deluge::gui::combos::dispatch(kViewShortcuts, deluge::gui::combos::ButtonInput{b, on, inCardRoutine})) {
 		return *result;
 	}
 
@@ -1526,7 +1528,8 @@ void View::modEncoderButtonAction(uint8_t whichModEncoder, bool on) {
 
 		deluge::hid::Button knob =
 		    whichModEncoder ? deluge::hid::button::MOD_ENCODER_1 : deluge::hid::button::MOD_ENCODER_0;
-		if (!deluge::gui::combos::dispatch(kViewShortcuts, knob, on, false)) { // Shift: delete automation
+		if (!deluge::gui::combos::dispatch(
+		        kViewShortcuts, deluge::gui::combos::ButtonInput{knob, on, false})) { // Shift: delete automation
 			deluge::gui::combos::used(deluge::gui::combos::gesture::view::KnobButton);
 			modEncoderButtonAction_changeModControllable(whichModEncoder, on);
 		}

@@ -23,6 +23,7 @@
 #include "gui/combos/combo.h"
 #include "gui/combos/command_search.h"
 #include "gui/combos/gesture_list.h"
+#include "gui/combos/input.h"
 #include "gui/combos/tables.h"
 #include "gui/context_menu/select_scale.h"
 #include "gui/context_menu/stem_export/cancel_stem_export.h"
@@ -636,7 +637,8 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 	}
 
 	for (auto table : {shortcuts(), InstrumentClipMinder::shortcuts()}) {
-		if (auto result = deluge::gui::combos::dispatch(table, b, on, inCardRoutine)) {
+		if (auto result =
+		        deluge::gui::combos::dispatch(table, deluge::gui::combos::ButtonInput{b, on, inCardRoutine})) {
 			return *result;
 		}
 	}
@@ -1390,7 +1392,7 @@ void InstrumentClipView::modEncoderButtonAction(uint8_t whichModEncoder, bool on
 	// stutter.
 	deluge::hid::Button knob =
 	    whichModEncoder ? deluge::hid::button::MOD_ENCODER_1 : deluge::hid::button::MOD_ENCODER_0;
-	if (!deluge::gui::combos::dispatch(shortcuts(), knob, on, false)) {
+	if (!deluge::gui::combos::dispatch(shortcuts(), deluge::gui::combos::ButtonInput{knob, on, false})) {
 		view.modEncoderButtonAction(whichModEncoder, on);
 	}
 }

@@ -19,6 +19,7 @@
 #include "definitions_cxx.hpp"
 #include "gui/combos/combo.h"
 #include "gui/combos/gesture_list.h"
+#include "gui/combos/input.h"
 #include "gui/l10n/l10n.h"
 #include "gui/ui/keyboard/keyboard_screen.h"
 #include "gui/ui/load/load_instrument_preset_ui.h"
@@ -466,7 +467,8 @@ ActionResult InstrumentClipMinder::buttonAction(deluge::hid::Button b, bool on, 
 		return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 	}
 
-	if (auto result = deluge::gui::combos::dispatch(shortcuts(), b, on, inCardRoutine)) {
+	if (auto result =
+	        deluge::gui::combos::dispatch(shortcuts(), deluge::gui::combos::ButtonInput{b, on, inCardRoutine})) {
 		return *result;
 	}
 
