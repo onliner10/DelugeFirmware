@@ -484,9 +484,12 @@ void setupStartupSong() {
 				return;
 			}
 		}
-		// Load song, if we got this far!
-		currentSong->setSongFullPath(filename);
-		if (openUI(&loadSongUI)) {
+		// Load song, if we got this far! (Out of RAM for its path, the folder or name would be empty and the wrong
+		// song could load, so don't)
+		if (currentSong->setSongFullPath(filename) != Error::NONE) {
+			display->consoleText("Startup song: no RAM");
+		}
+		else if (openUI(&loadSongUI)) {
 			loadSongUI.performLoad();
 			if (startupSongMode == StartupSongMode::TEMPLATE) {
 				// Wipe the name so the Save action asks you for a new song

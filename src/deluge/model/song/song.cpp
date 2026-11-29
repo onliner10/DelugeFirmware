@@ -6117,7 +6117,7 @@ String Song::getSongFullPath() {
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wstack-usage="
-void Song::setSongFullPath(const char* fullPath) {
+Error Song::setSongFullPath(const char* fullPath) {
 	if (char* filename = strrchr((char*)fullPath, '/')) {
 		auto fullPathLength = strlen(fullPath);
 		char dir[sizeof(char) * fullPathLength + 1];
@@ -6125,12 +6125,13 @@ void Song::setSongFullPath(const char* fullPath) {
 		memset(dir, 0, sizeof(char) * fullPathLength + 1);
 		strncpy(dir, fullPath, fullPathLength - strlen(filename));
 
-		dirPath.set(dir);
-		name.set(++filename);
+		Error error = dirPath.set(dir);
+		if (error != Error::NONE) {
+			return error;
+		}
+		return name.set(++filename);
 	}
-	else {
-		name.set(fullPath);
-	}
+	return name.set(fullPath);
 }
 #pragma GCC diagnostic pop
 
