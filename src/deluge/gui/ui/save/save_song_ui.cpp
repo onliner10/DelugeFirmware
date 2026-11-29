@@ -326,8 +326,15 @@ gotError:
 								}
 							}
 
-							// Append that random string
-							audioFile->filePath.concatenateAtPos(buffer, fileNamePos + 8);
+							// Append that random string. Without it, the collected file would later be taken for any
+							// other recording with the same number (e.g. on another card), so don't save without it
+							error = audioFile->filePath.concatenateAtPos(buffer, fileNamePos + 8);
+							if (error != Error::NONE) {
+								activeDeserializer->closeWriter();
+								display->removeLoadingAnimation();
+								display->displayError(error);
+								return false;
+							}
 
 							// And because the AudioFile in memory is now associated with a file name which only exists
 							// in the "alternative location", we need to mark it as if it was loaded from there, so any
