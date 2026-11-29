@@ -178,6 +178,7 @@
 #include "gui/menu_item/reverb/amount.h"
 #include "gui/menu_item/reverb/amount_unpatched.h"
 #include "gui/menu_item/reverb/damping.h"
+#include "gui/menu_item/reverb/gate.h"
 #include "gui/menu_item/reverb/hpf.h"
 #include "gui/menu_item/reverb/lpf.h"
 #include "gui/menu_item/reverb/model.h"
@@ -600,6 +601,20 @@ PLACE_SDRAM_BSS HorizontalMenu reverbSidechainMenu{STRING_FOR_REVERB_SIDECHAIN,
                                                    },
                                                    HorizontalMenu::FIXED};
 
+// Reverb gate ----------------------------------------------------------------------------
+
+PLACE_SDRAM_BSS reverb::gate::Threshold reverbGateThresholdMenu{STRING_FOR_THRESHOLD};
+PLACE_SDRAM_BSS reverb::gate::Hold reverbGateHoldMenu{STRING_FOR_HOLD};
+PLACE_SDRAM_BSS reverb::gate::Release reverbGateReleaseMenu{STRING_FOR_RELEASE};
+
+PLACE_SDRAM_BSS HorizontalMenu reverbGateMenu{STRING_FOR_GATE,
+                                              {
+                                                  &reverbGateThresholdMenu,
+                                                  &reverbGateHoldMenu,
+                                                  &reverbGateReleaseMenu,
+                                              },
+                                              HorizontalMenu::FIXED};
+
 // Reverb ----------------------------------------------------------------------------------
 PLACE_SDRAM_BSS reverb::Amount reverbAmountMenu{STRING_FOR_AMOUNT, STRING_FOR_REVERB_AMOUNT,
                                                 params::GLOBAL_REVERB_AMOUNT};
@@ -623,6 +638,7 @@ PLACE_SDRAM_BSS HorizontalMenu reverbMenu{
         &reverbHPFMenu,
         &reverbLPFMenu,
         &reverbSidechainMenu,
+        &reverbGateMenu,
     },
 };
 PLACE_SDRAM_BSS HorizontalMenu reverbMenuWithoutSidechain{
@@ -630,7 +646,8 @@ PLACE_SDRAM_BSS HorizontalMenu reverbMenuWithoutSidechain{
     {&reverbAmountMenu, &reverbRoomSizeMenu, &reverbDampingMenu, &reverbWidthMenu, &reverbModelMenu, &reverbPanMenu,
      &reverbHPFMenu, &reverbLPFMenu},
 };
-PLACE_SDRAM_BSS HorizontalMenuGroup reverbMenuGroup{{&reverbMenuWithoutSidechain, &reverbSidechainMenu}};
+PLACE_SDRAM_BSS HorizontalMenuGroup reverbMenuGroup{
+    {&reverbMenuWithoutSidechain, &reverbSidechainMenu, &reverbGateMenu}};
 
 // Filters ------------------------------------------------------------------------------------
 PLACE_SDRAM_BSS HorizontalMenu routingHorizontal{STRING_FOR_FILTER_ROUTE, {&filterRoutingMenu}};
@@ -811,6 +828,7 @@ PLACE_SDRAM_BSS HorizontalMenu globalReverbMenu{
         &reverbHPFMenu,
         &reverbLPFMenu,
         &reverbSidechainMenu,
+        &reverbGateMenu,
     },
 };
 
@@ -827,7 +845,8 @@ PLACE_SDRAM_BSS HorizontalMenu globalReverbMenuWithoutSidechain{
         &reverbLPFMenu,
     },
 };
-PLACE_SDRAM_BSS HorizontalMenuGroup globalReverbMenuGroup{{&globalReverbMenuWithoutSidechain, &reverbSidechainMenu}};
+PLACE_SDRAM_BSS HorizontalMenuGroup globalReverbMenuGroup{
+    {&globalReverbMenuWithoutSidechain, &reverbSidechainMenu, &reverbGateMenu}};
 
 // Mod FX Menu
 

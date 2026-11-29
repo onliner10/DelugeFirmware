@@ -448,6 +448,9 @@ public:
 	int32_t reverbSidechainAttack;
 	int32_t reverbSidechainRelease;
 	SyncLevel reverbSidechainSync;
+	uint8_t reverbGateThreshold; ///< 0 = off (dsp/reverb/gate.h)
+	uint8_t reverbGateHold;
+	uint8_t reverbGateRelease;
 
 	// START ~ new Automation Arranger View Variables
 	int32_t lastSelectedParamID; // last selected Parameter to be edited in Automation Arranger View
