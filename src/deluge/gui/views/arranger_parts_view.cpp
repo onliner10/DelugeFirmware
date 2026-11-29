@@ -123,6 +123,7 @@ void ArrangerView::selectPart(int32_t i) {
 		initiateXScroll(newScroll);
 	}
 
+	markSelectionNewest();
 	if (display->haveOLED()) {
 		renderDisplay();
 	}

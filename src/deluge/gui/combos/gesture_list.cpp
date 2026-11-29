@@ -416,7 +416,7 @@ PLACE_SDRAM_RODATA constexpr Gesture ExportMixdown{.hold = gbtn::SAVE, .input = 
 PLACE_SDRAM_RODATA constexpr Gesture RecordArming{.input = gbtn::RECORD, .action = Action::HOLD, .name = l10n::String::STRING_FOR_GESTURE_RECORD_ARMING, .category = Category::RECORD, .keywords = "arm"};
 PLACE_SDRAM_RODATA constexpr Gesture DeleteTrack{.hold = pad::AUDITION, .input = gbtn::SAVE, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_DELETE_TRACK, .category = Category::ARRANGER, .keywords = "remove"};
 PLACE_SDRAM_RODATA constexpr Gesture TrackToAudio{.hold = pad::AUDITION, .input = gbtn::SELECT_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_CONVERT_TRACK_TO_AUDIO, .category = Category::ARRANGER};
-PLACE_SDRAM_RODATA constexpr Gesture SongFx{.input = gbtn::SELECT_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SONG_FX_MENU, .category = Category::SOUND, .keywords = "master global"};
+PLACE_SDRAM_RODATA constexpr Gesture SongFx{.input = gbtn::SELECT_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SONG_FX_MENU, .category = Category::SOUND, .applies = applies_notimeselection, .keywords = "master global"};
 PLACE_SDRAM_RODATA constexpr Gesture TrackType{.hold = pad::AUDITION, .input = gbtn::SYNTH, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_CHANGE_TRACK_TYPE, .category = Category::SOUND, .keywords = "kit midi cv"};
 PLACE_SDRAM_RODATA constexpr Gesture TrackPreset{.hold = pad::AUDITION, .hold2 = gbtn::LOAD, .input = gbtn::SYNTH, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_LOAD_PRESET_INTO_TRACK, .category = Category::SOUND, .keywords = "kit"};
 PLACE_SDRAM_RODATA constexpr Gesture ClearArrangement{.hold = gbtn::X_ENC, .input = gbtn::BACK, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_CLEAR_ARRANGEMENT, .category = Category::ARRANGER, .applies = applies_notimeselection, .keywords = "delete"};
@@ -449,6 +449,8 @@ PLACE_SDRAM_RODATA constexpr Gesture SelectPart{.hold = gbtn::LEARN, .input = gb
 PLACE_SDRAM_RODATA constexpr Gesture NamePart{.hold = gbtn::LEARN, .input = gbtn::SELECT_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_NAME_PART, .category = Category::ARRANGER, .keywords = "section verse chorus marker label rename delete"};
 PLACE_SDRAM_RODATA constexpr Gesture SwitchVersion{.hold = gbtn::LEARN, .input = gbtn::SESSION_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SWITCH_ARRANGEMENT_VERSION, .category = Category::ARRANGER, .keywords = "version alternative compare ab b copy try experiment"};
 PLACE_SDRAM_RODATA constexpr Gesture DeleteVersion{.hold = gbtn::LEARN, .hold2 = gbtn::SHIFT, .input = gbtn::SESSION_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_DELETE_ARRANGEMENT_VERSION, .category = Category::ARRANGER, .keywords = "version alternative ab b forget remove"};
+PLACE_SDRAM_RODATA constexpr Gesture SelectionActions{.input = gbtn::SELECT_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SELECTION_ACTIONS, .category = Category::ARRANGER, .applies = applies_timeselection, .keywords = "menu cut clear gap duplicate loop name part deselect"};
+PLACE_SDRAM_RODATA constexpr Gesture DeselectTime{.input = gbtn::BACK, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_DESELECT_TIME, .category = Category::ARRANGER, .applies = applies_timeselection, .keywords = "end selection done exit"};
 } // namespace arranger
 // clang-format on
 
@@ -716,6 +718,8 @@ constexpr Gesture const* kAll[] = {
     &arranger::NamePart,
     &arranger::SwitchVersion,
     &arranger::DeleteVersion,
+    &arranger::SelectionActions,
+    &arranger::DeselectTime,
 };
 static_assert(isValidGestureTable(kAll));
 

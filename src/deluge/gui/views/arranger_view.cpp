@@ -136,6 +136,8 @@ PLACE_SDRAM_RODATA constexpr deluge::gui::combos::Gesture const* kGestures[] = {
     &deluge::gui::combos::gesture::arranger::NamePart,
     &deluge::gui::combos::gesture::arranger::SwitchVersion,
     &deluge::gui::combos::gesture::arranger::DeleteVersion,
+    &deluge::gui::combos::gesture::arranger::SelectionActions,
+    &deluge::gui::combos::gesture::arranger::DeselectTime,
 };
 } // namespace
 
@@ -171,6 +173,9 @@ void ArrangerView::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas)
 	else if (currentUIMode == UI_MODE_HOLDING_ARRANGEMENT_ROW_AUDITION) {
 		Output* output = outputsOnScreen[yPressedEffective];
 		view.displayOutputName(output);
+	}
+	else if (shiftMarkerShown && currentUIMode == UI_MODE_NONE) {
+		renderShiftMarkerOLED(canvas);
 	}
 	else if (timeSelectionActive && (currentUIMode == UI_MODE_NONE || currentUIMode == UI_MODE_MIDI_LEARN)) {
 		renderTimeSelectionOLED(canvas);
@@ -361,6 +366,26 @@ ActionResult ArrangerView::buttonAction(deluge::hid::Button b, bool on, bool inC
 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 		}
 		if (partsSelectButton()) {
+			return ActionResult::DEALT_WITH;
+		}
+	}
+
+	// Back with a selection just made ends it (after that, Back undoes as always)
+	if (b == BACK && on && timeSelectionActive) {
+		if (inCardRoutine) {
+			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+		}
+		if (timeSelectionBackButton()) {
+			return ActionResult::DEALT_WITH;
+		}
+	}
+
+	// Select with a selection opens what can be done with it
+	if (b == SELECT_ENC && on && timeSelectionActive && !Buttons::isShiftButtonPressed()) {
+		if (inCardRoutine) {
+			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+		}
+		if (timeSelectionSelectButton()) {
 			return ActionResult::DEALT_WITH;
 		}
 	}
@@ -3349,7 +3374,7 @@ ActionResult ArrangerView::horizontalEncoderAction(int32_t offset) {
 	else if (Buttons::isShiftButtonPressed() && timeSelectionActive) {
 		if (isNoUIModeActive()) {
 			deluge::gui::combos::used(deluge::gui::combos::gesture::arranger::SelectionTime);
-			editSelectedTime((offset > 0) ? TimeEdit::INSERT : TimeEdit::CUT);
+			nudgeTimeAtSelection(offset);
 		}
 	}
 
@@ -3386,6 +3411,13 @@ ActionResult ArrangerView::horizontalEncoderAction(int32_t offset) {
 				shiftAutomationHorizontally(offset, scroll_amount, action);
 
 				shiftClipsHorizontally(offset, scroll_amount, action);
+
+				// Say what happened where: the marker shows the column while Shift is held
+				{
+					int32_t pos = currentSong->xScroll[NAVIGATION_ARRANGEMENT];
+					int32_t amount = (scroll_amount >= 0) ? scroll_amount : -scroll_amount;
+					popupTimeEdit((scroll_amount >= 0) ? "Added empty" : "Removed", pos, pos + amount);
+				}
 
 				// Parts follow the inserted or deleted time
 				if (currentSong->arrangerParts.size() > 0) {
@@ -3729,6 +3761,7 @@ void ArrangerView::graphicsRoutine() {
 	UI* ui = getCurrentUI();
 
 	clipPreviewRoutine();
+	timeSelectionGraphicsRoutine();
 
 	sessionView.potentiallyUpdateCompressorLEDs();
 

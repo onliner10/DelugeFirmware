@@ -21,18 +21,41 @@ everything between the two.
 - The selection stays when you let go of `LEARN`, and scrolls with the song. Later, `LEARN` + a pad outside it extends
   it to that pad, and `LEARN` + a pad inside it moves the nearer edge there. To select more than fits on the screen,
   scroll or zoom out in between.
-- The OLED shows the selected bars (or the part's name) and what you can do with it. On the pads, everything outside
-  it is dimmed and its empty pads light up grey.
-- A tap on `LEARN` alone, or on a pad outside the selection, ends it, and so does going to Song view. Visiting a clip
-  doesn't.
+- The OLED shows the selected bars (or the part's name), how to get to its actions and how to get out. On the pads,
+  everything outside it is dimmed and its empty pads light up grey.
+- To end it: `BACK` right after making it (the screen says `Back: deselect`), a tap on `LEARN` alone, a tap on a pad
+  outside it, or `Deselect` in its menu. Going to Song view ends it too; visiting a clip doesn't. Once you've done
+  something since making it, `BACK` undoes that instead (the screen says `Back: undo`).
 
-## Cutting, adding a gap, clearing
+## What to do with it: the Select menu
 
-With a selection:
+With a selection, press `SELECT`: a menu of what can be done with it. Turn `SELECT` to pick, press it to do it, `BACK`
+to leave the menu (the selection stays).
 
-- `SHIFT` + `SAVE`, or `SHIFT` + turn `◀︎▶︎` left: cuts the selected time out, and the rest of the song closes up behind it.
-- `SHIFT` + turn `◀︎▶︎` right: inserts that much empty time where the selection is, once per detent.
-- Hold `◀︎▶︎` + `BACK`: clears what's in the selection and leaves the gap.
+- `Cut out`: removes the selected time, and the rest of the song closes up behind it.
+- `Clear`: empties the selection and leaves the gap.
+- `Insert gap`: inserts that much empty time where the selection starts.
+- `Duplicate`: puts a copy right after it, and selects the copy, so pressing it again repeats it again.
+- `Loop` / `Stop looping`: see [Looping](#looping-the-selection).
+- `Name as part` / `Rename part`: see [Parts](#parts).
+- `Deselect`.
+
+Cut out, clear and insert gap end the selection, since what it selected is gone or moved. A popup says what happened
+where ("Cut out bars 3-4"), and the place lights up on the pads for a second. Undo (`BACK`) brings back both the time and
+the selection.
+
+Shortcuts: `SHIFT` + `SAVE` cuts out, hold `◀︎▶︎` + `BACK` clears. While the selection is there, `SELECT` opens this menu
+instead of the Song FX menu.
+
+## Adding or removing time a column at a time
+
+Hold `SHIFT`: the column where time goes in or out lights up, and the OLED says where it is. It's the start of the
+selection, or without a selection the left edge of the screen. Then, still holding `SHIFT`, turn `◀︎▶︎`:
+
+- right: adds an empty column there, once per detent. What's after it, the selection included, moves along.
+- left: removes that column, once per detent. With a selection, that's its first column.
+
+A popup says what was added or removed where, and undo takes it back (with a selection, one detent at a time).
 
 Clip instances crossing an edge of the selection are cut exactly at that edge, so everything keeps sounding the way it
 did. When a piece of an instance now starts in the middle of its clip's loop, it gets its own white copy of the clip
@@ -53,13 +76,15 @@ Hold a pad inside the selection, then:
   Pressing the pad just after the selection repeats it.
 
 The selection follows what you moved or copied, so you can keep going: while you still hold the pad, every further pad
-moves (or with `SHIFT`, copies) it again. Scroll with `◀︎▶︎` while holding the pad to move it further than the screen.
+moves (or with `SHIFT`, copies) it again. For a place off the screen, scroll there first and select from there with
+`LEARN` + pads, or move it a screen at a time.
 
 Song automation moves with the time, and so do the [parts](#parts) in it - a copy of a part is another part with the same
 name. Instances cut by the move are cut exactly at the selection's edges, like when cutting. Whole white instances that
 move keep their clip; copies of white instances get their own.
 
-A held pad let go without pressing anything ends the selection, like any other pad.
+A held pad let go without pressing anything ends the selection, like any other pad. Undo brings back the selection a
+move or copy started from.
 
 <Aside type="caution">
   Moving, copying, cutting and inserting are refused while playing. Stop, edit, then play again.
