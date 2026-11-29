@@ -1367,7 +1367,7 @@
     "STRING_FOR_GESTURE_MOVE_SELECTED_TIME": "Move selected time",
     "STRING_FOR_GESTURE_COPY_SELECTED_TIME": "Copy selected time",
     "STRING_FOR_GESTURE_LOOP_SELECTED_TIME": "Loop selected time",
-    "STRING_FOR_GESTURE_OPEN_CLIP_IN_LOOP": "Open clip, keep looping",
+    "STRING_FOR_GESTURE_OPEN_CLIP_IN_LOOP": "Open clip, selection stays",
     "STRING_FOR_GESTURE_SELECT_PART": "Select next / previous part",
     "STRING_FOR_GESTURE_NAME_PART": "Name selection as a part",
     "STRING_FOR_GESTURE_SWITCH_ARRANGEMENT_VERSION": "Switch arrangement A / B",

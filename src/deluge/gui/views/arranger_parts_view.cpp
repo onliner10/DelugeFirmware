@@ -60,11 +60,16 @@ bool ArrangerView::partsSelectEncoder(int8_t offset) {
 	}
 	timeSelectionGesture.used = true; // Learn's release mustn't end the selection this makes
 	deluge::gui::combos::used(deluge::gui::combos::gesture::arranger::SelectPart);
+	stepPart(offset);
+	return true;
+}
 
+// Selects the next / previous part (offset > 0 / < 0) and scrolls to it
+void ArrangerView::stepPart(int32_t offset) {
 	ArrangerParts const& parts = currentSong->arrangerParts;
 	if (parts.size() == 0) {
-		display->displayPopup(display->haveOLED() ? "No parts yet: select time, Learn + Select names it" : "NONE");
-		return true;
+		display->displayPopup(display->haveOLED() ? "No parts yet: name a selection first" : "NONE");
+		return;
 	}
 
 	int32_t target;
@@ -97,7 +102,6 @@ bool ArrangerView::partsSelectEncoder(int8_t offset) {
 		}
 	}
 	selectPart(target);
-	return true;
 }
 
 void ArrangerView::selectPart(int32_t i) {
@@ -252,39 +256,50 @@ bool ArrangerView::versionSongButton() {
 		return false;
 	}
 	timeSelectionGesture.used = true;
-	ArrangementVersion& version = currentSong->arrangementVersion;
-	bool oled = display->haveOLED();
-
 	if (Buttons::isShiftButtonPressed()) {
 		deluge::gui::combos::used(deluge::gui::combos::gesture::arranger::DeleteVersion);
-		if (!version.exists()) {
-			display->displayPopup(oled ? "No other version" : "NONE");
-			return true;
-		}
-		char other = (version.liveLetter() == 'A') ? 'B' : 'A';
-		version.forget(currentSong);
-		char buffer[32];
-		snprintf(buffer, sizeof(buffer), oled ? "Version %c deleted" : "DEL %c", other);
-		display->displayPopup(buffer);
-		uiNeedsRendering(this, 0xFFFFFFFF, 0);
-		renderDisplay();
-		return true;
+		deleteOtherVersion();
 	}
+	else {
+		deluge::gui::combos::used(deluge::gui::combos::gesture::arranger::SwitchVersion);
+		switchVersion();
+	}
+	return true;
+}
 
-	deluge::gui::combos::used(deluge::gui::combos::gesture::arranger::SwitchVersion);
+void ArrangerView::deleteOtherVersion() {
+	ArrangementVersion& version = currentSong->arrangementVersion;
+	bool oled = display->haveOLED();
+	if (!version.exists()) {
+		display->displayPopup(oled ? "No other version" : "NONE");
+		return;
+	}
+	char other = (version.liveLetter() == 'A') ? 'B' : 'A';
+	version.forget(currentSong);
+	char buffer[32];
+	snprintf(buffer, sizeof(buffer), oled ? "Version %c deleted" : "DEL %c", other);
+	display->displayPopup(buffer);
+	uiNeedsRendering(this, 0xFFFFFFFF, 0);
+	renderDisplay();
+}
+
+// The first time, keeps the arrangement as A and carries on as B; after that, switches between them
+void ArrangerView::switchVersion() {
+	ArrangementVersion& version = currentSong->arrangementVersion;
+	bool oled = display->haveOLED();
 	if (playbackHandler.recording != RecordingMode::OFF) {
 		display->displayPopup(oled ? "Stop recording first" : "REC");
-		return true;
+		return;
 	}
 	if (!version.exists()) {
 		if (!version.storeCopyOf(currentSong)) {
 			display->displayError(Error::INSUFFICIENT_RAM);
-			return true;
+			return;
 		}
 		display->displayPopup(oled ? "Now on B, A kept" : "B");
 		uiNeedsRendering(this, 0xFFFFFFFF, 0);
 		renderDisplay();
-		return true;
+		return;
 	}
 
 	Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
@@ -293,7 +308,7 @@ bool ArrangerView::versionSongButton() {
 	view.setActiveModControllableTimelineCounter(currentSong);
 	if (!version.swapWith(currentSong)) {
 		display->displayError(Error::INSUFFICIENT_RAM);
-		return true;
+		return;
 	}
 	void* memory =
 	    (action != nullptr) ? GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceArrangementSwap)) : nullptr;
@@ -310,5 +325,5 @@ bool ArrangerView::versionSongButton() {
 	display->displayPopup(buffer);
 	uiNeedsRendering(this, 0xFFFFFFFF, 0);
 	renderDisplay();
-	return true;
+	return;
 }
