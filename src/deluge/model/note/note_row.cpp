@@ -1150,8 +1150,10 @@ modifyNote:
 			actionLogger.invalidateLogs(UndoBarrier::LOW_MEMORY);
 		}
 
-		// Doing a wrap while reversed is unique because we have to move our note from one end of the array to the other
-		if (wrapping && reversed) {
+		// Doing a wrap while reversed is unique because we have to move our note from one end of the array to the
+		// other. A lone note already is at both ends - and deleting it would free the array's memory, which the insert
+		// below would then have to allocate again.
+		if (wrapping && reversed && notes.getNumElements() > 1) {
 			int32_t probability = note->getProbability();
 			Iterance iterance = note->getIterance();
 			int32_t fill = note->getFill();
@@ -1160,7 +1162,9 @@ modifyNote:
 			AnchorMarker anchorMarker = note->anchorMarker;
 			notes.deleteAtIndex(0, 1, false);
 			i = notes.getNumElements();
-			notes.insertAtIndex(i); // Shouldn't be able to fail.
+			// Can't fail: deleteAtIndex(..., false) left a note in place and kept the memory, so the freed slot is
+			// reused
+			(void)notes.insertAtIndex(i);
 			note = notes.getElement(i);
 			note->setProbability(probability);
 			note->setVelocity(noteOnVelocity);
@@ -3956,9 +3960,9 @@ void NoteRow::setDrum(Drum* newDrum, Kit* kit, ModelStackWithNoteRow* modelStack
 			if (favourClipForCloningParamManager) {
 				NoteRow* noteRow = favourClipForCloningParamManager->getNoteRowForDrum(soundDrum);
 				if (noteRow) {
-					paramManager.cloneParamCollectionsFrom(&noteRow->paramManager, false, true);
-					// That might not work if there was insufficient RAM, but we'll still try the other options
-					// below
+					// That might not work if there was insufficient RAM (which leaves paramManager as it was, with no
+					// main collections), but we'll still try the other options below
+					(void)paramManager.cloneParamCollectionsFrom(&noteRow->paramManager, false, true);
 				}
 			}
 
@@ -3980,7 +3984,8 @@ void NoteRow::setDrum(Drum* newDrum, Kit* kit, ModelStackWithNoteRow* modelStack
 					    modelStack->song->findParamManagerForDrum(kit, soundDrum);
 
 					if (paramManagerForDrum) {
-						paramManager.cloneParamCollectionsFrom(paramManagerForDrum, false, true);
+						// A failure leaves paramManager with no main collections, which is checked just below
+						(void)paramManager.cloneParamCollectionsFrom(paramManagerForDrum, false, true);
 
 						// If there also was no RAM...
 						if (!paramManager.containsAnyMainParamCollections()) {
