@@ -1202,8 +1202,11 @@ void NoteRow::complexSetNoteLength(Note* thisNote, uint32_t newLength, ModelStac
 				areaWidth = thisNote->length - newLength;
 			}
 
-			clearArea(areaStart, areaWidth, modelStack, action,
-			          ((InstrumentClip*)modelStack->getTimelineCounter())->getWrapEditLevel(), true);
+			Error error = clearArea(areaStart, areaWidth, modelStack, action,
+			                        ((InstrumentClip*)modelStack->getTimelineCounter())->getWrapEditLevel(), true);
+			if (error != Error::NONE) {
+				display->displayError(error); // The length didn't change
+			}
 		}
 	}
 

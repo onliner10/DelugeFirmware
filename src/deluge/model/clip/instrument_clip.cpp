@@ -3524,14 +3524,21 @@ bool InstrumentClip::doesProbabilityExist(int32_t apartFromPos, int32_t probabil
 
 void InstrumentClip::clearArea(ModelStackWithTimelineCounter* modelStack, int32_t startPos, int32_t endPos,
                                Action* action) {
+	Error firstError = Error::NONE;
 	for (int32_t i = 0; i < noteRows.getNumElements(); i++) {
 		NoteRow* thisNoteRow = noteRows.getElement(i);
 
 		int32_t noteRowId = getNoteRowId(thisNoteRow, i);
 		ModelStackWithNoteRow* modelStackWithNoteRow = modelStack->addNoteRow(noteRowId, thisNoteRow);
 
-		thisNoteRow->clearArea(startPos, endPos - startPos, modelStackWithNoteRow, action,
-		                       loopLength); // No cross-screen
+		Error error = thisNoteRow->clearArea(startPos, endPos - startPos, modelStackWithNoteRow, action,
+		                                     loopLength); // No cross-screen
+		if (error != Error::NONE && firstError == Error::NONE) {
+			firstError = error;
+		}
+	}
+	if (firstError != Error::NONE) {
+		display->displayError(firstError); // Some NoteRows didn't get cleared
 	}
 }
 
