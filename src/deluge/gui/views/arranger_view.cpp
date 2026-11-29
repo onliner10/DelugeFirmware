@@ -1110,9 +1110,13 @@ Instrument* ArrangerView::createNewInstrument(OutputType newOutputType, bool* in
 
 	if (!newInstrument) {
 		String newPresetName;
-		fileItem->getFilenameWithoutExtension(&newPresetName);
-		error = StorageManager::loadInstrumentFromFile(currentSong, nullptr, newOutputType, false, &newInstrument,
-		                                               &fileItem->filePointer, &newPresetName, &Browser::currentDir);
+		// On failure the name would keep its ".XML" extension, so don't load under it
+		error = fileItem->getFilenameWithoutExtension(&newPresetName);
+		if (error == Error::NONE) {
+			error =
+			    StorageManager::loadInstrumentFromFile(currentSong, nullptr, newOutputType, false, &newInstrument,
+			                                           &fileItem->filePointer, &newPresetName, &Browser::currentDir);
+		}
 	}
 
 	Browser::emptyFileItems();
@@ -2067,7 +2071,7 @@ void ArrangerView::copyClipInstanceToSquare(Output* output, int32_t y, int32_t s
 		newClip = (Clip*)modelStack->getTimelineCounter();
 		newClip->section = 255;
 		newClip->activeIfNoSolo = false; // Always need to set arrangement-only Clips like this on create
-		currentSong->arrangementOnlyClips.insertClipAtIndex(newClip, 0);
+		(void)currentSong->arrangementOnlyClips.insertClipAtIndex(newClip, 0); // Can't fail: space ensured above
 
 		// Undo removes the instance first, then this clip
 		if (action != nullptr
@@ -2178,7 +2182,7 @@ void ArrangerView::createNewClipForClipInstance(Output* output, ClipInstance* cl
 		output->setActiveClip(modelStack);
 	}
 
-	currentSong->arrangementOnlyClips.insertClipAtIndex(newClip, 0);
+	(void)currentSong->arrangementOnlyClips.insertClipAtIndex(newClip, 0); // Can't fail: space ensured on entry
 
 	Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
 	if (action) {
