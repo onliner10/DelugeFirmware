@@ -58,7 +58,10 @@ enum class Polarity : uint8_t;
 
 namespace deluge::dsp {
 class Reverb;
+namespace reverb {
+class Gate;
 }
+} // namespace deluge::dsp
 
 /*
  * ================== Audio rendering ==================
@@ -246,6 +249,7 @@ extern SideChain reverbSidechain;
 extern uint32_t timeThereWasLastSomeReverb;
 extern deluge::fast_vector<Sound*> sounds;
 extern deluge::dsp::Reverb reverb;
+extern deluge::dsp::reverb::Gate reverbGate;
 extern uint32_t nextVoiceState;
 extern SoundDrum* sampleForPreview;
 extern ParamManagerForTimeline* paramManagerForSamplePreview;

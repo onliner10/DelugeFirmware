@@ -18,6 +18,7 @@
 #include "model/song/song.h"
 #include "definitions_cxx.hpp"
 #include "drivers/usb/usb_audio.h"
+#include "dsp/reverb/gate.h"
 #include "dsp/reverb/reverb.hpp"
 #include "gui/l10n/l10n.h"
 #include "gui/ui/browser/browser.h"
@@ -211,6 +212,9 @@ Song::Song() : backedUpParamManagers(sizeof(BackedUpParamManager)) {
 	reverbSidechainVolume = getParamFromUserValue(params::STATIC_SIDECHAIN_VOLUME, -1);
 	reverbSidechainShape = -601295438;
 	reverbSidechainSync = SYNC_LEVEL_8TH;
+	reverbGateThreshold = 0;
+	reverbGateHold = deluge::dsp::reverb::Gate::kDefaultHold;
+	reverbGateRelease = deluge::dsp::reverb::Gate::kDefaultRelease;
 	model = deluge::dsp::Reverb::Model::MUTABLE;
 
 	// setup base compressor gain to match 1.0
@@ -1308,6 +1312,11 @@ weAreInArrangementEditorOrInClipInstance:
 	writer.writeAttribute("lpf", lpf);
 	writer.writeAttribute("pan", AudioEngine::reverbPan);
 	writer.writeAttribute("model", util::to_underlying(model));
+	if (AudioEngine::reverbGate.enabled()) {
+		writer.writeAttribute("gateThreshold", AudioEngine::reverbGate.threshold());
+		writer.writeAttribute("gateHold", AudioEngine::reverbGate.hold());
+		writer.writeAttribute("gateRelease", AudioEngine::reverbGate.release());
+	}
 	writer.writeOpeningTagEnd();
 
 	writer.writeOpeningTagBeginning("compressor");
@@ -1533,6 +1542,21 @@ Error Song::readFromFile(Deserializer& reader) {
 					else if (!strcmp(tagName, "pan")) {
 						reverbPan = reader.readTagOrAttributeValueInt();
 						reader.exitTag("pan");
+					}
+					else if (!strcmp(tagName, "gateThreshold")) {
+						reverbGateThreshold = std::clamp<int32_t>(reader.readTagOrAttributeValueInt(), 0,
+						                                          deluge::dsp::reverb::Gate::kMaxSetting);
+						reader.exitTag("gateThreshold");
+					}
+					else if (!strcmp(tagName, "gateHold")) {
+						reverbGateHold = std::clamp<int32_t>(reader.readTagOrAttributeValueInt(), 0,
+						                                     deluge::dsp::reverb::Gate::kMaxSetting);
+						reader.exitTag("gateHold");
+					}
+					else if (!strcmp(tagName, "gateRelease")) {
+						reverbGateRelease = std::clamp<int32_t>(reader.readTagOrAttributeValueInt(), 0,
+						                                        deluge::dsp::reverb::Gate::kMaxSetting);
+						reader.exitTag("gateRelease");
 					}
 					else if (!strcmp(tagName, "compressor")) {
 						reader.match('{');
