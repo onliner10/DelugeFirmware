@@ -4180,9 +4180,12 @@ void InstrumentClip::finishLinearRecording(ModelStackWithTimelineCounter* modelS
 					}
 					int32_t noteRowId = getNoteRowId(thisNoteRow, i);
 
-					if (action) {
-						action->recordNoteArrayChangeIfNotAlreadySnapshotted(
-						    this, noteRowId, &thisNoteRow->notes, false, true); // This has probably already been done
+					if (action
+					    && action->recordNoteArrayChangeIfNotAlreadySnapshotted(
+					           this, noteRowId, &thisNoteRow->notes, false, true) // This has probably already been done
+					           != Error::NONE) {
+						// Can't record this change, so earlier undo steps would no longer match
+						actionLogger.invalidateLogs(UndoBarrier::LOW_MEMORY);
 					}
 					// moveToFrontIfAlreadySnapshotted = true because we need to make the Consequence closer to the
 					// front than any previous Clip-lengthening that took place.
@@ -4515,8 +4518,12 @@ doNormal: // Wrap it back to the start.
 
 	// Since recording usually involves creating lots of notes overall, we'll just snapshot all the notes in bulk
 	Action* action = actionLogger.getNewAction(ActionType::RECORD, ActionAddition::ALLOWED);
-	if (action) {
-		action->recordNoteArrayChangeIfNotAlreadySnapshotted(this, modelStack->noteRowId, &noteRow->notes, false, true);
+	if (action
+	    && action->recordNoteArrayChangeIfNotAlreadySnapshotted(this, modelStack->noteRowId, &noteRow->notes, false,
+	                                                            true)
+	           != Error::NONE) {
+		// The note gets recorded anyway, so earlier undo steps would no longer match
+		actionLogger.invalidateLogs(UndoBarrier::LOW_MEMORY);
 	}
 	// moveToFrontIfAlreadySnapshotted = true because we need to make the Consequence closer to the front than any
 	// previous Clip-lengthening that took place.
