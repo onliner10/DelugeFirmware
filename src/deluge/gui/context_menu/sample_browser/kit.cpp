@@ -45,8 +45,10 @@ bool Kit::isCurrentOptionAvailable() {
 	switch (currentOption) {
 	case 0: // "ALL" option - to import whole folder. Works whether they're currently on a file or a folder.
 		return true;
-	default: // Slicer option - only works if currently on a file, not a folder.
-		return (!sampleBrowser.getCurrentFileItem()->isFolder);
+	default: { // Slicer option - only works if currently on a file, not a folder.
+		FileItem* item = sampleBrowser.getCurrentFileItem();
+		return (item != nullptr && !item->isFolder);
+	}
 	}
 }
 

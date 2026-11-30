@@ -28,7 +28,7 @@ Error WaveTableReader::readBytesPassedErrorChecking(char* outputBuffer, int32_t 
 			return error;
 		}
 
-		*outputBuffer = activeDeserializer->fileClusterBuffer[byteIndexWithinCluster];
+		*outputBuffer = smDeserializer.fileClusterBuffer[byteIndexWithinCluster];
 		outputBuffer++;
 		byteIndexWithinCluster++;
 	}
@@ -37,6 +37,13 @@ Error WaveTableReader::readBytesPassedErrorChecking(char* outputBuffer, int32_t 
 }
 
 Error WaveTableReader::readNewCluster() {
+	FSIZE_t targetOffset = static_cast<FSIZE_t>(currentClusterIndex) << Cluster::size_magnitude;
+	if (f_tell(&smDeserializer.readFIL) != targetOffset) {
+		FRESULT seekResult = f_lseek(&smDeserializer.readFIL, targetOffset);
+		if (seekResult != FR_OK) {
+			return Error::SD_CARD;
+		}
+	}
 
 	UINT bytesRead;
 	FRESULT result = f_read(&smDeserializer.readFIL, smDeserializer.fileClusterBuffer, Cluster::size, &bytesRead);

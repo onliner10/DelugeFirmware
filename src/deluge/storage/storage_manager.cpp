@@ -185,9 +185,8 @@ cutFolderPathAndTryCreating:
 	return opened.value();
 }
 
-Error StorageManager::createXMLFile(char const* filePath, XMLSerializer& writer, bool mayOverwrite,
-                                    bool displayErrors) {
-	auto created = createFile(filePath, mayOverwrite);
+Error StorageManager::createXMLFile(char const* filePath, XMLSerializer& writer, bool displayErrors) {
+	auto created = createFile(filePath, false);
 	writer.reset();
 	if (!created) {
 		if (displayErrors) {
@@ -220,11 +219,81 @@ Error StorageManager::createJsonFile(char const* filePath, JsonSerializer& write
 	return Error::NONE;
 }
 
-Error StorageManager::createXMLFileForSafeOverwrite(char const* pathName, XMLSerializer& writer, bool mayOverwrite,
-                                                    String* pathDuringWrite) {
-	Error error = pathDuringWrite->set(pathName);
+StorageManager::SafeXMLWrite::SafeXMLWrite(XMLSerializer& writer, String&& pathDuringWrite,
+                                           String&& targetPath) noexcept
+    : writer_(&writer), pathDuringWrite_(std::move(pathDuringWrite)), targetPath_(std::move(targetPath)),
+      active_(true) {
+}
+
+StorageManager::SafeXMLWrite::SafeXMLWrite(SafeXMLWrite&& other) noexcept
+    : writer_(std::exchange(other.writer_, nullptr)), pathDuringWrite_(std::move(other.pathDuringWrite_)),
+      targetPath_(std::move(other.targetPath_)), active_(std::exchange(other.active_, false)) {
+}
+
+StorageManager::SafeXMLWrite& StorageManager::SafeXMLWrite::operator=(SafeXMLWrite&& other) noexcept {
+	if (this != &other) {
+		abort();
+		writer_ = std::exchange(other.writer_, nullptr);
+		pathDuringWrite_ = std::move(other.pathDuringWrite_);
+		targetPath_ = std::move(other.targetPath_);
+		active_ = std::exchange(other.active_, false);
+	}
+	return *this;
+}
+
+StorageManager::SafeXMLWrite::~SafeXMLWrite() {
+	abort();
+}
+
+void StorageManager::SafeXMLWrite::abort() noexcept {
+	if (!active_) {
+		return;
+	}
+	active_ = false;
+	if (writer_ != nullptr) {
+		writer_->closeWriter();
+	}
+	// Remove the partial temp/new file; if we were overwriting an existing file, the original stays untouched.
+	if (!pathDuringWrite_.isEmpty()) {
+		f_unlink(pathDuringWrite_.get());
+	}
+}
+
+Error StorageManager::SafeXMLWrite::commit(char const* beginningString, char const* endString) {
+	if (!active_ || writer_ == nullptr) {
+		return Error::UNSPECIFIED;
+	}
+	active_ = false;
+	Error writeError = writer_->closeFileAfterWriting(pathDuringWrite_.get(), beginningString, endString);
+	bool wroteTempFile = strcmp(pathDuringWrite_.get(), targetPath_.get()) != 0;
+	if (!wroteTempFile) {
+		return writeError;
+	}
+	if (writeError != Error::NONE) {
+		f_unlink(pathDuringWrite_.get()); // The old file is still there, untouched
+		return writeError;
+	}
+
+	// The new file is complete, so swap it in
+	FRESULT result = f_unlink(targetPath_.get());
+	if (result == FR_OK) {
+		result = f_rename(pathDuringWrite_.get(), targetPath_.get());
+	}
+	return (result == FR_OK) ? Error::NONE : fresultToDelugeErrorCode(result);
+}
+
+std::expected<StorageManager::SafeXMLWrite, Error>
+StorageManager::openSafeXMLWrite(char const* pathName, XMLSerializer& writer, bool mayOverwrite) {
+	String targetPath;
+	Error error = targetPath.set(pathName);
 	if (error != Error::NONE) {
-		return error;
+		return std::unexpected(error);
+	}
+
+	String pathDuringWrite;
+	error = pathDuringWrite.set(pathName);
+	if (error != Error::NONE) {
+		return std::unexpected(error);
 	}
 
 	// If overwriting an existing file, write to a temp file in the same folder first, as SaveSongUI does
@@ -236,46 +305,32 @@ Error StorageManager::createXMLFileForSafeOverwrite(char const* pathName, XMLSer
 
 		for (int32_t tempFileNumber = 0;; tempFileNumber++) {
 			if (tempFileNumber >= 10000) {
-				return Error::UNSPECIFIED;
+				return std::unexpected(Error::UNSPECIFIED);
 			}
-			error = pathDuringWrite->set(pathName, folderLength);
+			error = pathDuringWrite.set(pathName, folderLength);
 			if (error == Error::NONE) {
-				error = pathDuringWrite->concatenate("TEMP");
-			}
-			if (error == Error::NONE) {
-				error = pathDuringWrite->concatenateInt(tempFileNumber, 4);
+				error = pathDuringWrite.concatenate("TEMP");
 			}
 			if (error == Error::NONE) {
-				error = pathDuringWrite->concatenate(extension);
+				error = pathDuringWrite.concatenateInt(tempFileNumber, 4);
+			}
+			if (error == Error::NONE) {
+				error = pathDuringWrite.concatenate(extension);
 			}
 			if (error != Error::NONE) {
-				return error;
+				return std::unexpected(error);
 			}
-			if (!fileExists(pathDuringWrite->get())) {
+			if (!fileExists(pathDuringWrite.get())) {
 				break;
 			}
 		}
 	}
 
-	return createXMLFile(pathDuringWrite->get(), writer, false, false);
-}
-
-Error StorageManager::finishSafeOverwrite(Error writeError, char const* pathDuringWrite, char const* pathName) {
-	bool wroteTempFile = strcmp(pathDuringWrite, pathName) != 0;
-	if (!wroteTempFile) {
-		return writeError;
+	error = createXMLFile(pathDuringWrite.get(), writer, false);
+	if (error != Error::NONE) {
+		return std::unexpected(error);
 	}
-	if (writeError != Error::NONE) {
-		f_unlink(pathDuringWrite); // The old file is still there, untouched
-		return writeError;
-	}
-
-	// The new file is complete, so swap it in
-	FRESULT result = f_unlink(pathName);
-	if (result == FR_OK) {
-		result = f_rename(pathDuringWrite, pathName);
-	}
-	return (result == FR_OK) ? Error::NONE : fresultToDelugeErrorCode(result);
+	return SafeXMLWrite(writer, std::move(pathDuringWrite), std::move(targetPath));
 }
 
 bool StorageManager::fileExists(char const* pathName) {
@@ -397,7 +452,7 @@ Error StorageManager::loadInstrumentFromFile(Song* song, InstrumentClip* clip, O
 
 	AudioEngine::logAction("loadInstrumentFromFile");
 	D_PRINTLN("opening instrument file -  %s %s  from FP  %lu", dirPath->get(), name->get(),
-	          (int32_t)filePointer->sclust);
+	          (unsigned long)filePointer->sclust);
 
 	Error error = openInstrumentFile(outputType, filePointer);
 	if (error != Error::NONE) {

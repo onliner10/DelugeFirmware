@@ -23,6 +23,11 @@
 #include <utility>
 
 void ConsequenceSectionReorder::swapSections(Song& song, uint8_t first_section, uint8_t second_section) {
+	auto first = SectionId::tryFrom(first_section);
+	auto second = SectionId::tryFrom(second_section);
+	if (!first || !second) {
+		return;
+	}
 	auto swap_section_number = [first_section, second_section](auto& section) {
 		if (section == first_section || section == second_section) {
 			section = (section == first_section) ? second_section : first_section;
@@ -33,7 +38,7 @@ void ConsequenceSectionReorder::swapSections(Song& song, uint8_t first_section, 
 		swap_section_number(song.sessionClips.getClipAtIndex(clip_index)->section);
 	}
 	// Repeat counts, MIDI launch commands and colours follow the section's clips.
-	std::swap(song.sections[first_section], song.sections[second_section]);
+	std::swap(song.sections[*first], song.sections[*second]);
 	for (SessionMacro& macro : song.sessionMacros) {
 		if (macro.kind == SessionMacroKind::SECTION) {
 			swap_section_number(macro.section);

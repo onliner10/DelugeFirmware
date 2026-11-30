@@ -135,6 +135,7 @@ public:
 	UIModControllableContext getUIModControllableContext() override { return UIModControllableContext::SONG; }
 
 	Clip* createNewClip(OutputType outputType, int32_t yDisplay);
+	lifetime::Unattached<AudioClip> gridCreateAudioClipWithNewTrack();
 	bool createClip{false};
 	OutputType lastTypeCreated{OutputType::NONE};
 
@@ -272,10 +273,10 @@ private:
 		}
 	}
 
-	Clip* gridCloneClip(Clip* sourceClip);
-	Clip* gridCreateClipInTrack(Output* targetOutput);
-	AudioClip* gridCreateAudioClipWithNewTrack();
-	InstrumentClip* gridCreateInstrumentClipWithNewTrack(OutputType type);
+	lifetime::Unattached<Clip> gridCloneClip(Clip* sourceClip);
+	lifetime::Unattached<Clip> gridCreateClipInTrack(Output* targetOutput);
+	lifetime::Unattached<InstrumentClip> gridCreateInstrumentClipWithNewTrack(OutputType type);
+	lifetime::Unattached<Clip> gridCreateClipWithNewTrack(OutputType type);
 	Clip* gridCreateClip(uint32_t targetSection, Output* targetOutput = nullptr, Clip* sourceClip = nullptr);
 	void gridClonePad(uint32_t sourceX, uint32_t sourceY, uint32_t targetX, uint32_t targetY);
 	void setupNewClip(Clip* newClip);

@@ -743,11 +743,11 @@ void PlaybackHandler::actionTimerTick() {
 
 	// Do any swung ticks up to and including now.
 	// Warning - this could do a song swap and reset a bunch of stuff
-	while (lastSwungTickActioned + swungTicksTilNextEvent < lastTimerTickActioned) {
+	while (swungTicksTilNextEvent > 0 && lastSwungTickActioned + swungTicksTilNextEvent < lastTimerTickActioned) {
 		actionSwungTick();
 	}
 	// avoid infinite loop when swung ticks til next event is 0 (e.g. something wants to be rechecked next render)
-	if (lastSwungTickActioned + swungTicksTilNextEvent == lastTimerTickActioned) {
+	if (lastSwungTickActioned + swungTicksTilNextEvent <= lastTimerTickActioned) {
 		actionSwungTick();
 	}
 
@@ -1965,7 +1965,8 @@ void PlaybackHandler::inputTick(bool fromTriggerClock, uint32_t time) {
 
 		uint32_t thisTimePerInternalTick = timeLastInputTickTook * inputTicksPer / internalTicksPer;
 
-		veryCurrentTimePerInternalTickInverse = 2147483647 / ((thisTimePerInternalTick * 3) >> 1);
+		uint32_t scaledTickTime = (thisTimePerInternalTick * 3) >> 1;
+		veryCurrentTimePerInternalTickInverse = scaledTickTime ? (2147483647 / scaledTickTime) : 2147483647;
 
 		// Lowpass
 		int32_t distanceToGo = thisTimePerInternalTick - lowpassedTimePerInternalTick;
@@ -3068,13 +3069,13 @@ bool PlaybackHandler::offerNoteToLearnedThings(MIDICable& cable, bool on, int32_
 	}
 
 	// Go through all sections
-	for (int32_t s = 0; s < kMaxNumSections; s++) {
+	for (SectionId s : SectionId::all()) {
 		if (currentSong->sections[s].launchMIDICommand.equalsNoteOrCC(&cable, channel, note)) {
 			if (on) {
 				if (arrangement.hasPlaybackActive()) {
 					switchToSession();
 				}
-				session.armSection(s, kMIDIKeyInputLatency);
+				session.armSection(s.raw(), kMIDIKeyInputLatency);
 			}
 			foundAnything = true;
 		}

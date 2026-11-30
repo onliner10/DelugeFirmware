@@ -35,6 +35,7 @@
 #include "model/scale/scale_mapper.h"
 #include "model/song/arrangement_version.h"
 #include "model/song/arranger_parts.h"
+#include "model/song/section_id.h"
 #include "model/sync.h"
 #include "model/timeline_counter.h"
 #include "modulation/params/param.h"
@@ -316,7 +317,7 @@ public:
 	int8_t swingAmount;
 	uint8_t swingInterval;
 
-	Section sections[kMaxNumSections];
+	util::IndexedArray<Section, SectionId> sections;
 
 	MusicalKey key;
 	std::bitset<NUM_PRESET_SCALES> disabledPresetScales;

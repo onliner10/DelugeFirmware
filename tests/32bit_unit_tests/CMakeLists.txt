@@ -16,6 +16,10 @@ add_compile_definitions(
 )
 
 FetchContent_MakeAvailable(CppUTest)
+if (DELUGE_ENABLE_SANITIZERS AND TARGET CppUTest)
+    # Upstream CppUTest computes tv.tv_sec * 1000 in 32-bit long under -m32 (UtestPlatform.cpp:207).
+    target_compile_options(CppUTest PRIVATE -fno-sanitize=signed-integer-overflow)
+endif ()
 
 #
 # Find source files

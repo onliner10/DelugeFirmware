@@ -67,6 +67,9 @@ jobs:
           # another suite's.
           ../unit/parameters/ParameterTests -ojunit -k ParameterTests
 
+      - name: Check safety invariants
+        run: python3 scripts/ci/check_safety_invariants.py
+
       - name: Upload Test Results
         uses: actions/upload-artifact@v7
         if: always()
@@ -76,6 +79,42 @@ jobs:
             build/results/**/*.xml
             build/spec/results/**/*.xml
             build/spec/results/*.xml
+
+  test-build-x86-sanitizers:
+    name: Run tests (x86 ASan+UBSan)
+    needs: changes
+    if: needs.changes.outputs.firmware == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install GCC multilib
+        uses: ./.github/actions/apt-install
+        with:
+          cache-name: x86
+          packages: gcc-14 gcc-14-multilib g++-14-multilib
+
+      - name: Use GCC 14
+        run: |
+          echo "CC=gcc-14" >> "$GITHUB_ENV"
+          echo "CXX=g++-14" >> "$GITHUB_ENV"
+
+      - name: Install CMake
+        uses: lukka/get-cmake@latest
+
+      - name: Configure (ASan+UBSan)
+        run: cmake -B build-san -S tests -G Ninja -DDELUGE_ENABLE_SANITIZERS=ON
+
+      - name: Run build
+        run: cmake --build build-san
+
+      - name: Run CTest (ASan+UBSan)
+        env:
+          ASAN_OPTIONS: detect_leaks=0:halt_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: ctest --test-dir build-san --output-on-failure
 
   test-build-qemu:
     name: Run tests for ARMv7 via QEMU

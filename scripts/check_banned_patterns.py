@@ -98,11 +98,7 @@ LIFETIME_DESTRUCTOR_CALL = re.compile(
 )
 LIFETIME_DESTROY_FILE = "model/song/song_lifetime.cpp"
 ESCAPE_HATCH = re.compile(r"\bLifetimeKey::escapeHatch\s*\(")
-ESCAPE_HATCH_ALLOWED = {
-    # file: number of uses. Clips from several makers (gridCloneClip(), gridCreateClipInTrack(), createNewClip())
-    # that would all need to return Unattached<Clip>
-    "gui/views/session_view.cpp": 2,
-}
+ESCAPE_HATCH_ALLOWED = {}
 escape_hatch_uses = {}
 
 # --- table-size -------------------------------------------------------------------------------------------------

@@ -79,6 +79,7 @@ skipToNextTag:
 
 	char thisChar;
 	int32_t charPos = 0;
+	bool sawDelimiter = false;
 
 	while (readChar(&thisChar)) {
 		switch (thisChar) {
@@ -90,6 +91,7 @@ skipToNextTag:
 		case '\n':
 		case '\t':
 			xmlArea = IN_TAG_PAST_NAME;
+			sawDelimiter = true;
 			goto getOut;
 
 		case '?':
@@ -97,6 +99,7 @@ skipToNextTag:
 
 		case '>':
 			xmlArea = BETWEEN_TAGS;
+			sawDelimiter = true;
 			goto getOut;
 
 		default:
@@ -109,6 +112,15 @@ skipToNextTag:
 				stringBuffer[charPos++] = thisChar;
 			}
 		}
+	}
+
+	if (!sawDelimiter) {
+		// Reached EOF mid-tag name: treat as truncated/invalid tag rather than leaving xmlArea == IN_TAG_NAME
+		if (charPos > 0) {
+			tagDepthFile--;
+		}
+		charPos = 0;
+		xmlArea = BETWEEN_TAGS;
 	}
 
 getOut:
@@ -606,11 +618,9 @@ char const* XMLDeserializer::readTagOrAttributeValue() {
 
 	case IN_TAG_PAST_NAME: // Could happen if trying to read a value but instead of a value there are multiple more
 	                       // contents, like attributes etc. Obviously not "meant" to happen, but we need to cope.
-		return "";
-
+	case IN_TAG_NAME:      // Could happen on truncated or malformed XML
 	default:
-		FREEZE_WITH_ERROR("BBBB");
-		return ""; // Not in a value - if resumed, report an empty one
+		return "";
 	}
 }
 
@@ -628,11 +638,9 @@ int32_t XMLDeserializer::readTagOrAttributeValueInt() {
 
 	case IN_TAG_PAST_NAME: // Could happen if trying to read a value but instead of a value there are multiple more
 	                       // contents, like attributes etc. Obviously not "meant" to happen, but we need to cope.
-		return 0;
-
+	case IN_TAG_NAME:      // Could happen on truncated or malformed XML
 	default:
-		FREEZE_WITH_ERROR("BBBB");
-		return 0; // Not in a value - if resumed, report an empty one
+		return 0;
 	}
 }
 
@@ -661,11 +669,9 @@ int XMLDeserializer::readTagOrAttributeValueHexBytes(uint8_t* bytes, int32_t max
 
 	case IN_TAG_PAST_NAME: // Could happen if trying to read a value but instead of a value there are multiple more
 	                       // contents, like attributes etc. Obviously not "meant" to happen, but we need to cope.
-		return 0;
-
+	case IN_TAG_NAME:      // Could happen on truncated or malformed XML
 	default:
-		FREEZE_WITH_ERROR("BBBB");
-		return 0; // Not in a value - if resumed, report an empty one
+		return 0;
 	}
 }
 
@@ -732,13 +738,8 @@ Error XMLDeserializer::readTagOrAttributeValueString(String* string) {
 
 	case IN_TAG_PAST_NAME: // Could happen if trying to read a value but instead of a value there are multiple more
 	                       // contents, like attributes etc. Obviously not "meant" to happen, but we need to cope.
-		return Error::FILE_CORRUPTED;
-
 	default:
-		if (ALPHA_OR_BETA_VERSION) {
-			FREEZE_WITH_ERROR("BBBB");
-		}
-		return Error::FILE_CORRUPTED; // Not in a value - treat like the IN_TAG_PAST_NAME case above
+		return Error::FILE_CORRUPTED; // Not in a value - treat malformed/truncated XML as corrupted
 	}
 }
 
@@ -766,9 +767,6 @@ bool XMLDeserializer::prepareToReadTagOrAttributeValueOneCharAtATime() {
 		return getIntoAttributeValue();
 
 	default:
-		if (ALPHA_OR_BETA_VERSION) {
-			FREEZE_WITH_ERROR("CCCC");
-		}
 		return false; // Not somewhere a value can be read from
 	}
 }
@@ -813,11 +811,8 @@ void XMLDeserializer::exitTag(char const* exitTagName, bool closeObject) {
 			break;
 
 		default:
-			if (ALPHA_OR_BETA_VERSION) {
-				FREEZE_WITH_ERROR("AAAA"); // Really shouldn't be possible anymore, I feel fairly certain...
-			}
 			// Only IN_ATTRIBUTE_NAME gets here, which means the file ended mid-name. No way to make progress, so
-			// bail like the reachedBufferEnd case above
+			// bail like the reachedBufferEnd case above.
 			return;
 		}
 	}

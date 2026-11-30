@@ -274,7 +274,7 @@ void DxVoice::init(DxPatch& newp, int midinote, int velocity) {
 		oscUnSync();
 	}
 
-	int a = 99 - patch[138]; // LFO delay
+	int a = 99 - std::min<int>(patch[138], 99); // LFO delay
 	if (a == 99) {
 		delayinc_ = ~0u;
 		delayinc2_ = ~0u;

@@ -21,6 +21,9 @@ int32_t cpuDireness = 0;
 }
 // As in util/functions.cpp, for Filter::curveFrequency()
 int32_t instantTan(int32_t input) {
+	if (input <= 0) {
+		return tanTable[0];
+	}
 	int32_t which_value = input >> 25;
 	int32_t how_much_further = (input << 6) & 2147483647;
 	int32_t value1 = tanTable[which_value];

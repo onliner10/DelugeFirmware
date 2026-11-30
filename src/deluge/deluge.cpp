@@ -963,6 +963,10 @@ extern "C" int32_t deluge_main(void) {
 	D_PRINTLN("going into main loop");
 	// Long after resetprg.c has used the BSC to set up SDRAM, which shares this mapping
 	L2CacheMapRegistersAsDevice();
+#if ALPHA_OR_BETA_VERSION || IN_HARDWARE_DEBUG
+	// Trap NULL-pointer dereferences (reads and writes) as immediate Data Aborts in debug/beta/emu builds
+	L2CacheMapNullSectionFault();
+#endif
 	// Stealables are mostly streamed sample data, which L2 gains little from, and DMA writes Clusters there, which
 	// would otherwise need slow L2 maintenance. Before unlocking, so L2 isn't holding any of it.
 	L2CacheMapRangeInnerOnly(GeneralMemoryAllocator::get().stealableSectionsStart,
@@ -1057,10 +1061,10 @@ extern "C" void routineForSD(void) {
 	AudioEngine::logAction("from routineForSD()");
 	// process audio
 	AudioEngine::runRoutine();
-#ifdef USE_TASK_MANAGER // if using task manager, midi and analog clock are processed separately from audio
-	// process midi clock
-	playbackHandler.midiRoutine();
-	// process analog clock
+#ifdef USE_TASK_MANAGER // if using task manager, analog clock is processed separately from audio.
+	// Do NOT call playbackHandler.midiRoutine() here: it requires RESOURCE_SD | RESOURCE_USB and can trigger
+	// GlobalMIDICommand::NEXT_SONG -> loadNextSong() while currentlyAccessingCard == 1 (re-entrant disk_read E259
+	// or freeing currentSong mid-save).
 	playbackHandler.routine();
 #endif
 	switch (step) {

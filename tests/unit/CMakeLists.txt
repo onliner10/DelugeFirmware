@@ -34,6 +34,9 @@ else ()
 endif ()
 
 FetchContent_MakeAvailable(CppUTest)
+if (DELUGE_ENABLE_SANITIZERS AND TARGET CppUTest)
+    target_compile_options(CppUTest PRIVATE -fno-sanitize=signed-integer-overflow)
+endif ()
 
 file(GLOB_RECURSE deluge_SOURCES
         # Mock implementations
@@ -79,6 +82,8 @@ file(GLOB_RECURSE deluge_SOURCES
         # For note parameter lock tests
         ../../src/deluge/model/note/note_locks.cpp
         ../../src/deluge/model/note/note_lock_playback.cpp
+        # For DX7 cartridge parser and patch sanitization tests
+        ../../src/deluge/storage/DX7Cartridge.cpp
 )
 
 add_executable(UnitTests
@@ -113,6 +118,8 @@ add_executable(UnitTests
         zones_playing_notes_tests.cpp
         delay_feedback_tests.cpp
         host_sync_tests.cpp
+        dx7_cartridge_tests.cpp
+        type_safety_tests.cpp
 )
 add_test(NAME UnitTests
         COMMAND UnitTests)

@@ -598,9 +598,13 @@ void View::setLedStates() {
 
 void View::sectionMidiLearnPadPressed(bool on, uint8_t section) {
 	if (on) {
+		auto sec = SectionId::tryFrom(section);
+		if (!sec) {
+			return;
+		}
 		endMidiLearnPressSession(MidiLearn::SECTION);
 		deleteMidiCommandOnRelease = true;
-		learnedThing = &currentSong->sections[section].launchMIDICommand;
+		learnedThing = &currentSong->sections[*sec].launchMIDICommand;
 	}
 	else if (thingPressedForMidiLearn == MidiLearn::SECTION) {
 		if (deleteMidiCommandOnRelease) {

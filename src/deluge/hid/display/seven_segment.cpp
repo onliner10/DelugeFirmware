@@ -725,6 +725,6 @@ void SevenSegment::displayError(Error error) {
 		break;
 	}
 	SevenSegment::displayPopup(message);
-	D_PRINTLN(message);
+	D_PRINTLN("%s", message);
 }
 } // namespace deluge::hid::display

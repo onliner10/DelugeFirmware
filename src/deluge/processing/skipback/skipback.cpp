@@ -627,17 +627,25 @@ int32_t makeAudioClip(String const& filePath, int32_t loopLength) {
 	// In rows, at the top: the row above the last clip. On the grid, a new track's column, which createNewClip()
 	// leaves to us to add
 	int32_t const index = currentSong->sessionClips.getNumElements();
-	Clip* made = sessionView.createNewClip(OutputType::AUDIO, index - currentSong->songViewYScroll);
-	if (made == nullptr || made->type != ClipType::AUDIO) {
-		return -1;
-	}
-	auto* clip = static_cast<AudioClip*>(made);
+	AudioClip* clip = nullptr;
 	if (grid) {
-		clip->section = 0;
-		if (currentSong->sessionClips.insertClipAtIndex(clip, index) != Error::NONE) {
-			display->displayError(Error::INSUFFICIENT_RAM);
-			return -1; // Its track stays, empty
+		lifetime::Unattached<AudioClip> ownedClip = sessionView.gridCreateAudioClipWithNewTrack();
+		if (!ownedClip) {
+			return -1;
 		}
+		ownedClip->section = 0;
+		if (currentSong->sessionClips.insertClipAtIndex(ownedClip.get(), index) != Error::NONE) {
+			display->displayError(Error::INSUFFICIENT_RAM);
+			return -1; // ownedClip destroys the unattached clip automatically; its track stays empty
+		}
+		clip = ownedClip.release();
+	}
+	else {
+		Clip* made = sessionView.createNewClip(OutputType::AUDIO, index - currentSong->songViewYScroll);
+		if (made == nullptr || made->type != ClipType::AUDIO) {
+			return -1;
+		}
+		clip = static_cast<AudioClip*>(made);
 	}
 	clip->activeIfNoSolo = false;
 

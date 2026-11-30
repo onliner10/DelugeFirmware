@@ -536,7 +536,7 @@ gotError:
 		}
 	}
 	else {
-		error = StorageManager::createXMLFile(filePathDuringWrite.get(), smSerializer, false, false);
+		error = StorageManager::createXMLFile(filePathDuringWrite.get(), smSerializer, false);
 		if (error != Error::NONE) {
 			goto gotError;
 		}

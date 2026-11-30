@@ -33,9 +33,12 @@ void exportSysexPgm(uint8_t* dest, uint8_t* src);
 constexpr std::array kSysexHeader = {0xF0_b, 0x43_b, 0x00_b, 0x09_b, 0x20_b, 0x00_b};
 constexpr std::size_t kSysexSize = 4104;
 constexpr std::size_t kSmallSysexSize = 163;
+constexpr std::size_t kDx7VoiceParamCount = 155;
+constexpr std::size_t kDx7UnpackedPatchSize = 156;
+constexpr std::size_t kDx7CartridgeVoiceCount = 32;
 
 class DX7Cartridge {
-	std::array<std::byte, kSysexSize> voiceData;
+	std::array<std::byte, kSysexSize> voiceData{};
 
 	void setHeader() {
 		std::ranges::copy(kSysexHeader, voiceData.begin());
@@ -63,7 +66,7 @@ public:
 				c = '<';
 				break; /* << */
 			default:
-				if (c < 32 || c > 127)
+				if (c < 32)
 					c = 32;
 				break;
 			}
@@ -84,7 +87,7 @@ public:
 	 * Returns EMPTY_STRING if it was parsed successfully
 	 * otherwise a string describing the error.
 	 */
-	deluge::l10n::String load(std::span<std::byte> stream) {
+	[[nodiscard]] deluge::l10n::String load(std::span<std::byte> stream) {
 		using deluge::l10n::String;
 		const std::byte* pos = stream.data();
 
@@ -126,15 +129,17 @@ public:
 			return String::STRING_FOR_DX_ERROR_CHECKSUM_FAIL;
 		}
 
-		if (voiceData[1] != std::byte{67} || (voiceData[3] != std::byte{9} && voiceData[3] != std::byte{0})) {
+		if (voiceData[1] != std::byte{67}
+		    || !((msgSize == kSysexSize && voiceData[3] == std::byte{9})
+		         || (msgSize == kSmallSysexSize && voiceData[3] == std::byte{0}))) {
 			return String::STRING_FOR_DX_ERROR_SYSEX_ID;
 		}
 
 		return String::EMPTY_STRING;
 	}
 
-	bool isCartridge() { return voiceData[3] == std::byte{9}; }
-	int numPatches() { return isCartridge() ? 32 : 1; }
+	bool isCartridge() const { return voiceData[3] == std::byte{9}; }
+	int numPatches() const { return isCartridge() ? static_cast<int>(kDx7CartridgeVoiceCount) : 1; }
 
 	std::span<const std::byte> saveVoice() {
 		setHeader();
@@ -154,6 +159,10 @@ public:
 		                 reinterpret_cast<const char*>(getRawVoice() + ((i * 128) + (isCartridge() ? 118 : 145))));
 	}
 
-	void unpackProgram(std::span<std::uint8_t>, size_t idx);
+	static void sanitizeUnpackedPatch(std::span<std::uint8_t, kDx7VoiceParamCount> patch);
+	static void sanitizeUnpackedPatch(std::span<std::uint8_t, kDx7UnpackedPatchSize> patch) {
+		sanitizeUnpackedPatch(patch.first<kDx7VoiceParamCount>());
+	}
+	void unpackProgram(std::span<std::uint8_t, kDx7UnpackedPatchSize> unpackPgm, size_t idx);
 	void packProgram(uint8_t* src, int idx, char* name, char* opSwitch);
 };

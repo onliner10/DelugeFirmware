@@ -16,6 +16,7 @@
  */
 
 #include "model/favourite/favourite_manager.h"
+#include "hid/display/display.h"
 #include "lib/printf.h"
 #include "util/exceptions.h"
 #include <cstdint>
@@ -140,23 +141,20 @@ Error FavouritesManager::loadFavouritesFromFile(Deserializer& reader) {
 }
 
 void FavouritesManager::saveFavouriteBank() const {
-	if (currentCategory.empty()) {
+	if (currentCategory.empty() || favourites.empty()) {
 		return;
 	}
 
 	FilePath filePath = getFilenameForSave();
-	Error error = StorageManager::createXMLFile(filePath.chars, smSerializer, true, true);
-	if (error != Error::FILE_ALREADY_EXISTS && error != Error::NONE) {
+	auto file = StorageManager::openSafeXMLWrite(filePath.chars, smSerializer, true);
+	if (!file) {
+		display->removeWorkingAnimation();
+		display->displayError(file.error());
 		return;
 	}
 
-	if (favourites.empty()) {
-		return;
-	}
+	Serializer& writer = file->writer();
 
-	Serializer& writer = GetSerializer();
-
-	char buffer[9];
 	writer.writeArrayStart("favourites");
 	for (const auto& fav : favourites) {
 		if (fav.colour.has_value()) {
@@ -168,9 +166,9 @@ void FavouritesManager::saveFavouriteBank() const {
 		}
 	}
 	writer.writeArrayEnding("favourites");
-	error = writer.closeFileAfterWriting();
-	unsavedChanges = false;
-	return;
+	if (file->commit() == Error::NONE) {
+		unsavedChanges = false;
+	}
 }
 
 void FavouritesManager::selectFavouritesBank(uint8_t bankNumber) {

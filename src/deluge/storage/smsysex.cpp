@@ -334,7 +334,7 @@ void smSysex::deleteFile(MIDICable& cable, JsonDeserializer& reader) {
 	const TCHAR* pathTC = (const TCHAR*)pathVal;
 
 	if (pathTC && strlen(pathTC) > 0) {
-		D_PRINTLN(pathTC);
+		D_PRINTLN("%s", pathTC);
 		errCode = f_unlink(pathTC);
 		startReply(jWriter, reader);
 		jWriter.writeOpeningTag("^delete", false, true);
@@ -373,7 +373,7 @@ void smSysex::createDirectory(MIDICable& cable, JsonDeserializer& reader) {
 	const TCHAR* pathTC = (const TCHAR*)pathVal;
 
 	if (pathTC && strlen(pathTC) > 0) {
-		D_PRINTLN(pathTC);
+		D_PRINTLN("%s", pathTC);
 		errCode = f_mkdir(pathTC);
 		if (errCode == FRESULT::FR_OK && (date != 0 || time != 0)) {
 			FILINFO finfo;
@@ -417,8 +417,8 @@ void smSysex::rename(MIDICable& cable, JsonDeserializer& reader) {
 	const TCHAR* toTC = (const TCHAR*)toVal;
 
 	if (fromTC && strlen(fromTC) && toTC && strlen(toTC)) {
-		D_PRINTLN(fromTC);
-		D_PRINTLN(toTC);
+		D_PRINTLN("%s", fromTC);
+		D_PRINTLN("%s", toTC);
 		errCode = f_rename(fromTC, toTC);
 		startReply(jWriter, reader);
 		jWriter.writeOpeningTag("^rename", false, true);
@@ -931,8 +931,8 @@ FRESULT smSysex::performFileCopy(const FileOpParams& params) {
 	const TCHAR* fromTC = params.getFromTC();
 	const TCHAR* toTC = params.getToTC();
 
-	D_PRINTLN(fromTC);
-	D_PRINTLN(toTC);
+	D_PRINTLN("%s", fromTC);
+	D_PRINTLN("%s", toTC);
 
 	// Copying a file onto itself would truncate it with FA_CREATE_ALWAYS (FAT names are case-insensitive)
 	if (!strcasecmp(fromTC, toTC)) {
@@ -1035,8 +1035,8 @@ void smSysex::moveFile(MIDICable& cable, JsonDeserializer& reader) {
 	const TCHAR* fromTC = params.getFromTC();
 	const TCHAR* toTC = params.getToTC();
 
-	D_PRINTLN(fromTC);
-	D_PRINTLN(toTC);
+	D_PRINTLN("%s", fromTC);
+	D_PRINTLN("%s", toTC);
 
 	// Try rename first (works if source and destination are on same filesystem)
 	errCode = f_rename(fromTC, toTC);

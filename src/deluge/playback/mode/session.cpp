@@ -151,7 +151,9 @@ void Session::armAllClipsToStop(int32_t afterNumRepeats) {
 
 void Session::armNextSection(int32_t oldSection, int32_t numRepetitions) {
 	if (numRepetitions <= -1) {
-		numRepetitions = currentSong->sections[oldSection].num_repetitions;
+		if (auto oldSec = SectionId::tryFrom(oldSection)) {
+			numRepetitions = currentSong->sections[*oldSec].num_repetitions;
+		}
 	}
 	if (currentSong->sessionLayout == SessionLayoutType::SessionLayoutTypeRows) {
 		if (currentSong->sessionClips.getClipAtIndex(0)->section != oldSection) {
@@ -159,9 +161,9 @@ void Session::armNextSection(int32_t oldSection, int32_t numRepetitions) {
 			int32_t newSection = SECTION_OUT_OF_RANGE;
 			for (int32_t c = 1; c < currentSong->sessionClips.getNumElements(); c++) { // NOTE: starts at 1, not 0
 				Clip* clip = currentSong->sessionClips.getClipAtIndex(c);
-				int32_t tempSection = currentSong->sessionClips.getClipAtIndex(c - 1)->section;
-				if (currentSong->sections[tempSection].num_repetitions != LAUNCH_EXCLUSIVE) {
-					newSection = tempSection;
+				auto tempSec = currentSong->sessionClips.getClipAtIndex(c - 1)->sectionId();
+				if (tempSec && currentSong->sections[*tempSec].num_repetitions != LAUNCH_EXCLUSIVE) {
+					newSection = tempSec->raw();
 				}
 				if (clip->section == oldSection && newSection != SECTION_OUT_OF_RANGE) {
 					userWantsToArmClipsToStartOrSolo(newSection, nullptr, true, false, false, numRepetitions, false);
@@ -175,9 +177,12 @@ void Session::armNextSection(int32_t oldSection, int32_t numRepetitions) {
 	else if (currentSong->sessionLayout == SessionLayoutType::SessionLayoutTypeGrid) {
 		if (oldSection < kMaxNumSections) {
 			int32_t newSection = SECTION_OUT_OF_RANGE;
-			for (int32_t c = oldSection + 1; c <= kMaxNumSections; ++c) {
-				if (currentSong->sections[c].num_repetitions != LAUNCH_EXCLUSIVE) {
-					newSection = c;
+			for (auto sec : SectionId::all()) {
+				if (static_cast<int32_t>(sec.raw()) <= oldSection) {
+					continue;
+				}
+				if (currentSong->sections[sec].num_repetitions != LAUNCH_EXCLUSIVE) {
+					newSection = sec.raw();
 					break;
 				}
 			}
@@ -658,9 +663,9 @@ doNormalLaunch:
 
 		// If we found a playing Clip outside of the armed section, or vice versa, then we can't say we legitimately
 		// just launched a section
+		auto clipSec = clip->sectionId();
 		if (clip->launchStyle != LaunchStyle::FILL && clipActiveAfter != (clip->section == lastSectionArmed)
-		    && (clip->section >= kMaxNumSections
-		        || currentSong->sections[clip->section].num_repetitions != LAUNCH_EXCLUSIVE)) {
+		    && (!clipSec || currentSong->sections[*clipSec].num_repetitions != LAUNCH_EXCLUSIVE)) {
 			sectionWasJustLaunched = false;
 		}
 	}
@@ -669,7 +674,8 @@ doNormalLaunch:
 
 	if (!isFillLaunch) {
 		// If some Clips are playing and they're all in the same section, we want to arm the next section
-		if (sectionWasJustLaunched && currentSong->sections[lastSectionArmed].num_repetitions >= 1) {
+		auto armedSec = SectionId::tryFrom(lastSectionArmed);
+		if (sectionWasJustLaunched && armedSec && currentSong->sections[*armedSec].num_repetitions >= 1) {
 			armNextSection(lastSectionArmed);
 		}
 
@@ -1025,7 +1031,8 @@ void Session::toggleClipStatus(Clip* clip, int32_t* clipIndex, bool doInstant, i
 		return;
 	}
 
-	if (currentSong->sections[clip->section].num_repetitions != LAUNCH_EXCLUSIVE) {
+	auto clipSec = clip->sectionId();
+	if (!clipSec || currentSong->sections[*clipSec].num_repetitions != LAUNCH_EXCLUSIVE) {
 		lastSectionArmed = REALLY_OUT_OF_RANGE;
 	}
 
@@ -1238,9 +1245,14 @@ renderAndGetOut:
 }
 
 void Session::armSection(uint8_t section, int32_t buttonPressLatency) {
+	auto sec = SectionId::tryFrom(section);
+	if (!sec) {
+		return;
+	}
+	int16_t numRepetitions = currentSong->sections[*sec].num_repetitions;
 
 	// Get rid of soloing. And if we're not a "share" section, get rid of arming too
-	currentSong->turnSoloingIntoJustPlaying(currentSong->sections[section].num_repetitions >= 0);
+	currentSong->turnSoloingIntoJustPlaying(numRepetitions >= 0);
 
 	// If every Clip in this section is already playing, and no other Clips are (unless we're a "share" section), then
 	// there's no need to launch the section because it's already playing. So, make sure this isn't the case before we
@@ -1254,7 +1266,7 @@ void Session::armSection(uint8_t section, int32_t buttonPressLatency) {
 		}
 
 		// If a Clip in another section is playing and we're not a "share" section...
-		if (currentSong->sections[section].num_repetitions > -1 && clip->section != section
+		if (numRepetitions > -1 && clip->section != section
 		    && ((clip->armState != ArmState::OFF) != clip->activeIfNoSolo)) {
 			goto yupThatsFine;
 		}
@@ -1266,7 +1278,7 @@ void Session::armSection(uint8_t section, int32_t buttonPressLatency) {
 	return;
 
 yupThatsFine:
-	bool stop_all_other_clips = (currentSong->sections[section].num_repetitions >= 0);
+	bool stop_all_other_clips = (numRepetitions >= 0);
 
 	// If Deluge not playing
 	if (!playbackHandler.isEitherClockActive()) {
@@ -1288,7 +1300,7 @@ yupThatsFine:
 		    section, nullptr, stop_all_other_clips, false,
 		    false); // Don't allow "late start". It's too fiddly to implement, and rarely even useful for sections
 
-		if (currentSong->sections[section].num_repetitions != LAUNCH_EXCLUSIVE) {
+		if (numRepetitions != LAUNCH_EXCLUSIVE) {
 			lastSectionArmed = section;
 		}
 	}
@@ -1310,9 +1322,9 @@ void Session::armSectionWhenNeitherClockActive(ModelStack* modelStack, int32_t s
 			modelStack->song->assertActiveness(modelStackWithTimelineCounter);
 		}
 
+		auto clipSec = clip->sectionId();
 		if (stopAllOtherClips && clip->section != section && clip->activeIfNoSolo
-		    && (clip->section >= kMaxNumSections
-		        || currentSong->sections[clip->section].num_repetitions != LAUNCH_EXCLUSIVE)) {
+		    && (!clipSec || currentSong->sections[*clipSec].num_repetitions != LAUNCH_EXCLUSIVE)) {
 			// thisClip->expectNoFurtherTicks(currentSong); // No, don't need this, cos it's not playing!
 			clip->activeIfNoSolo = false;
 		}
@@ -1455,7 +1467,7 @@ void Session::userWantsToArmClipsToStartOrSolo(uint8_t section, Clip* clip, bool
 		                       // we want in the case of arming-to-solo if Clip already active
 
 		if (clip->launchStyle == LaunchStyle::FILL) {
-			longestStartingClipLength = waitForClip->loopLength;
+			longestStartingClipLength = waitForClip ? waitForClip->loopLength : clip->loopLength;
 		}
 		else {
 			longestStartingClipLength = clip->loopLength;
@@ -1482,7 +1494,7 @@ void Session::userWantsToArmClipsToStartOrSolo(uint8_t section, Clip* clip, bool
 
 		// If section was empty, use longest clip waitForClip length instead
 		if (longestStartingClipLength == 0) {
-			longestStartingClipLength = waitForClip->loopLength;
+			longestStartingClipLength = waitForClip ? waitForClip->loopLength : 0;
 		}
 	}
 
@@ -1790,7 +1802,8 @@ wantActive:
 
 weWantThisClipInactive:
 					// Clip is launched exclusively
-					if (currentSong->sections[thisClip->section].num_repetitions == LAUNCH_EXCLUSIVE) {
+					if (auto thisSec = thisClip->sectionId();
+					    thisSec && currentSong->sections[*thisSec].num_repetitions == LAUNCH_EXCLUSIVE) {
 						if (thisClip->activeIfNoSolo) {
 							thisClip->armState = ArmState::OFF;
 						}
@@ -2050,9 +2063,9 @@ void Session::armClipLowLevel(Clip* clipToArm, ArmState armState, bool mustUnarm
 int32_t Session::userWantsToArmNextSection(int32_t numRepetitions) {
 
 	int32_t currentSection = getCurrentSection();
-	if (currentSection < SECTION_OUT_OF_RANGE) {
+	if (auto sec = SectionId::tryFrom(currentSection)) {
 		if (numRepetitions <= -1) {
-			numRepetitions = currentSong->sections[currentSection].num_repetitions;
+			numRepetitions = currentSong->sections[*sec].num_repetitions;
 		}
 
 		if (numRepetitions >= 1) {
@@ -2072,17 +2085,17 @@ int32_t Session::getCurrentSection() {
 		return REALLY_OUT_OF_RANGE;
 	}
 
-	int32_t section = REALLY_OUT_OF_RANGE;
+	std::optional<SectionId> section;
 
-	bool anyUnlaunchedLoopablesInSection[kMaxNumSections];
-	memset(anyUnlaunchedLoopablesInSection, 0, sizeof(anyUnlaunchedLoopablesInSection));
+	util::IndexedArray<bool, SectionId> anyUnlaunchedLoopablesInSection{};
 
 	for (int32_t l = 0; l < currentSong->sessionClips.getNumElements(); l++) {
 		Clip* clip = currentSong->sessionClips.getClipAtIndex(l);
 
 		// section indexes both sections[] and anyUnlaunchedLoopablesInSection[] below. Loading clamps it, so this
 		// shouldn't happen - but if it does, skip the Clip rather than read or write out of bounds
-		if (clip->section >= kMaxNumSections) {
+		auto clipSec = clip->sectionId();
+		if (!clipSec) {
 			if (ALPHA_OR_BETA_VERSION) {
 				FREEZE_WITH_ERROR("E243");
 			}
@@ -2090,32 +2103,32 @@ int32_t Session::getCurrentSection() {
 		}
 
 		// Launch exclusively section
-		if (currentSong->sections[clip->section].num_repetitions == LAUNCH_EXCLUSIVE) {
+		if (currentSong->sections[*clipSec].num_repetitions == LAUNCH_EXCLUSIVE) {
 			continue;
 		}
 
 		if (clip->activeIfNoSolo) {
-			if (section == REALLY_OUT_OF_RANGE) {
-				section = clip->section;
+			if (!section) {
+				section = clipSec;
 			}
-			else if (section != clip->section) {
+			else if (*section != *clipSec) {
 				return SECTION_OUT_OF_RANGE;
 			}
 		}
 		else {
-			anyUnlaunchedLoopablesInSection[clip->section] = true;
+			anyUnlaunchedLoopablesInSection[*clipSec] = true;
 		}
 	}
 
-	// No active Clips - section is still REALLY_OUT_OF_RANGE, which isn't a valid index
-	if (section == REALLY_OUT_OF_RANGE) {
+	// No active Clips - no valid section
+	if (!section) {
 		return REALLY_OUT_OF_RANGE;
 	}
 
-	if (anyUnlaunchedLoopablesInSection[section]) {
+	if (anyUnlaunchedLoopablesInSection[*section]) {
 		return REALLY_OUT_OF_RANGE;
 	}
-	return section;
+	return section->raw();
 }
 
 bool Session::areAnyClipsArmed() {

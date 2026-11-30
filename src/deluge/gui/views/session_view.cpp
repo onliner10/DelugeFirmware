@@ -575,8 +575,8 @@ moveAfterClipInstance:
 				if (performActionOnSectionPadRelease) {
 					beginEditingSectionRepeatsNum();
 				}
-				else {
-					currentSong->sections[sectionPressed].num_repetitions = 0;
+				else if (auto sec = SectionId::tryFrom(sectionPressed)) {
+					currentSong->sections[*sec].num_repetitions = 0;
 					drawSectionRepeatNumber();
 				}
 			}
@@ -1105,6 +1105,7 @@ justEndClipPress:
 				if (on && !currentUIMode) {
 					goto removePendingOverdub;
 				}
+				return ActionResult::DEALT_WITH;
 			}
 
 			// Status pad
@@ -1339,7 +1340,11 @@ ActionResult SessionView::timerCallback() {
 }
 
 void SessionView::drawSectionRepeatNumber() {
-	int32_t number = currentSong->sections[sectionPressed].num_repetitions;
+	auto sec = SectionId::tryFrom(sectionPressed);
+	if (!sec) {
+		return;
+	}
+	int32_t number = currentSong->sections[*sec].num_repetitions;
 	char const* outputText;
 	if (display->haveOLED()) {
 		char buffer[21];
@@ -1387,8 +1392,8 @@ void SessionView::commandChangeSectionRepeats(int8_t offset) {
 	if (performActionOnSectionPadRelease) {
 		beginEditingSectionRepeatsNum();
 	}
-	else {
-		int16_t& num_repetitions = currentSong->sections[sectionPressed].num_repetitions;
+	else if (auto sec = SectionId::tryFrom(sectionPressed)) {
+		int16_t& num_repetitions = currentSong->sections[*sec].num_repetitions;
 		num_repetitions = static_cast<int16_t>(std::clamp<int32_t>(num_repetitions + offset, -2, 9999));
 		drawSectionRepeatNumber();
 	}
@@ -1675,21 +1680,24 @@ void SessionView::drawSectionSquare(uint8_t yDisplay, RGB thisImage[]) {
 	if (!clip) {
 		thisColour = colours::black;
 	}
-	else {
-		if (view.midiLearnFlashOn && currentSong->sections[clip->section].launchMIDICommand.containsSomething()) {
+	else if (auto sec = clip->sectionId()) {
+		Section& section = currentSong->sections[*sec];
+		if (view.midiLearnFlashOn && section.launchMIDICommand.containsSomething()) {
 			thisColour = colours::midi_command;
 		}
 
 		else {
 			// Row view must use the section's stored colour, which follows it when reordered.
-			thisColour = currentSong->sections[clip->section].getColour();
+			thisColour = section.getColour();
 
 			// If user assigning MIDI controls and has this section selected, flash to half brightness
-			if (view.midiLearnFlashOn && currentSong
-			    && view.learnedThing == &currentSong->sections[clip->section].launchMIDICommand) {
+			if (view.midiLearnFlashOn && currentSong && view.learnedThing == &section.launchMIDICommand) {
 				thisColour = thisColour.dim();
 			}
 		}
+	}
+	else {
+		thisColour = colours::black;
 	}
 }
 
@@ -1786,12 +1794,19 @@ Error setPresetOrNextUnlaunchedOne(InstrumentClip* clip, OutputType outputType, 
 constexpr float colourStep = 22.5882352941;
 static float lastColour = 192 - colourStep + 1;
 
+lifetime::Unattached<Clip> SessionView::gridCreateClipWithNewTrack(OutputType outputType) {
+	if (outputType == OutputType::AUDIO) {
+		return gridCreateAudioClipWithNewTrack();
+	}
+	return gridCreateInstrumentClipWithNewTrack(outputType);
+}
+
 Clip* SessionView::createNewClip(OutputType outputType, int32_t yDisplay) {
 	Clip* clip = nullptr;
 	switch (outputType) {
 	case OutputType::AUDIO:
 		if (currentSong->sessionLayout == SessionLayoutType::SessionLayoutTypeGrid) {
-			clip = gridCreateAudioClipWithNewTrack();
+			clip = gridCreateAudioClipWithNewTrack().release();
 		}
 		else {
 			clip = createNewAudioClip(yDisplay);
@@ -1799,7 +1814,7 @@ Clip* SessionView::createNewClip(OutputType outputType, int32_t yDisplay) {
 		break;
 	default:
 		if (currentSong->sessionLayout == SessionLayoutType::SessionLayoutTypeGrid) {
-			clip = gridCreateInstrumentClipWithNewTrack(outputType);
+			clip = gridCreateInstrumentClipWithNewTrack(outputType).release();
 		}
 		else {
 			clip = createNewInstrumentClip(outputType, yDisplay);
@@ -3238,11 +3253,13 @@ void SessionView::midiLearnFlash() {
 		Clip* clip = getClipOnScreen(yDisplay);
 		if (clip) {
 
+			auto sec = clip->sectionId();
 			if (clip->muteMIDICommand.containsSomething()
 			    || (view.thingPressedForMidiLearn == MidiLearn::CLIP && &clip->muteMIDICommand == view.learnedThing)
-			    || currentSong->sections[clip->section].launchMIDICommand.containsSomething()
-			    || (view.thingPressedForMidiLearn == MidiLearn::SECTION
-			        && view.learnedThing == &currentSong->sections[clip->section].launchMIDICommand)) {
+			    || (sec
+			        && (currentSong->sections[*sec].launchMIDICommand.containsSomething()
+			            || (view.thingPressedForMidiLearn == MidiLearn::SECTION
+			                && view.learnedThing == &currentSong->sections[*sec].launchMIDICommand)))) {
 				sideRowsToRender |= (1 << yDisplay);
 			}
 
@@ -3408,29 +3425,30 @@ bool SessionView::gridRenderSidebar(uint32_t whichRows, RGB image[][kDisplayWidt
 		else {
 			occupancyMask[y][sectionColumnIndex] = 64;
 
-			auto section = gridSectionFromY(y);
+			auto sec = SectionId::tryFrom(gridSectionFromY(y));
 			RGB& section_colour = image[y][sectionColumnIndex];
 			// Moving a held section can expose rows outside the section range. Leave those
 			// section pads dark without indexing the sections array; mode pads still render.
-			if (section < 0) {
+			if (!sec) {
 				section_colour = colours::black;
 				occupancyMask[y][sectionColumnIndex] = 0;
 				gridRenderActionModes(y, image, occupancyMask);
 				continue;
 			}
 
+			Section& section = currentSong->sections[*sec];
 			// Use the colour carried by the section rather than its current row number.
-			section_colour = currentSong->sections[section].getColour();
+			section_colour = section.getColour();
 
 			if (view.midiLearnFlashOn && gridModeActive == SessionGridModeLaunch) {
 				// MIDI colour if necessary
-				if (currentSong->sections[section].launchMIDICommand.containsSomething()) {
+				if (section.launchMIDICommand.containsSomething()) {
 					section_colour = colours::midi_command;
 				}
 
 				else {
 					// If user assigning MIDI controls and has this section selected, flash to half brightness
-					if (currentSong && view.learnedThing == &currentSong->sections[section].launchMIDICommand) {
+					if (currentSong && view.learnedThing == &section.launchMIDICommand) {
 						section_colour = section_colour.dim();
 					}
 				}
@@ -3643,21 +3661,22 @@ RGB SessionView::gridRenderClipColor(Clip* clip, int32_t x, int32_t y, bool rend
 	return resultColour;
 }
 
-Clip* SessionView::gridCloneClip(Clip* sourceClip) {
+lifetime::Unattached<Clip> SessionView::gridCloneClip(Clip* sourceClip) {
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStackWithTimelineCounter* modelStack =
 	    setupModelStackWithSong(modelStackMemory, currentSong)->addTimelineCounter(sourceClip);
 
-	Error error = sourceClip->clone(modelStack, false);
-	if (error != Error::NONE) {
+	Error error = Error::NONE;
+	lifetime::Unattached<Clip> cloned = sourceClip->cloneUnattached(modelStack, false, &error);
+	if (error != Error::NONE || !cloned) {
 		display->displayError(Error::INSUFFICIENT_RAM);
 		return nullptr;
 	}
 
-	return (Clip*)modelStack->getTimelineCounter();
+	return cloned;
 }
 
-Clip* SessionView::gridCreateClipInTrack(Output* targetOutput) {
+lifetime::Unattached<Clip> SessionView::gridCreateClipInTrack(Output* targetOutput) {
 	Clip* sourceClip = nullptr;
 	for (int32_t idxClip = 0; idxClip < currentSong->sessionClips.getNumElements(); ++idxClip) {
 		Clip* clip = currentSong->sessionClips.getClipAtIndex(idxClip);
@@ -3676,10 +3695,11 @@ Clip* SessionView::gridCreateClipInTrack(Output* targetOutput) {
 	}
 
 	// New method is cloning full clip and emptying it
-	Clip* newClip = gridCloneClip(sourceClip);
-	if (newClip == nullptr) {
+	lifetime::Unattached<Clip> ownedClip = gridCloneClip(sourceClip);
+	if (!ownedClip) {
 		return nullptr; // Out of memory (gridCloneClip() has shown the error), as gridCreateClip() handles it
 	}
+	Clip* newClip = ownedClip.get();
 
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStackWithTimelineCounter* modelStack =
@@ -3695,7 +3715,7 @@ Clip* SessionView::gridCreateClipInTrack(Output* targetOutput) {
 	// For safety we set it up exactly as we want it
 	setupNewClip(newClip);
 
-	return newClip;
+	return ownedClip;
 }
 
 bool SessionView::createNewTrackForAudioClip(AudioClip* newClip) {
@@ -3760,7 +3780,7 @@ bool SessionView::createNewTrackForInstrumentClip(OutputType type, InstrumentCli
 	return true;
 }
 
-AudioClip* SessionView::gridCreateAudioClipWithNewTrack() {
+lifetime::Unattached<AudioClip> SessionView::gridCreateAudioClipWithNewTrack() {
 	lifetime::Unattached<AudioClip> ownedClip = lifetime::makeUnattached<AudioClip>();
 	if (!ownedClip) {
 		display->displayError(Error::INSUFFICIENT_RAM);
@@ -3776,10 +3796,10 @@ AudioClip* SessionView::gridCreateAudioClipWithNewTrack() {
 	// For safety we set it up exactly as we want it
 	setupNewClip(newClip);
 
-	return ownedClip.release(); // The song (or the caller) has it now
+	return ownedClip;
 }
 
-InstrumentClip* SessionView::gridCreateInstrumentClipWithNewTrack(OutputType type) {
+lifetime::Unattached<InstrumentClip> SessionView::gridCreateInstrumentClipWithNewTrack(OutputType type) {
 	lifetime::Unattached<InstrumentClip> ownedClip = lifetime::makeUnattached<InstrumentClip>(currentSong);
 	if (!ownedClip) {
 		display->displayError(Error::INSUFFICIENT_RAM);
@@ -3794,7 +3814,7 @@ InstrumentClip* SessionView::gridCreateInstrumentClipWithNewTrack(OutputType typ
 	// For safety we set it up exactly as we want it
 	setupNewClip(newClip);
 
-	return ownedClip.release(); // The song (or the caller) has it now
+	return ownedClip;
 }
 
 // For safety we set it up the new clip exactly as we want it
@@ -3878,7 +3898,7 @@ void SessionView::copyClipName(Clip* source, Clip* target, Output* targetOutput)
 Clip* SessionView::gridCreateClip(uint32_t targetSection, Output* targetOutput, Clip* sourceClip) {
 	actionLogger.resetHistory(UndoBarrier::NEW_CLIP);
 
-	Clip* newClip = nullptr;
+	lifetime::Unattached<Clip> ownedClip;
 
 	// From source
 	if (sourceClip != nullptr) {
@@ -3893,17 +3913,17 @@ Clip* SessionView::gridCreateClip(uint32_t targetSection, Output* targetOutput, 
 		}
 
 		// First we make an identical copy
-		newClip = gridCloneClip(sourceClip);
-		if (newClip == nullptr) {
+		ownedClip = gridCloneClip(sourceClip);
+		if (!ownedClip) {
 			return nullptr;
 		}
 		// ...with a derived name
-		copyClipName(sourceClip, newClip, targetOutput);
+		copyClipName(sourceClip, ownedClip.get(), targetOutput);
 	}
 
 	// Create new clip in existing track
 	else if (targetOutput != nullptr) {
-		newClip = gridCreateClipInTrack(targetOutput);
+		ownedClip = gridCreateClipInTrack(targetOutput);
 	}
 
 	// Create new clip in new track
@@ -3920,8 +3940,8 @@ Clip* SessionView::gridCreateClip(uint32_t targetSection, Output* targetOutput, 
 			yield([]() { return (currentUIMode != UI_MODE_CREATING_CLIP); });
 			if (createClip) {
 				OutputType toCreate = context_menu::clip_settings::newClipType.toCreate;
-				newClip = createNewClip(toCreate, -1);
-				if (newClip == nullptr) {
+				ownedClip = gridCreateClipWithNewTrack(toCreate);
+				if (!ownedClip) {
 					clipPressEnded();
 				}
 				// if we made a clip, update last type created
@@ -3936,9 +3956,11 @@ Clip* SessionView::gridCreateClip(uint32_t targetSection, Output* targetOutput, 
 		}
 	}
 
-	if (newClip == nullptr) {
+	if (!ownedClip) {
 		return nullptr;
 	}
+
+	Clip* newClip = ownedClip.get();
 
 	// Set new clip section and add it to the list
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
@@ -3951,11 +3973,10 @@ Clip* SessionView::gridCreateClip(uint32_t targetSection, Output* targetOutput, 
 	}
 
 	if (currentSong->sessionClips.insertClipAtIndex(newClip, 0) != Error::NONE) {
-		// Never in the song. (newClip comes from several makers, none of them returning an Unattached<Clip> yet)
-		lifetime::destroy(newClip, lifetime::LifetimeKey::escapeHatch());
 		display->displayError(Error::INSUFFICIENT_RAM);
-		return nullptr;
+		return nullptr; // ownedClip destroys the unattached clip on return
 	}
+	(void)ownedClip.release(); // Owned by currentSong->sessionClips from here on
 
 	// If we copied from source and the clip should go in another track we need to move it after putting it in the
 	// session Remember this assumes a non Audio clip
@@ -3965,9 +3986,7 @@ Clip* SessionView::gridCreateClip(uint32_t targetSection, Output* targetOutput, 
 			// Create a new track for the clip
 			if (targetOutput == nullptr) {
 				if (!createNewTrackForInstrumentClip(sourceClip->output->type, newInstrumentClip, false)) {
-					// Only in the song for a moment, without a track of its own: just undo that
-					currentSong->sessionClips.deleteAtIndex(0);
-					lifetime::destroy(newClip, lifetime::LifetimeKey::escapeHatch());
+					currentSong->retireClip(*newClip, InstrumentRemoval::NONE);
 					return nullptr;
 				}
 
@@ -4046,8 +4065,12 @@ void SessionView::gridClonePad(uint32_t sourceX, uint32_t sourceY, uint32_t targ
 }
 
 void SessionView::gridStartSection(uint32_t section, bool instant) {
+	auto sec = SectionId::tryFrom(section);
+	if (!sec) {
+		return;
+	}
 	if (instant) {
-		currentSong->turnSoloingIntoJustPlaying(currentSong->sections[section].num_repetitions > -1);
+		currentSong->turnSoloingIntoJustPlaying(currentSong->sections[*sec].num_repetitions > -1);
 
 		for (int32_t idxClip = 0; idxClip < currentSong->sessionClips.getNumElements(); ++idxClip) {
 			Clip* clip = currentSong->sessionClips.getClipAtIndex(idxClip);

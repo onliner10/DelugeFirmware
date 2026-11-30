@@ -85,16 +85,17 @@ void ArpeggiatorForKit::removeDrumIndex(ArpeggiatorSettings* arpSettings, int32_
 	int32_t n = notes.search(drumIndex, GREATER_OR_EQUAL);
 	int32_t numNotes = notes.getNumElements();
 	if (n < numNotes) {
-		// Delete drumIndex from notes array
-		notes.deleteAtIndex(n);
-		numNotes = notesAsPlayed.getNumElements();
-		int32_t nAsPlayed = 0;
-		for (int32_t i = 0; i < numNotes; i++) {
-			ArpJustNoteCode* arpAsPlayedNote = (ArpJustNoteCode*)notesAsPlayed.getElementAddress(i);
-			if (arpAsPlayedNote->noteCode == drumIndex) {
-				nAsPlayed = i;
-				notesAsPlayed.deleteAtIndex(i);
-				break;
+		ArpNote* matchedNote = (ArpNote*)notes.getElementAddress(n);
+		if (matchedNote->inputCharacteristics[util::to_underlying(MIDICharacteristic::NOTE)] == drumIndex) {
+			// Delete drumIndex from notes array
+			notes.deleteAtIndex(n);
+			numNotes = notesAsPlayed.getNumElements();
+			for (int32_t i = 0; i < numNotes; i++) {
+				ArpJustNoteCode* arpAsPlayedNote = (ArpJustNoteCode*)notesAsPlayed.getElementAddress(i);
+				if (arpAsPlayedNote->noteCode == drumIndex) {
+					notesAsPlayed.deleteAtIndex(i);
+					break;
+				}
 			}
 		}
 		// Now shift all the arpeggiator drumIndexes by 1
@@ -1650,10 +1651,10 @@ void ArpeggiatorSettings::cloneFrom(ArpeggiatorSettings const* other) {
 bool ArpeggiatorSettings::readCommonTagsFromFile(Deserializer& reader, char const* tagName,
                                                  Song* songToConvertSyncLevel) {
 	if (!strcmp(tagName, "numOctaves")) {
-		numOctaves = reader.readTagOrAttributeValueInt();
+		numOctaves = std::clamp<int32_t>(reader.readTagOrAttributeValueInt(), 1, 8);
 	}
 	else if (!strcmp(tagName, "stepRepeat")) {
-		numStepRepeats = reader.readTagOrAttributeValueInt();
+		numStepRepeats = std::clamp<int32_t>(reader.readTagOrAttributeValueInt(), 1, 8);
 	}
 	else if (!strcmp(tagName, "kitArp")) {
 		includeInKitArp = reader.readTagOrAttributeValueInt();
@@ -1770,7 +1771,7 @@ bool ArpeggiatorSettings::readCommonTagsFromFile(Deserializer& reader, char cons
 	}
 	else if (!strcmp(tagName, "chordType")) {
 		uint8_t value = (uint8_t)reader.readTagOrAttributeValueInt();
-		if (value >= 0 && value < MAX_CHORD_TYPES) {
+		if (value < MAX_CHORD_TYPES) {
 			chordTypeIndex = value;
 		}
 	}

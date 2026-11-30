@@ -370,13 +370,13 @@ void RuntimeFeatureSettings::readSettingsFromFile() {
 }
 
 void RuntimeFeatureSettings::writeSettingsToFile() {
-	f_unlink(RUNTIME_FEATURE_SETTINGS_FILE); // May give error, but no real consequence from that.
-
-	Error error = StorageManager::createXMLFile(RUNTIME_FEATURE_SETTINGS_FILE, smSerializer, true);
-	if (error != Error::NONE) {
+	auto file = StorageManager::openSafeXMLWrite(RUNTIME_FEATURE_SETTINGS_FILE, smSerializer, true);
+	if (!file) {
+		display->removeWorkingAnimation();
+		display->displayError(file.error());
 		return;
 	}
-	Serializer& writer = GetSerializer();
+	Serializer& writer = file->writer();
 	writer.writeOpeningTagBeginning(TAG_RUNTIME_FEATURE_SETTINGS);
 	writer.writeFirmwareVersion();
 	writer.writeEarliestCompatibleFirmwareVersion("4.1.3");
@@ -402,9 +402,8 @@ void RuntimeFeatureSettings::writeSettingsToFile() {
 	}
 
 	writer.writeClosingTag(TAG_RUNTIME_FEATURE_SETTINGS);
-	error = writer.closeFileAfterWriting();
+	Error error = file->commit();
 	if (error != Error::NONE) {
-		// The old file is already gone, so tell the user the settings didn't get saved
 		display->displayError(error);
 	}
 }

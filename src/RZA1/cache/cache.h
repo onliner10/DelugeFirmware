@@ -70,6 +70,7 @@ void L2CacheFlushAll(void);
 void L2CacheEnable(void);
 void L2CacheUnlockData(void);
 void L2CacheMapRegistersAsDevice(void);
+void L2CacheMapNullSectionFault(void);
 void L2CacheMapRangeInnerOnly(uintptr_t start, uintptr_t end);
 void L2CacheDisable(void);
 void L2CacheCleanInvalidateRange(uintptr_t start, uintptr_t end);
