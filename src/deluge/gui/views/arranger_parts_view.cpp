@@ -122,13 +122,11 @@ void ArrangerView::selectPart(int32_t i) {
 		arrangement.setLoop(timeSelectionStart, timeSelectionEnd); // The loop follows the selection
 	}
 
-	// Bring its start on screen, a screen's worth left of it if it's off to the right
+	// Bring its start on screen if it's currently off-screen
 	int32_t xScroll = currentSong->xScroll[NAVIGATION_ARRANGEMENT];
 	int32_t screenWidth = currentSong->xZoom[NAVIGATION_ARRANGEMENT] * kDisplayWidth;
 	if (timeSelectionStart < xScroll || timeSelectionStart >= xScroll + screenWidth) {
-		int32_t squareWidth = currentSong->xZoom[NAVIGATION_ARRANGEMENT];
-		int32_t newScroll = timeSelectionStart / squareWidth * squareWidth;
-		initiateXScroll(newScroll);
+		scrollToPos(timeSelectionStart, true);
 	}
 
 	markSelectionNewest();

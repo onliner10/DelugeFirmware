@@ -123,6 +123,7 @@ add_executable(UnitTests
         maybe_tests.cpp
         overlay_tests.cpp
         arranger_clip_helpers_tests.cpp
+        arranger_viewport_tests.cpp
 )
 add_test(NAME UnitTests
         COMMAND UnitTests)

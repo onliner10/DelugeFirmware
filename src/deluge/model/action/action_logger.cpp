@@ -775,6 +775,7 @@ currentClipSwitchedOver:
 		}
 		else if (currentUI == &arrangerView) {
 			arrangerView.repopulateOutputsOnScreen(whichAnimation == Animation::NONE);
+			arrangerView.renderDisplay();
 		}
 
 		// Usually need to re-display the mod LEDs etc, but not if either of these animations is happening, which means

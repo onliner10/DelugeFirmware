@@ -37,6 +37,8 @@ public:
 
 private:
 	char title[32]{};
+	char moveText[28]{};
+	char copyText[28]{};
 	char switchText[24]{};
 	char deleteText[24]{};
 };

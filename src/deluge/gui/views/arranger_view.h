@@ -207,6 +207,9 @@ public:
 	void requestClearArrangement();
 	void formatTimeRange(int32_t start, int32_t end, char* buffer, int32_t bufferSize);
 	void formatTimeLength(int32_t length, char* buffer, int32_t bufferSize);
+	void formatPosPoint(int32_t pos, char* buffer, int32_t bufferSize);
+	void formatVisibleRange(char* buffer, int32_t bufferSize);
+	void renderDisplay();
 
 	// Actions offered when holding a clip instance and pressing Select
 	enum class InstanceAction { OPEN_CLIP, SPLIT_HERE, TOGGLE_UNIQUE, MOVE_TO_SESSION, DELETE_INSTANCE };
@@ -217,7 +220,7 @@ public:
 	                      InstanceAction action);
 
 	// Song position (arranger_position.cpp): seconds from the start of the song to a position, following tempo
-	// automation, and the bar + time readout on the OLED while the arrangement plays
+	// automation, and the bar + time readout + timeline minimap on the OLED
 	double secondsAtArrangementPos(int32_t pos);
 
 	/// The song is being deleted: a selection kept for it mustn't come back for a later song at the same address
@@ -228,9 +231,13 @@ public:
 	}
 
 private:
+	void renderNormalOLED(deluge::hid::display::oled_canvas::Canvas& canvas);
+	void drawTimelineMinimap(deluge::hid::display::oled_canvas::Canvas& canvas, int32_t xScroll, int32_t xZoom,
+	                         int32_t songEnd, bool playing, int32_t playPos);
 	void updatePositionReadout(bool force);
 	void displayArrangerScrollPos();
 	int32_t accelerateScroll(int32_t offset);
+	void scrollToPos(int32_t newScroll, bool animate = true);
 	void jumpToPlayhead();
 	static void formatSongTime(int32_t seconds, char* buffer, int32_t bufferSize);
 
@@ -241,13 +248,19 @@ private:
 	int32_t positionDrawnSecond = -1;
 	int32_t positionDrawnPart = -2;
 	int32_t positionDrawnVersion = -1;
+	int32_t positionDrawnScroll = -1;
+	int32_t positionDrawnZoom = -1;
+	int32_t positionDrawnSongEnd = -1;
+	int32_t positionDrawnPlayPixel = -2;
 
 	enum class TimeEdit { CUT, INSERT, CLEAR };
-	bool editTime(TimeEdit edit, int32_t start, int32_t end, SelectionState after);
+	enum class FlashKind : uint8_t { NORMAL, CUT };
+	bool editTime(TimeEdit edit, int32_t start, int32_t end, SelectionState after, bool isNudge = false,
+	              bool* outViewportChanged = nullptr);
 	void nudgeTimeAtSelection(int32_t direction);
-	void popupTimeEdit(char const* verb, int32_t start, int32_t end);
+	void popupTimeEdit(char const* verb, int32_t start, int32_t end, char const* detail = nullptr);
 	void popupInstanceLength(ClipInstance const* clipInstance);
-	void flashTime(int32_t start, int32_t end);
+	void flashTime(int32_t start, int32_t end, FlashKind kind = FlashKind::NORMAL);
 	[[nodiscard]] bool selectionIsNewest() const;
 	void markSelectionNewest();
 	[[nodiscard]] int32_t shiftMarkerPos() const;
@@ -317,6 +330,7 @@ private:
 	int32_t flashStart = 0;         // A stretch just edited lights up for a moment
 	int32_t flashEnd = 0;
 	uint32_t flashUntil = 0;
+	FlashKind flashKind = FlashKind::NORMAL;
 	Song* timeSelectionSong = nullptr; // The selection lasts while the arranger is left and come back to, in this song
 	int32_t timeSelectionStart = 0;    // Ticks, end exclusive
 	int32_t timeSelectionEnd = 0;
@@ -383,7 +397,6 @@ private:
 	uint32_t doActualRender(int32_t xScroll, uint32_t xZoom, uint32_t whichRows, RGB* image,
 	                        uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth], int32_t renderWidth,
 	                        int32_t imageWidth);
-	void renderDisplay();
 
 	// edit pad actions
 	void cloneClipInstanceToWhite(Output* output, int32_t x, int32_t y, int32_t xScroll);

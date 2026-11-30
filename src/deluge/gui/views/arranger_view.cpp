@@ -30,6 +30,7 @@
 #include "gui/ui/sound_editor.h"
 #include "gui/ui/ui.h"
 #include "gui/ui_timer_manager.h"
+#include "gui/views/arranger_viewport.h"
 #include "gui/views/audio_clip_view.h"
 #include "gui/views/automation_view.h"
 #include "gui/views/instrument_clip_view.h"
@@ -195,10 +196,7 @@ void ArrangerView::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas)
 		renderTimeSelectionOLED(canvas);
 	}
 	else {
-		sessionView.renderOLED(canvas);
-		positionScreenGeneration = deluge::hid::display::OLED::getMainImageGeneration();
-		positionShown = false;
-		updatePositionReadout(true);
+		renderNormalOLED(canvas);
 	}
 }
 
@@ -784,6 +782,11 @@ void ArrangerView::clearArrangement() {
 		for (int32_t i = output->clipInstances.getNumElements() - 1; i >= 0; i--) {
 			deleteClipInstance(output, i, output->clipInstances.getElement(i), action, false);
 		}
+	}
+
+	if (currentSong->xScroll[NAVIGATION_ARRANGEMENT] > 0) {
+		scrollToPos(0, true);
+		action.updateAfterState();
 	}
 
 	uiNeedsRendering(this, 0xFFFFFFFF, 0);
@@ -3855,6 +3858,9 @@ ActionResult ArrangerView::horizontalEncoderAction(int32_t offset) {
 			newScroll = (uint32_t)(newScroll + (newZoom >> 1)) / newZoom * newZoom; // Rounding
 
 			initiateXZoom(zoomMagnitude, newScroll, oldXZoom);
+			if (display->haveOLED() && getCurrentUI() == this) {
+				renderDisplay(); // Update visible range, minimap width, and off-screen selection arrow
+			}
 			displayZoomLevel();
 		}
 	}
@@ -3900,11 +3906,13 @@ ActionResult ArrangerView::horizontalEncoderAction(int32_t offset) {
 
 				shiftClipsHorizontally(offset, scroll_amount, action);
 
-				// Say what happened where: the marker shows the column while Shift is held
+				// Say what happened where and flash the column: the marker shows the column while Shift is held
 				{
 					int32_t pos = currentSong->xScroll[NAVIGATION_ARRANGEMENT];
 					int32_t amount = (scroll_amount >= 0) ? scroll_amount : -scroll_amount;
 					popupTimeEdit((scroll_amount >= 0) ? "Added empty" : "Removed", pos, pos + amount);
+					flashTime(pos, pos + static_cast<int32_t>(currentSong->xZoom[NAVIGATION_ARRANGEMENT]),
+					          (scroll_amount < 0) ? FlashKind::CUT : FlashKind::NORMAL);
 				}
 
 				// Parts follow the inserted or deleted time
@@ -4042,28 +4050,11 @@ ActionResult ArrangerView::horizontalScrollOneSquare(int32_t direction) {
 	}
 
 	uint32_t xZoom = currentSong->xZoom[NAVIGATION_ARRANGEMENT];
-
-	int32_t scroll_amount = direction * static_cast<int32_t>(xZoom);
-
 	bool dragging_clip_instance = isUIModeActive(UI_MODE_HOLDING_ARRANGEMENT_ROW);
 
-	// Only apply normal scroll constraints when not dragging to allow temporary negative
-	// window position so that clip instances can be dragged all the way to the start
-	if (!dragging_clip_instance) {
-		scroll_amount = std::max(scroll_amount, -currentSong->xScroll[NAVIGATION_ARRANGEMENT]);
-	}
-
-	// Calculate max scroll bounds
-	int32_t max_scroll = static_cast<int32_t>(getMaxLength()) - 1 + static_cast<int32_t>(xZoom);
-	int32_t screen_width = static_cast<int32_t>(xZoom) << kDisplayWidthMagnitude;
-	max_scroll = std::clamp(max_scroll, int32_t{0}, kMaxSequenceLength - screen_width);
-
-	int32_t new_x_scroll = currentSong->xScroll[NAVIGATION_ARRANGEMENT] + scroll_amount;
-
-	// Apply maximum scroll limit
-	if (new_x_scroll > max_scroll) {
-		new_x_scroll = (max_scroll / static_cast<int32_t>(xZoom)) * static_cast<int32_t>(xZoom);
-	}
+	int32_t new_x_scroll = deluge::gui::arranger_viewport::computeManualScroll(
+	    currentSong->xScroll[NAVIGATION_ARRANGEMENT], direction, static_cast<int32_t>(xZoom),
+	    static_cast<int32_t>(getMaxLength()), dragging_clip_instance, kMaxSequenceLength, kDisplayWidth);
 
 	if (new_x_scroll != currentSong->xScroll[NAVIGATION_ARRANGEMENT]) {
 
@@ -4381,8 +4372,8 @@ void ArrangerView::autoScrollOnPlaybackEnd() {
 		// Actually it seems that in that situation, undoing (probably due to other mechanics that get enacted) won't
 		// let it take you further than 1 screen back from the play-cursor
 		// - which just means that this is "extra" effective I guess.
-		if (newScrollPos > xScrollWhenPlaybackStarted - (xZoom >> kDisplayWidthMagnitude)
-		    || newScrollPos < xScrollWhenPlaybackStarted + (xZoom >> kDisplayWidthMagnitude)) {
+		if (std::abs(newScrollPos - xScrollWhenPlaybackStarted)
+		    < static_cast<int32_t>(xZoom << kDisplayWidthMagnitude)) {
 			newScrollPos = xScrollWhenPlaybackStarted;
 		}
 
@@ -4480,6 +4471,9 @@ void ArrangerView::tellMatrixDriverWhichRowsContainSomethingZoomable() {
 void ArrangerView::scrollFinished() {
 	TimelineView::scrollFinished();
 	reassessWhetherDoingAutoScroll();
+	if (getCurrentUI() == this) {
+		renderDisplay();
+	}
 }
 
 void ArrangerView::notifyPlaybackBegun() {

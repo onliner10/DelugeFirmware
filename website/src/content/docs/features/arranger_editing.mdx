@@ -45,8 +45,9 @@ and `Clear arranger`. Turn `SELECT` to pick, press it to do it, `BACK` to leave 
 - `Insert gap`: inserts that much empty time where the selection starts.
 - `Duplicate`: puts a copy right after it, and selects the copy, so pressing it again repeats it again.
 - `Loop` / `Stop looping`: see [Looping](#looping-the-selection).
-- `Move here` / `Copy here`: moves or copies the selected time to the left edge of the current screen, useful for moving
-  a part far across the song without zooming out.
+- `Move to bar N` / `Copy to bar N`: moves or copies the selected time to the left edge of the current screen, useful
+  for moving a part far across the song without zooming out. If the moved or duplicated stretch lands off screen, the
+  view slides smoothly to show it.
 - `Jump to sel.` (when scrolled off screen): scrolls straight back to the selection.
 - `Name as part` / `Rename part`: see [Parts](#parts).
 - `Parts...` (once there are parts): opens a list of all named parts so you can jump straight to any of them.
@@ -55,8 +56,10 @@ and `Clear arranger`. Turn `SELECT` to pick, press it to do it, `BACK` to leave 
   [Arrangement versions](#arrangement-versions-a-and-b).
 
 Cut out, clear and insert gap end the selection, since what it selected is gone or moved. A popup says what happened
-where ("Cut out bars 3-4"), and the place lights up on the pads for a second. Undo (`BACK`) brings back both the time and
-the selection.
+where (and where the view landed if it shifted), and the place lights up on the pads for a second (in amber for cuts).
+When you cut or insert time off screen to the left, the view stays anchored to the music on screen instead of jumping;
+cutting the end of the song smoothly pulls back to show the remaining end rather than an empty screen. Undo (`BACK`)
+brings back the time, the selection and the view position.
 
 Shortcuts: `SHIFT` + `SAVE` cuts out, hold `◀︎▶︎` + `BACK` clears (without a selection, asks for confirmation before
 clearing the whole arrangement). While the selection is there, `SELECT` opens this menu instead of the Song FX menu.
@@ -142,8 +145,10 @@ A part is a named stretch of the song: "Intro", "Verse", "Chorus". Parts are sav
   `SELECT`. The chosen part gets selected, and the screen scrolls to it. From there it's a normal selection: play it,
   cut it, move it, copy it or loop it.
 - **See them:** while `LEARN` is held, the empty pads light up in each part's colour.
-- **Where you are:** the top left of the OLED shows the part name (or current bar) both while playing and when stopped,
-  the scroll popup shows the part name as you scroll past it, and the selection screen shows the selected part's name.
+- **Where you are:** the top left of the OLED shows the visible bar range (or part name + bar) while stopped and the
+  live bar/part + time while playing, and the bottom of the OLED shows a timeline minimap of the whole song (clip
+  content, part ticks, current 16-column viewport box, live playhead and total bars). When scrolled away from an active
+  selection, the selection screen also shows `Here: Bars ...` for the current viewport.
 
 Parts follow every edit: cutting time shortens or removes them, inserting time inside one makes it longer, moving and
 copying take them along, and clearing the arrangement clears them.

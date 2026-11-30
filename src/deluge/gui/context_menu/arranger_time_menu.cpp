@@ -98,10 +98,16 @@ std::span<char const*> ArrangerTimeMenu::getOptions() {
 	char other = (live == 'A') ? 'B' : 'A';
 	bool oled = display->haveOLED();
 	if (oled) {
+		char herePos[16];
+		arrangerView.formatPosPoint(currentSong->xScroll[NAVIGATION_ARRANGEMENT], herePos, sizeof(herePos));
+		snprintf(moveText, sizeof(moveText), "Move to %s", herePos);
+		snprintf(copyText, sizeof(copyText), "Copy to %s", herePos);
 		snprintf(switchText, sizeof(switchText), version.exists() ? "Use version %c" : "New version %c", other);
 		snprintf(deleteText, sizeof(deleteText), "Delete ver. %c", other);
 	}
 	else {
+		snprintf(moveText, sizeof(moveText), "MOVE");
+		snprintf(copyText, sizeof(copyText), "COPY");
 		snprintf(switchText, sizeof(switchText), version.exists() ? "TO %c" : "VERB", other);
 		snprintf(deleteText, sizeof(deleteText), "DEL%c", other);
 	}
@@ -115,8 +121,8 @@ std::span<char const*> ArrangerTimeMenu::getOptions() {
 	options[4] = oled ? "Insert gap" : "GAP";
 	options[5] = oled ? "Duplicate" : "DUPL";
 	options[6] = oled ? (looping ? "Stop looping" : "Loop") : (looping ? "UNLP" : "LOOP");
-	options[7] = oled ? "Move here" : "MOVE";
-	options[8] = oled ? "Copy here" : "COPY";
+	options[7] = moveText;
+	options[8] = copyText;
 	options[9] = oled ? "Jump to sel." : "JUMP";
 	options[10] = oled ? (named ? "Rename part" : "Name as part") : "NAME";
 	options[11] = oled ? "Parts..." : "PART";
