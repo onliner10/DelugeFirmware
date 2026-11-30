@@ -987,10 +987,10 @@ void ArrangerView::toggleClipInstanceUnique(Output* output, int32_t instancePos,
 		}
 		return;
 	}
-	Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
-	if (action == nullptr) {
-		// lint-allow: deleteAllLogs action is null here
-		actionLogger.deleteAllLogs(UndoBarrier::LOW_MEMORY);
+	ActionScope actionScope(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
+	ActionRef action = actionScope.ref();
+	if (!action) {
+		actionLogger.resetHistory(UndoBarrier::LOW_MEMORY); // Can't record it, and earlier steps would no longer match
 	}
 	Error error = arrangement.doUniqueCloneOnClipInstance(clipInstance, clipInstance->length, true, action);
 	if (error != Error::NONE) {
@@ -1035,8 +1035,8 @@ void ArrangerView::deleteClipInstanceAt(Output* output, int32_t instancePos) {
 	view.setActiveModControllableTimelineCounter(currentSong);
 	arrangement.rowEdited(output, clipInstance->pos, clipInstance->pos + clipInstance->length, clipInstance->clip,
 	                      nullptr);
-	Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
-	deleteClipInstance(output, idx, clipInstance, action);
+	ActionScope actionScope(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
+	deleteClipInstance(output, idx, clipInstance, actionScope.ref());
 	actionLogger.closeAction(ActionType::CLIP_INSTANCE_EDIT);
 	display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_ARRANGER_CLIP_DELETED));
 	uiNeedsRendering(this, 0xFFFFFFFF, 0);

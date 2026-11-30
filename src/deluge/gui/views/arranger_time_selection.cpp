@@ -1771,7 +1771,8 @@ bool ArrangerView::splitClipInstanceAt(Output* output, int32_t instancePos, int3
 		}
 	}
 
-	Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
+	ActionScope actionScope(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
+	ActionRef action = actionScope.ref();
 	lastInteractedClipInstance = nullptr;
 	view.setActiveModControllableTimelineCounter(currentSong);
 
