@@ -206,7 +206,7 @@ void SampleBrowser::possiblySetUpBlinking() {
 
 	if (!qwertyVisible && !currentlyShowingSamplePreview) {
 		int32_t x = 0;
-		if (getCurrentClip()->type == ClipType::INSTRUMENT) {
+		if (currentInstrumentClip()) {
 			x = soundEditor.currentSourceIndex;
 		}
 		soundEditor.setupExclusiveShortcutBlink(x, 5);
@@ -285,7 +285,8 @@ void SampleBrowser::exitAction() {
 	if (!isUIOpen(&soundEditor)) {
 		// If no file was selected, the user wanted to get out of creating this Drum.
 		// Only if some unassigned Drums
-		if (soundEditor.editingKit() && getCurrentKit()->getFirstUnassignedDrum(getCurrentInstrumentClip())
+		if (soundEditor.editingKit()
+		    && currentSong->requireKit().getFirstUnassignedDrum(&currentSong->requireInstrumentClip())
 		    && soundEditor.getCurrentAudioFileHolder()->filePath.isEmpty()) {
 			instrumentClipView.deleteDrum((SoundDrum*)soundEditor.currentSound);
 			redrawUI = &instrumentClipView;
@@ -309,7 +310,7 @@ ActionResult SampleBrowser::timerCallback() {
 			gui::ContextMenu* contextMenu;
 
 			// AudioClip
-			if (getCurrentClip()->type == ClipType::AUDIO) {
+			if (currentAudioClip()) {
 				display->displayPopup(
 				    deluge::l10n::get(deluge::l10n::String::STRING_FOR_CANT_IMPORT_WHOLE_FOLDER_INTO_AUDIO_CLIP));
 			}
@@ -482,8 +483,7 @@ ActionResult SampleBrowser::buttonAction(deluge::hid::Button b, bool on, bool in
 	}
 
 	// Record button
-	else if (b == RECORD && audioRecorder.recordingSource == AudioInputChannel::NONE
-	         && getCurrentClip()->type != ClipType::AUDIO) {
+	else if (b == RECORD && audioRecorder.recordingSource == AudioInputChannel::NONE && currentInstrumentClip()) {
 		if (!on || currentUIMode != UI_MODE_NONE) {
 			return ActionResult::DEALT_WITH;
 		}
@@ -501,7 +501,7 @@ ActionResult SampleBrowser::buttonAction(deluge::hid::Button b, bool on, bool in
 	}
 
 	// Load button: toggle auto-load (only for non-audio clips)
-	else if (b == LOAD && getCurrentClip()->type != ClipType::AUDIO) {
+	else if (b == LOAD && currentInstrumentClip()) {
 		if (!on) {
 			autoLoadEnabled = !autoLoadEnabled;
 			indicator_leds::setLedState(IndicatorLED::LOAD, autoLoadEnabled);
@@ -525,8 +525,8 @@ ActionResult SampleBrowser::buttonAction(deluge::hid::Button b, bool on, bool in
 
 bool SampleBrowser::canImportWholeKit() {
 	return (soundEditor.editingKit() && soundEditor.currentSourceIndex == 0
-	        && (SoundDrum*)getCurrentInstrumentClip()->noteRows.getElement(0)->drum == soundEditor.currentSound
-	        && (!getCurrentKit()->firstDrum->next));
+	        && (SoundDrum*)currentSong->requireInstrumentClip().noteRows.getElement(0)->drum == soundEditor.currentSound
+	        && (!currentSong->requireKit().firstDrum->next));
 }
 
 Error SampleBrowser::getCurrentFilePath(String* path) {
@@ -664,7 +664,7 @@ void SampleBrowser::previewIfPossible(int32_t movementDirection) {
 			}
 
 			if (currentOutputType() == OutputType::KIT) {
-				ParamManagerForTimeline& kitParamManager = getCurrentInstrumentClip()->paramManager;
+				ParamManagerForTimeline& kitParamManager = currentSong->requireInstrumentClip().paramManager;
 				if (kitParamManager.containsAnyParamCollectionsIncludingExpression()) {
 					int32_t kitVolumeParam = kitParamManager.getUnpatchedParamSet()->getValue(params::UNPATCHED_VOLUME);
 					// The kit's output stage halves its volume, adds a baseline and passes through the filter set's
@@ -685,7 +685,7 @@ void SampleBrowser::previewIfPossible(int32_t movementDirection) {
 
 		AudioEngine::previewSample(&filePath, &currentFileItem->filePointer, shouldActuallySound, previewVolume);
 
-		if (autoLoadEnabled && getCurrentClip()->type != ClipType::AUDIO) {
+		if (autoLoadEnabled && currentInstrumentClip()) {
 			// Feature: if Load has been toggled on, then the file will be auto-loaded into the current instrument
 			// as if you had confirmed with the Select encoder, but keeping the browser open.
 			claimCurrentFile(1, 1, 1, true);
@@ -863,12 +863,12 @@ Error SampleBrowser::claimAudioFileForAudioClip() {
 		return error;
 	}
 
-	bool reversed = getCurrentAudioClip()->sampleControls.isCurrentlyReversed();
+	bool reversed = currentSong->requireAudioClip().sampleControls.isCurrentlyReversed();
 	error = holder->loadFile(reversed, true, true);
 
 	// If there's a pre-margin, we want to set an attack-time
 	if (error == Error::NONE && ((SampleHolder*)holder)->startPos) {
-		getCurrentAudioClip()->attack = kAudioClipDefaultAttackIfPreMargin;
+		currentSong->requireAudioClip().attack = kAudioClipDefaultAttackIfPreMargin;
 	}
 
 	return error;
@@ -879,8 +879,8 @@ Error SampleBrowser::claimAudioFileForAudioClip() {
 bool SampleBrowser::claimCurrentFile(int32_t mayDoPitchDetection, int32_t mayDoSingleCycle, int32_t mayDoWaveTable,
                                      bool loadWithoutExiting) {
 
-	if (getCurrentClip()->type == ClipType::AUDIO) {
-		if (getCurrentClip()->getCurrentlyRecordingLinearly()) {
+	if (currentAudioClip()) {
+		if (currentSong->requireClip().getCurrentlyRecordingLinearly()) {
 			display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_CLIP_IS_RECORDING));
 			return false;
 		}
@@ -891,7 +891,7 @@ bool SampleBrowser::claimCurrentFile(int32_t mayDoPitchDetection, int32_t mayDoS
 	Error error;
 
 	// If for AudioClip...
-	if (getCurrentClip()->type == ClipType::AUDIO) {
+	if (currentAudioClip()) {
 
 		error = claimAudioFileForAudioClip();
 		if (error != Error::NONE) {
@@ -901,11 +901,11 @@ removeLoadingAnimationAndGetOut:
 			return false;
 		}
 
-		AudioClip* clip = getCurrentAudioClip();
+		AudioClip& clip = currentSong->requireAudioClip();
 
 		// load sample with time stretching
-		uint64_t lengthInSamplesAt44 = (uint64_t)clip->sampleHolder.getDurationInSamples(true) * kSampleRate
-		                               / ((Sample*)clip->sampleHolder.audioFile)->sampleRate;
+		uint64_t lengthInSamplesAt44 = (uint64_t)clip.sampleHolder.getDurationInSamples(true) * kSampleRate
+		                               / ((Sample*)clip.sampleHolder.audioFile)->sampleRate;
 		uint32_t sampleLengthInTicks = (lengthInSamplesAt44 << 32) / currentSong->timePerTimerTickBig;
 
 		int32_t newLength = 3;
@@ -913,21 +913,21 @@ removeLoadingAnimationAndGetOut:
 			newLength <<= 1;
 		}
 
-		int32_t oldLength = clip->loopLength;
+		int32_t oldLength = clip.loopLength;
 
-		clip->loopLength = newLength;
-		clip->originalLength = newLength;
+		clip.loopLength = newLength;
+		clip.originalLength = newLength;
 		char modelStackMemory[MODEL_STACK_MAX_SIZE];
 		ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
-		clip->lengthChanged(modelStack, oldLength);
+		clip.lengthChanged(modelStack, oldLength);
 
 		// load sample without time stretching
-		// audioClipView.adjustLoopLength(clip->sampleHolder.getLoopLengthAtSystemSampleRate(true));
+		// audioClipView.adjustLoopLength(clip.sampleHolder.getLoopLengthAtSystemSampleRate(true));
 
-		clip->sampleHolder.transpose = 0;
-		clip->sampleHolder.cents = 0;
-		clip->sampleControls.reversed = false;
-		clip->sampleControls.invertReversed = false;
+		clip.sampleHolder.transpose = 0;
+		clip.sampleHolder.cents = 0;
+		clip.sampleControls.reversed = false;
+		clip.sampleControls.invertReversed = false;
 	}
 
 	// Otherwise, we're something to do with an Instrument...
@@ -1003,7 +1003,7 @@ doLoadAsWaveTable:
 					soundEditor.currentSound->modKnobs[7][0].paramDescriptor.setToHaveParamOnly(
 					    params::LOCAL_OSC_B_WAVE_INDEX);
 				}
-				getCurrentOutput()->modKnobMode = 7;
+				currentSong->requireOutput().modKnobMode = 7;
 			}
 			view.setKnobIndicatorLevels(); // Visually update.
 			view.setModLedStates();
@@ -1112,12 +1112,12 @@ doLoadAsSample:
 					}
 				}
 
-				Kit* kit = getCurrentKit();
+				Kit& kit = currentSong->requireKit();
 
 				// Ensure Drum name isn't a duplicate, and if need be, make a new name from the fileNamePostPrefix.
-				if (kit->getDrumFromName(newName.get())) {
+				if (kit.getDrumFromName(newName.get())) {
 
-					error = kit->makeDrumNameUnique(&newName, 2);
+					error = kit.makeDrumNameUnique(&newName, 2);
 					if (error != Error::NONE) {
 						goto removeLoadingAnimationAndGetOut;
 					}
@@ -1161,7 +1161,7 @@ doLoadAsSample:
 			}
 
 			if (anyChange) {
-				getCurrentOutput()->modKnobMode = 1;
+				currentSong->requireOutput().modKnobMode = 1;
 				view.setKnobIndicatorLevels(); // Visually update.
 				view.setModLedStates();
 			}
@@ -1169,7 +1169,7 @@ doLoadAsSample:
 
 		audioFileIsNowSet();
 
-		getCurrentInstrument()->beenEdited();
+		currentSong->requireInstrument().beenEdited();
 
 		// If there was only one MultiRange, don't go back to the range menu (that's the BOT-TOP thing).
 		if (soundEditor.currentSource->ranges.getNumElements() <= 1 && soundEditor.navigationDepth
@@ -1191,7 +1191,7 @@ doLoadAsSample:
 			}
 
 			parentMenu->focusChild(menuItem);
-			soundEditor.setup(getCurrentClip(), parentMenu);
+			soundEditor.setup(&currentSong->requireClip(), parentMenu);
 			soundEditor.enterOrUpdateSoundEditor(true);
 		}
 
@@ -1986,7 +1986,7 @@ skipOctaveCorrection:
 	soundEditor.setCurrentMultiRange(numSamples >> 1);
 
 	exitAndNeverDeleteDrum();
-	getCurrentInstrument()->beenEdited();
+	currentSong->requireInstrument().beenEdited();
 
 	display->removeWorkingAnimation();
 	return true;
@@ -2010,7 +2010,7 @@ doReturnFalse:
 		return false;
 	}
 
-	Kit* kit = getCurrentKit();
+	Kit& kit = currentSong->requireKit();
 	SoundDrum* firstDrum = (SoundDrum*)soundEditor.currentSound;
 
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
@@ -2087,10 +2087,10 @@ getOut:
 
 				Sound::initParams(&paramManager);
 
-				kit->addDrum(std::move(newDrum));
+				kit.addDrum(std::move(newDrum));
 				drum->setupAsSample(&paramManager);
 				drum->nameIsDiscardable = true;
-				currentSong->backUpParamManager(drum, getCurrentClip(), &paramManager, true);
+				currentSong->backUpParamManager(drum, &currentSong->requireClip(), &paramManager, true);
 			}
 
 			AudioFileHolder* holder = range->getAudioFileHolder();
@@ -2112,8 +2112,8 @@ getOut:
 					(void)newName.shorten(dotPos);
 				}
 
-				if (kit->getDrumFromName(newName.get())) {
-					error = kit->makeDrumNameUnique(&newName, 2);
+				if (kit.getDrumFromName(newName.get())) {
+					error = kit.makeDrumNameUnique(&newName, 2);
 					if (error != Error::NONE) {
 						goto skipNameStuff;
 					}
@@ -2138,12 +2138,12 @@ skipNameStuff:
 	}
 
 	// Make NoteRows for all these new Drums
-	getCurrentKit()->resetDrumTempValues();
+	currentSong->requireKit().resetDrumTempValues();
 	firstDrum->noteRowAssignedTemp = 1;
 	ModelStackWithTimelineCounter* modelStack = (ModelStackWithTimelineCounter*)modelStackMemory;
-	getCurrentInstrumentClip()->assignDrumsToNoteRows(modelStack);
+	currentSong->requireInstrumentClip().assignDrumsToNoteRows(modelStack);
 
-	getCurrentInstrument()->beenEdited();
+	currentSong->requireInstrument().beenEdited();
 
 	exitAndNeverDeleteDrum();
 	uiNeedsRendering(&instrumentClipView);

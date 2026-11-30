@@ -102,7 +102,7 @@ Clip::~Clip() {
 
 	// currentSong is null while the old song is being torn down in deleteOldSongBeforeLoadingNew() (it's nulled before
 	// the delete), so guard against it - getCurrentClip() dereferences currentSong.
-	if (currentSong && getCurrentClip() == this) {
+	if (currentSong && currentClip() == this) {
 		currentSong->setCurrentClip(nullptr);
 	}
 }
@@ -748,7 +748,7 @@ void Clip::writeDataToFile(Serializer& writer, Song* song) {
 
 	// writer.writeTag("activeModFunction", modKnobMode);
 
-	if (getCurrentClip() == this) {
+	if (currentClip() == this) {
 		if (getRootUI()->toClipMinder()) {
 			writer.writeAttribute("beingEdited", 1);
 		}

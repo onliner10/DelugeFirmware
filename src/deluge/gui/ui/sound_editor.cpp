@@ -413,12 +413,9 @@ bool SoundEditor::editingKitAffectEntire() const {
 
 bool SoundEditor::shouldEditKitAffectEntire() {
 	// only a kit clip is an InstrumentClip with a meaningful affectEntire; for audio clips (and arranger, where there
-	// may be no current clip) getCurrentInstrumentClip() returns nullptr, so check the clip type first
-	Clip* clip = getCurrentClip();
-	if (clip == nullptr || clip->type != ClipType::INSTRUMENT || clip->output->type != OutputType::KIT) {
-		return false;
-	}
-	return static_cast<InstrumentClip*>(clip)->affectEntire;
+	// may be no current clip) there's no current instrument clip
+	auto clip = currentInstrumentClip();
+	return clip && (*clip).output->type == OutputType::KIT && (*clip).affectEntire;
 }
 
 bool SoundEditor::editingKitRow() {
@@ -430,39 +427,39 @@ bool SoundEditor::editingCVOrMIDIClip() {
 }
 
 bool SoundEditor::editingNonAudioDrumRow() {
-	auto* kit = getCurrentKit();
-	if (kit == nullptr || kit->selectedDrum == nullptr) {
+	auto kit = currentKit();
+	if (!kit || (*kit).selectedDrum == nullptr) {
 		return false;
 	}
-	auto selectedDrumType = kit->selectedDrum->type;
+	auto selectedDrumType = (*kit).selectedDrum->type;
 	return selectedDrumType == DrumType::MIDI || selectedDrumType == DrumType::GATE;
 }
 
 /// edge case of having a kit but no drum selected and not affect entire
 bool SoundEditor::editingNothing() {
-	auto* kit = getCurrentKit();
-	auto* clip = getCurrentInstrumentClip();
-	if (kit != nullptr and kit->selectedDrum == nullptr and (clip != nullptr) and not clip->affectEntire) {
+	auto kit = currentKit();
+	auto clip = currentInstrumentClip();
+	if (kit and (*kit).selectedDrum == nullptr and clip and not(*clip).affectEntire) {
 		return true;
 	}
 	return false;
 }
 
 bool SoundEditor::editingMidiDrumRow() {
-	auto* kit = getCurrentKit();
-	if (kit == nullptr || kit->selectedDrum == nullptr) {
+	auto kit = currentKit();
+	if (!kit || (*kit).selectedDrum == nullptr) {
 		return false;
 	}
-	auto selectedDrumType = kit->selectedDrum->type;
+	auto selectedDrumType = (*kit).selectedDrum->type;
 	return selectedDrumType == DrumType::MIDI;
 }
 
 bool SoundEditor::editingGateDrumRow() {
-	auto* kit = getCurrentKit();
-	if (kit == nullptr || kit->selectedDrum == nullptr) {
+	auto kit = currentKit();
+	if (!kit || (*kit).selectedDrum == nullptr) {
 		return false;
 	}
-	auto selectedDrumType = kit->selectedDrum->type;
+	auto selectedDrumType = (*kit).selectedDrum->type;
 	return selectedDrumType == DrumType::GATE;
 }
 
@@ -624,7 +621,7 @@ ActionResult SoundEditor::buttonAction(deluge::hid::Button b, bool on, bool inCa
 	bool isUIInstrumentClipView = false;
 
 	if (rootUIIsClipMinderScreen()) {
-		clip = getCurrentClip();
+		clip = currentClip().orNull();
 		if (clip) {
 			isUIInstrumentClipView = clip->type == ClipType::INSTRUMENT;
 		}
@@ -1154,12 +1151,12 @@ void SoundEditor::updatePadLightsFor(MenuItem* currentItem) {
 			setupShortcutsBlinkFromTable(currentItem, paramShortcutsForSongView);
 		}
 		// For Kit Instrument Clip with Affect Entire Enabled
-		else if ((currentOutputType() == OutputType::KIT) && (getCurrentInstrumentClip()->affectEntire)
+		else if ((currentOutputType() == OutputType::KIT) && (currentSong->requireInstrumentClip().affectEntire)
 		         && setupKitGlobalFXMenu) {
 			setupShortcutsBlinkFromTable(currentItem, paramShortcutsForKitGlobalFX);
 		}
 		// For AudioClips...
-		else if (getCurrentClip()->type == ClipType::AUDIO) {
+		else if (currentAudioClip()) {
 			setupShortcutsBlinkFromTable(currentItem, paramShortcutsForAudioClips);
 		}
 		// Or for Gate drums
@@ -1462,9 +1459,8 @@ ActionResult SoundEditor::timerCallback() {
 
 void SoundEditor::markInstrumentAsEdited() {
 	if (!inSettingsMenu()) {
-		Instrument* inst = getCurrentInstrument();
-		if (inst) {
-			getCurrentInstrument()->beenEdited();
+		if (auto inst = currentInstrument()) {
+			(*inst).beenEdited();
 		}
 	}
 }
@@ -1487,7 +1483,7 @@ std::tuple<MenuItem*, bool> SoundEditor::get_basic_shortcut_action(int32_t x, in
 	}
 
 	// AudioClips - there are just a few shortcuts
-	else if (getCurrentClip()->type == ClipType::AUDIO) {
+	else if (currentAudioClip()) {
 		if (x <= 14) {
 			item = paramShortcutsForAudioClips[x][y];
 		}
@@ -1716,10 +1712,11 @@ ActionResult SoundEditor::potentialShortcutPadAction(int32_t x, int32_t y, bool 
 				}
 			}
 
+			Clip* clip = currentClip().orNull(); // setup() takes no clip for the song's params
+
 			// Special shortcut for Note Row Editor menu: [audition pad] + [sequence direction pad]
-			Clip* currentClip = getCurrentClip();
-			if (currentClip != nullptr && currentClip->type == ClipType::INSTRUMENT && item == &sequenceDirectionMenu
-			    && display->haveOLED() && runtimeFeatureSettings.get(HorizontalMenus) == On
+			if (currentInstrumentClip() && item == &sequenceDirectionMenu && display->haveOLED()
+			    && runtimeFeatureSettings.get(HorizontalMenus) == On
 			    && instrumentClipView.getNumNoteRowsAuditioning() == 1) {
 
 				noteRowEditorRootMenu.focusChild(&sequenceDirectionMenu);
@@ -1730,13 +1727,13 @@ ActionResult SoundEditor::potentialShortcutPadAction(int32_t x, int32_t y, bool 
 			const int32_t thingIndex = x & 1;
 
 			D_PRINTLN("trying the setup");
-			bool setupSuccess = setup(currentClip, item, thingIndex);
+			bool setupSuccess = setup(clip, item, thingIndex);
 
 			// setup() fails before it sets currentSource, which may still point into the Sound of an earlier session
 			// (possibly deleted since), so look at the Sound this shortcut is for directly
 			Sound* shortcutSound = nullptr;
-			if (!setupSuccess && currentClip != nullptr && currentClip->type == ClipType::INSTRUMENT) {
-				Output* output = currentClip->output;
+			if (!setupSuccess && clip != nullptr && clip->type == ClipType::INSTRUMENT) {
+				Output* output = clip->output;
 				if (output->type == OutputType::SYNTH) {
 					shortcutSound = (SoundInstrument*)output;
 				}
@@ -1751,7 +1748,7 @@ ActionResult SoundEditor::potentialShortcutPadAction(int32_t x, int32_t y, bool 
 			if (!setupSuccess && item == &modulator0Volume && shortcutSound
 			    && shortcutSound->sources[thingIndex].oscType == OscType::DX7) {
 				item = &dxParam;
-				setupSuccess = setup(currentClip, item, thingIndex);
+				setupSuccess = setup(clip, item, thingIndex);
 			}
 
 			if (!setupSuccess) {
@@ -1922,11 +1919,11 @@ bool SoundEditor::isEditingAutomationViewParam() {
 		                                       && (kind == currentSong->lastSelectedParamKind)
 		                                       && (paramID == currentSong->lastSelectedParamID);
 
-		Clip* clip = getCurrentClip();
-
 		// are in automation clip view and editing the same param open in the menu?
-		editingParamInAutomationClipView = !automationView.onArrangerView && (kind == clip->lastSelectedParamKind)
-		                                   && (paramID == clip->lastSelectedParamID);
+		if (auto clip = currentClip(); clip && !automationView.onArrangerView) {
+			editingParamInAutomationClipView =
+			    (kind == (*clip).lastSelectedParamKind) && (paramID == (*clip).lastSelectedParamID);
+		}
 	}
 
 	return (editingParamInAutomationArrangerView || editingParamInAutomationClipView);
@@ -1994,8 +1991,12 @@ void SoundEditor::modEncoderAction(int32_t whichModEncoder, int32_t offset) {
 			}
 
 			// Otherwise, everything's fine
-			else {
-				getCurrentMenuItem()->learnKnob(nullptr, whichModEncoder, getCurrentOutput()->modKnobMode, 255);
+			else if (auto output = currentOutput()) {
+				getCurrentMenuItem()->learnKnob(nullptr, whichModEncoder, (*output).modKnobMode, 255);
+			}
+			// The song's params in song / arranger view with no clip at all: this read the clip's output through null
+			else if (auto modKnobMode = view.getModKnobMode()) {
+				getCurrentMenuItem()->learnKnob(nullptr, whichModEncoder, *modKnobMode, 255);
 			}
 		}
 
@@ -2375,8 +2376,8 @@ MenuPermission SoundEditor::checkPermissionToBeginSessionForRangeSpecificParam(S
 }
 
 void SoundEditor::cutSound() {
-	if (getCurrentClip()->type == ClipType::AUDIO) {
-		getCurrentAudioClip()->unassignVoiceSample(false);
+	if (auto audioClip = currentAudioClip()) {
+		(*audioClip).unassignVoiceSample(false);
 	}
 	else {
 		soundEditor.currentSound->killAllVoices();
@@ -2385,8 +2386,8 @@ void SoundEditor::cutSound() {
 
 AudioFileHolder* SoundEditor::getCurrentAudioFileHolder() {
 
-	if (getCurrentClip()->type == ClipType::AUDIO) {
-		return &getCurrentAudioClip()->sampleHolder;
+	if (auto audioClip = currentAudioClip()) {
+		return &(*audioClip).sampleHolder;
 	}
 
 	else {
@@ -2401,10 +2402,11 @@ void SoundEditor::refreshCurrentParamManager() {
 	if (!rootUIIsClipMinderScreen() || currentOutputType() != OutputType::KIT || setupKitGlobalFXMenu) {
 		return;
 	}
-	InstrumentClip* clip = getCurrentInstrumentClip();
-	if (clip == nullptr) {
+	auto maybeClip = currentInstrumentClip();
+	if (!maybeClip) {
 		return;
 	}
+	InstrumentClip* clip = &*maybeClip;
 	Drum* selectedDrum = static_cast<Kit*>(clip->output)->selectedDrum;
 	if (selectedDrum == nullptr || selectedDrum->type != DrumType::SOUND
 	    || static_cast<ModControllableAudio*>(static_cast<SoundDrum*>(selectedDrum)) != currentModControllable) {
@@ -2419,11 +2421,7 @@ void SoundEditor::refreshCurrentParamManager() {
 
 ModelStackWithThreeMainThings* SoundEditor::getCurrentModelStack(void* memory) {
 	refreshCurrentParamManager();
-	InstrumentClip* clip = getCurrentInstrumentClip();
-	Instrument* instrument = getCurrentInstrument();
-
-	// Both are null for an audio clip, whose output isn't an Instrument
-	bool isKit = (instrument != nullptr && instrument->type == OutputType::KIT);
+	bool isKit = currentOutputType() == OutputType::KIT;
 
 	if (!rootUIIsClipMinderScreen()) {
 		return currentSong->setupModelStackWithSongAsTimelineCounter(memory);
@@ -2438,14 +2436,15 @@ ModelStackWithThreeMainThings* SoundEditor::getCurrentModelStack(void* memory) {
 		NoteRow* noteRow = nullptr;
 		int32_t noteRowIndex;
 		if (isKit) {
-			Drum* selectedDrum = ((Kit*)instrument)->selectedDrum;
+			Drum* selectedDrum = currentSong->requireKit().selectedDrum;
 			if (selectedDrum) {
-				noteRow = clip->getNoteRowForDrum(selectedDrum, &noteRowIndex);
+				noteRow = currentSong->requireInstrumentClip().getNoteRowForDrum(selectedDrum, &noteRowIndex);
 			}
 		}
 
-		return setupModelStackWithThreeMainThingsIncludingNoteRow(memory, currentSong, getCurrentClip(), noteRowIndex,
-		                                                          noteRow, currentModControllable, currentParamManager);
+		return setupModelStackWithThreeMainThingsIncludingNoteRow(memory, currentSong, &currentSong->requireClip(),
+		                                                          noteRowIndex, noteRow, currentModControllable,
+		                                                          currentParamManager);
 	}
 }
 
@@ -2511,7 +2510,7 @@ std::optional<std::span<HorizontalMenu* const>> SoundEditor::getCurrentHorizonta
 	if (editingCVOrMIDIClip()) {
 		return horizontalMenusChainForMidiOrCv;
 	}
-	if (getCurrentAudioClip() != nullptr) {
+	if (currentAudioClip()) {
 		return horizontalMenusChainForAudioClip;
 	}
 	return horizontalMenusChainForSound;

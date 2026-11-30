@@ -30,9 +30,13 @@ root = Path(sys.argv[1])
 
 MIGRATED = [
     "gui/menu_item/",
+    "gui/ui/browser/",
+    "gui/ui/sound_editor.cpp",
+    "gui/ui/sound_editor.h",
     "gui/views/automation/",
     "gui/views/automation_view.cpp",
     "gui/views/automation_view.h",
+    "model/clip/",
     "model/song/",
     "util/maybe.h",
 ]

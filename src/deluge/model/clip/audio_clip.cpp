@@ -1535,7 +1535,7 @@ bool AudioClip::shiftHorizontally(ModelStackWithTimelineCounter* modelStack, int
 			reGetParameterAutomation(modelStack);
 
 			// Resume the clip if it was playing before
-			getCurrentClip()->resumePlayback(modelStack, true);
+			currentSong->requireClip().resumePlayback(modelStack, true);
 		}
 		return true;
 	}

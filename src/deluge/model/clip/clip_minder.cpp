@@ -30,7 +30,7 @@ ActionResult ClipMinder::handleButton(deluge::gui::combos::ButtonInput const& in
 /// Called by button action of active clip view when SESSION_VIEW is pressed
 void ClipMinder::transitionToArrangerOrSession() {
 	// should we transition to Arranger View?
-	if (currentSong->lastClipInstanceEnteredStartPos != -1 || getCurrentClip()->isArrangementOnlyClip()) {
+	if (currentSong->lastClipInstanceEnteredStartPos != -1 || currentSong->requireClip().isArrangementOnlyClip()) {
 		// try to transition to Arranger View
 		if (arrangerView.transitionToArrangementEditor()) {
 			// successfully transitioned

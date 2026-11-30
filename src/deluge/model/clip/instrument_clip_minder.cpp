@@ -81,9 +81,9 @@ void InstrumentClipMinder::selectEncoderAction(int32_t offset) {
 
 	if (currentUIMode == UI_MODE_SELECTING_MIDI_CC) {
 		if (editingMIDICCForWhichModKnob < kNumPhysicalModKnobs) {
-			MIDIInstrument* instrument = (MIDIInstrument*)getCurrentOutput();
-			ModelStackWithThreeMainThings* modelStackWithThreeMainThings =
-			    modelStack->addOtherTwoThingsButNoNoteRow(instrument, &getCurrentInstrumentClip()->paramManager);
+			MIDIInstrument* instrument = &*currentOutput().as<MIDIInstrument>();
+			ModelStackWithThreeMainThings* modelStackWithThreeMainThings = modelStack->addOtherTwoThingsButNoNoteRow(
+			    instrument, &currentSong->requireInstrumentClip().paramManager);
 
 			int32_t newCC;
 
@@ -121,7 +121,7 @@ void InstrumentClipMinder::redrawNumericDisplay() {
 	}
 	if (display->have7SEG()) {
 		if (getCurrentUI()->toClipMinder()) { // Seems a redundant check now? Maybe? Or not?
-			view.displayOutputName(getCurrentOutput(), false);
+			view.displayOutputName(&currentSong->requireOutput(), false);
 		}
 	}
 }
@@ -131,7 +131,7 @@ void InstrumentClipMinder::renderOLED(deluge::hid::display::oled_canvas::Canvas&
 		stemExport.displayStemExportProgressOLED(StemExportType::DRUM);
 		return;
 	}
-	view.displayOutputName(getCurrentOutput(), false, getCurrentClip());
+	view.displayOutputName(&currentSong->requireOutput(), false, &currentSong->requireClip());
 }
 
 // GCC is fine with 29 or 5 for the size, but does not like that it could be either
@@ -141,8 +141,8 @@ void InstrumentClipMinder::drawMIDIControlNumber(int32_t controlNumber, bool aut
 
 	DEF_STACK_STRING_BUF(buffer, 30);
 
-	MIDIInstrument* midiInstrument = (MIDIInstrument*)getCurrentOutput();
-	bool usedCustomName = midiInstrument->appendCCName(buffer, controlNumber);
+	MIDIInstrument& midiInstrument = *currentOutput().as<MIDIInstrument>();
+	bool usedCustomName = midiInstrument.appendCCName(buffer, controlNumber);
 	bool doScroll = usedCustomName && buffer.size() > 4;
 
 	if (display->haveOLED()) {
@@ -167,7 +167,7 @@ bool InstrumentClipMinder::createNewInstrument(OutputType newOutputType, bool is
 
 	OutputType oldOutputType = currentOutputType();
 
-	InstrumentClip* clip = getCurrentInstrumentClip();
+	InstrumentClip* clip = &currentSong->requireInstrumentClip();
 
 	// don't allow clip type change if clip is not empty
 	// only impose this restriction if switching to/from kit clip
@@ -243,7 +243,7 @@ gotError:
 		//  This is how we feed a ParamManager into the replaceInstrument() function
 		currentSong->backUpParamManager((ModControllableAudio*)newInstrument->toModControllable(), nullptr,
 		                                &newParamManager, true);
-		currentSong->replaceOutput(*getCurrentInstrument(), std::move(ownedInstrument),
+		currentSong->replaceOutput(currentSong->requireInstrument(), std::move(ownedInstrument),
 		                           OutputReplacement::MOVE_CLIPS_DROPPING_MIDI_ONLY_ROWS);
 	}
 
@@ -281,7 +281,7 @@ gotError:
 	newInstrument->name.set(&newName);
 
 	if (is_dx) {
-		soundEditor.setup(getCurrentInstrumentClip(), &dxMenu, 0);
+		soundEditor.setup(&currentSong->requireInstrumentClip(), &dxMenu, 0);
 		openUI(&soundEditor);
 	}
 
@@ -312,22 +312,22 @@ void InstrumentClipMinder::setLedStates() {
 	indicator_leds::setLedState(IndicatorLED::MIDI, outputType == OutputType::MIDI_OUT);
 	indicator_leds::setLedState(IndicatorLED::CV, outputType == OutputType::CV);
 
-	InstrumentClip* clip = getCurrentInstrumentClip();
+	InstrumentClip& clip = currentSong->requireInstrumentClip();
 
 	bool inAutomationView = ((getCurrentUI() == &automationView) && !automationView.inNoteEditor());
-	if (clip->hasPlayWindow()) {
+	if (clip.hasPlayWindow()) {
 		// Loop view (Shift + cross screen) is on
 		indicator_leds::blinkLed(IndicatorLED::CROSS_SCREEN_EDIT);
 	}
 	else if (!inAutomationView) {
 		// only light cross screen led up if you're in the automation view note editor or outside automation view
-		indicator_leds::setLedState(IndicatorLED::CROSS_SCREEN_EDIT, clip->wrapEditing);
+		indicator_leds::setLedState(IndicatorLED::CROSS_SCREEN_EDIT, clip.wrapEditing);
 	}
 	else {
 		indicator_leds::setLedState(IndicatorLED::CROSS_SCREEN_EDIT, false);
 	}
 
-	indicator_leds::setLedState(IndicatorLED::SCALE_MODE, clip->isScaleModeClip());
+	indicator_leds::setLedState(IndicatorLED::SCALE_MODE, clip.isScaleModeClip());
 	indicator_leds::setLedState(IndicatorLED::BACK, false);
 
 #ifdef currentClipStatusButtonX
@@ -340,7 +340,7 @@ void InstrumentClipMinder::setLedStates() {
 
 void InstrumentClipMinder::focusRegained() {
 	view.focusRegained();
-	view.setActiveModControllableTimelineCounter(getCurrentInstrumentClip());
+	view.setActiveModControllableTimelineCounter(&currentSong->requireInstrumentClip());
 	MIDITranspose::exitScaleModeForMIDITransposeClips();
 	if (display->have7SEG()) {
 		redrawNumericDisplay();
@@ -371,7 +371,7 @@ bool isMIDIClip() {
 // New tracks have no drum selected, but a kit row pattern needs one
 bool kitRowPatternImpossible() {
 	if (currentOutputType() == OutputType::KIT && !getRootUI()->getAffectEntire()
-	    && (getCurrentKit() == nullptr || getCurrentKit()->selectedDrum == nullptr)) {
+	    && (!currentKit() || currentSong->requireKit().selectedDrum == nullptr)) {
 		display->displayPopup(deluge::l10n::get(STRING_FOR_PATTERN_NODRUM));
 		return true;
 	}
@@ -424,7 +424,7 @@ ActionResult loadInstrumentOfType(Button b) {
 	OutputType newOutputType = (b == button::KIT)    ? OutputType::KIT
 	                           : (b == button::MIDI) ? OutputType::MIDI_OUT
 	                                                 : OutputType::SYNTH;
-	InstrumentClip* clip = getCurrentInstrumentClip();
+	InstrumentClip* clip = &currentSong->requireInstrumentClip();
 	Output* output = clip->output;
 	OutputType oldOutputType = output->type;
 	Instrument* instrument = (Instrument*)output;
@@ -491,7 +491,7 @@ ActionResult InstrumentClipMinder::handleButton(deluge::gui::combos::ButtonInput
 			// Set it both ways: one left over from earlier would open the drum menu on the kit's params (E411)
 			soundEditor.setupKitGlobalFXMenu = SoundEditor::shouldEditKitAffectEntire();
 
-			if (!soundEditor.setup(getCurrentClip())) {
+			if (!soundEditor.setup(&currentSong->requireClip())) {
 				return ActionResult::DEALT_WITH;
 			}
 			openUI(&soundEditor);
@@ -502,8 +502,8 @@ ActionResult InstrumentClipMinder::handleButton(deluge::gui::combos::ButtonInput
 	else if (in.is(gesture::instrumentClip::AffectEntire)) {
 		if (on && currentUIMode == UI_MODE_NONE) {
 			if (currentOutputType() == OutputType::KIT) {
-				getCurrentInstrumentClip()->affectEntire = !getCurrentInstrumentClip()->affectEntire;
-				view.setActiveModControllableTimelineCounter(getCurrentInstrumentClip());
+				currentSong->requireInstrumentClip().affectEntire = !currentSong->requireInstrumentClip().affectEntire;
+				view.setActiveModControllableTimelineCounter(&currentSong->requireInstrumentClip());
 			}
 		}
 	}
@@ -517,7 +517,7 @@ ActionResult InstrumentClipMinder::handleButton(deluge::gui::combos::ButtonInput
 
 			char modelStackMemory[MODEL_STACK_MAX_SIZE];
 			ModelStackWithTimelineCounter* modelStack =
-			    setupModelStackWithTimelineCounter(modelStackMemory, currentSong, getCurrentClip());
+			    setupModelStackWithTimelineCounter(modelStackMemory, currentSong, &currentSong->requireClip());
 
 			UI* currentUI = getCurrentUI();
 
@@ -531,7 +531,7 @@ ActionResult InstrumentClipMinder::handleButton(deluge::gui::combos::ButtonInput
 			bool clearSequenceAndMPE =
 			    ((currentUI != &automationView) || (currentUI == &automationView && automationView.inNoteEditor()));
 
-			getCurrentInstrumentClip()->clear(action, modelStack, clearAutomation, clearSequenceAndMPE);
+			currentSong->requireInstrumentClip().clear(action, modelStack, clearAutomation, clearSequenceAndMPE);
 
 			// New default as part of Automation Clip View Implementation
 			// If this is enabled, then when you are in a regular Instrument Clip View (Synth, Kit, MIDI, CV), clearing
@@ -611,10 +611,10 @@ void InstrumentClipMinder::calculateDefaultRootNote() {
 
 void InstrumentClipMinder::drawActualNoteCode(int16_t noteCode) {
 	// If we're in Chords mode, don't display the note name because the Chord class will display the chord name
-	InstrumentClip* clip = getCurrentInstrumentClip();
-	if (clip->onKeyboardScreen
-	    && ((clip->keyboardState.currentLayout == KeyboardLayoutType::KeyboardLayoutTypeChordLibrary)
-	        || (clip->keyboardState.currentLayout == KeyboardLayoutType::KeyboardLayoutTypeChord))) {
+	InstrumentClip& clip = currentSong->requireInstrumentClip();
+	if (clip.onKeyboardScreen
+	    && ((clip.keyboardState.currentLayout == KeyboardLayoutType::KeyboardLayoutTypeChordLibrary)
+	        || (clip.keyboardState.currentLayout == KeyboardLayoutType::KeyboardLayoutTypeChord))) {
 		return;
 	}
 
@@ -658,11 +658,12 @@ void InstrumentClipMinder::displayCurrentScaleName() {
 
 // Returns whether currentClip is now active on Output / Instrument
 bool InstrumentClipMinder::makeCurrentClipActiveOnInstrumentIfPossible(ModelStack* modelStack) {
-	bool clipIsActiveOnInstrument = (getCurrentInstrumentClip()->isActiveOnOutput());
+	bool clipIsActiveOnInstrument = (currentSong->requireInstrumentClip().isActiveOnOutput());
 
 	if (!clipIsActiveOnInstrument) {
-		if (currentPlaybackMode->isOutputAvailable(getCurrentOutput())) {
-			getCurrentOutput()->setActiveClip(modelStack->addTimelineCounter(getCurrentInstrumentClip()));
+		if (currentPlaybackMode->isOutputAvailable(&currentSong->requireOutput())) {
+			currentSong->requireOutput().setActiveClip(
+			    modelStack->addTimelineCounter(&currentSong->requireInstrumentClip()));
 			clipIsActiveOnInstrument = true;
 		}
 	}
