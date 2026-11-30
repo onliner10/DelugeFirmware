@@ -112,7 +112,7 @@ bool LoadInstrumentPresetUI::opened() {
 	switch (instrumentToReplace->type) {
 	case OutputType::MIDI_OUT:
 		initialChannelSuffix = ((MIDIInstrument*)instrumentToReplace)->channelSuffix;
-		// intentional fallthrough to share code with CV case
+		[[fallthrough]];
 
 	case OutputType::CV:
 		initialChannel = ((NonAudioInstrument*)instrumentToReplace)->getChannel();
@@ -245,14 +245,8 @@ Error LoadInstrumentPresetUI::setupForOutputType() {
 				}
 			}
 
-			if (&soundDrumToReplace->path) {
-				currentDir.set(&soundDrumToReplace->path);
-				if (currentDir.isEmpty()) {
-					goto useDefaultFolder;
-				}
-			}
-
-			else {
+			currentDir.set(&soundDrumToReplace->path);
+			if (currentDir.isEmpty()) {
 				goto useDefaultFolder;
 			}
 		}

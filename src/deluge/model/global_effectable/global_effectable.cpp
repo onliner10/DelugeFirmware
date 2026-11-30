@@ -511,9 +511,9 @@ ActionResult GlobalEffectable::modEncoderActionForNonExistentParam(int32_t offse
 		DEF_STACK_STRING_BUF(parameterName, 40);
 		DEF_STACK_STRING_BUF(parameterValue, 40);
 		int current;
-		int displayLevel;
-		int ledLevel;
-		const char* unit;
+		int displayLevel{};
+		int ledLevel{};
+		const char* unit{};
 		// this is only reachable in comp editing mode, otherwise it's an existent param
 		if (whichModEncoder == 1) { // sidechain (threshold)
 			if (display->haveOLED()) {

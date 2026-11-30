@@ -753,7 +753,7 @@ void InstrumentClip::processCurrentPos(ModelStackWithTimelineCounter* modelStack
 		int32_t probabilitySum = 0;
 
 		bool doingSumTo100 = false;
-		int32_t winningI;
+		int32_t winningI{};
 
 		for (int32_t i = 0; i < pendingNoteOnList.count; i++) {
 
@@ -983,7 +983,7 @@ void InstrumentClip::toggleNoteRowMute(ModelStackWithNoteRow* modelStack) {
 ModelStackWithNoteRow* InstrumentClip::getNoteRowOnScreen(int32_t yDisplay, ModelStackWithTimelineCounter* modelStack) {
 	int32_t noteRowIndex;
 	NoteRow* noteRow = getNoteRowOnScreen(yDisplay, modelStack->song, &noteRowIndex);
-	int32_t noteRowId;
+	int32_t noteRowId{};
 	if (noteRow) {
 		noteRowId = getNoteRowId(noteRow, noteRowIndex);
 	}
@@ -1015,7 +1015,7 @@ NoteRow* InstrumentClip::getNoteRowOnScreen(int32_t yDisplay, Song* song, int32_
 ModelStackWithNoteRow* InstrumentClip::getNoteRowForYNote(int32_t yNote, ModelStackWithTimelineCounter* modelStack) {
 	int32_t noteRowIndex;
 	NoteRow* noteRow = getNoteRowForYNote(yNote, &noteRowIndex);
-	int32_t noteRowId;
+	int32_t noteRowId{};
 	if (noteRow) {
 		noteRowId = getNoteRowId(noteRow, noteRowIndex);
 	}
@@ -1041,7 +1041,7 @@ NoteRow* InstrumentClip::getNoteRowForYNote(int32_t yNote, int32_t* getIndex) {
 // May set noteRow to NULL, of course.
 // Will correctly do that if we're not a Kit Clip.
 ModelStackWithNoteRow* InstrumentClip::getNoteRowForSelectedDrum(ModelStackWithTimelineCounter* modelStack) {
-	int32_t noteRowId;
+	int32_t noteRowId{};
 	NoteRow* noteRow = nullptr;
 	if (output->type == OutputType::KIT) {
 		Kit* kit = (Kit*)output;
@@ -1053,7 +1053,7 @@ ModelStackWithNoteRow* InstrumentClip::getNoteRowForSelectedDrum(ModelStackWithT
 }
 
 ModelStackWithNoteRow* InstrumentClip::getNoteRowForDrum(ModelStackWithTimelineCounter* modelStack, Drum* drum) {
-	int32_t noteRowId;
+	int32_t noteRowId{};
 	NoteRow* noteRow = getNoteRowForDrum(drum, &noteRowId);
 	return modelStack->addNoteRow(noteRowId, noteRow);
 }
@@ -1502,7 +1502,7 @@ bool InstrumentClip::renderAsSingleRow(ModelStackWithTimelineCounter* modelStack
 	noteRowIndexStart = std::max(noteRowIndexStart, 0_i32);
 	noteRowIndexEnd = std::min(noteRowIndexEnd, noteRows.getNumElements());
 
-	bool rowAllowsNoteTails;
+	bool rowAllowsNoteTails{};
 
 	// Render every NoteRow into this, taking into account our search boundary
 	for (int32_t i = noteRowIndexStart; i < noteRowIndexEnd; i++) {
@@ -3593,9 +3593,10 @@ ScaleType InstrumentClip::getScaleType() {
 void InstrumentClip::backupPresetSlot() {
 	const size_t outputTypeAsIdx = static_cast<size_t>(output->type);
 	switch (output->type) {
+		[[fallthrough]];
 	case OutputType::MIDI_OUT:
 		backedUpInstrumentSubSlot[outputTypeAsIdx] = ((MIDIInstrument*)output)->channelSuffix;
-		// No break
+		[[fallthrough]];
 
 	case OutputType::CV:
 		backedUpInstrumentSlot[outputTypeAsIdx] = ((NonAudioInstrument*)output)->getChannel();
@@ -3767,7 +3768,7 @@ Instrument* InstrumentClip::changeOutputType(ModelStackWithTimelineCounter* mode
 	// Synth / Kit
 	else {
 		String newName;
-		Error error;
+		Error error = Error::NONE; // Read below even when the preset was already loaded
 
 		newName.set(&backedUpInstrumentName[newOutputTypeAsIdx]);
 		Browser::currentDir.set(&backedUpInstrumentDirPath[newOutputTypeAsIdx]);

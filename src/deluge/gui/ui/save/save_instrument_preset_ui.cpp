@@ -221,7 +221,7 @@ fail:
 
 	instrumentToSave->writeToFile(getCurrentClip(), currentSong);
 
-	char const* endString;
+	char const* endString{};
 	switch (outputTypeToLoad) {
 	case OutputType::SYNTH:
 		endString = "\n</sound>\n";

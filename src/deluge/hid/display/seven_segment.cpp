@@ -387,7 +387,7 @@ int32_t SevenSegment::encodeText(std::string_view newText, uint8_t* destination,
 	}
 
 	bool carryingDot = false;
-	uint8_t prevSegment;
+	uint8_t prevSegment{};
 
 	while (true) {
 		unsigned char thisChar = newText[readPos];

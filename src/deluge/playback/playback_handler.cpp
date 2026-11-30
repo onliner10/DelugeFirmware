@@ -1946,7 +1946,7 @@ void PlaybackHandler::inputTick(bool fromTriggerClock, uint32_t time) {
 			// If we've done this enough times, don't do it again
 			if (lastInputTickReceived >= kNumInputTicksToAllowTempoTargeting) {
 				tempoMagnitudeMatchingActiveNow = false;
-				D_PRINTLN("finished tempo magnitude matching. magnitude =  %d", currentSong->insideWorldTickMagnitude);
+				D_PRINTLN("finished tempo magnitude matching. magnitude =  %ld", currentSong->insideWorldTickMagnitude);
 			}
 		}
 	}
@@ -1957,7 +1957,7 @@ void PlaybackHandler::inputTick(bool fromTriggerClock, uint32_t time) {
 	if (lastInputTickReceived != 0) {
 		uint32_t timeLastInputTickTook = timeThisInputTick - timeLastInputTicks[0];
 
-		D_PRINTLN("time since last:  %d", timeLastInputTickTook);
+		D_PRINTLN("time since last:  %ld", timeLastInputTickTook);
 
 		uint32_t internalTicksPer;
 		uint32_t inputTicksPer;

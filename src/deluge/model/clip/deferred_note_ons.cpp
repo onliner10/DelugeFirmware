@@ -54,7 +54,7 @@ struct DeferredNoteOn {
 	Output* output; // The Clip's Output when the note was queued
 	NoteRow* noteRow;
 	Drum* drum;
-	int32_t noteRowId;
+	int32_t noteRowId{};
 
 	// VOICE
 	int16_t noteCodePreArp;

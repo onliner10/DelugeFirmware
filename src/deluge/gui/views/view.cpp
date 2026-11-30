@@ -745,7 +745,7 @@ void View::noteOnReceivedForMidiLearn(MIDICable& cable, int32_t channelOrZone, i
 		case MidiLearn::RECORD_BUTTON:
 		case MidiLearn::TAP_TEMPO_BUTTON:
 			shouldSaveSettingsAfterMidiLearn = true;
-			// No break
+			[[fallthrough]];
 
 		default:
 recordDetailsOfLearnedThing:
@@ -1336,7 +1336,8 @@ void View::displayModEncoderValuePopup(params::Kind kind, int32_t paramID, int32
 		if (display->haveOLED()) {
 			char name[12];
 			// Index: Name
-			snprintf(name, sizeof(name), "%d: %s", current_display_value, arpRhythmPatternNames[current_display_value]);
+			snprintf(name, sizeof(name), "%d: %s", static_cast<int>(current_display_value),
+			         arpRhythmPatternNames[current_display_value]);
 			parameter_value.append(name);
 		}
 		else {
@@ -1600,7 +1601,7 @@ void View::setKnobIndicatorLevel(uint8_t whichModEncoder) {
 	    activeModControllableModelStack.modControllable->getParamFromModEncoder(
 	        whichModEncoder, &activeModControllableModelStack, false);
 
-	int32_t knobPos;
+	int32_t knobPos{};
 	bool isBipolar = false;
 
 	if (modelStackWithParam->autoParam) {
@@ -2212,7 +2213,7 @@ void View::displayOutputName(Output* output, bool doBlink, Clip* clip) {
 		switch (output->type) {
 		case OutputType::MIDI_OUT:
 			channelSuffix = ((MIDIInstrument*)instrument)->channelSuffix;
-			// No break
+			[[fallthrough]];
 
 		case OutputType::CV:
 			channel = ((NonAudioInstrument*)instrument)->getChannel();
@@ -2525,7 +2526,7 @@ void View::navigateThroughPresetsForInstrumentClip(int32_t offset, ModelStackWit
 
 		NonAudioInstrument* oldNonAudioInstrument = (NonAudioInstrument*)oldInstrument;
 		int32_t newChannel = oldNonAudioInstrument->getChannel();
-		int32_t newChannelSuffix;
+		int32_t newChannelSuffix{};
 		if (outputType == OutputType::MIDI_OUT) {
 			newChannelSuffix = ((MIDIInstrument*)oldNonAudioInstrument)->channelSuffix;
 		}
@@ -2994,6 +2995,7 @@ ActionResult View::clipStatusPadAction(Clip* clip, bool on, int32_t yDisplayIfIn
 			                             // what if we're in a Clip view?
 			break;
 		}
+		[[fallthrough]];
 
 	case UI_MODE_HOLDING_STATUS_PAD:
 		if (on) {

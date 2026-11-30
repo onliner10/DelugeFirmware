@@ -317,7 +317,7 @@ Error AudioFileManager::getUnusedAudioRecordingFilePath(String& filePath, String
 
 	highestUsedAudioRecordingNumber[folderID]++;
 
-	D_PRINTLN("new file: --------------  %d", highestUsedAudioRecordingNumber[folderID]);
+	D_PRINTLN("new file: --------------  %ld", highestUsedAudioRecordingNumber[folderID]);
 
 	error = filePath.set(audioRecordingFolderNames[folderID]);
 	if (error != Error::NONE) {
@@ -1030,7 +1030,7 @@ getOutEarly:
 
 #if ALPHA_OR_BETA_VERSION
 	if ((uint32_t)cluster.data & 0b11) {
-		D_PRINTLN("SD read address misaligned by  %d", (int32_t)((uint32_t)cluster.data & 0b11));
+		D_PRINTLN("SD read address misaligned by  %ld", (int32_t)((uint32_t)cluster.data & 0b11));
 	}
 #endif
 
@@ -1470,7 +1470,7 @@ void AudioFileManager::finishClusterRead(Cluster& cluster, int32_t error) {
 	}
 
 	if (error != SD_OK) {
-		D_PRINTLN("load Cluster fail  %d", error);
+		D_PRINTLN("load Cluster fail  %ld", error);
 
 		// There are still "reasons" waiting for this Cluster to become loaded, so we need to put it back in the
 		// loading queue. Presumably the card got ejected, so it won't actually get loaded til it's re-inserted.
@@ -1591,7 +1591,7 @@ void AudioFileManager::removeReasonFromCluster(Cluster& cluster, char const* err
 	else if (cluster.numReasonsToBeLoaded < 0) {
 #if ALPHA_OR_BETA_VERSION
 		if (cluster.sample != nullptr) { // "Should" always be true...
-			D_PRINTLN("reason remains on cluster of sample:  %d", cluster.sample->filePath.get());
+			D_PRINTLN("reason remains on cluster of sample:  %s", cluster.sample->filePath.get());
 		}
 		FREEZE_WITH_ERROR(errorCode);
 #else
@@ -1634,7 +1634,7 @@ bool AudioFileManager::prefetchCluster(Sample* sample, int32_t clusterIndex) {
 	    sampleCluster->getCluster(sample, clusterIndex, CLUSTER_ENQUEUE, ClusterPriority::kSpeculative, &error);
 	// Nothing's waiting on it yet, so if we can't get it now, playback will just ask again when it gets there
 	if (error != Error::NONE || cluster == nullptr) {
-		D_PRINTLN("prefetch failed for index:  %d  error:  %d", clusterIndex, util::to_underlying(error));
+		D_PRINTLN("prefetch failed for index:  %ld  error:  %d", clusterIndex, util::to_underlying(error));
 		return false;
 	}
 

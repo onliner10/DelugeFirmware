@@ -3266,7 +3266,7 @@ void InstrumentClipView::adjustVelocity(int32_t velocityChange, bool display_val
 	bool inAutomationView = currentUI == &automationView;
 	bool inSoundEditor = currentUI == &soundEditor;
 
-	Action* action;
+	Action* action = nullptr; // No undo step unless one is made below
 	// Sean: we're only going to adjust velocity when there's a pop-up or we're in automation velocity editing view
 	// or we're in the sound editor note editor
 	// no need to get an action otherwise
@@ -4956,7 +4956,7 @@ ModelStackWithNoteRow* InstrumentClipView::createNoteRowForYDisplay(ModelStackWi
 	InstrumentClip* clip = (InstrumentClip*)modelStack->getTimelineCounter();
 
 	NoteRow* noteRow = nullptr;
-	int32_t noteRowId;
+	int32_t noteRowId{};
 
 	// If *not* a kit
 	if (clip->output->type != OutputType::KIT) {
@@ -5605,7 +5605,7 @@ void InstrumentClipView::offsetNoteCodeAction(int32_t newOffset) {
 
 	actionLogger.deleteAllLogs(UndoBarrier::SCALE); // Can't undo past this!
 
-	uint8_t yVisualWithinOctave;
+	uint8_t yVisualWithinOctave{};
 
 	// If in scale mode, need to check whether we're allowed to change scale..
 	if (getCurrentInstrumentClip()->isScaleModeClip()) {
@@ -7295,7 +7295,7 @@ void InstrumentClipView::commandTransposeScreen(int32_t offset, bool inOctave) {
 			int32_t currentYNote = noteRow->y;
 			// what if it's not in key?
 			auto destYNote = destYNoteFor(currentYNote);
-			D_PRINTLN("Moving note from row %i to %i", currentYNote, destYNote);
+			D_PRINTLN("Moving note from row %li to %li", currentYNote, destYNote);
 
 			// Skip if note would stay in same row
 			if (destYNote == currentYNote) {
@@ -7897,12 +7897,12 @@ void InstrumentClipView::nudgeNotes(int32_t offset) {
 	int32_t resultingTotalOffset = 0;
 
 	bool foundOne = false;
-	int32_t xDisplay;
+	int32_t xDisplay{};
 
 	// Declare these out here so we can keep the value - we'll use this for the mod region if there was only 1 press
-	int32_t newPos;
-	NoteRow* noteRow;
-	int32_t noteRowId;
+	int32_t newPos{};
+	NoteRow* noteRow{};
+	int32_t noteRowId{};
 
 	bool didAnySuccessfulNudging = false;
 

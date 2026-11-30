@@ -1064,7 +1064,7 @@ void MidiEngine::midiMessageReceived(MIDICable& cable, uint8_t statusType, uint8
 					data2 = kDefaultLiftValue;
 					statusType = 0x08;
 				}
-				// No break
+				[[fallthrough]];
 
 			case 0x08: // Note off, and note on continues here too
 				playbackHandler.noteMessageReceived(cable, statusType & 1, channel, data1, data2, &shouldDoMidiThruNow);

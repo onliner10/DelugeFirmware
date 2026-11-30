@@ -1434,6 +1434,7 @@ PatchCableAcceptance Sound::maySourcePatchToParam(PatchSource s, uint8_t p, Para
 		if (getSynthMode() == SynthMode::RINGMOD) {
 			return PatchCableAcceptance::DISALLOWED;
 		}
+		[[fallthrough]];
 	case params::LOCAL_OSC_A_PITCH_ADJUST:
 		return (isSourceActiveEverDisregardingMissingSample(0, paramManager)) ? PatchCableAcceptance::ALLOWED
 		                                                                      : PatchCableAcceptance::EDITABLE;
@@ -1458,6 +1459,7 @@ PatchCableAcceptance Sound::maySourcePatchToParam(PatchSource s, uint8_t p, Para
 		if (getSynthMode() == SynthMode::RINGMOD) {
 			return PatchCableAcceptance::DISALLOWED;
 		}
+		[[fallthrough]];
 	case params::LOCAL_OSC_B_PITCH_ADJUST:
 		return (isSourceActiveEverDisregardingMissingSample(1, paramManager)) ? PatchCableAcceptance::ALLOWED
 		                                                                      : PatchCableAcceptance::EDITABLE;

@@ -32,8 +32,7 @@ public:
 			}
 		}
 
-		char popup[25];
-		D_PRINTLN(popup, "no match for:%s", str);
+		D_PRINTLN("no match for:%s", str);
 
 		return fallback;
 	}

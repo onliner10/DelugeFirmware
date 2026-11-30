@@ -356,7 +356,7 @@ gotError5:
 
 	char const* sourceBuffer =
 	    smDeserializer.fileClusterBuffer; // This will get changed if we're converting an existing Sample in memory.
-	uint32_t bytesOverlappingFromLastCluster;
+	uint32_t bytesOverlappingFromLastCluster{};
 
 #define MAGNITUDE_REDUCTION_FOR_FFT 12
 
@@ -541,7 +541,7 @@ gotError5:
 		AudioEngine::logAction("analyzing cycle");
 
 		// Ok, we've finished reading one wave cycle (which potentially spanned multiple file clusters).
-		D_PRINTLN("\nCycle:  %d", cycleIndex);
+		D_PRINTLN("\nCycle:  %ld", cycleIndex);
 
 		// If it wasn't a power-of-two size, we have to do a DFT even just to get the first band's useable time-domain
 		// data.
@@ -746,7 +746,7 @@ transformBandToTimeDomain:
 	AudioEngine::routineWithClusterLoading();
 	AudioEngine::logAction("finalizing wavetable");
 
-	D_PRINTLN("initial num bands:  %d", bands.getNumElements());
+	D_PRINTLN("initial num bands:  %ld", bands.getNumElements());
 
 	// Ok, we've now processed all Cycles.
 
@@ -769,9 +769,9 @@ transformBandToTimeDomain:
 	delugeDealloc(frequencyDomainData);
 
 	// Printout stats
-	D_PRINTLN("initial band size if all populated: %d",
+	D_PRINTLN("initial band size if all populated: %ld",
 	          numCycles * (initialBand->cycleSizeNoDuplicates + WAVETABLE_NUM_DUPLICATE_SAMPLES_AT_END_OF_CYCLE) * 2);
-	D_PRINTLN("initial band size after trimming: %d",
+	D_PRINTLN("initial band size after trimming: %ld",
 	          (initialBand->toCycleNumber - initialBand->fromCycleNumber)
 	              * (initialBand->cycleSizeNoDuplicates + WAVETABLE_NUM_DUPLICATE_SAMPLES_AT_END_OF_CYCLE) * 2);
 	int32_t total = 0;
@@ -780,7 +780,7 @@ transformBandToTimeDomain:
 		total += (band->toCycleNumber - band->fromCycleNumber)
 		         * (band->cycleSizeNoDuplicates + WAVETABLE_NUM_DUPLICATE_SAMPLES_AT_END_OF_CYCLE) * 2;
 	}
-	D_PRINTLN("other bands total size after trimming:  %d", total);
+	D_PRINTLN("other bands total size after trimming:  %ld", total);
 
 	// Dispose of bands that didn't end up getting used, or such portions of their memory.
 	for (int32_t b = bands.getNumElements() - 1; b >= 0; b--) { // Traverse backwards because we might delete elements.
@@ -790,7 +790,7 @@ transformBandToTimeDomain:
 		if (band->fromCycleNumber >= band->toCycleNumber) {
 			band->~WaveTableBand();
 			bands.deleteAtIndex(b);
-			D_PRINTLN("deleted whole band -  %d", b);
+			D_PRINTLN("deleted whole band -  %ld", b);
 		}
 
 		// Otherwise, can we shorten the memory?
@@ -801,7 +801,7 @@ transformBandToTimeDomain:
 				if (!b) {
 					D_PRINTLN("(band 0) ");
 				}
-				D_PRINTLN("deleting num cycles from right-hand side:  %d", numCycles - band->toCycleNumber);
+				D_PRINTLN("deleting num cycles from right-hand side:  %ld", numCycles - band->toCycleNumber);
 				int32_t newSize = band->toCycleNumber
 				                      * (band->cycleSizeNoDuplicates + WAVETABLE_NUM_DUPLICATE_SAMPLES_AT_END_OF_CYCLE)
 				                      * sizeof(int16_t)

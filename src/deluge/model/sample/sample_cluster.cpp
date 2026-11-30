@@ -34,7 +34,7 @@ SampleCluster::~SampleCluster() {
 		}
 #if ALPHA_OR_BETA_VERSION
 		if (numReasonsToBeLoaded) {
-			D_PRINTLN("uh oh, some reasons left...  %d", numReasonsToBeLoaded);
+			D_PRINTLN("uh oh, some reasons left...  %ld", numReasonsToBeLoaded);
 
 			// Bay_Mud got this, and thinks a FlashAir card might have been a catalyst. It still "shouldn't" be able to
 			// happen though.
@@ -48,7 +48,7 @@ SampleCluster::~SampleCluster() {
 void SampleCluster::ensureNoReason(Sample* sample) {
 	if (cluster) {
 		if (cluster->numReasonsToBeLoaded) {
-			D_PRINTLN("Cluster has reason!  %d %d", cluster->numReasonsToBeLoaded, sample->filePath.get());
+			D_PRINTLN("Cluster has reason!  %ld %s", cluster->numReasonsToBeLoaded, sample->filePath.get());
 
 			if (cluster->numReasonsToBeLoaded >= 0) {
 				FREEZE_WITH_ERROR("E068");
@@ -215,7 +215,7 @@ justEnqueue:
 
 			// If it was a must-load-now...
 			if (!loaded && loadInstruction == CLUSTER_LOAD_IMMEDIATELY) {
-				D_PRINTLN("hurrying loading along failed for index:  %d", clusterIndex);
+				D_PRINTLN("hurrying loading along failed for index:  %ld", clusterIndex);
 				if (error != nullptr) {
 					*error = Error::UNSPECIFIED; // TODO: get actual error
 				}

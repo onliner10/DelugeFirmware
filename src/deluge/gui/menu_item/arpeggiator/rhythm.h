@@ -38,7 +38,8 @@ public:
 	void drawInteger(int32_t textWidth, int32_t textHeight, int32_t yPixel) override {
 		char name[12];
 		// Index: Name
-		snprintf(name, sizeof(name), "%d: %s", this->getValue(), arpRhythmPatternNames[this->getValue()]);
+		snprintf(name, sizeof(name), "%d: %s", static_cast<int>(this->getValue()),
+		         arpRhythmPatternNames[this->getValue()]);
 		OLED::main.drawStringCentred(name, yPixel + OLED_MAIN_TOPMOST_PIXEL, textWidth, textHeight);
 	}
 

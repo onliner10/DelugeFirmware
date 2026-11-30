@@ -267,8 +267,8 @@ void VoiceSample::setupCacheLoopPoints(SamplePlaybackGuide* guide, Sample* sampl
 		cacheEndPointBytes = endPointCombinedIncrements * kCacheByteDepth * sample->numChannels;
 
 		if (cacheEndPointBytes > cache->waveformLengthBytes) {
-			D_PRINTLN("%d", cacheEndPointBytes);
-			D_PRINTLN("%d", cache->waveformLengthBytes);
+			D_PRINTLN("%ld", cacheEndPointBytes);
+			D_PRINTLN("%ld", cache->waveformLengthBytes);
 			if (ALPHA_OR_BETA_VERSION) {
 				FREEZE_WITH_ERROR("E128");
 			}
@@ -432,7 +432,7 @@ bool VoiceSample::fudgeTimeStretchingToAvoidClick(Sample* sample, SamplePlayback
                                                   int32_t numSamplesTilLoop, int32_t playDirection,
                                                   int32_t priorityRating) {
 
-	D_PRINTLN("fudging  %d", numSamplesTilLoop);
+	D_PRINTLN("fudging  %ld", numSamplesTilLoop);
 
 	timeStretcher = AudioEngine::solicitTimeStretcher();
 	if (!timeStretcher) {
@@ -791,7 +791,7 @@ timeStretchingConsidered:
 	int32_t* __restrict__ outputBufferWritePos = outputBuffer;
 	int32_t numChannelsInOutputBuffer = (sampleSourceNumChannels == 2 && AudioEngine::renderInStereo) ? 2 : 1;
 	int32_t whichKernel = 0;
-	uint64_t combinedIncrement;
+	uint64_t combinedIncrement{};
 
 	amplitude <<= 3;
 	amplitudeIncrement <<= 3;
@@ -1245,7 +1245,7 @@ assessLoopPointAgainTimestretched:
 						int32_t combinedIncrementsLeft =
 						    (uint64_t)combinedIncrementingLeftToDoAbsolute / combinedIncrement;
 						if (ALPHA_OR_BETA_VERSION && combinedIncrementsLeft > numSamplesThisUncachedRead) {
-							D_PRINTLN("combinedIncrementsLeft: %d", combinedIncrementsLeft);
+							D_PRINTLN("combinedIncrementsLeft: %ld", combinedIncrementsLeft);
 							FREEZE_WITH_ERROR("E151");
 						}
 						// Only ever shorten - lengthening would overrun the output buffer

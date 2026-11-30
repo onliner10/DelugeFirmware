@@ -1143,7 +1143,7 @@ justEndClipPress:
 					case UI_MODE_CLIP_PRESSED_IN_SONG_VIEW:
 					case UI_MODE_STUTTERING:
 						performActionOnPadRelease = false;
-						// No break
+						[[fallthrough]];
 					case UI_MODE_HOLDING_SECTION_PAD:
 						sectionPadAction(yDisplay, on);
 						break;

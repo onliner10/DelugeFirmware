@@ -344,9 +344,9 @@ void Delay::process(std::span<StereoSample> buffer, const State& delayWorkingSta
 
 	GeneralMemoryAllocator::get().checkStack("delay");
 
-	StereoSample* primaryBufferOldPos;
-	uint32_t primaryBufferOldLongPos;
-	uint8_t primaryBufferOldLastShortPos;
+	StereoSample* primaryBufferOldPos{};
+	uint32_t primaryBufferOldLongPos{};
+	uint8_t primaryBufferOldLastShortPos{};
 
 	// If nothing to read yet, easy
 	if (!primaryBuffer.isActive()) {

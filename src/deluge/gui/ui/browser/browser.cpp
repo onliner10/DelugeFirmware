@@ -1079,7 +1079,7 @@ gotErrorAfterAllocating:
 			}
 
 			newFileIndex = fileItems.search(filenameBeforeReload.get()) + offset;
-			D_PRINTLN("new file Index is %d", newFileIndex);
+			D_PRINTLN("new file Index is %ld", newFileIndex);
 		}
 
 		else if (!shouldWrapFolderContents && display->have7SEG()) {
@@ -1535,7 +1535,7 @@ doReturn:
 
 	case 'a' ... 'z':
 		subSlotChar -= 32;
-		// No break.
+		[[fallthrough]];
 
 	case 'A' ... 'Z': {
 		toReturn.subSlot = subSlotChar - 'A';

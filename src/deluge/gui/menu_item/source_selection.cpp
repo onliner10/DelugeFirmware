@@ -109,7 +109,7 @@ void SourceSelection::drawPixelsForOled() {
 
 // 7SEG only
 void SourceSelection::drawValue() {
-	l10n::String text;
+	l10n::String text{};
 	using enum l10n::String;
 
 	switch (sourceMenuContents[this->getValue()]) {

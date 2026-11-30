@@ -126,7 +126,7 @@ void NewClipType::updateOutputToCreate() {
 }
 
 bool NewClipType::acceptCurrentOption() {
-	deluge::hid::Button b;
+	deluge::hid::Button b{};
 	using namespace deluge::hid::button;
 
 	if (currentOption == 0) {

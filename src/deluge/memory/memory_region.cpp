@@ -54,7 +54,7 @@ void MemoryRegion::setup(void* emptySpacesMemory, int32_t emptySpacesMemorySize,
 	firstRecord->length = memorySizeWithoutHeaders;
 	firstRecord->address = regionBegin + 8;
 	cache_manager_ = cacheManager;
-	D_PRINTLN("%x to %x: Memory region %s", start, end, name);
+	D_PRINTLN("%lx to %lx: Memory region %s", start, end, name);
 }
 
 uint32_t MemoryRegion::padSize(uint32_t requiredSize) {
@@ -322,7 +322,7 @@ gotEmptySpace:
 		allocatedAddress = emptySpaceRecord->address;
 		if (allocatedAddress < start || allocatedAddress > end) {
 			// trying to allocate outside our region
-			D_PRINTLN("Memory region out of bounds at %x, start is %x and end is %x", allocatedAddress, start, end);
+			D_PRINTLN("Memory region out of bounds at %lx, start is %lx and end is %lx", allocatedAddress, start, end);
 			FREEZE_WITH_ERROR("M002");
 		}
 		int32_t extraSpaceSizeWithoutItsHeaders = allocatedSize - requiredSize - 8;
@@ -434,7 +434,7 @@ noEmptySpace:
 	// Check before writing the header/footer, which would otherwise land outside our region
 	if (allocatedAddress < start || allocatedAddress > end) {
 		// trying to allocate outside our region
-		D_PRINTLN("Memory region out of bounds at %x, start is %x and end is %x", allocatedAddress, start, end);
+		D_PRINTLN("Memory region out of bounds at %lx, start is %lx and end is %lx", allocatedAddress, start, end);
 		FREEZE_WITH_ERROR("M002");
 		return nullptr; // Our empty-space records are corrupt - report allocation failure rather than hand this out
 	}
@@ -657,7 +657,7 @@ tryNotStealingFirst:
 					if (!actuallyGrabbing && markWithTraversalNo) {
 						stealable->lastTraversalNo = markWithTraversalNo;
 					}
-					// No break
+					[[fallthrough]];
 
 				case SPACE_HEADER_EMPTY:
 					amountOfExtraSpaceFoundSoFar += emptySpaceHereSizeWithoutHeaders + 8;

@@ -109,7 +109,7 @@ private:
 		}
 
 		// Format the string with percentage, voltage, and status
-		sprintf(buffer, "%d%% (%dmV)%s", percentage, batteryMV, status);
+		sprintf(buffer, "%d%% (%dmV)%s", static_cast<int>(percentage), static_cast<int>(batteryMV), status);
 	}
 };
 } // namespace deluge::gui::menu_item::battery

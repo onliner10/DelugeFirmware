@@ -278,7 +278,7 @@ bool SampleLowLevelReader::setupClustersForPlayFromByte(SamplePlaybackGuide* gui
 	bool success = assignClusters(guide, sample, clusterIndex, priorityRating);
 	if (!success) {
 		D_PRINTLN("setupClustersForPlayFromByte fail");
-		D_PRINTLN("byte:  %d", startPlaybackAtByte);
+		D_PRINTLN("byte:  %ld", startPlaybackAtByte);
 		return false;
 	}
 
@@ -354,13 +354,13 @@ bool SampleLowLevelReader::moveOnToNextCluster(SamplePlaybackGuide* guide, Sampl
 
 	// First things first - if there is no next Cluster or it's not loaded...
 	if (!clusters[0]) {
-		D_PRINTLN("reached end of waveform. last Cluster was:  %d", oldClusterIndex);
+		D_PRINTLN("reached end of waveform. last Cluster was:  %ld", oldClusterIndex);
 		currentPlayPos = nullptr;
 		return false;
 	}
 
 	if (!clusters[0]->loaded) {
-		D_PRINTLN("late  %s  p  %d", clusters[0]->sample->filePath.get(), clusters[0]->clusterIndex);
+		D_PRINTLN("late  %s  p  %ld", clusters[0]->sample->filePath.get(), clusters[0]->clusterIndex);
 
 		return false;
 	}
@@ -757,7 +757,7 @@ doZeroes:
 
 			int32_t samplesWeWantToReadThisWindow = ((uint64_t)phaseIncrement * (*numSamples - 1) + oscPos) >> 24;
 
-			uint32_t samplesLeftWhichMayBeRead;
+			uint32_t samplesLeftWhichMayBeRead{};
 			bool shouldShorten;
 
 			// If finished waveform and just reading zeros
@@ -849,7 +849,7 @@ doZeroes:
 			*numSamples = (uint32_t)bytesLeftWhichMayBeRead / (uint8_t)bytesPerSample;
 
 			if (*numSamples <= 0) {
-				D_PRINTLN("bytesLeftWhichMayBeRead:  %d", bytesLeftWhichMayBeRead);
+				D_PRINTLN("bytesLeftWhichMayBeRead:  %ld", bytesLeftWhichMayBeRead);
 				FREEZE_WITH_ERROR("E147"); // Crazily, Michael B got in Nov 2022, when "closing" a recorded loop.
 				return false;              // Rendering 0 samples would overrun the output buffer
 			}
@@ -1229,7 +1229,7 @@ void SampleLowLevelReader::readSamplesNative(int32_t** __restrict__ bufferPos, i
 		*amplitude += amplitudeIncrement;
 		sampleReadL &= bitMask;
 
-		int32_t sampleReadR;
+		int32_t sampleReadR{};
 		if (numChannels == 2) {
 			sampleReadR = *(int32_t*)(currentPlayPosNow + byteDepth) & bitMask;
 

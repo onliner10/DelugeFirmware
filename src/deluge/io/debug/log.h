@@ -30,7 +30,9 @@ extern "C" {
 extern void freezeWithError(char const* errmsg);
 // this is defined in deluge.cpp
 enum DebugPrintMode { kDebugPrintModeDefault, kDebugPrintModeRaw, kDebugPrintModeNewlined };
-void logDebug(enum DebugPrintMode mode, const char* file, int line, size_t bufsize, const char* format, ...);
+// The format is checked like printf's (-Werror=format): D_PRINTLN("%s", someFloat) is a build error
+void logDebug(enum DebugPrintMode mode, const char* file, int line, size_t bufsize, const char* format, ...)
+    ATTR_PRINTF(5, 6);
 #ifdef __cplusplus
 }
 #endif

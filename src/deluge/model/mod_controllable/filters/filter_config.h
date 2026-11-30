@@ -139,8 +139,9 @@ public:
 	}
 
 private:
-	FilterFamily family;
-	specificFilterType type;
+	// A FilterMode the switch above doesn't know (e.g. a bad value from a file) leaves the filter off
+	FilterFamily family{FilterFamily::NONE};
+	specificFilterType type{0};
 };
 
 } // namespace deluge::dsp::filter

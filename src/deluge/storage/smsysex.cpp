@@ -662,7 +662,7 @@ void smSysex::writeBlock(MIDICable& cable, JsonDeserializer& reader) {
 	}
 	// Without a buffer there's nowhere to decode the block to - report it rather than unpack through a null pointer
 	uint32_t decodedSize = writeBlockBuffer ? decodeDataFromReader(reader, writeBlockBuffer, size) : 0;
-	D_PRINTLN("Decoded block len: %d", decodedSize);
+	D_PRINTLN("Decoded block len: %ld", decodedSize);
 
 	// Here is where we actually write the buffer out.
 	FRESULT errCode = FRESULT::FR_OK;

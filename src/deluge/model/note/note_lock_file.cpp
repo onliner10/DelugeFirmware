@@ -35,7 +35,9 @@ void writeToFile(Serializer& writer, NoteVector& notes, const Pool& pool) {
 	columnOfParam.fill(-1);
 	int32_t numColumns = 0;
 	for (int32_t n = 0; n < notes.getNumElements(); n++) {
-		for (uint8_t param : pool.get(notes.getElement(n)->lockSet).params()) {
+		// get() returns the LockSet by value: keep it alive while iterating the span into it
+		LockSet const locks = pool.get(notes.getElement(n)->lockSet);
+		for (uint8_t param : locks.params()) {
 			if (columnOfParam[param] < 0) {
 				columnOfParam[param] = numColumns;
 				columnParams[numColumns++] = param;

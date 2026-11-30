@@ -806,7 +806,7 @@ extern "C" int32_t deluge_main(void) {
 			uint8_t value = util::to_underlying(response);
 			picFirmwareVersion = value & 127;
 			picSaysOLEDPresent = value & 128;
-			D_PRINTLN("PIC firmware version reported: %s", value);
+			D_PRINTLN("PIC firmware version reported: %lu", picFirmwareVersion);
 			return 0;
 		}
 

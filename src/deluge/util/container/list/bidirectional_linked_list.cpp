@@ -118,7 +118,7 @@ void BidirectionalLinkedList::test() {
 		thisNode = thisNode->next;
 	}
 
-	D_PRINTLN("list size:  %d", count);
+	D_PRINTLN("list size:  %ld", count);
 }
 
 BidirectionalLinkedListNode::BidirectionalLinkedListNode() {

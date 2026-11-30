@@ -284,7 +284,8 @@ void TimelineView::displayNumberOfBarsAndBeats(uint32_t number, uint32_t quantiz
 	if (display->haveOLED()) {
 		// Three numbers of up to 11 chars each (very long clips have bar counts in the millions) plus " : " twice
 		char buffer[40];
-		snprintf(buffer, sizeof(buffer), "%d : %d : %d", whichBar, whichBeat, whichSubBeat);
+		snprintf(buffer, sizeof(buffer), "%d : %d : %d", static_cast<int>(whichBar), static_cast<int>(whichBeat),
+		         static_cast<int>(whichSubBeat));
 		display->popupTextTemporary(buffer);
 	}
 	else {

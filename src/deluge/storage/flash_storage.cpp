@@ -806,14 +806,14 @@ void readSettings() {
 		accessibilityShortcuts = buffer[174];
 	}
 
-	if (buffer[175] < 0 && buffer[175] > util::to_underlying(MenuHighlighting::NO_INVERSION)) {
+	if (buffer[175] > util::to_underlying(MenuHighlighting::NO_INVERSION)) {
 		accessibilityMenuHighlighting = MenuHighlighting::PARTIAL_INVERSION;
 	}
 	else {
 		accessibilityMenuHighlighting = static_cast<MenuHighlighting>(buffer[175]);
 	}
 
-	if (buffer[176] < 0 && buffer[176] > util::to_underlying(OutputType::AUDIO)) {
+	if (buffer[176] > util::to_underlying(OutputType::AUDIO)) {
 		defaultNewClipType = OutputType::SYNTH;
 	}
 	else {

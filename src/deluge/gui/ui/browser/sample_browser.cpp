@@ -615,7 +615,7 @@ void SampleBrowser::previewIfPossible(int32_t movementDirection) {
 				if (playbackHandler.playbackState) {
 					break;
 				}
-				// No break
+				[[fallthrough]];
 
 			case PREVIEW_ON:
 				shouldActuallySound = true;
@@ -1307,7 +1307,7 @@ int32_t getNumTimesIncorrectSampleOrderSeen(int32_t numSamples, Sample** samples
 		}
 	}
 
-	D_PRINT("timesIncorrectOrderSeen: %d", timesIncorrectOrderSeen);
+	D_PRINT("timesIncorrectOrderSeen: %ld", timesIncorrectOrderSeen);
 
 	return timesIncorrectOrderSeen;
 }
@@ -1470,7 +1470,7 @@ removeReasonsFromSamplesAndGetOut:
 
 	// Ok, the samples are now all in memory.
 
-	D_PRINT("loaded from folder: %d", numSamples);
+	D_PRINT("loaded from folder: %ld", numSamples);
 
 	// If all samples were tagged with the same MIDI note, we get suspicious and delete them.
 	bool discardingMIDINoteFromFile = (numSamples > 1 && commonMIDINote >= 0);
@@ -1516,7 +1516,7 @@ removeReasonsFromSamplesAndGetOut:
 
 	numSamples = sampleI; // In case it's lower now, e.g. due to some samples' pitch detection failing
 
-	D_PRINTLN("successfully detected pitch: %d", numSamples);
+	D_PRINTLN("successfully detected pitch: %ld", numSamples);
 
 	Sample** sortAreas[2];
 	sortAreas[0] = sortArea;
@@ -1707,7 +1707,7 @@ removeReasonsFromSamplesAndGetOut:
 				continue;
 			}
 
-			D_PRINT("redoing, limited to %d to %d", minFreqHz, maxFreqHz);
+			D_PRINT("redoing, limited to %f to %f", minFreqHz, maxFreqHz);
 
 			thisSample->workOutMIDINote(doingSingleCycle, minFreqHz, maxFreqHz, false);
 
@@ -1902,7 +1902,7 @@ skipOctaveCorrection:
 			float midPoint = (thisSample->midiNote + nextSample->midiNote) * 0.5;
 			topNote = midPoint; // Round down
 			if (topNote <= lastTopNote) {
-				D_PRINTLN("skipping sample cos %d <= %d", topNote, lastTopNote);
+				D_PRINTLN("skipping sample cos %ld <= %ld", topNote, lastTopNote);
 				// TODO: shouldn't we remove a reason here?
 				continue;
 			}
@@ -1920,7 +1920,7 @@ skipOctaveCorrection:
 			    rangeIndex); // We know it's gonna succeed
 		}
 
-		D_PRINT("top note:  %d", topNote);
+		D_PRINT("top note:  %ld", topNote);
 
 		range->topNote = topNote;
 
@@ -1956,7 +1956,7 @@ skipOctaveCorrection:
 		goto doReturnFalse;
 	}
 
-	D_PRINTLN("distinct ranges: %d", numSamples);
+	D_PRINTLN("distinct ranges: %ld", numSamples);
 
 	delugeDealloc(sortArea);
 

@@ -1075,7 +1075,7 @@ skipAutoRelease: {}
 	bool modulatorsActive[kNumModulators];
 	int32_t modulatorAmplitudeIncrements[kNumModulators];
 
-	int32_t overallOscillatorAmplitudeIncrement;
+	int32_t overallOscillatorAmplitudeIncrement{};
 
 	// If not ringmod, then sources need their volume calculated
 	if (synthMode != SynthMode::RINGMOD) [[likely]] {
@@ -2204,7 +2204,7 @@ pitchTooHigh:
 
 			LoopType loopingType = guides[s].getLoopingType(sound.sources[s]);
 
-			int32_t interpolationBufferSize;
+			int32_t interpolationBufferSize{};
 
 			// If pitch adjustment...
 			if (phaseIncrement != kMaxSampleValue) {
@@ -2535,8 +2535,8 @@ dontUseCache: {}
 			// Or regular wave
 		}
 		else [[likely]] {
-			uint32_t oscSyncPosThisUnison;
-			uint32_t oscSyncPhaseIncrementsThisUnison;
+			uint32_t oscSyncPosThisUnison{};
+			uint32_t oscSyncPhaseIncrementsThisUnison{};
 			uint32_t oscRetriggerPhase =
 			    sound.oscRetriggerPhase[s]; // Yes we might need this even if not doing osc sync.
 

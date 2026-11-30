@@ -1397,9 +1397,9 @@ void SoundEditor::selectEncoderAction(int8_t offset) {
 			return;
 		}
 
-		bool hadNoteTails;
-		SynthMode oldMode;
-		OscType oldOscTypes[kNumSources];
+		bool hadNoteTails{};
+		SynthMode oldMode{};
+		OscType oldOscTypes[kNumSources]{};
 		char modelStackMemory[MODEL_STACK_MAX_SIZE];
 		ModelStackWithSoundFlags* modelStack = getCurrentModelStack(modelStackMemory)->addSoundFlags();
 

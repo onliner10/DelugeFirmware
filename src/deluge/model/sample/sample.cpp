@@ -384,7 +384,7 @@ doReturnNoError:
 			// no one steals the first Cluster we're gonna need. This is especially important for just now while we're
 			// gonna be reading some of this Cluster, but also we want to keep it in memory for next time we come back
 			// here.
-			int32_t percClusterIndexStart;
+			int32_t percClusterIndexStart{};
 			if (percCacheDoneWithClusters) {
 				percClusterIndexStart =
 				    (uint32_t)startPosSamples >> (Cluster::size_magnitude + kPercBufferReductionMagnitude);
@@ -399,7 +399,7 @@ doReturnNoError:
 					// That's actually allowed if we're right at the start of that cluster. But otherwise...
 					if (startPosSamples & ((1 << (Cluster::size_magnitude + kPercBufferReductionMagnitude)) - 1)) {
 						// If Cluster has been stolen, the zones should have been updated, so we shouldn't be here
-						D_PRINTLN("startPosSamples: %d", startPosSamples);
+						D_PRINTLN("startPosSamples: %ld", startPosSamples);
 						FREEZE_WITH_ERROR("E139");
 					}
 				}
@@ -1084,7 +1084,7 @@ calculateMIDINote:
 		}
 	}
 
-	D_PRINTLN("midiNote:  %d", midiNote);
+	D_PRINTLN("midiNote:  %f", midiNote);
 }
 
 uint32_t Sample::getLengthInMSec() {
@@ -1126,7 +1126,7 @@ int32_t Sample::investigateFundamentalPitch(int32_t fundamentalIndexProvided, in
 	}
 
 	float uncertaintyCount = 1.5;
-	float fundamentalIndexToReturn;
+	float fundamentalIndexToReturn{};
 	float fundamentalIndexForContinuedHarmonicInvestigation;
 	float uncertaintyMarginHere;
 
@@ -1681,7 +1681,7 @@ doneReading:
 	if (!bestStrength) {
 		D_PRINTLN("no peaks found.");
 
-		D_PRINTLN("searching  %d  to  %d", minFundamentalPeakIndex, maxFundamentalPeakIndex);
+		D_PRINTLN("searching  %ld  to  %ld", minFundamentalPeakIndex, maxFundamentalPeakIndex);
 
 #if PITCH_DETECT_DEBUG_LEVEL
 		for (int32_t i = 0; i < (PITCH_DETECT_WINDOW_SIZE >> 1); i++) {
@@ -1817,7 +1817,7 @@ void Sample::numReasonsDecreasedToZero(char const* errorCode) {
 
 			Cluster* cluster = clusters.getElement(c)->cluster;
 			if (cluster) {
-				D_PRINT("cluster->numReasonsToBeLoaded[%d]", cluster->numReasonsToBeLoaded);
+				D_PRINT("cluster->numReasonsToBeLoaded[%ld]", cluster->numReasonsToBeLoaded);
 
 				if (cluster == audioFileManager.clusterBeingLoaded) {
 					D_PRINTLN(" (loading)");

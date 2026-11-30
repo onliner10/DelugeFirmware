@@ -656,7 +656,7 @@ justDontTimeStretch:
 						goto justDontTimeStretch;
 					}
 					else {
-						D_PRINTLN("sync:  %d", numSamplesDrift);
+						D_PRINTLN("sync:  %ld", numSamplesDrift);
 					}
 				}
 			}
@@ -942,7 +942,7 @@ void AudioClip::posReachedEnd(ModelStackWithTimelineCounter* modelStack) {
 	if (playbackHandler.recording == RecordingMode::ARRANGEMENT && isArrangementOnlyClip()) {
 
 		D_PRINTLN("");
-		D_PRINTLN("AudioClip::posReachedEnd, at pos:  %d", playbackHandler.getActualArrangementRecordPos());
+		D_PRINTLN("AudioClip::posReachedEnd, at pos:  %ld", playbackHandler.getActualArrangementRecordPos());
 
 		if (!modelStack->song->arrangementOnlyClips.ensureEnoughSpaceAllocated(1)) {
 			return;

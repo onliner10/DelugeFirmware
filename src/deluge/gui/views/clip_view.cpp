@@ -469,7 +469,7 @@ bool ClipView::maybeRenderShortcutsOverview(uint32_t whichRows, RGB image[][kDis
 	}
 	if (shouldRenderShortcutsOverview()) {
 		renderedShortcutOverview = true;
-		D_PRINTLN("rendering shortcuts for %x", getModControllableAudioOrNone());
+		D_PRINTLN("rendering shortcuts for %p", static_cast<void*>(getModControllableAudioOrNone()));
 		SoundEditor::renderMainShortcutsOnly(getModControllableAudioOrNone(), image, occupancyMask,
 		                                     SoundEditor::shouldEditKitAffectEntire());
 		return true;

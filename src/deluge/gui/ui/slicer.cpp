@@ -261,7 +261,7 @@ ActionResult Slicer::verticalEncoderAction(int32_t offset, bool inCardRoutine) {
 			manualSlicePoints[currentSlice].transpose = -24;
 		if (display->haveOLED()) {
 			char buffer[32];
-			snprintf(buffer, 32, "Transpose: %d", manualSlicePoints[currentSlice].transpose);
+			snprintf(buffer, 32, "Transpose: %d", static_cast<int>(manualSlicePoints[currentSlice].transpose));
 			display->popupTextTemporary(buffer);
 		}
 		else {

@@ -545,6 +545,7 @@ void JsonDeserializer::exitTag(char const* exitTagName, bool closeObject) {
 	}
 	else {
 		D_PRINTLN("Malformed value encountered.");
+		return; // There's no closing character to look for
 	}
 
 	while ((balanceCtr > 0) && readChar(&currentChar)) {

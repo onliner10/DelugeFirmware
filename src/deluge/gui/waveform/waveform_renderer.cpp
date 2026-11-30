@@ -173,7 +173,7 @@ int32_t WaveformRenderer::getColBrightnessForSingleRow(int32_t xDisplay, int32_t
 	int32_t peakHere = std::max(peak1, peak2);
 
 	if (false && peakHere >= maxPeakFromZero) {
-		D_PRINTLN("peak:  %d  but max:  %d", peakHere, maxPeakFromZero);
+		D_PRINTLN("peak:  %ld  but max:  %ld", peakHere, maxPeakFromZero);
 	}
 
 	uint32_t peak16 = ((int64_t)peakHere << 16) / maxPeakFromZero;
@@ -383,9 +383,9 @@ bool WaveformRenderer::findPeaksPerCol(Sample* sample, int64_t xScrollSamples, u
 		int32_t colStartCluster = static_cast<int32_t>(colStartByte >> Cluster::size_magnitude);
 		int32_t colEndCluster = static_cast<int32_t>(colEndByte >> Cluster::size_magnitude);
 
-		int32_t clusterIndexToDo;
-		int32_t startByteWithinCluster;
-		int32_t endByteWithinCluster;
+		int32_t clusterIndexToDo{};
+		int32_t startByteWithinCluster{};
+		int32_t endByteWithinCluster{};
 
 		int32_t numClustersSpan = colEndCluster - colStartCluster;
 

@@ -95,7 +95,8 @@ uint32_t CacheManager::ReclaimMemory(MemoryRegion& region, int32_t totalSizeNeed
 				// queue
 				if (appropriateQueue > queue) {
 
-					D_PRINTLN("changing queue from  %d  to  %d", q, appropriateQueue);
+					D_PRINTLN("changing queue from  %d  to  %d", static_cast<int>(q),
+					          static_cast<int>(appropriateQueue));
 
 					auto* next = static_cast<Stealable*>(reclamation_queue_[q].getNext(stealable));
 

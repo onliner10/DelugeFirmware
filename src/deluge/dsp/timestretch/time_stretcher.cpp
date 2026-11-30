@@ -623,7 +623,7 @@ bool TimeStretcher::hopEnd(SamplePlaybackGuide* guide, VoiceSample* voiceSample,
 
 						hasLoopedBackIntoPreMargin = true;
 
-						D_PRINTLN("did special crossfade of length  %d", crossfadeLengthSamples);
+						D_PRINTLN("did special crossfade of length  %ld", crossfadeLengthSamples);
 
 						// If there's a cache, we can't move a bit sideways to phase-align,
 						// cos our new play-head needs to remain perfectly aligned with the start of the cache.
@@ -1018,7 +1018,7 @@ stopSearch:
 		// The above is supposed to not go back beyond the start of the waveform, but there must be some bug because it
 		// does. Until I fix that, this check ensures we stay within the waveform
 		if ((newHeadBytePos - waveformStartByte) * playDirection < 0) {
-			D_PRINTLN("avoided going before 0: %i", newHeadBytePos - waveformStartByte);
+			D_PRINTLN("avoided going before 0: %li", newHeadBytePos - waveformStartByte);
 			newHeadBytePos = waveformStartByte;
 		}
 
@@ -1239,7 +1239,7 @@ void TimeStretcher::readFromBuffer(int32_t* __restrict__ oscBufferPos, int32_t n
 	int32_t* oscBufferEndNow = oscBufferPos + numSamples * numChannelsAfterCondensing;
 
 	do {
-		int32_t sampleRead[2];
+		int32_t sampleRead[2]{};
 
 		if (numChannels == 2) {
 			sampleRead[0] = buffer[*bufferReadPos * 2];

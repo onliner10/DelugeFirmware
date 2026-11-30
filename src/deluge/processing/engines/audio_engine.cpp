@@ -458,7 +458,7 @@ void killOneVoice(size_t num_samples) {
 		voice->sound.freeActiveVoice(voice);
 	}
 
-	D_PRINTLN("killed 1 voice.  numSamples:  %d. Voices left: %d. Audio clips left: %d", num_samples, getNumVoices(),
+	D_PRINTLN("killed 1 voice.  numSamples:  %d. Voices left: %ld. Audio clips left: %ld", num_samples, getNumVoices(),
 	          getNumAudio());
 }
 
@@ -494,8 +494,8 @@ void terminateOneVoice(size_t numSamples) {
 		voice->sound.freeActiveVoice(voice);
 	}
 
-	D_PRINTLN("terminated 1 voice.  numSamples:  %d. Voices left: %d. Audio clips left: %d", numSamples, getNumVoices(),
-	          getNumAudio());
+	D_PRINTLN("terminated 1 voice.  numSamples:  %d. Voices left: %ld. Audio clips left: %ld", numSamples,
+	          getNumVoices(), getNumAudio());
 }
 
 /// Force a voice to release, or speed up its release if the oldest voice is already releasing
@@ -527,11 +527,11 @@ void forceReleaseOneVoice(size_t num_samples) {
 
 	auto stage = voice->envelopes[0].state;
 	if (stage < EnvelopeStage::FAST_RELEASE) {
-		D_PRINTLN("force released 1 voice.  numSamples:  %d. Voices left: %d. Audio clips left: %d", num_samples,
+		D_PRINTLN("force released 1 voice.  numSamples:  %d. Voices left: %ld. Audio clips left: %ld", num_samples,
 		          getNumVoices(), getNumAudio());
 	}
 	else {
-		D_PRINTLN("sped up release for 1 voice.  numSamples:  %d. Voices left: %d. Audio clips left: %d", num_samples,
+		D_PRINTLN("sped up release for 1 voice.  numSamples:  %d. Voices left: %ld. Audio clips left: %ld", num_samples,
 		          getNumVoices(), getNumAudio());
 	}
 
@@ -620,7 +620,7 @@ void cullVoices(size_t numSamples, int32_t numAudio, int32_t numVoice) {
 			auto num_to_kill = num_to_hard_cull / 2;
 			auto num_to_terminate = num_to_hard_cull - num_to_kill;
 
-			D_PRINTLN("Culling %d voices - 1 force, %d  terminate, %d kill", num_to_cull, num_to_terminate,
+			D_PRINTLN("Culling %ld voices - 1 force, %ld  terminate, %ld kill", num_to_cull, num_to_terminate,
 			          num_to_kill);
 			for (int32_t i = 0; i < num_to_kill; i++) {
 				// cull with immediate release
@@ -756,7 +756,7 @@ inline void setDireness(size_t numSamples, int32_t timeTilNextTick) {
 				cpuDireness = 0;
 			}
 			else {
-				D_PRINTLN("direness:  %d", cpuDireness);
+				D_PRINTLN("direness:  %ld", cpuDireness);
 			}
 		}
 	}
@@ -771,7 +771,7 @@ inline void setDireness(size_t numSamples, int32_t timeTilNextTick) {
 
 			int32_t num_samples_over_limit = (int32_t)numSamples - numSamplesLimit;
 			if (num_samples_over_limit >= 0) {
-				D_PRINTLN("numSamples %d, numVoice %d, numAudio %d", numSamples, numVoice, numAudio);
+				D_PRINTLN("numSamples %d, numVoice %ld, numAudio %ld", numSamples, numVoice, numAudio);
 				logAction("skipped cull");
 			}
 		}

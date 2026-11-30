@@ -399,7 +399,7 @@ ActionResult SampleMarkerEditor::padAction(int32_t x, int32_t y, int32_t on) {
 				}
 			}
 
-			int32_t value;
+			int32_t value{};
 
 			// If already holding a marker down...
 			if (currentUIMode == UI_MODE_HOLDING_SAMPLE_MARKER) {

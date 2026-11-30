@@ -1485,7 +1485,7 @@ doUnsolo:
 				timerCallback();                 // Get into UI_MODE_VIEWING_RECORD_ARMING
 				return ActionResult::DEALT_WITH; // No need to draw anything
 			}
-			// No break
+			[[fallthrough]];
 
 		case UI_MODE_HOLDING_ARRANGEMENT_ROW:
 regularMutePadPress:

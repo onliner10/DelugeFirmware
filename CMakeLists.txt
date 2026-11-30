@@ -240,6 +240,28 @@ list(APPEND DELUGE_COMMON_COMPILE_OPTIONS
     -Werror=switch
     # An ignored Error is a build error (Error is [[nodiscard]]); write (void)call() // <why> where ignoring it is right.
     -Werror=unused-result
+    # Bugs these have found here, as errors. Each was clean, or its few hits fixed, in Debug and Release.
+    -Wformat
+    -Werror=format # printf-style formats, D_PRINTLN included (io/debug/log.h). int32_t is long here: %ld
+    -Wno-format-zero-length # D_PRINTLN("") prints a blank line
+    -Werror=uninitialized
+    -Werror=maybe-uninitialized # Depends on optimisation: check Debug and Release. Initialise rather than suppress.
+    -Werror=implicit-fallthrough # Write [[fallthrough]]; where it's meant
+    -Werror=return-type
+    -Werror=array-bounds
+    -Werror=stringop-overflow
+    -Werror=dangling-pointer
+    -Werror=use-after-free
+    $<$<COMPILE_LANGUAGE:CXX>:-Werror=mismatched-new-delete>
+    -Werror=free-nonheap-object
+    -Werror=memset-elt-size
+    -Werror=sizeof-pointer-memaccess
+    -Werror=sizeof-array-div
+    -Werror=address
+    -Werror=duplicated-cond
+    -Werror=logical-op
+    $<$<COMPILE_LANGUAGE:CXX>:-Werror=self-move>
+    $<$<COMPILE_LANGUAGE:CXX>:-Werror=dangling-reference>
     $<$<BOOL:${MAINTAINER_MODE}>:-Wextra>
     $<$<BOOL:${MAINTAINER_MODE}>:-Wall>
     $<$<BOOL:${MAINTAINER_MODE}>:-Wabi>

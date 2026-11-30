@@ -1671,7 +1671,7 @@ void Kit::offerReceivedNote(ModelStackWithTimelineCounter* modelStack, MIDICable
 void Kit::receivedPitchBendForDrum(ModelStackWithTimelineCounter* modelStackWithTimelineCounter, Drum* thisDrum,
                                    uint8_t data1, uint8_t data2, MIDIMatchType match, uint8_t channel,
                                    bool* doingMidiThru) {
-	int32_t level;
+	int32_t level{};
 	switch (match) {
 		using enum MIDIMatchType;
 	case NO_MATCH:
@@ -1710,7 +1710,7 @@ void Kit::offerReceivedPitchBend(ModelStackWithTimelineCounter* modelStackWithTi
 void Kit::receivedMPEYForDrum(ModelStackWithTimelineCounter* modelStackWithTimelineCounter, Drum* thisDrum,
                               MIDIMatchType match, uint8_t channel, uint8_t value) {
 
-	int32_t level;
+	int32_t level{};
 	switch (match) {
 		using enum MIDIMatchType;
 	case NO_MATCH:

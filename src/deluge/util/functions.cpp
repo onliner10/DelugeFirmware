@@ -610,7 +610,7 @@ uint8_t hexToByte(char const* firstChar) {
 		value += *firstChar - 55;
 	}
 
-	*firstChar++;
+	firstChar++;
 	value <<= 4;
 
 	if (*firstChar >= 48 && *firstChar < 58) {
@@ -1431,7 +1431,7 @@ int32_t getParamFromUserValue(uint8_t p, int8_t userValue) {
 int32_t getLookupIndexFromValue(int32_t value, const int32_t* table, int32_t maxIndex) {
 	int32_t i;
 	uint32_t bestDistance = 0xFFFFFFFF;
-	int32_t closestIndex;
+	int32_t closestIndex{};
 	for (i = 0; i <= maxIndex; i++) { // No need to actually test the max value itself
 		int64_t thisDistance = (int64_t)value - (int64_t)table[i];
 		if (thisDistance < 0) {

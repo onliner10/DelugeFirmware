@@ -240,13 +240,10 @@ void SampleHolderForVoice::sampleBeenSet(bool reversed, bool manuallySelected) {
 			}
 
 			if (convertedMSecValues && reversed) {
-				int32_t oldStartPos = startPos;
-				startPos = lengthInSamples - endPos;
-				endPos = lengthInSamples - oldStartPos;
-
-				if (startPos < 0) {
-					startPos = 0;
-				}
+				// Unsigned: an end (or start) the file put beyond the sample would wrap around, so clamp at 0
+				uint64_t oldStartPos = startPos;
+				startPos = (endPos < lengthInSamples) ? lengthInSamples - endPos : 0;
+				endPos = (oldStartPos < lengthInSamples) ? lengthInSamples - oldStartPos : 0;
 			}
 		}
 

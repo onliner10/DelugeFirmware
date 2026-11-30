@@ -105,7 +105,7 @@ void MelodicInstrument::receivedNote(ModelStackWithTimelineCounter* modelStack, 
 	case MIDIMatchType::MPE_MASTER:
 	case MIDIMatchType::MPE_MEMBER:
 		mpeValues = mpeValuesOrNull = cable.inputChannels[midiChannel].defaultInputMPEValues.data();
-		// no break
+		[[fallthrough]];
 	case MIDIMatchType::CHANNEL:
 		// -1 means no change
 		auto* instrumentClip = (InstrumentClip*)activeClip;
@@ -366,6 +366,7 @@ void MelodicInstrument::receivedCC(ModelStackWithTimelineCounter* modelStackWith
 
 			return;
 		}
+		[[fallthrough]];
 	case MIDIMatchType::MPE_MASTER:
 		[[fallthrough]];
 	case MIDIMatchType::CHANNEL:

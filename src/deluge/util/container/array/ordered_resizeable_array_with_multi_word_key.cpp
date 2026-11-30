@@ -121,7 +121,7 @@ bool OrderedResizeableArrayWithMultiWordKey::deleteAtKeyMultiWord(uint32_t* __re
 		return true;
 	}
 	else {
-		D_PRINTLN("couldn't find key to delete %s / %s", keyWords[0], keyWords[1]);
+		D_PRINTLN("couldn't find key to delete %lu / %lu", keyWords[0], keyWords[1]);
 		return false;
 	}
 }

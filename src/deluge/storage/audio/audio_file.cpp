@@ -151,7 +151,7 @@ doSetupWaveTable:
 				switch (bits) {
 				case 8:
 					rawDataFormat = RawDataFormat::UNSIGNED_8;
-					// No break
+					[[fallthrough]];
 				case 16:
 				case 24:
 				case 32:
@@ -219,7 +219,7 @@ doSetupWaveTable:
 
 						// Go through loops
 						for (int32_t l = 0; l < numLoops; l++) {
-							D_PRINTLN("loop  %d", l);
+							D_PRINTLN("loop  %ld", l);
 
 							uint32_t loopData[6];
 							error = reader->readBytes((char*)loopData, 4 * 6);
@@ -227,13 +227,13 @@ doSetupWaveTable:
 								goto finishedWhileLoop;
 							}
 
-							D_PRINTLN("start:  %d", loopData[2]);
+							D_PRINTLN("start:  %ld", loopData[2]);
 							((Sample*)this)->fileLoopStartSamples = loopData[2];
 
-							D_PRINTLN("end:  %d", loopData[3]);
+							D_PRINTLN("end:  %ld", loopData[3]);
 							((Sample*)this)->fileLoopEndSamples = loopData[3];
 
-							D_PRINTLN("play count:  %d", loopData[5]);
+							D_PRINTLN("play count:  %ld", loopData[5]);
 						}
 					}
 				}
@@ -275,7 +275,7 @@ doSetupWaveTable:
 
 					if (number >= 1) {
 						waveTableCycleSize = number;
-						D_PRINTLN("clm tag num samples per cycle:  %d", waveTableCycleSize);
+						D_PRINTLN("clm tag num samples per cycle:  %ld", waveTableCycleSize);
 					}
 				}
 
@@ -397,7 +397,7 @@ doSetupWaveTable:
 					markerPositions[m] = swapEndianness32(markerPos);
 					numMarkers = m + 1;
 
-					D_PRINTLN("markerPos:  %d", markerPositions[m]);
+					D_PRINTLN("markerPos:  %ld", markerPositions[m]);
 
 					uint8_t stringLength;
 					error = reader->readBytes((char*)&stringLength, 1);
@@ -425,7 +425,7 @@ doSetupWaveTable:
 					int8_t fineTune = data[1];
 					if ((midiNote || fineTune) && midiNote < 128) {
 						((Sample*)this)->midiNoteFromFile = (float)midiNote - (float)fineTune * 0.01;
-						D_PRINTLN("unshifted note x100:  %d", (int32_t)(((Sample*)this)->midiNoteFromFile * 100));
+						D_PRINTLN("unshifted note x100:  %ld", (int32_t)(((Sample*)this)->midiNoteFromFile * 100));
 					}
 
 					// for (int32_t l = 0; l < 2; l++) {
@@ -441,7 +441,7 @@ doSetupWaveTable:
 						break;
 					}
 
-					D_PRINTLN("play mode:  %d", swapEndianness2x16(loopData[0]));
+					D_PRINTLN("play mode:  %ld", swapEndianness2x16(loopData[0]));
 
 					sustainLoopBeginMarkerId = swapEndianness2x16(loopData[1]);
 					D_PRINTLN("begin marker id:  %d", sustainLoopBeginMarkerId);

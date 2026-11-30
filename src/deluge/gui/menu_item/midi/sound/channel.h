@@ -76,7 +76,7 @@ public:
 		}
 		else {
 			char name[12];
-			snprintf(name, sizeof(name), "%d", value);
+			snprintf(name, sizeof(name), "%d", static_cast<int>(value));
 			display->setScrollingText(name);
 		}
 	}
@@ -90,7 +90,7 @@ public:
 		}
 		else {
 			char name[12];
-			snprintf(name, sizeof(name), "%d", value);
+			snprintf(name, sizeof(name), "%d", static_cast<int>(value));
 			canvas.drawStringCentred(name, yPixel + OLED_MAIN_TOPMOST_PIXEL, textWidth, textHeight);
 		}
 	}

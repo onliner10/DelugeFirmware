@@ -583,8 +583,8 @@ recordOverNodeJustReached:
 				int32_t ticksToClear =
 				    (uint16_t)SAMPLES_TO_CLEAR_AFTER_RECORD / playbackHandler.getTimePerInternalTick();
 
-				int32_t posOverridingEnds;
-				int32_t valueOverridingEnds;
+				int32_t posOverridingEnds{};
+				int32_t valueOverridingEnds{};
 
 				// If next node too far away...
 				bool newNodeShouldBeInterpolated = true;
@@ -2554,7 +2554,7 @@ void AutoParam::deleteTime(int32_t startPos, int32_t lengthToDelete, ModelStackW
 		// We might want to put a new node right at the cut-point if not already one there
 
 		bool shouldAddNodeAtPos0 = false;
-		int32_t oldValue;
+		int32_t oldValue{};
 
 		// If we're chopping off the final node, we'll want to put one at pos 0 if none there
 		if (end >= nodes.getNumElements()) {

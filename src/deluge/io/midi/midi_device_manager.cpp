@@ -778,7 +778,7 @@ ConnectedUSBMIDIDevice::ConnectedUSBMIDIDevice() {
 	memset(receiveData, 0, sizeof(receiveData));
 	memset(dataSendingNow, 0, MIDI_SEND_BUFFER_LEN_INNER * 4);
 	numBytesSendingNow = 0;
-	memset(sendDataRingBuf, 0, MIDI_SEND_BUFFER_LEN_RING);
+	memset(sendDataRingBuf, 0, sizeof(sendDataRingBuf));
 	ringBufWriteIdx = 0;
 	ringBufReadIdx = 0;
 

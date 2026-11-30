@@ -142,7 +142,7 @@ char const* XMLDeserializer::readNextAttributeName() {
 		case '/':
 			tagDepthFile--;
 			skipUntilChar('>');
-			// No break
+			[[fallthrough]];
 
 		case '>':
 			xmlArea = BETWEEN_TAGS;
@@ -256,7 +256,7 @@ char const* XMLDeserializer::readNextTagOrAttributeName() {
 	case IN_ATTRIBUTE_VALUE: // Could have been left here during a char-at-a-time read
 		skipUntilChar(charAtEndOfValue);
 		xmlArea = IN_TAG_PAST_NAME;
-		// No break
+		[[fallthrough]];
 
 	case IN_TAG_PAST_NAME:
 		toReturn = readNextAttributeName();
@@ -264,12 +264,12 @@ char const* XMLDeserializer::readNextTagOrAttributeName() {
 		if (*toReturn || tagDepthFile != tagDepthStart) {
 			break;
 		}
-		// No break
+		[[fallthrough]];
 
 	case BETWEEN_TAGS:
 		skipUntilChar('<');
 		xmlArea = IN_TAG_NAME;
-		// No break
+		[[fallthrough]];
 
 	case IN_TAG_NAME:
 		toReturn = readTagName();
@@ -791,7 +791,7 @@ void XMLDeserializer::exitTag(char const* exitTagName, bool closeObject) {
 		case IN_ATTRIBUTE_VALUE: // Could get left in here after a char-at-a-time read
 			skipUntilChar(charAtEndOfValue);
 			xmlArea = IN_TAG_PAST_NAME;
-			// No break
+			[[fallthrough]];
 
 		case IN_TAG_PAST_NAME:
 			readNextAttributeName();
@@ -805,8 +805,8 @@ void XMLDeserializer::exitTag(char const* exitTagName, bool closeObject) {
 		case BETWEEN_TAGS:
 			skipUntilChar('<');
 			xmlArea = IN_TAG_NAME;
+			[[fallthrough]];
 			// Got to next tag start
-			// No break
 
 		case IN_TAG_NAME:
 			readTagName();

@@ -1615,7 +1615,7 @@ bool Session::armForSongSwap() {
 		int32_t pos = currentPosWithinQuantization % quantization;
 		int32_t ticksTilSwap = quantization - pos;
 		scheduleLaunchTiming(playbackHandler.getActualSwungTickCount() + ticksTilSwap, 1, quantization);
-		D_PRINTLN("ticksTilSwap:  %d", ticksTilSwap);
+		D_PRINTLN("ticksTilSwap:  %ld", ticksTilSwap);
 	}
 	else if (launchStatus == LaunchStatus::LAUNCH_ALONG_WITH_EXISTING_LAUNCHING) {
 		// Nothing to do!

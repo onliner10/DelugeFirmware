@@ -45,7 +45,7 @@ public:
 		return render(numSamples, config.waveType, phaseIncrement);
 	}
 	[[gnu::always_inline]] int32_t render(int32_t numSamples, LFOType waveType, uint32_t phaseIncrement) {
-		int32_t value;
+		int32_t value{};
 		switch (waveType) {
 		case LFOType::SAW:
 			value = static_cast<int32_t>(phase);

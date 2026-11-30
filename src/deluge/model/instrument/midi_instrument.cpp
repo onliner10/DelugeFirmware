@@ -919,7 +919,7 @@ void MIDIInstrument::noteOnPostArp(int32_t noteCodePostArp, ArpNote* arpNote, in
 	}
 
 	bool arpIsOn = arpSettings != nullptr && arpSettings->mode != ArpMode::OFF;
-	int32_t outputMemberChannel;
+	int32_t outputMemberChannel{};
 
 	// If no MPE, nice and simple.
 	if (!sendsToMPE()) {

@@ -65,7 +65,7 @@ bool WaveformBasicNavigator::zoom(int32_t offset, bool shouldAllowExtraScrollRig
 		}
 
 		bool isSquareNumber = false;
-		uint32_t nextSquareNumber;
+		uint32_t nextSquareNumber{};
 		for (int32_t i = 0; i < 31; i++) {
 			uint32_t squareNumber = (uint32_t)1 << i;
 			if (squareNumber == xZoom) {

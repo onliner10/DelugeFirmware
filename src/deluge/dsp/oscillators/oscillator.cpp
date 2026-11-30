@@ -54,8 +54,9 @@ Oscillator::renderOsc(OscType type, int32_t amplitude, int32_t* bufferStart, int
 
 	bool doPulseWave = false;
 
-	int32_t resetterDivideByPhaseIncrement;
-	const int16_t* table;
+	int32_t resetterDivideByPhaseIncrement{};
+	const int16_t* table{};
+	uint32_t phaseToAdd = 0; // Up here: `goto callRenderWave` (sine, triangle) reaches its use without its setup
 
 	// For cases other than sines and triangles, we use these standard table lookup size thingies. We need to work this
 	// out now so we can decide whether to switch the analog saw to the digital one
@@ -281,8 +282,6 @@ skipPastOscSyncStuff:
 	}
 
 	else [[likely]] {
-
-		uint32_t phaseToAdd;
 
 		if (type == OscType::SAW) {
 doSaw:

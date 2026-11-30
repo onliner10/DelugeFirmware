@@ -805,7 +805,7 @@ int32_t Song::incrementYNoteInKey(int32_t yNote, int32_t increment, bool inOctav
 
 // what if it's not in key?
 int32_t Song::incrementYNoteInKey(int32_t yNote, int32_t increment, bool inOctave, const MusicalKey& key) {
-	D_PRINTLN("Incrementing note %i by %i", yNote, increment);
+	D_PRINTLN("Incrementing note %li by %li", yNote, increment);
 	auto inc = std::clamp<int32_t>(increment, -1, 1);
 	auto num_scale_notes = key.modeNotes.count();
 	int32_t y_note_relative_to_root = yNote - key.rootNote;
@@ -4648,7 +4648,7 @@ Clip* Song::getLongestActiveClipWithMultipleOrFactorLength(int32_t targetLength,
                                                            Clip* excludeClip) {
 	Clip* foundClip = nullptr;
 	bool foundClipIsFitting = false;
-	int32_t foundClipLength;
+	int32_t foundClipLength{};
 
 	// For each Clip in session and arranger
 	for (Clip* clip : AllClips::everywhere(this)) {
@@ -5064,7 +5064,7 @@ Output* Song::navigateThroughPresetsForInstrument(Output* output, int32_t offset
 		int32_t oldChannel = oldNonAudioInstrument->getChannel();
 		int32_t newChannel = oldNonAudioInstrument->getChannel();
 
-		int32_t oldChannelSuffix, newChannelSuffix;
+		int32_t oldChannelSuffix{}, newChannelSuffix{};
 		if (outputType == OutputType::MIDI_OUT) {
 			oldChannelSuffix = ((MIDIInstrument*)oldNonAudioInstrument)->channelSuffix;
 			newChannelSuffix = ((MIDIInstrument*)oldNonAudioInstrument)->channelSuffix;

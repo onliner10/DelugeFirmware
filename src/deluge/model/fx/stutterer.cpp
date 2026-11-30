@@ -114,8 +114,8 @@ void Stutterer::processStutter(std::span<StereoSample> audio, ParamManager* para
 
 	if (status == Status::RECORDING) {
 		for (StereoSample sample : audio) {
-			int32_t strength1;
-			int32_t strength2;
+			int32_t strength1{};
+			int32_t strength2{};
 
 			if (buffer.isNative()) {
 				buffer.clearAndMoveOn();

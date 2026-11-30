@@ -87,7 +87,7 @@ extern void songLoaded(Song* song);
 FatFS::Filesystem fileSystem;
 
 Error StorageManager::checkSpaceOnCard() {
-	D_PRINTLN("free clusters:  %d", fileSystem.free_clst);
+	D_PRINTLN("free clusters:  %ld", fileSystem.free_clst);
 	return fileSystem.free_clst ? Error::NONE : Error::SD_CARD_FULL; // This doesn't seem to always be 100% accurate...
 }
 
@@ -410,7 +410,7 @@ Error StorageManager::loadInstrumentFromFile(Song* song, InstrumentClip* clip, O
 
 	if (!newInstrument) {
 		smDeserializer.closeWriter();
-		D_PRINTLN("Allocating instrument file failed -  %d", name->get());
+		D_PRINTLN("Allocating instrument file failed -  %s", name->get());
 		return Error::INSUFFICIENT_RAM;
 	}
 
@@ -511,8 +511,8 @@ Error StorageManager::loadMidiDeviceDefinitionFile(MIDIInstrument* midiInstrumen
 	midiInstrument->loadDeviceDefinitionFile = false;
 
 	AudioEngine::logAction("loadMidiDeviceDefinitionFile");
-	D_PRINTLN("opening midi device definition file -  %s %s  from FP  %lu", fileName->get(),
-	          (int32_t)filePointer->sclust);
+	D_PRINTLN("opening midi device definition file -  %s  from FP  %lu", fileName->get(),
+	          (uint32_t)filePointer->sclust);
 
 	Error error = openMidiDeviceDefinitionFile(filePointer);
 	if (error != Error::NONE) {
@@ -768,6 +768,9 @@ Drum* StorageManager::createNewDrum(DrumType drumType) {
 	}
 	else if (drumType == DrumType::GATE) {
 		memorySize = sizeof(GateDrum);
+	}
+	else {
+		return nullptr;
 	}
 
 	void* drumMemory = GeneralMemoryAllocator::get().allocMaxSpeed(memorySize);

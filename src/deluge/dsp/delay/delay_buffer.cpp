@@ -138,10 +138,10 @@ void DelayBuffer::setupForRender(int32_t rate) {
 	}
 
 	uint32_t actualSpinRate;
-	uint32_t spinRateForSpedUpWriting;
-	uint32_t divideByRate;
-	uint32_t rateMultiple;
-	uint32_t writeSizeAdjustment;
+	uint32_t spinRateForSpedUpWriting{};
+	uint32_t divideByRate{};
+	uint32_t rateMultiple{};
+	uint32_t writeSizeAdjustment{};
 
 	actualSpinRate = (uint64_t)((double)((uint64_t)rate << 24) / (double)native_rate_); // 1 is represented as 16777216
 	// A near-zero rate (e.g. slow synced tempo with strong negative modulation) would make actualSpinRate >> 8 zero,

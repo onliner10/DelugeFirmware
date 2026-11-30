@@ -1302,7 +1302,7 @@ Error NoteRow::editNoteRepeatAcrossAllScreens(int32_t editPos, int32_t squareWid
 			int32_t areaEndPosThisScreen = areaBeginPosThisScreen + squareWidthThisScreen;
 			if (areaEndPosThisScreen > effectiveLength) {
 				squareWidthThisScreen = effectiveLength - areaBeginPosThisScreen;
-				D_PRINTLN("square width cut short:  %d", newNumNotesThisScreen);
+				D_PRINTLN("square width cut short:  %ld", newNumNotesThisScreen);
 
 				// If that's ended up 0 or negative, there's nothing for us to do. Though there'd probably be no harm if
 				// this check wasn't here, and in a perfect world maybe we'd check this before deciding how many search
@@ -2423,7 +2423,7 @@ currentlyOff:
 				int32_t searchPos = effectiveCurrentPos;
 				int32_t nextNoteI;
 
-				bool allowingNoteTailsNow; // We'll only bother populating this if playingReversedNow
+				bool allowingNoteTailsNow{}; // We'll only bother populating this if playingReversedNow
 
 				// If playing reversed, a bunch of extra logic needs applying
 				if (playingReversedNow) {
@@ -2581,7 +2581,7 @@ void NoteRow::attemptLateStartOfNextNoteToPlay(ModelStackWithNoteRow* modelStack
 
 	int32_t timeAgo = AudioEngine::audioSampleTimer - noteOnTime;
 
-	D_PRINTLN("timeAgo:  %d", timeAgo);
+	D_PRINTLN("timeAgo:  %ld", timeAgo);
 
 	if (timeAgo < 0) { // Gregory J got this. And Vinz
 #if ALPHA_OR_BETA_VERSION
@@ -2996,8 +2996,8 @@ bool NoteRow::generateRepeats(ModelStackWithNoteRow* modelStack, uint32_t oldLoo
 		}
 	}
 
-	bool noteTailsAllowed;   // Will only get set if pingponging.
-	int32_t lengthAfterWrap; // Will only get set if pingponging and noteTailsAllowed.
+	bool noteTailsAllowed{};   // Will only get set if pingponging.
+	int32_t lengthAfterWrap{}; // Will only get set if pingponging and noteTailsAllowed.
 
 	if (pingponging) {
 

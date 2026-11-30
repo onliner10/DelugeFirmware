@@ -1187,7 +1187,7 @@ void SampleRecorder::endSyncedRecording(int32_t buttonLatencyForTempolessRecordi
 		    numSamplesExtraToCaptureAtEndSyncingWise - buttonLatencyForTempolessRecording;
 		int32_t numMoreSamplesToCapture = numMoreSamplesTilEndLoopPoint;
 
-		D_PRINTLN("buttonLatencyForTempolessRecording:  %d", buttonLatencyForTempolessRecording);
+		D_PRINTLN("buttonLatencyForTempolessRecording:  %ld", buttonLatencyForTempolessRecording);
 
 		if (recordingExtraMargins) {
 			numMoreSamplesToCapture += kAudioClipMarginSizePostEnd; // Means we also have an audioClip

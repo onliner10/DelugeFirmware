@@ -128,7 +128,7 @@ void GeneralMemoryAllocator::checkStack(char const* caller) {
 	if (distance < closestDistance) {
 		closestDistance = distance;
 
-		D_PRINTLN("%d bytes in stack %d free bytes in stack at %s", (uint32_t)&program_stack_end - (int32_t)&a,
+		D_PRINTLN("%ld bytes in stack %ld free bytes in stack at %s", (uint32_t)&program_stack_end - (int32_t)&a,
 		          distance, caller);
 	}
 #endif

@@ -163,7 +163,7 @@ public:
 		updateMonitoringClaim();
 		renderUIsForOled(); // oled shows the type on the clip screen (including while holding a clip in song view)
 		if (display->have7SEG()) {
-			const char* type;
+			const char* type{};
 			switch (mode) {
 			case AudioOutputMode::player:
 				type = "PLAY";

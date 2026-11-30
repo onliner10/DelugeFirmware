@@ -1107,7 +1107,7 @@ bool StemExport::setWavFileNameForStemExport(StemExportType stemExportType, Outp
 		return false;
 	}
 
-	const char* outputType;
+	const char* outputType{};
 	const char* exportType;
 
 	if (stemExportType == StemExportType::MIXDOWN) {
@@ -1150,7 +1150,7 @@ bool StemExport::setWavFileNameForStemExport(StemExportType stemExportType, Outp
 	}
 
 	// get song tempo
-	int32_t tempo = std::round(playbackHandler.calculateBPMForDisplay());
+	int tempo = std::round(playbackHandler.calculateBPMForDisplay());
 
 	// get song root note
 	char noteName[kNoteCodeStringBufferSize];
@@ -1170,12 +1170,12 @@ bool StemExport::setWavFileNameForStemExport(StemExportType stemExportType, Outp
 	// wavFileNameForStemExport = /OutputType_StemExportType_OutputName_DrumName_tempo_noteName-scaleName_###.WAV
 	else if (stemExportType == StemExportType::DRUM) {
 		length = snprintf(fileName, sizeof(fileName), "%s_%s_%s_%s_%dBPM_%s-%s_%03d.WAV", outputType, exportType,
-		                  outputName, drum->drumName.c_str(), tempo, noteName, scaleName, fileNumber);
+		                  outputName, drum->drumName.c_str(), tempo, noteName, scaleName, static_cast<int>(fileNumber));
 	}
 	// wavFileNameForStemExport = /OutputType_StemExportType_OutputName_tempo_noteName-scaleName_###.WAV
 	else {
 		length = snprintf(fileName, sizeof(fileName), "%s_%s_%s_%dBPM_%s-%s_%03d.WAV", outputType, exportType,
-		                  outputName, tempo, noteName, scaleName, fileNumber);
+		                  outputName, tempo, noteName, scaleName, static_cast<int>(fileNumber));
 	}
 
 	// snprintf returns the length it would have written, so this catches a name we had to truncate.
