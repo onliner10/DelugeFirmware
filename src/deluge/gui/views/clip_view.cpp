@@ -36,6 +36,9 @@
 #include "playback/mode/session.h"
 #include "playback/playback_handler.h"
 
+// Last: button reads go through gesture and route entries from here on
+#include "gui/combos/input_only.h"
+
 // Gestures handled in this view, for command search (gui/combos/gesture_list.h)
 namespace {
 PLACE_SDRAM_RODATA constexpr deluge::gui::combos::Gesture const* kGestures[] = {
@@ -65,14 +68,14 @@ void ClipView::focusRegained() {
 	uiNeedsRendering(this);
 }
 
-ActionResult ClipView::buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) {
-	using namespace deluge::hid::button;
+ActionResult ClipView::handleButton(deluge::gui::combos::ButtonInput const& in) {
+	using namespace deluge::gui::combos;
 
-	maybeStartShortcutOverview(b, on);
+	maybeStartShortcutOverview(in);
 
 	// Horizontal encoder button press-down - don't let it do its zoom level thing if zooming etc not currently
 	// accessible
-	if (b == X_ENC && on && !getCurrentClip()->currentlyScrollableAndZoomable()) {}
+	if (in.is(route::ZoomButtonWhenNotZoomable) && in.on() && !getCurrentClip()->currentlyScrollableAndZoomable()) {}
 
 #ifdef BUTTON_SEQUENCE_DIRECTION_X
 	else if (x == BUTTON_SEQUENCE_DIRECTION_X && y == BUTTON_SEQUENCE_DIRECTION_Y) {
@@ -86,7 +89,7 @@ ActionResult ClipView::buttonAction(deluge::hid::Button b, bool on, bool inCardR
 	}
 #endif
 	else {
-		return ClipNavigationTimelineView::buttonAction(b, on, inCardRoutine);
+		return ClipNavigationTimelineView::handleButton(in);
 	}
 
 	return ActionResult::DEALT_WITH;
@@ -171,8 +174,8 @@ ActionResult ClipView::horizontalEncoderAction(int32_t offset) {
 
 	stopShortcutOverview();
 	// Shift button pressed - edit length
-	if (isNoUIModeActive() && !Buttons::isButtonPressed(deluge::hid::button::Y_ENC)
-	    && Buttons::isShiftButtonPressed()) {
+	if (isNoUIModeActive() && !held(deluge::gui::combos::route::YPushed)
+	    && deluge::gui::combos::kTurnX.is(deluge::gui::combos::gesture::clip::ClipLength)) {
 
 		// If tempoless recording, don't allow
 		if (!getCurrentClip()->currentlyScrollableAndZoomable()) {
@@ -193,7 +196,6 @@ ActionResult ClipView::horizontalEncoderAction(int32_t offset) {
 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 		}
 
-		deluge::gui::combos::used(deluge::gui::combos::gesture::clip::ClipLength);
 		Action* action = nullptr;
 
 		uint32_t newLength = changeClipLength(offset, oldLength, action);
@@ -207,15 +209,14 @@ ActionResult ClipView::horizontalEncoderAction(int32_t offset) {
 	}
 
 	// Or, maybe shift everything horizontally
-	else if ((isNoUIModeActive() && Buttons::isButtonPressed(deluge::hid::button::Y_ENC))
+	else if ((isNoUIModeActive() && deluge::gui::combos::kTurnX.is(deluge::gui::combos::gesture::clip::ShiftContents))
 	         || (isUIModeActiveExclusively(UI_MODE_HOLDING_HORIZONTAL_ENCODER_BUTTON)
-	             && Buttons::isButtonPressed(deluge::hid::button::CLIP_VIEW))) {
+	             && held(deluge::gui::combos::route::ShiftContentsWithClip))) {
 		// Just be safe - maybe not necessary
 		if (sdRoutineLock) {
 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 		}
 
-		deluge::gui::combos::used(deluge::gui::combos::gesture::clip::ShiftContents);
 		int32_t squareSize = getPosFromSquare(1) - getPosFromSquare(0);
 		int32_t shiftAmount = offset * squareSize;
 		Clip* clip = getCurrentClip();
@@ -415,18 +416,16 @@ int32_t ClipView::getTickSquare() {
 	return newTickSquare;
 }
 
-void ClipView::maybeStartShortcutOverview(deluge::hid::Button b, bool on) {
+void ClipView::maybeStartShortcutOverview(deluge::gui::combos::ButtonInput const& in) {
+	using namespace deluge::gui::combos;
+	bool on = in.on();
 	// Instrument changes keep the Shift overview active and refresh it for the new instrument.
 	const bool changingInstrument =
-	    Buttons::isShiftButtonPressed()
-	    && (b == hid::button::SYNTH || b == hid::button::KIT || b == hid::button::MIDI || b == hid::button::CV);
+	    in.is(route::ShiftSynth) || in.is(route::ShiftKit) || in.is(route::ShiftMidi) || in.is(route::ShiftCv);
 	// Handle both Shift edges because releasing physical Shift can leave sticky Shift active.
-	if ((b == hid::button::SHIFT || changingInstrument)
+	if ((in.is(gesture::clip::ShortcutOverview) || changingInstrument)
 	    && runtimeFeatureSettings.get(RuntimeFeatureSettingType::ShortcutOverlay)
 	           == static_cast<uint32_t>(RuntimeFeatureStateShortcutOverlay::MenuAndClip)) {
-		if (on) {
-			deluge::gui::combos::used(deluge::gui::combos::gesture::clip::ShortcutOverview);
-		}
 		exitedShortcutOverview = false;
 		uiNeedsRendering(this);
 	}
@@ -458,7 +457,7 @@ bool ClipView::shouldRenderShortcutsOverview() const {
 	return getCurrentUI() == this
 	       && runtimeFeatureSettings.get(RuntimeFeatureSettingType::ShortcutOverlay)
 	              == static_cast<uint32_t>(RuntimeFeatureStateShortcutOverlay::MenuAndClip)
-	       && Buttons::isShiftButtonPressed() && !exitedShortcutOverview;
+	       && held(deluge::gui::combos::route::Shift) && !exitedShortcutOverview;
 }
 
 bool ClipView::maybeRenderShortcutsOverview(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth],

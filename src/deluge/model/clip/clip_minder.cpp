@@ -20,11 +20,14 @@
 #include "gui/views/arranger_view.h"
 #include "gui/views/session_view.h"
 
-ActionResult ClipMinder::buttonAction(deluge::hid::Button b, bool on) {
+// Last: button reads go through gesture and route entries from here on
+#include "gui/combos/input_only.h"
+
+ActionResult ClipMinder::handleButton(deluge::gui::combos::ButtonInput const& in) {
 	return ActionResult::NOT_DEALT_WITH;
 }
 
-/// Called by button action of active clip view when b == SESSION_VIEW
+/// Called by button action of active clip view when SESSION_VIEW is pressed
 void ClipMinder::transitionToArrangerOrSession() {
 	// should we transition to Arranger View?
 	if (currentSong->lastClipInstanceEnteredStartPos != -1 || getCurrentClip()->isArrangementOnlyClip()) {

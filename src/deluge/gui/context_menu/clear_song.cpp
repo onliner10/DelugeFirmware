@@ -20,6 +20,7 @@
 #include "gui/views/view.h"
 #include "hid/display/display.h"
 #include "hid/led/indicator_leds.h"
+#include "io/midi/host_sync.h"
 #include "memory/general_memory_allocator.h"
 #include "model/action/action_logger.h"
 #include "model/song/song.h"
@@ -107,6 +108,7 @@ bool ClearSong::acceptCurrentOption() {
 	preLoadedSong->ensureAtLeastOneSessionClip(); // Will load a synth preset from SD card
 
 	playbackHandler.doSongSwap(playbackHandler.isEitherClockActive());
+	HostSync::songChanged(HostSync::Reason::NEW); // Not the LOAD doSongSwap() just reported
 	if (toDelete) {
 		void* toDealloc = dynamic_cast<void*>(toDelete);
 		toDelete->~Song();

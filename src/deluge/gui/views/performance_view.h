@@ -83,7 +83,7 @@ public:
 	void setLedStates();
 
 	// button action
-	ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) override;
+	ActionResult handleButton(deluge::gui::combos::ButtonInput const& in) override;
 
 	// pad action
 	ActionResult padAction(int32_t x, int32_t y, int32_t velocity) override;

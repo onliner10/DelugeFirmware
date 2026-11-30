@@ -48,7 +48,7 @@ public:
 	ActionResult handleEditPadAction(int32_t x, int32_t y, int32_t velocity);
 	ActionResult handleStatusPadAction(int32_t y, int32_t velocity, UI* ui);
 	ActionResult handleAuditionPadAction(int32_t y, int32_t velocity, UI* ui);
-	ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) override;
+	ActionResult handleButton(deluge::gui::combos::ButtonInput const& in) override;
 	ActionResult verticalEncoderAction(int32_t offset, bool inCardRoutine) override;
 	void selectEncoderAction(int8_t offset) override;
 	void modEncoderAction(int32_t whichModEncoder, int32_t offset) override;
@@ -237,7 +237,7 @@ private:
 	void renderParts(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth]);
 	char const* selectedPartName();
 	bool remapParts(TimePiece const* pieces, int32_t numPieces, bool apply, Action* action);
-	bool versionSongButton();
+	bool versionSongButton(deluge::gui::combos::ButtonInput const& in);
 	void stepPart(int32_t offset);
 	void switchVersion();
 	void deleteOtherVersion();

@@ -104,6 +104,9 @@ extern "C" {
 #include "gui/combos/gesture_list.h"
 #include "gui/combos/tables.h"
 
+// Last: button reads go through gesture and route entries from here on
+#include "gui/combos/input_only.h"
+
 // Gestures handled in this view, for command search (gui/combos/gesture_list.h)
 namespace {
 PLACE_SDRAM_RODATA constexpr deluge::gui::combos::Gesture const* kGestures[] = {
@@ -1238,12 +1241,13 @@ void AutomationView::displayAutomation(bool padSelected, bool updateDisplay) {
 
 // button action
 
-ActionResult AutomationView::buttonAction(hid::Button b, bool on, bool inCardRoutine) {
+ActionResult AutomationView::handleButton(deluge::gui::combos::ButtonInput const& in) {
+	using namespace deluge::gui::combos;
+	bool on = in.on();
+	bool inCardRoutine = in.inCardRoutine();
 	if (inCardRoutine) {
 		return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 	}
-
-	using namespace hid::button;
 
 	// Sean todo: need to refactor this to handle different automation view types more cleanly and safely
 
@@ -1254,11 +1258,12 @@ ActionResult AutomationView::buttonAction(hid::Button b, bool on, bool inCardRou
 	// these button actions are not used in the arranger or audio clip automation view
 	// (in arranger view the current clip is just whichever clip was last entered, so don't act on it)
 	if (onArrangerView || isAudioClip) {
-		if (b == SCALE_MODE || b == KIT || b == SYNTH || b == MIDI || b == CV) {
+		if (in.is(route::NoClipHereScale) || in.is(route::NoClipHereKit) || in.is(route::NoClipHereSynth)
+		    || in.is(route::NoClipHereMidi) || in.is(route::NoClipHereCv)) {
 			return ActionResult::DEALT_WITH;
 		}
 		// audio clips have no keyboard view (keyboard in arranger goes to performance view)
-		if (b == KEYBOARD && !onArrangerView) {
+		if (in.is(route::NoClipHereKeyboard) && !onArrangerView) {
 			return ActionResult::DEALT_WITH;
 		}
 	}
@@ -1266,31 +1271,31 @@ ActionResult AutomationView::buttonAction(hid::Button b, bool on, bool inCardRou
 	OutputType outputType = (!onArrangerView && clip) ? clip->output->type : OutputType::NONE;
 
 	// Scale mode button
-	if (b == SCALE_MODE) {
+	if (in.is(gesture::instrumentClip::ScaleMode)) {
 		return instrumentClipView.handleScaleButtonAction(on, inCardRoutine);
 	}
 
 	// Song view button
-	else if (b == SESSION_VIEW) {
+	else if (in.is(gesture::automation::SongView)) {
 		handleSessionButtonAction(clip, on);
 	}
 
 	// Keyboard button
-	else if (b == KEYBOARD) {
+	else if (in.is(gesture::automation::KeyboardView)) {
 		handleKeyboardButtonAction(on);
 	}
 
 	// Clip button - exit mode
 	// if you're holding shift or holding an audition pad while pressed clip, don't exit out of
 	// automation view reset parameter selection and short blinking instead
-	else if (b == CLIP_VIEW) {
-		handleClipButtonAction(on, isAudioClip);
+	else if (in.is(gesture::automation::ClipView)) {
+		handleClipButtonAction(in, isAudioClip);
 	}
 
 	// Auto scrolling
 	// Or Cross Screen Note Editing in Note Editor
 	// Does not currently work for Automation
-	else if (b == CROSS_SCREEN_EDIT) {
+	else if (in.is(gesture::instrumentClip::CrossScreen)) {
 		// Shift + cross screen: loop view, same as in the instrument clip view
 		if (!onArrangerView && Buttons::crossScreenPressedWithShift && getCurrentClip()->type == ClipType::INSTRUMENT) {
 			if (!on && currentUIMode == UI_MODE_NONE && Buttons::considerCrossScreenReleaseForCrossScreenMode) {
@@ -1312,30 +1317,30 @@ ActionResult AutomationView::buttonAction(hid::Button b, bool on, bool inCardRou
 	}
 
 	// when switching clip type, reset parameter selection and shortcut blinking
-	else if (b == KIT) {
+	else if (in.is(gesture::instrumentClip::ToKit)) {
 		handleKitButtonAction(outputType, on);
 	}
 
 	// when switching clip type, reset parameter selection and shortcut blinking
-	else if (b == SYNTH && currentUIMode != UI_MODE_HOLDING_SAVE_BUTTON
+	else if (in.is(gesture::instrumentClip::ToSynth) && currentUIMode != UI_MODE_HOLDING_SAVE_BUTTON
 	         && currentUIMode != UI_MODE_HOLDING_LOAD_BUTTON) {
 		handleSynthButtonAction(outputType, on);
 	}
 
 	// when switching clip type, reset parameter selection and shortcut blinking
-	else if (b == MIDI) {
+	else if (in.is(gesture::instrumentClip::ToMidi)) {
 		handleMidiButtonAction(outputType, on);
 	}
 
 	// when switching clip type, reset parameter selection and shortcut blinking
-	else if (b == CV) {
+	else if (in.is(gesture::instrumentClip::ToCv)) {
 		handleCVButtonAction(outputType, on);
 	}
 
 	// Horizontal encoder button
 	// Not relevant for arranger view
-	else if (b == X_ENC) {
-		if (handleHorizontalEncoderButtonAction(on, isAudioClip)) {
+	else if (in.is(gesture::timeline::ShowZoom)) {
+		if (handleHorizontalEncoderButtonAction(in, isAudioClip)) {
 			goto passToOthers;
 		}
 	}
@@ -1343,7 +1348,8 @@ ActionResult AutomationView::buttonAction(hid::Button b, bool on, bool inCardRou
 	// if holding horizontal encoder button down and pressing back clear automation
 	// if you're on automation overview, clear all automation
 	// if you're in the automation editor, clear the automation for the parameter in focus
-	else if (b == BACK && currentUIMode == UI_MODE_HOLDING_HORIZONTAL_ENCODER_BUTTON) {
+	else if (in.is(gesture::automation::ClearAutomation)
+	         && currentUIMode == UI_MODE_HOLDING_HORIZONTAL_ENCODER_BUTTON) {
 		if (handleBackAndHorizontalEncoderButtonComboAction(clip, on)) {
 			goto passToOthers;
 		}
@@ -1351,27 +1357,27 @@ ActionResult AutomationView::buttonAction(hid::Button b, bool on, bool inCardRou
 
 	// Vertical encoder button
 	// Not relevant for audio clip
-	else if (b == Y_ENC && !isAudioClip) {
+	else if (in.is(route::AutomationYButton) && !isAudioClip) {
 		handleVerticalEncoderButtonAction(on);
 	}
 
 	// Select encoder
 	// if you're not pressing shift and press down on the select encoder, enter sound menu
-	else if (!Buttons::isShiftButtonPressed() && b == SELECT_ENC) {
+	else if (!held(route::Shift) && in.is(gesture::automation::SoundMenu)) {
 		handleSelectEncoderButtonAction(on);
 	}
 
 	else {
 passToOthers:
 		// if you're entering settings menu
-		if (on && (b == SELECT_ENC) && Buttons::isShiftButtonPressed()) {
+		if (on && in.is(route::ShiftSelect)) {
 			if (padSelectionOn) {
 				initPadSelection();
 			}
 		}
 
 		// if you just toggle playback off, re-render 7SEG display
-		if (!on && (b == PLAY) && display->have7SEG() && inAutomationEditor() && !padSelectionOn
+		if (!on && in.is(route::AutomationPlayRelease) && display->have7SEG() && inAutomationEditor() && !padSelectionOn
 		    && !playbackHandler.isEitherClockActive()) {
 			renderDisplay();
 		}
@@ -1380,21 +1386,21 @@ passToOthers:
 
 		ActionResult result;
 		if (onArrangerView) {
-			result = TimelineView::buttonAction(b, on, inCardRoutine);
+			result = TimelineView::handleButton(in);
 		}
 		else if (isAudioClip) {
-			result = ClipMinder::buttonAction(b, on);
+			result = ClipMinder::handleButton(in);
 		}
 		else {
-			result = InstrumentClipMinder::buttonAction(b, on, inCardRoutine);
+			result = InstrumentClipMinder::handleButton(in);
 		}
 		// ClipView dereferences the current clip, which may be null in arranger automation
 		if (result == ActionResult::NOT_DEALT_WITH && (!onArrangerView || clip)) {
-			result = ClipView::buttonAction(b, on, inCardRoutine);
+			result = ClipView::handleButton(in);
 		}
 
 		// do this here because affect entire state may have just changed
-		if (on && b == AFFECT_ENTIRE) {
+		if (on && in.is(gesture::automation::FoldVelocity)) {
 			// in the velocity editor, affect entire folds / unfolds it to show all note rows at once.
 			// Held presses refer to one representation of the grid, so end them.
 			if (inNoteEditor()) {
@@ -1416,17 +1422,18 @@ passToOthers:
 		return result;
 	}
 
-	if (on && (b != KEYBOARD && b != CLIP_VIEW && b != SESSION_VIEW)) {
+	if (on && !in.is(gesture::automation::KeyboardView) && !in.is(gesture::automation::ClipView)
+	    && !in.is(gesture::automation::SongView)) {
 		uiNeedsRendering(&automationView);
 	}
 
 	return ActionResult::DEALT_WITH;
 }
 
-// called by button action if b == SESSION_VIEW
+// called by button action for SESSION_VIEW
 void AutomationView::handleSessionButtonAction(Clip* clip, bool on) {
 	// if shift is pressed, go back to automation overview
-	if (on && Buttons::isShiftButtonPressed()) {
+	if (on && held(deluge::gui::combos::route::Shift)) {
 		// Note edits store the selected note row, not the physical pad row used by overview releases.
 		// End them while leaving the editor, before discarding that context.
 		if (inNoteEditor()) {
@@ -1438,7 +1445,6 @@ void AutomationView::handleSessionButtonAction(Clip* clip, bool on) {
 	}
 	// go back to song / arranger view
 	else if (on && (currentUIMode == UI_MODE_NONE || (currentUIMode == UI_MODE_NOTES_PRESSED && padSelectionOn))) {
-		deluge::gui::combos::used(deluge::gui::combos::gesture::automation::SongView);
 		if (padSelectionOn) {
 			// Song / Arranger View cannot release the automation editor's held pads.
 			endAutomationEditPadPresses();
@@ -1456,10 +1462,9 @@ void AutomationView::handleSessionButtonAction(Clip* clip, bool on) {
 	}
 }
 
-// called by button action if b == KEYBOARD
+// called by button action for KEYBOARD
 void AutomationView::handleKeyboardButtonAction(bool on) {
 	if (on && (currentUIMode == UI_MODE_NONE || (currentUIMode == UI_MODE_NOTES_PRESSED && padSelectionOn))) {
-		deluge::gui::combos::used(deluge::gui::combos::gesture::automation::KeyboardView);
 		if (padSelectionOn) {
 			// Keyboard / Performance View cannot release the automation editor's held pads.
 			endAutomationEditPadPresses();
@@ -1478,10 +1483,11 @@ void AutomationView::handleKeyboardButtonAction(bool on) {
 	}
 }
 
-// called by button action if b == CLIP_VIEW
-void AutomationView::handleClipButtonAction(bool on, bool isAudioClip) {
+// called by button action for CLIP_VIEW
+void AutomationView::handleClipButtonAction(deluge::gui::combos::ButtonInput const& in, bool isAudioClip) {
+	bool on = in.on();
 	// if audition pad or shift is pressed, go back to automation overview
-	if (on && (currentUIMode == UI_MODE_AUDITIONING || Buttons::isShiftButtonPressed())) {
+	if (on && (currentUIMode == UI_MODE_AUDITIONING || in.is(deluge::gui::combos::gesture::automation::Overview))) {
 		// Note edits store the selected note row, not the physical pad row used by overview releases.
 		// End them while leaving the editor, before discarding that context.
 		deluge::gui::combos::used(deluge::gui::combos::gesture::automation::Overview);
@@ -1494,7 +1500,6 @@ void AutomationView::handleClipButtonAction(bool on, bool isAudioClip) {
 	}
 	// go back to arranger view or clip view
 	else if (on && (currentUIMode == UI_MODE_NONE || (currentUIMode == UI_MODE_NOTES_PRESSED && padSelectionOn))) {
-		deluge::gui::combos::used(deluge::gui::combos::gesture::automation::ClipView);
 		if (padSelectionOn) {
 			endAutomationEditPadPresses();
 			initPadSelection();
@@ -1515,7 +1520,7 @@ void AutomationView::handleClipButtonAction(bool on, bool isAudioClip) {
 	}
 }
 
-// call by button action if b == CROSS_SCREEN_EDIT
+// call by button action for CROSS_SCREEN_EDIT
 void AutomationView::handleCrossScreenButtonAction(bool on) {
 	if (!on && currentUIMode == UI_MODE_NONE) {
 		// if another button wasn't pressed while cross screen was held
@@ -1564,7 +1569,7 @@ void AutomationView::handleCrossScreenButtonAction(bool on) {
 	}
 }
 
-// called by button action if b == KIT
+// called by button action for KIT
 void AutomationView::handleKitButtonAction(OutputType outputType, bool on) {
 	if (on && (currentUIMode == UI_MODE_NONE || (currentUIMode == UI_MODE_NOTES_PRESSED && padSelectionOn))) {
 		// if you're going to create a new instrument or change output type,
@@ -1576,7 +1581,7 @@ void AutomationView::handleKitButtonAction(OutputType outputType, bool on) {
 	}
 }
 
-// called by button action if b == SYNTH
+// called by button action for SYNTH
 void AutomationView::handleSynthButtonAction(OutputType outputType, bool on) {
 	if (on && (currentUIMode == UI_MODE_NONE || (currentUIMode == UI_MODE_NOTES_PRESSED && padSelectionOn))) {
 		// if you're going to create a new instrument or change output type,
@@ -1588,7 +1593,7 @@ void AutomationView::handleSynthButtonAction(OutputType outputType, bool on) {
 	}
 }
 
-// called by button action if b == MIDI
+// called by button action for MIDI
 void AutomationView::handleMidiButtonAction(OutputType outputType, bool on) {
 	if (on && (currentUIMode == UI_MODE_NONE || (currentUIMode == UI_MODE_NOTES_PRESSED && padSelectionOn))) {
 		// if you're going to change output type,
@@ -1600,7 +1605,7 @@ void AutomationView::handleMidiButtonAction(OutputType outputType, bool on) {
 	}
 }
 
-// called by button action if b == CV
+// called by button action for CV
 void AutomationView::handleCVButtonAction(OutputType outputType, bool on) {
 	if (on && (currentUIMode == UI_MODE_NONE || (currentUIMode == UI_MODE_NOTES_PRESSED && padSelectionOn))) {
 		// if you're going to change output type,
@@ -1611,8 +1616,10 @@ void AutomationView::handleCVButtonAction(OutputType outputType, bool on) {
 		instrumentClipView.changeOutputType(OutputType::CV);
 	}
 }
-// called by button action if b == X_ENC
-bool AutomationView::handleHorizontalEncoderButtonAction(bool on, bool isAudioClip) {
+// called by button action for X_ENC
+bool AutomationView::handleHorizontalEncoderButtonAction(deluge::gui::combos::ButtonInput const& in, bool isAudioClip) {
+	using namespace deluge::gui::combos;
+	bool on = in.on();
 	// Always let TimelineView clear the held-encoder mode, regardless of shortcut modifiers.
 	if (!on) {
 		if (isUIModeActive(UI_MODE_AUDITIONING)) {
@@ -1622,7 +1629,7 @@ bool AutomationView::handleHorizontalEncoderButtonAction(bool on, bool isAudioCl
 	}
 
 	// copy / paste automation (same shortcut used for notes)
-	if (Buttons::isButtonPressed(deluge::hid::button::LEARN)) {
+	if (in.is(gesture::automation::CopyAutomation)) {
 		if (inAutomationEditor()) {
 			Clip* clip = getCurrentClip();
 			OutputType outputType = (!onArrangerView && clip) ? clip->output->type : OutputType::NONE;
@@ -1646,14 +1653,12 @@ bool AutomationView::handleHorizontalEncoderButtonAction(bool on, bool isAudioCl
 			int32_t xScroll = currentSong->xScroll[navSysId];
 			int32_t xZoom = currentSong->xZoom[navSysId];
 
-			if (Buttons::isShiftButtonPressed()) {
-				deluge::gui::combos::used(deluge::gui::combos::gesture::automation::PasteAutomation);
+			if (in.is(gesture::automation::PasteAutomation)) {
 				// paste within Automation Editor
 				automationEditorLayoutModControllable.pasteAutomation(modelStackWithParam, clip, effectiveLength,
 				                                                      xScroll, xZoom);
 			}
 			else {
-				deluge::gui::combos::used(deluge::gui::combos::gesture::automation::CopyAutomation);
 				// copy within Automation Editor
 				automationEditorLayoutModControllable.copyAutomation(modelStackWithParam, clip, xScroll, xZoom);
 			}
@@ -1665,20 +1670,19 @@ bool AutomationView::handleHorizontalEncoderButtonAction(bool on, bool isAudioCl
 	}
 	else if (isAudioClip) {
 		// removing time stretching by re-calculating clip length based on length of audio sample
-		if (on && Buttons::isButtonPressed(deluge::hid::button::Y_ENC) && currentUIMode == UI_MODE_NONE) {
+		if (on && in.is(gesture::audioClip::LengthToSample) && currentUIMode == UI_MODE_NONE) {
 			audioClipView.setClipLengthEqualToSampleLength();
 			return false;
 		}
 		// if shift is pressed then we're resizing the clip without time stretching
-		else if (Buttons::isShiftButtonPressed()) {
+		else if (held(route::Shift)) {
 			return false;
 		}
 		return true;
 	}
 	// If user wants to "multiply" Clip contents
-	else if (on && Buttons::isShiftButtonPressed() && !isUIModeActiveExclusively(UI_MODE_NOTES_PRESSED)
+	else if (on && in.is(gesture::automation::DoubleClip) && !isUIModeActiveExclusively(UI_MODE_NOTES_PRESSED)
 	         && !onAutomationOverview()) {
-		deluge::gui::combos::used(deluge::gui::combos::gesture::automation::DoubleClip);
 		if (isNoUIModeActive()) {
 			// Zoom to max if we weren't already there...
 			if (!zoomToMax()) {
@@ -1701,7 +1705,7 @@ bool AutomationView::handleHorizontalEncoderButtonAction(bool on, bool isAudioCl
 	return false;
 }
 
-// called by button action if b == back and UI_MODE_HOLDING_HORIZONTAL_ENCODER_BUTTON
+// called by button action for back with UI_MODE_HOLDING_HORIZONTAL_ENCODER_BUTTON
 bool AutomationView::handleBackAndHorizontalEncoderButtonComboAction(Clip* clip, bool on) {
 	// only allow clearing of a clip if you're on the automation overview
 	if (on && onAutomationOverview()) {
@@ -1785,7 +1789,7 @@ bool AutomationView::handleBackAndHorizontalEncoderButtonComboAction(Clip* clip,
 	return false;
 }
 
-// handle by button action if b == Y_ENC
+// handle by button action for Y_ENC
 void AutomationView::handleVerticalEncoderButtonAction(bool on) {
 	if (on) {
 		if (inNoteEditor()) {
@@ -1809,10 +1813,9 @@ void AutomationView::handleVerticalEncoderButtonAction(bool on) {
 	}
 }
 
-// called by button action if b == SELECT_ENC and shift button is not pressed
+// called by button action for SELECT_ENC when shift button is not pressed
 void AutomationView::handleSelectEncoderButtonAction(bool on) {
 	if (on && (currentUIMode == UI_MODE_NONE || (currentUIMode == UI_MODE_NOTES_PRESSED && padSelectionOn))) {
-		deluge::gui::combos::used(deluge::gui::combos::gesture::automation::SoundMenu);
 		initParameterSelection();
 		uiNeedsRendering(&automationView);
 
@@ -1860,7 +1863,7 @@ ActionResult AutomationView::padAction(int32_t x, int32_t y, int32_t velocity) {
 	// if we're in a midi clip, with a midi cc selected and we press the name shortcut
 	// while holding shift, then enter the rename midi cc UI
 	if (outputType == OutputType::MIDI_OUT) {
-		if (velocity && Buttons::isShiftButtonPressed() && x == 11 && y == 5) {
+		if (velocity && held(deluge::gui::combos::route::RenameMidiCc) && x == 11 && y == 5) {
 			if (!onAutomationOverview()) {
 				// Keep releases in Automation View until all held edits and other UI modes have ended.
 				if (isNoUIModeActive()) {
@@ -2036,7 +2039,7 @@ bool AutomationView::shortcutPadAction(ModelStackWithAutoParam* modelStackWithPa
                                        int32_t velocity, int32_t xScroll, int32_t xZoom, SquareInfo& squareInfo) {
 	if (velocity) {
 		bool shortcutPress = false;
-		if (Buttons::isShiftButtonPressed()
+		if (deluge::gui::combos::kPad.is(deluge::gui::combos::gesture::automation::PickParam)
 		    || (isUIModeActive(UI_MODE_AUDITIONING) && !FlashStorage::automationDisableAuditionPadShortcuts)) {
 
 			if (!inNoteEditor()) {
@@ -2268,10 +2271,8 @@ ActionResult AutomationView::handleAuditionPadAction(InstrumentClip* instrumentC
 
 		// Actual basic audition pad press:
 		else if (!velocity || isUIModeWithinRange(auditionPadActionUIModes)) {
-			bool auditioningSilently = Buttons::isShiftButtonPressed();
-			if (velocity && auditioningSilently) {
-				deluge::gui::combos::used(deluge::gui::combos::gesture::automation::SilentAudition);
-			}
+			bool auditioningSilently =
+			    deluge::gui::combos::kPad.is(deluge::gui::combos::gesture::automation::SilentAudition);
 			if (inNoteEditor() && isUIModeActive(UI_MODE_NOTES_PRESSED)) {
 				// Don't change row selection while holding a note, but always release held audition pads.
 				if (velocity && instrumentClipView.lastAuditionedYDisplay != y) {
@@ -2445,9 +2446,10 @@ ActionResult AutomationView::horizontalEncoderAction(int32_t offset) {
 	}
 
 	if (!onAutomationOverview()
-	    && ((isNoUIModeActive() && Buttons::isButtonPressed(hid::button::Y_ENC))
+	    && ((isNoUIModeActive()
+	         && deluge::gui::combos::kTurnX.is(deluge::gui::combos::gesture::automation::ShiftAutomation))
 	        || (isUIModeActiveExclusively(UI_MODE_HOLDING_HORIZONTAL_ENCODER_BUTTON)
-	            && Buttons::isButtonPressed(hid::button::CLIP_VIEW))
+	            && held(deluge::gui::combos::route::ShiftContentsWithClip))
 	        || (isUIModeActiveExclusively(UI_MODE_AUDITIONING | UI_MODE_HOLDING_HORIZONTAL_ENCODER_BUTTON)))) {
 
 		if (inAutomationEditor()) {
@@ -2519,7 +2521,7 @@ ActionResult AutomationView::horizontalEncoderAction(int32_t offset) {
 
 	// Shift and x pressed - edit length of audio clip without timestretching
 	else if (!onArrangerView && getCurrentClip()->type == ClipType::AUDIO && isNoUIModeActive()
-	         && Buttons::isButtonPressed(deluge::hid::button::X_ENC) && Buttons::isShiftButtonPressed()) {
+	         && deluge::gui::combos::kTurnX.is(deluge::gui::combos::gesture::audioClip::LengthNoStretch)) {
 		ActionResult result = audioClipView.editClipLengthWithoutTimestretching(offset);
 		return result;
 	}
@@ -2552,7 +2554,7 @@ ActionResult AutomationView::verticalEncoderAction(int32_t offset, bool inCardRo
 	}
 
 	if (onArrangerView) {
-		if (Buttons::isButtonPressed(deluge::hid::button::Y_ENC)) {
+		if (deluge::gui::combos::kTurnY.is(deluge::gui::combos::gesture::arranger::TransposeSong)) {
 			currentSong->commandTranspose(offset);
 		}
 		return ActionResult::DEALT_WITH;
@@ -2569,7 +2571,7 @@ ActionResult AutomationView::verticalEncoderAction(int32_t offset, bool inCardRo
 	ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
 
 	// If encoder button pressed
-	if (Buttons::isButtonPressed(hid::button::Y_ENC)) {
+	if (deluge::gui::combos::kTurnY.is(deluge::gui::combos::gesture::automation::TransposeOctave)) { // ^v pushed
 		if (inNoteEditor() && currentUIMode != UI_MODE_NONE) {
 			// only allow editing note repeats when selecting a note
 			if (isUIModeActiveExclusively(UI_MODE_NOTES_PRESSED)) {
@@ -2582,7 +2584,6 @@ ActionResult AutomationView::verticalEncoderAction(int32_t offset, bool inCardRo
 		}
 		// If user not wanting to move a noteCode, they want to transpose the key
 		else if (!currentUIMode && outputType != OutputType::KIT) {
-			deluge::gui::combos::used(deluge::gui::combos::gesture::automation::TransposeOctave);
 			ActionResult result = instrumentClipView.commandTransposeKey(offset, inCardRoutine);
 			// if we're in note editor transposing will the change note selected
 			// so we want to re-render the display to show the updated note
@@ -2593,8 +2594,7 @@ ActionResult AutomationView::verticalEncoderAction(int32_t offset, bool inCardRo
 	}
 
 	// Or, if shift key is pressed
-	else if (Buttons::isShiftButtonPressed()) {
-		deluge::gui::combos::used(deluge::gui::combos::gesture::automation::ClipColour);
+	else if (deluge::gui::combos::kTurnY.is(deluge::gui::combos::gesture::automation::ClipColour)) {
 		instrumentClipView.commandShiftColour(offset);
 	}
 
@@ -2734,11 +2734,11 @@ void AutomationView::modEncoderButtonAction(uint8_t whichModEncoder, bool on) {
 
 	// if we're not trying to copy / paste (holding learn) and not trying to delete (holding shift), return
 	// if we're releasing mod encoder button action, return (we don't do anything on release)
-	bool is_learn_pressed = Buttons::isButtonPressed(hid::button::LEARN);
-	bool is_shift_pressed = Buttons::isShiftButtonPressed();
-	bool is_copy_action = is_learn_pressed && !is_shift_pressed;
-	bool is_paste_action = is_learn_pressed && is_shift_pressed;
-	bool is_delete_action = !is_learn_pressed & is_shift_pressed;
+	using namespace deluge::gui::combos;
+	ButtonInput knob{whichModEncoder ? hid::button::MOD_ENCODER_1 : hid::button::MOD_ENCODER_0, on, false};
+	bool is_paste_action = knob.is(gesture::automation::PasteKnobAutomation);
+	bool is_copy_action = knob.is(gesture::automation::CopyKnobAutomation) && !is_paste_action;
+	bool is_delete_action = knob.is(gesture::automation::DeleteKnobAutomation) && !held(route::Learn);
 	if (!on || (!is_copy_action && !is_paste_action && !is_delete_action)) {
 		return;
 	}
@@ -2789,7 +2789,7 @@ void AutomationView::modEncoderButtonAction(uint8_t whichModEncoder, bool on) {
 	// if they want to delete automation
 	else if (is_delete_action) {
 		deluge::gui::combos::used(deluge::gui::combos::gesture::automation::DeleteKnobAutomation);
-		Action* action = actionLogger.getNewAction(ActionType::AUTOMATION_DELETE);
+		::Action* action = actionLogger.getNewAction(ActionType::AUTOMATION_DELETE);
 		modelStackWithParam->autoParam->deleteAutomation(action, modelStackWithParam);
 
 		display->displayPopup(l10n::get(l10n::String::STRING_FOR_AUTOMATION_DELETED));
@@ -2812,7 +2812,7 @@ void AutomationView::selectEncoderAction(int8_t offset) {
 	}
 
 	// 5x acceleration of select encoder when holding the shift button
-	if (Buttons::isButtonPressed(deluge::hid::button::SHIFT)) {
+	if (held(deluge::gui::combos::route::FastParamSelectShift)) { // Shift itself: sticky shift doesn't count
 		deluge::gui::combos::used(deluge::gui::combos::gesture::automation::FastParamSelect);
 		offset = offset * 5;
 	}

@@ -48,8 +48,8 @@ public:
 	bool opened() override;
 	void focusRegained() override;
 
-	ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) override;
-	ActionResult clipCreationButtonPressed(hid::Button i, bool on, bool routine);
+	ActionResult handleButton(deluge::gui::combos::ButtonInput const& in) override;
+	ActionResult clipCreationButtonPressed(deluge::gui::combos::ButtonInput const& in);
 	ActionResult padAction(int32_t x, int32_t y, int32_t velocity) override;
 	ActionResult horizontalEncoderAction(int32_t offset) override;
 	ActionResult verticalEncoderAction(int32_t offset, bool inCardRoutine) override;

@@ -47,6 +47,25 @@
 #include "util/d_string.h"
 #include "util/functions.h"
 
+#include "gui/combos/tables.h"
+
+// Last: button reads go through gesture and route entries from here on
+#include "gui/combos/input_only.h"
+
+// Gestures handled in this view, for command search (gui/combos/gesture_list.h)
+namespace {
+namespace perf = deluge::gui::combos::gesture::performance;
+PLACE_SDRAM_RODATA constexpr deluge::gui::combos::Gesture const* kGestures[] = {
+    &perf::EnterClip,  &perf::RecordArrangement, &perf::ResetFx,     &perf::LeaveEditing,
+    &perf::SaveLayout, &perf::LoadLayout,        &perf::FxMenu,      &perf::EditingMode,
+    &perf::Leave,      &perf::ShowScale,         &perf::FxParamMenu,
+};
+} // namespace
+
+deluge::gui::combos::Gestures deluge::gui::combos::performanceGestures() {
+	return kGestures;
+}
+
 extern "C" {}
 
 namespace params = deluge::modulation::params;
@@ -726,20 +745,22 @@ void PerformanceView::setCentralLEDStates() {
 	}
 }
 
-ActionResult PerformanceView::buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) {
-	using namespace deluge::hid::button;
+ActionResult PerformanceView::handleButton(deluge::gui::combos::ButtonInput const& in) {
+	using namespace deluge::gui::combos;
+	bool on = in.on();
+	bool inCardRoutine = in.inCardRoutine();
 
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStackWithThreeMainThings* modelStack = currentSong->setupModelStackWithSongAsTimelineCounter(modelStackMemory);
 
 	// if we press keyboard button while in performance view, reset time keyboard shortcut was pressed
 	// so we don't accidentally leave performance view on release of keyboard button
-	if (b == KEYBOARD && on) {
+	if (in.is(route::KeyboardPressedHere) && on) {
 		timeKeyboardShortcutPress = 0;
 	}
 
 	// Clip-view button
-	if (b == CLIP_VIEW) {
+	if (in.is(gesture::performance::EnterClip)) {
 		if (on && ((currentUIMode == UI_MODE_NONE) || isUIModeActive(UI_MODE_STUTTERING))
 		    && playbackHandler.recording != RecordingMode::ARRANGEMENT) {
 			if (inCardRoutine) {
@@ -759,7 +780,7 @@ ActionResult PerformanceView::buttonAction(deluge::hid::Button b, bool on, bool 
 #ifdef arrangerViewButtonX
 	else if (b == arrangerView) {
 #else
-	else if (b == SESSION_VIEW && !Buttons::isShiftButtonPressed()) {
+	else if (in.is(route::PerformanceSongButton) && !held(route::Shift)) {
 #endif
 		if (inCardRoutine) {
 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
@@ -772,13 +793,13 @@ ActionResult PerformanceView::buttonAction(deluge::hid::Button b, bool on, bool 
 			sessionButtonUsed = false;
 
 			// If holding record button...
-			if (Buttons::isButtonPressed(deluge::hid::button::RECORD)) {
+			if (in.is(gesture::performance::RecordArrangement)) {
 				Buttons::recordButtonPressUsedUp = true;
 
 				// Make sure we weren't already playing...
 				if (!playbackHandler.playbackState) {
 
-					Action* action = actionLogger.getNewAction(ActionType::ARRANGEMENT_RECORD);
+					::Action* action = actionLogger.getNewAction(ActionType::ARRANGEMENT_RECORD);
 
 					arrangerView.xScrollWhenPlaybackStarted = currentSong->xScroll[NAVIGATION_ARRANGEMENT];
 					if (action) {
@@ -827,7 +848,7 @@ ActionResult PerformanceView::buttonAction(deluge::hid::Button b, bool on, bool 
 	}
 
 	// clear and reset held params
-	else if (b == BACK && isUIModeActive(UI_MODE_HOLDING_HORIZONTAL_ENCODER_BUTTON)) {
+	else if (in.is(gesture::performance::ResetFx) && isUIModeActive(UI_MODE_HOLDING_HORIZONTAL_ENCODER_BUTTON)) {
 		if (on) {
 			resetPerformanceView(modelStack);
 		}
@@ -835,7 +856,7 @@ ActionResult PerformanceView::buttonAction(deluge::hid::Button b, bool on, bool 
 
 	// back out of editing mode into regular performance view UI or the sound editor menu
 	// (depends on where you entered the editing mode UI from - shortcut or menu)
-	else if (b == BACK && defaultEditingMode) {
+	else if (in.is(gesture::performance::LeaveEditing) && defaultEditingMode) {
 		if (on) {
 			defaultEditingMode = false;
 			editingParam = false;
@@ -846,7 +867,7 @@ ActionResult PerformanceView::buttonAction(deluge::hid::Button b, bool on, bool 
 	}
 
 	// save performance view layout
-	else if (b == KEYBOARD && isUIModeActive(UI_MODE_HOLDING_SAVE_BUTTON)) {
+	else if (in.is(gesture::performance::SaveLayout) && isUIModeActive(UI_MODE_HOLDING_SAVE_BUTTON)) {
 		if (on) {
 			if (inCardRoutine) { // Writes a file - FatFs can't be re-entered from inside another card access
 				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
@@ -859,7 +880,7 @@ ActionResult PerformanceView::buttonAction(deluge::hid::Button b, bool on, bool 
 	}
 
 	// load performance view layout
-	else if (b == KEYBOARD && isUIModeActive(UI_MODE_HOLDING_LOAD_BUTTON)) {
+	else if (in.is(gesture::performance::LoadLayout) && isUIModeActive(UI_MODE_HOLDING_LOAD_BUTTON)) {
 		if (on) {
 			if (inCardRoutine) { // Reads a file - see above
 				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
@@ -872,7 +893,7 @@ ActionResult PerformanceView::buttonAction(deluge::hid::Button b, bool on, bool 
 	}
 
 	// enter "Perform FX" soundEditor menu
-	else if ((b == SELECT_ENC) && !Buttons::isShiftButtonPressed()) {
+	else if (in.is(gesture::performance::FxMenu) && !held(route::Shift)) {
 		if (on) {
 
 			if (playbackHandler.recording == RecordingMode::ARRANGEMENT) {
@@ -895,7 +916,7 @@ ActionResult PerformanceView::buttonAction(deluge::hid::Button b, bool on, bool 
 
 	// enter exit Horizontal Encoder Button Press UI Mode
 	//(not used yet, will be though!)
-	else if (b == X_ENC) {
+	else if (in.is(route::PerformanceXPushed)) {
 		if (on) {
 			enterUIMode(UI_MODE_HOLDING_HORIZONTAL_ENCODER_BUTTON);
 		}
@@ -908,9 +929,9 @@ ActionResult PerformanceView::buttonAction(deluge::hid::Button b, bool on, bool 
 
 	// enter/exit Performance View when used on its own
 	// enter/cycle/exit editing modes when used while holding shift button
-	else if (b == KEYBOARD) {
+	else if (in.is(gesture::performance::Leave)) {
 		if (on) {
-			if (Buttons::isShiftButtonPressed()) {
+			if (in.is(gesture::performance::EditingMode)) {
 				if (defaultEditingMode && editingParam) {
 					defaultEditingMode = false;
 					editingParam = false;
@@ -976,24 +997,24 @@ ActionResult PerformanceView::buttonAction(deluge::hid::Button b, bool on, bool 
 		}
 	}
 
-	else if (b == Y_ENC) {
-		if (on && !Buttons::isShiftButtonPressed()) {
+	else if (in.is(gesture::performance::ShowScale)) {
+		if (on && !held(route::Shift)) {
 			currentSong->displayCurrentRootNoteAndScaleName();
 		}
 	}
 
 	else {
 		ActionResult buttonActionResult;
-		buttonActionResult = TimelineView::buttonAction(b, on, inCardRoutine);
+		buttonActionResult = TimelineView::handleButton(in);
 
 		// release stutter if you press play - stutter needs to be turned on after playback is running
 		// re-render grid, display if undoing/redoing an action (e.g. you previously loaded layout)
 		// update change status if undoing/redoing an action
-		if (on && (b == PLAY || b == BACK)) {
-			if (b == PLAY) {
+		if (on && (in.is(route::PerformancePlayAfter) || in.is(route::PerformanceUndoAfter))) {
+			if (in.is(route::PerformancePlayAfter)) {
 				releaseStutter(modelStack);
 			}
-			else if (b == BACK) {
+			else if (in.is(route::PerformanceUndoAfter)) {
 				resetPadPressInfo();
 				updateLayoutChangeStatus();
 				if (onFXDisplay) {
@@ -1016,7 +1037,7 @@ ActionResult PerformanceView::padAction(int32_t xDisplay, int32_t yDisplay, int3
 		if (on) {
 			// if it's a shortcut press, enter soundEditor menu for that parameter
 			// but not if you're in default editing mode
-			if (Buttons::isShiftButtonPressed()) {
+			if (deluge::gui::combos::kPad.is(deluge::gui::combos::gesture::performance::FxParamMenu)) {
 				if (defaultEditingMode) {
 					return ActionResult::DEALT_WITH;
 				}

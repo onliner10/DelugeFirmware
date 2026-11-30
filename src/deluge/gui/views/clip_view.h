@@ -34,7 +34,7 @@ public:
 	int32_t getLengthChopAmount(int32_t square);
 	int32_t getLengthExtendAmount(int32_t square);
 	void focusRegained() override;
-	ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) override;
+	ActionResult handleButton(deluge::gui::combos::ButtonInput const& in) override;
 
 protected:
 	int32_t getTickSquare();
@@ -44,7 +44,7 @@ protected:
 	Action* shortenClip(int32_t newLength);
 	uint32_t changeClipLength(int32_t offset, uint32_t oldLength, Action*& action);
 
-	void maybeStartShortcutOverview(deluge::hid::Button b, bool on);
+	void maybeStartShortcutOverview(deluge::gui::combos::ButtonInput const& in);
 	void stopShortcutOverview();
 	bool shouldRenderShortcutsOverview() const;
 	bool maybeRenderShortcutsOverview(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth],

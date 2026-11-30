@@ -36,6 +36,7 @@ Gestures keyboardGestures();       // gui/ui/keyboard
 Gestures audioClipGestures();      // gui/views/audio_clip_view.cpp
 Gestures sessionGestures();        // gui/views/session_view.cpp
 Gestures arrangerGestures();       // gui/views/arranger_view.cpp
+Gestures performanceGestures();    // gui/views/performance_view.cpp
 
 /// Compile-time checks for a gesture table: every input has a command search name, every gesture a category
 consteval bool isValidGestureTable(std::span<Gesture const* const> table) {

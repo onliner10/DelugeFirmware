@@ -38,7 +38,7 @@ public:
 	[[nodiscard]] bool supportsTriplets() const override { return false; }
 	ClipMinder* toClipMinder() override { return this; }
 
-	ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) override;
+	ActionResult handleButton(deluge::gui::combos::ButtonInput const& in) override;
 	ActionResult padAction(int32_t x, int32_t y, int32_t velocity) override;
 
 	void graphicsRoutine() override;

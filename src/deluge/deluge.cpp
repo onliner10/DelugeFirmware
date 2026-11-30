@@ -47,6 +47,7 @@
 #include "hid/led/pad_leds.h"
 #include "hid/matrix/matrix_driver.h"
 #include "io/debug/log.h"
+#include "io/midi/host_sync.h"
 #include "io/midi/midi_device_manager.h"
 #include "io/midi/midi_engine.h"
 #include "io/midi/midi_follow.h"
@@ -408,6 +409,7 @@ void setupBlankSong() {
 
 	currentSong = preLoadedSong;
 	preLoadedSong = nullptr;
+	HostSync::songChanged(HostSync::Reason::NEW);
 
 	AudioEngine::getReverbParamsFromSong(currentSong);
 
@@ -605,6 +607,7 @@ void registerTasks() {
 	// Check for and handle queued SysEx traffic
 	addRepeatingTask([]() { smSysex::handleNextSysEx(); }, p++, 0.0002, 0.0002, 0.01, "Handle pending SysEx traffic.",
 	                 RESOURCE_SD);
+	addRepeatingTask(&HostSync::routine, p++, 0.01, 0.02, 0.1, "host sync", RESOURCE_NONE);
 
 	// 21-29: Low priority (30 for dyn tasks)
 	p = 21;

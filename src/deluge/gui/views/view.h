@@ -19,6 +19,7 @@
 
 #include "definitions_cxx.hpp"
 #include "gui/colour/colour.h"
+#include "gui/combos/input.h"
 #include "hid/button.h"
 #include "model/model_stack.h"
 #include "modulation/params/param.h"
@@ -60,7 +61,9 @@ class View {
 public:
 	View();
 	void focusRegained();
-	ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine);
+	ActionResult handleButton(deluge::gui::combos::ButtonInput const& in);
+	/// No SYNTH, KIT, MIDI or CV held (nor KEYBOARD in performance view): SAVE and LOAD combos with those are their own
+	static bool noTypeButtonHeld();
 	/// Shift + button combos that work in every view
 	static std::span<const deluge::gui::combos::Shortcut> shortcuts();
 	void setTimeBaseScaleLedState();

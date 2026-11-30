@@ -78,6 +78,9 @@
 #include <limits>
 #include <new>
 
+// Last: button reads go through gesture and route entries from here on
+#include "gui/combos/input_only.h"
+
 namespace {
 
 // Whether a clip instance's content, from delta ticks in, is what its clip plays from the start of its loop - so a
@@ -137,19 +140,20 @@ std::optional<ActionResult> ArrangerView::timeSelectionPadAction(int32_t x, int3
 		return std::nullopt;
 	}
 
-	bool learnHeld = currentUIMode == UI_MODE_MIDI_LEARN && Buttons::isButtonPressed(deluge::hid::button::LEARN);
+	bool learnHeld = currentUIMode == UI_MODE_MIDI_LEARN
+	                 && deluge::gui::combos::kPad.is(deluge::gui::combos::gesture::arranger::SelectTime);
 	if (learnHeld) {
 		timeSelectionPadPress(x);
 	}
 	// Holding a pad in the selection: this pad is where it goes
 	else if (timeSelectionGrab.held && timeSelectionActive) {
 		timeSelectionGrab.used = true;
-		bool copy = Buttons::isShiftButtonPressed();
+		bool copy = deluge::gui::combos::kPad.is(deluge::gui::combos::gesture::arranger::CopyTime);
 		deluge::gui::combos::used(copy ? deluge::gui::combos::gesture::arranger::CopyTime
 		                               : deluge::gui::combos::gesture::arranger::MoveTime);
 		moveSelectedTime(std::max(getPosFromSquare(x), 0_i32), copy);
 	}
-	else if (timeSelectionActive && currentUIMode == UI_MODE_NONE && !Buttons::isShiftButtonPressed()) {
+	else if (timeSelectionActive && currentUIMode == UI_MODE_NONE && !held(deluge::gui::combos::route::Shift)) {
 		// A pad in the selection holds it, for moving, copying or looping it
 		if (getPosFromSquare(x) < timeSelectionEnd && getPosFromSquare(x + 1) > timeSelectionStart) {
 			timeSelectionGrab.held = true;
@@ -1391,8 +1395,8 @@ void ArrangerView::renderShiftMarkerOLED(deluge::hid::display::oled_canvas::Canv
 
 // From graphicsRoutine: shows and hides the Shift marker, and ends the flash of a stretch just edited
 void ArrangerView::timeSelectionGraphicsRoutine() {
-	bool wantMarker = getCurrentUI() == this && currentUIMode == UI_MODE_NONE && Buttons::isShiftButtonPressed()
-	                  && !timeSelectionGrab.held;
+	bool wantMarker = getCurrentUI() == this && currentUIMode == UI_MODE_NONE
+	                  && deluge::gui::combos::held(deluge::gui::combos::route::ShiftMarker) && !timeSelectionGrab.held;
 	if (wantMarker != shiftMarkerShown) {
 		shiftMarkerShown = wantMarker;
 		uiNeedsRendering(this, 0xFFFFFFFF, 0);
@@ -1407,11 +1411,11 @@ void ArrangerView::timeSelectionGraphicsRoutine() {
 // Back with a selection just made ends it. Once something has been done since, Back undoes as always (and undo brings
 // back the selection the edit started from). Returns whether it took the press.
 bool ArrangerView::timeSelectionBackButton() {
-	if (!selectionIsNewest() || currentUIMode != UI_MODE_NONE || Buttons::isShiftButtonPressed()
-	    || Buttons::isButtonPressed(deluge::hid::button::X_ENC)) {
+	if (!selectionIsNewest() || currentUIMode != UI_MODE_NONE
+	    || deluge::gui::combos::held(deluge::gui::combos::route::BackUndoesWithShift)
+	    || deluge::gui::combos::held(deluge::gui::combos::route::BackUndoesWithX)) {
 		return false;
 	}
-	deluge::gui::combos::used(deluge::gui::combos::gesture::arranger::DeselectTime);
 	clearTimeSelection();
 	display->displayPopup(display->haveOLED() ? "Selection ended" : "DONE");
 	return true;
@@ -1422,7 +1426,6 @@ bool ArrangerView::timeSelectionSelectButton() {
 	if (!timeSelectionActive || currentUIMode != UI_MODE_NONE || getCurrentUI() != this) {
 		return false;
 	}
-	deluge::gui::combos::used(deluge::gui::combos::gesture::arranger::SelectionActions);
 	if (deluge::gui::context_menu::arrangerTimeMenu.setupAndCheckAvailability()) {
 		display->setNextTransitionDirection(1);
 		openUI(&deluge::gui::context_menu::arrangerTimeMenu);

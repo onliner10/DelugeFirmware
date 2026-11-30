@@ -52,6 +52,9 @@
 #include "processing/engines/audio_engine.h"
 #include "storage/flash_storage.h"
 
+// Last: button reads go through gesture and route entries from here on
+#include "gui/combos/input_only.h"
+
 // Gestures handled in this view, for command search (gui/combos/gesture_list.h)
 namespace {
 PLACE_SDRAM_RODATA constexpr deluge::gui::combos::Gesture const* kGestures[] = {
@@ -347,14 +350,16 @@ void AudioClipView::needsRenderingDependingOnSubMode() {
 
 // If you want your specialized button logic (session view, clip view, etc.),
 // put that here. Otherwise call the parent:
-ActionResult AudioClipView::buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) {
-	using namespace deluge::hid::button;
+ActionResult AudioClipView::handleButton(deluge::gui::combos::ButtonInput const& in) {
+	using namespace deluge::gui::combos;
+	bool on = in.on();
+	bool inCardRoutine = in.inCardRoutine();
 
-	maybeStartShortcutOverview(b, on);
+	maybeStartShortcutOverview(in);
 	ActionResult result;
 
 	// Song view button
-	if (b == SESSION_VIEW) {
+	if (in.is(gesture::audioClip::SongView)) {
 		if (on) {
 			if (currentUIMode == UI_MODE_NONE) {
 				currentUIMode = UI_MODE_HOLDING_SONG_BUTTON;
@@ -377,7 +382,6 @@ ActionResult AudioClipView::buttonAction(deluge::hid::Button b, bool on, bool in
 				return ActionResult::DEALT_WITH;
 			}
 
-			deluge::gui::combos::used(deluge::gui::combos::gesture::audioClip::SongView);
 			uiTimerManager.unsetTimer(TimerName::UI_SPECIFIC);
 
 			ClipMinder::transitionToArrangerOrSession();
@@ -385,55 +389,52 @@ ActionResult AudioClipView::buttonAction(deluge::hid::Button b, bool on, bool in
 	}
 
 	// Clip view button
-	else if (b == CLIP_VIEW) {
+	else if (in.is(gesture::audioClip::AutomationView)) {
 		if (on && currentUIMode == UI_MODE_NONE) {
 			if (inCardRoutine) {
 				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 			}
 
-			deluge::gui::combos::used(deluge::gui::combos::gesture::audioClip::AutomationView);
 			changeRootUI(&automationView);
 		}
 	}
 
-	else if (b == PLAY) {
+	else if (in.is(route::MarkerStaysPlay)) {
 dontDeactivateMarker:
-		return ClipView::buttonAction(b, on, inCardRoutine);
+		return ClipView::handleButton(in);
 	}
 
-	else if (b == RECORD) {
+	else if (in.is(route::MarkerStaysRecord)) {
 		goto dontDeactivateMarker;
 	}
 
-	else if (b == SHIFT) {
+	else if (in.is(route::MarkerStaysShift)) {
 		goto dontDeactivateMarker;
 	}
 
-	else if (b == X_ENC) {
-		// removing time stretching by re-calculating clip length based on length of audio sample
-		if (Buttons::isButtonPressed(deluge::hid::button::Y_ENC)) {
-			if (on && currentUIMode == UI_MODE_NONE) {
-				if (inCardRoutine) {
-					return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
-				}
-				deluge::gui::combos::used(deluge::gui::combos::gesture::audioClip::LengthToSample);
-				setClipLengthEqualToSampleLength();
+	// removing time stretching by re-calculating clip length based on length of audio sample
+	else if (in.is(gesture::audioClip::LengthToSample)) {
+		if (on && currentUIMode == UI_MODE_NONE) {
+			if (inCardRoutine) {
+				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 			}
+			setClipLengthEqualToSampleLength();
 		}
+	}
+	else if (in.is(route::MarkerStaysX)) {
 		// if shift is pressed then we're resizing the clip without time stretching
-		else if (!Buttons::isShiftButtonPressed()) {
+		if (!held(route::Shift)) {
 			goto dontDeactivateMarker;
 		}
 	}
 
 	// Select button, without shift
-	else if (b == SELECT_ENC && !Buttons::isShiftButtonPressed()) {
+	else if (in.is(gesture::audioClip::SoundMenu) && !held(route::Shift)) {
 		if (on && currentUIMode == UI_MODE_NONE) {
 			if (inCardRoutine) {
 				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 			}
 
-			deluge::gui::combos::used(deluge::gui::combos::gesture::audioClip::SoundMenu);
 			if (!soundEditor.setup(getCurrentClip())) {
 				return ActionResult::DEALT_WITH;
 			}
@@ -445,15 +446,14 @@ dontDeactivateMarker:
 	}
 
 	// Back button to clear Clip
-	else if (b == BACK && currentUIMode == UI_MODE_HOLDING_HORIZONTAL_ENCODER_BUTTON) {
+	else if (in.is(gesture::audioClip::ClearClip) && currentUIMode == UI_MODE_HOLDING_HORIZONTAL_ENCODER_BUTTON) {
 		if (on) {
 			if (inCardRoutine) {
 				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 			}
 
-			deluge::gui::combos::used(deluge::gui::combos::gesture::audioClip::ClearClip);
 			// Clear Clip
-			Action* action = actionLogger.getNewAction(ActionType::CLIP_CLEAR, ActionAddition::NOT_ALLOWED);
+			::Action* action = actionLogger.getNewAction(ActionType::CLIP_CLEAR, ActionAddition::NOT_ALLOWED);
 
 			char modelStackMemory[MODEL_STACK_MAX_SIZE];
 			ModelStackWithTimelineCounter* modelStack =
@@ -479,9 +479,9 @@ dontDeactivateMarker:
 	}
 	else {
 
-		result = ClipMinder::buttonAction(b, on);
+		result = ClipMinder::handleButton(in);
 		if (result == ActionResult::NOT_DEALT_WITH) {
-			result = ClipView::buttonAction(b, on, inCardRoutine);
+			result = ClipView::handleButton(in);
 		}
 
 		if (result != ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE) {
@@ -503,9 +503,8 @@ deactivateMarkerIfNecessary:
 
 ActionResult AudioClipView::padAction(int32_t x, int32_t y, int32_t on) {
 	if (x < kDisplayWidth) {
-		if (Buttons::isButtonPressed(deluge::hid::button::TEMPO_ENC)) {
+		if (deluge::gui::combos::kPad.is(deluge::gui::combos::gesture::audioClip::GrabTempo)) {
 			if (on) {
-				deluge::gui::combos::used(deluge::gui::combos::gesture::audioClip::GrabTempo);
 				playbackHandler.grabTempoFromClip(getCurrentAudioClip());
 			}
 		}
@@ -764,12 +763,10 @@ void AudioClipView::selectEncoderAction(int8_t offset) {
 		return;
 	}
 	// allows you to assign an audio clip to a different audio track
-	if (Buttons::isShiftButtonPressed()) {
-		deluge::gui::combos::used(deluge::gui::combos::gesture::audioClip::MoveToTrack);
+	if (deluge::gui::combos::kTurnSelect.is(deluge::gui::combos::gesture::audioClip::MoveToTrack)) {
 		view.navigateThroughAudioOutputsForAudioClip(offset, getCurrentAudioClip());
 	}
-	else {
-		deluge::gui::combos::used(deluge::gui::combos::gesture::audioClip::OutputMode);
+	else if (deluge::gui::combos::kTurnSelect.is(deluge::gui::combos::gesture::audioClip::OutputMode)) {
 		auto ao = (AudioOutput*)getCurrentAudioClip()->output;
 		ao->scrollAudioOutputMode(offset);
 	}
@@ -825,8 +822,8 @@ doReRender:
 ActionResult AudioClipView::horizontalEncoderAction(int32_t offset) {
 	stopShortcutOverview();
 	// Shift and x pressed - edit length of clip without timestretching
-	if (isNoUIModeActive() && Buttons::isButtonPressed(deluge::hid::button::X_ENC) && Buttons::isShiftButtonPressed()) {
-		deluge::gui::combos::used(deluge::gui::combos::gesture::audioClip::LengthNoStretch);
+	if (isNoUIModeActive()
+	    && deluge::gui::combos::kTurnX.is(deluge::gui::combos::gesture::audioClip::LengthNoStretch)) {
 		return editClipLengthWithoutTimestretching(offset);
 	}
 	else {
@@ -876,12 +873,12 @@ ActionResult AudioClipView::editClipLengthWithoutTimestretching(int32_t offset) 
 
 ActionResult AudioClipView::verticalEncoderAction(int32_t offset, bool inCardRoutine) {
 	stopShortcutOverview();
-	if (!currentUIMode && Buttons::isShiftButtonPressed() && !Buttons::isButtonPressed(deluge::hid::button::Y_ENC)) {
+	if (!currentUIMode && deluge::gui::combos::kTurnY.is(deluge::gui::combos::gesture::audioClip::ClipColour)
+	    && !held(deluge::gui::combos::route::YPushed)) {
 		if (inCardRoutine && !allowSomeUserActionsEvenWhenInCardRoutine) {
 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE; // Allow sometimes.
 		}
 
-		deluge::gui::combos::used(deluge::gui::combos::gesture::audioClip::ClipColour);
 		// Shift colour spectrum
 		getCurrentAudioClip()->colourOffset += offset;
 		uiNeedsRendering(this, 0xFFFFFFFF, 0);

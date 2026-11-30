@@ -125,14 +125,6 @@ struct Gesture {
 	int8_t padY = -1;
 };
 
-/// Called by the code that handles a gesture. Debug builds log it and check the held buttons; release builds: nothing.
-#if ENABLE_TEXT_OUTPUT
-void used(Gesture const& gesture);
-#else
-inline void used(Gesture const&) {
-}
-#endif
-
 /// "TURN ^v", "TAP SCALE": a gesture's input as command search shows it
 std::string_view inputName(hid::Button input, Action action, char (&buffer)[24]);
 
@@ -241,10 +233,6 @@ consteval bool isValidTable(std::span<const Shortcut> table) {
 
 /// The shortcut group whose button is held right now, if any
 std::optional<Held> currentlyHeld();
-
-/// If a press matches an entry, runs it (or, in card routine, asks to be called again) and returns the result.
-/// Returns nullopt when nothing matched, so the caller carries on with its own handling.
-std::optional<ActionResult> dispatch(std::span<const Shortcut> table, hid::Button b, bool on, bool inCardRoutine);
 
 /// Whether a shortcut's `with` button is down (kNoButton: always)
 bool isHeld(hid::Button with);

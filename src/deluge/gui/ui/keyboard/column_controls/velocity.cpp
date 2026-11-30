@@ -20,6 +20,9 @@
 #include "gui/ui/keyboard/layout/column_controls.h"
 #include "storage/flash_storage.h"
 
+// Last: button reads go through gesture and route entries from here on
+#include "gui/combos/input_only.h"
+
 using namespace deluge::gui::ui::keyboard::layout;
 
 namespace deluge::gui::ui::keyboard::controls {

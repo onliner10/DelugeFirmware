@@ -23,6 +23,7 @@
 #include "gui/colour/colour.h"
 #include "gui/combos/combo.h"
 #include "gui/combos/gesture_list.h"
+#include "gui/combos/input.h"
 #include "gui/combos/tables.h"
 #include "gui/context_menu/clear_song.h"
 #include "gui/context_menu/clip_settings/clip_settings.h"
@@ -91,6 +92,9 @@
 #include "storage/file_item.h"
 #include "storage/flash_storage.h"
 #include "storage/storage_manager.h"
+
+// Last: button reads go through gesture and route entries from here on
+#include "gui/combos/input_only.h"
 
 // Gestures handled in this view, for command search (gui/combos/gesture_list.h)
 namespace {
@@ -195,12 +199,7 @@ struct ViewShortcuts {
 	static bool tapTempoMode() { return currentUIMode == UI_MODE_NONE || currentUIMode == UI_MODE_RECORD_COUNT_IN; }
 	static bool canNewSong() { return noUIMode() && noTypeButtonHeld(); }
 	// Load and save combos need these free, or they're shortcuts of their own
-	static bool noTypeButtonHeld() {
-		using namespace deluge::hid::button;
-		return !Buttons::isButtonPressed(SYNTH) && !Buttons::isButtonPressed(KIT) && !Buttons::isButtonPressed(MIDI)
-		       && !Buttons::isButtonPressed(CV)
-		       && !((getRootUI() == &performanceView) && Buttons::isButtonPressed(KEYBOARD));
-	}
+	static bool noTypeButtonHeld() { return View::noTypeButtonHeld(); }
 };
 
 namespace {
@@ -228,11 +227,19 @@ std::span<const deluge::gui::combos::Shortcut> View::shortcuts() {
 	return kViewShortcuts;
 }
 
-ActionResult View::buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) {
-	using namespace deluge::hid::button;
+bool View::noTypeButtonHeld() {
+	using namespace deluge::gui::combos;
+	return !held(route::TypeSynth) && !held(route::TypeKit) && !held(route::TypeMidi) && !held(route::TypeCv)
+	       && !((getRootUI() == &performanceView) && held(route::TypeKeyboard));
+}
+
+ActionResult View::handleButton(deluge::gui::combos::ButtonInput const& in) {
+	using namespace deluge::gui::combos;
+	bool on = in.on();
+	bool inCardRoutine = in.inCardRoutine();
 
 	// Down here, so the views' own handling of these buttons comes first
-	if (auto result = deluge::gui::combos::dispatch(kViewShortcuts, b, on, inCardRoutine)) {
+	if (auto result = dispatch(kViewShortcuts, in)) {
 		return *result;
 	}
 
@@ -240,7 +247,7 @@ ActionResult View::buttonAction(deluge::hid::Button b, bool on, bool inCardRouti
 
 	// Tap tempo button. Shouldn't move this to MatrixDriver, because this code can put us in tapTempo mode, and other
 	// UIs aren't built to handle this
-	if (b == TAP_TEMPO) {
+	if (in.is(gesture::view::TapTempo)) {
 
 		if (currentUIMode == UI_MODE_MIDI_LEARN) {
 			if (inCardRoutine) {
@@ -265,11 +272,10 @@ doEndMidiLearnPressSession:
 			if (on) {
 				// Shift + tap tempo (metronome) is in kViewShortcuts. Otherwise, normal - tap tempo, but not during
 				// record count in
-				if (currentUIMode == UI_MODE_NONE && !Buttons::isShiftButtonPressed()) {
+				if (currentUIMode == UI_MODE_NONE && !held(route::Shift)) {
 					bool useNormalTapTempoBehaviour =
 					    (runtimeFeatureSettings.get(RuntimeFeatureSettingType::AlternativeTapTempoBehaviour)
 					     == RuntimeFeatureStateToggle::Off);
-					deluge::gui::combos::used(deluge::gui::combos::gesture::view::TapTempo);
 					playbackHandler.tapTempoButtonPress(useNormalTapTempoBehaviour);
 				}
 			}
@@ -277,13 +283,12 @@ doEndMidiLearnPressSession:
 	}
 
 	// MIDI learn button
-	else if (b == LEARN) {
+	else if (in.is(gesture::view::MidiLearn)) {
 		if (inCardRoutine) {
 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 		}
 
 		if (on) {
-			deluge::gui::combos::used(deluge::gui::combos::gesture::view::MidiLearn);
 			startMIDILearn();
 		}
 		else {
@@ -292,7 +297,7 @@ doEndMidiLearnPressSession:
 	}
 
 	// Play button for MIDI learn
-	else if (b == PLAY && currentUIMode == UI_MODE_MIDI_LEARN) {
+	else if (in.is(route::LearnPlayButton) && currentUIMode == UI_MODE_MIDI_LEARN) {
 		if (inCardRoutine) {
 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 		}
@@ -308,7 +313,7 @@ doEndMidiLearnPressSession:
 	}
 
 	// Record button for MIDI learn
-	else if (b == RECORD && currentUIMode == UI_MODE_MIDI_LEARN) {
+	else if (in.is(route::LearnRecordButton) && currentUIMode == UI_MODE_MIDI_LEARN) {
 		if (inCardRoutine) {
 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 		}
@@ -324,15 +329,12 @@ doEndMidiLearnPressSession:
 	}
 
 	// Save button
-	else if (b == SAVE) {
+	else if (in.is(gesture::view::SaveSong)) {
 
-		if (!Buttons::isButtonPressed(deluge::hid::button::SYNTH) && !Buttons::isButtonPressed(deluge::hid::button::KIT)
-		    && !Buttons::isButtonPressed(deluge::hid::button::MIDI)
-		    && !Buttons::isButtonPressed(deluge::hid::button::CV)
-		    && !((getRootUI() == &performanceView) && Buttons::isButtonPressed(deluge::hid::button::KEYBOARD))) {
+		if (noTypeButtonHeld()) {
 			// Press down
 			if (on) {
-				if (currentUIMode == UI_MODE_NONE && !Buttons::isShiftButtonPressed()) {
+				if (currentUIMode == UI_MODE_NONE && !held(route::Shift)) {
 					currentUIMode = UI_MODE_HOLDING_SAVE_BUTTON;
 					timeSaveButtonPressed = AudioEngine::audioSampleTimer;
 					indicator_leds::setLedState(IndicatorLED::SAVE, true);
@@ -354,7 +356,6 @@ doEndMidiLearnPressSession:
 							    deluge::l10n::get(deluge::l10n::String::STRING_FOR_CANT_SAVE_WHILE_OVERDUBS_PENDING));
 						}
 						else {
-							deluge::gui::combos::used(deluge::gui::combos::gesture::view::SaveSong);
 							openUI(&saveSongUI);
 						}
 					}
@@ -376,18 +377,15 @@ doEndMidiLearnPressSession:
 	}
 
 	// Load button
-	else if (b == LOAD) {
+	else if (in.is(gesture::view::LoadSong)) {
 
-		if (!Buttons::isButtonPressed(deluge::hid::button::SYNTH) && !Buttons::isButtonPressed(deluge::hid::button::KIT)
-		    && !Buttons::isButtonPressed(deluge::hid::button::MIDI)
-		    && !Buttons::isButtonPressed(deluge::hid::button::CV)
-		    && !((getRootUI() == &performanceView) && Buttons::isButtonPressed(deluge::hid::button::KEYBOARD))) {
+		if (noTypeButtonHeld()) {
 			// Press down
 			if (on) {
 				if (currentUIMode == UI_MODE_NONE) {
 
 					// Shift + load is in kViewShortcuts
-					if (!Buttons::isShiftButtonPressed()) {
+					if (!held(route::Shift)) {
 						currentUIMode = UI_MODE_HOLDING_LOAD_BUTTON;
 						timeSaveButtonPressed = AudioEngine::audioSampleTimer;
 						indicator_leds::setLedState(IndicatorLED::LOAD, true);
@@ -404,7 +402,6 @@ doEndMidiLearnPressSession:
 					currentUIMode = UI_MODE_NONE;
 
 					if ((int32_t)(AudioEngine::audioSampleTimer - timeSaveButtonPressed) < kShortPressTime) {
-						deluge::gui::combos::used(deluge::gui::combos::gesture::view::LoadSong);
 						bool success = openUI(&loadSongUI);
 
 						// Need to redraw everything if no success, because the LoadSongUI does some drawing before even
@@ -431,7 +428,7 @@ doEndMidiLearnPressSession:
 	}
 
 	// Sync-scaling button - can be repurposed as Fill Mode in community settings
-	else if (b == SYNC_SCALING) {
+	else if (in.is(gesture::view::SyncScaling)) {
 		if ((runtimeFeatureSettings.get(RuntimeFeatureSettingType::SyncScalingAction)
 		     == RuntimeFeatureStateSyncScalingAction::Fill)) {
 			// If currently in the sound editor note editor / note row editor, keep this button as the global
@@ -468,7 +465,6 @@ cant:
 				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 			}
 
-			deluge::gui::combos::used(deluge::gui::combos::gesture::view::SyncScaling);
 			// If no scaling currently, start it, if we're on a Clip-minder screen
 			if (!currentSong->getSyncScalingClip()) {
 				if (!getCurrentUI()->toClipMinder()) {
@@ -502,7 +498,7 @@ cant:
 	}
 
 	// Back button
-	else if (b == BACK) {
+	else if (in.is(gesture::view::Undo)) {
 
 		if (on) {
 #ifndef undoButtonX
@@ -512,7 +508,6 @@ cant:
 				// Here we'll take advantage of the pending command system which has to exist for these commands for
 				// their MIDI-triggered case anyway. In the future, maybe a lot more commands should pend in the same
 				// way?
-				deluge::gui::combos::used(deluge::gui::combos::gesture::view::Undo);
 				pendingGlobalMIDICommand = GlobalMIDICommand::UNDO; // Shift + back: redo, in kViewShortcuts
 				pendingGlobalMIDICommandNumClustersWritten = GlobalMIDICommand::PLAYBACK_RESTART; // Bug hunting.
 				playbackHandler.slowRoutine(); // Do it now if not reading card.
@@ -523,7 +518,7 @@ cant:
 
 #ifdef undoButtonX
 	// Undo button
-	else if (b == undo) {
+	else if (in.is(route::UndoButton)) {
 		newGlobalMidiCommand = GlobalMIDICommand::UNDO;
 possiblyRevert:
 		if (on) {
@@ -540,14 +535,14 @@ possiblyRevert:
 	}
 
 	// Redo button
-	else if (b == redo) {
+	else if (in.is(route::RedoButton)) {
 		newGlobalMidiCommand = GlobalMIDICommand::REDO;
 		goto possiblyRevert;
 	}
 #endif
 
 	// Shift + select (settings) is in kViewShortcuts. Swallow the release and presses in other modes, as before.
-	else if (b == SELECT_ENC && Buttons::isShiftButtonPressed()) {}
+	else if (in.is(route::ShiftSelect)) {}
 	else {
 		return ActionResult::NOT_DEALT_WITH;
 	}
@@ -920,9 +915,8 @@ void View::modEncoderAction(int32_t whichModEncoder, int32_t offset) {
 	//  	return;
 	//  }
 
-	if (activeModControllableModelStack.modControllable) {
-
-		deluge::gui::combos::used(deluge::gui::combos::gesture::view::KnobParam);
+	if (activeModControllableModelStack.modControllable
+	    && deluge::gui::combos::kTurnKnob.is(deluge::gui::combos::gesture::view::KnobParam)) {
 		bool noteTailsAllowedBefore;
 		ModelStackWithAutoParam* modelStackWithParam = getModelStackWithParam(whichModEncoder, noteTailsAllowedBefore);
 
@@ -1017,8 +1011,7 @@ void View::modEncoderAction_existentParam(int32_t whichModEncoder, int32_t offse
 		return;
 	}
 
-	if (noteLock) {
-		deluge::gui::combos::used(deluge::gui::combos::gesture::view::ParamLockNotes);
+	if (noteLock && deluge::gui::combos::kTurnKnob.is(deluge::gui::combos::gesture::view::ParamLockNotes)) {
 		instrumentClipView.noteLocks.setHeldValue(
 		    modelStackWithParam,
 		    modelStackWithParam->paramCollection->knobPosToParamValue(newKnobPos, modelStackWithParam));
@@ -1529,7 +1522,7 @@ void View::modEncoderButtonAction(uint8_t whichModEncoder, bool on) {
 
 	// If the learn button is pressed, user is trying to copy or paste, and the fact that we've ended up here means they
 	// can't
-	if (on && Buttons::isButtonPressed(deluge::hid::button::LEARN)) {
+	if (on && held(deluge::gui::combos::route::Learn)) {
 		if (display->have7SEG()) {
 			display->displayPopup("CANT");
 		}
@@ -1538,10 +1531,10 @@ void View::modEncoderButtonAction(uint8_t whichModEncoder, bool on) {
 
 	if (activeModControllableModelStack.modControllable) {
 
-		deluge::hid::Button knob =
-		    whichModEncoder ? deluge::hid::button::MOD_ENCODER_1 : deluge::hid::button::MOD_ENCODER_0;
-		if (!deluge::gui::combos::dispatch(kViewShortcuts, knob, on, false)) { // Shift: delete automation
-			deluge::gui::combos::used(deluge::gui::combos::gesture::view::KnobButton);
+		deluge::gui::combos::ButtonInput in{
+		    whichModEncoder ? deluge::hid::button::MOD_ENCODER_1 : deluge::hid::button::MOD_ENCODER_0, on, false};
+		if (!deluge::gui::combos::dispatch(kViewShortcuts, in) // Shift: delete automation
+		    && in.is(deluge::gui::combos::gesture::view::KnobButton)) {
 			modEncoderButtonAction_changeModControllable(whichModEncoder, on);
 		}
 	}
@@ -2995,7 +2988,7 @@ ActionResult View::clipStatusPadAction(Clip* clip, bool on, int32_t yDisplayIfIn
 	case UI_MODE_NONE:
 		// If the user was just quick and is actually holding the record button but the submode just hasn't changed
 		// yet...
-		if (on && Buttons::isButtonPressed(deluge::hid::button::RECORD)) {
+		if (on && deluge::gui::combos::kPad.is(deluge::gui::combos::gesture::view::ArmClip)) {
 			clip->armedForRecording = !clip->armedForRecording;
 			sessionView.timerCallback(); // Get into UI_MODE_VIEWING_RECORD_ARMING. TODO: this needs doing properly -
 			                             // what if we're in a Clip view?
@@ -3004,13 +2997,13 @@ ActionResult View::clipStatusPadAction(Clip* clip, bool on, int32_t yDisplayIfIn
 
 	case UI_MODE_HOLDING_STATUS_PAD:
 		if (on) {
-			if (Buttons::isShiftButtonPressed()) { // Without shift it's a plain launch
-				deluge::gui::combos::used(deluge::gui::combos::gesture::view::LaunchNow);
-			}
 			enterUIMode(UI_MODE_HOLDING_STATUS_PAD);
 			context_menu::clip_settings::clipSettings.clip = clip;
 			sessionView.performActionOnPadRelease = false; // Even though there's a chance we're not in session view
-			session.toggleClipStatus(clip, nullptr, Buttons::isShiftButtonPressed(), kInternalButtonPressLatency);
+			// Without shift it's a plain launch
+			session.toggleClipStatus(clip, nullptr,
+			                         deluge::gui::combos::kPad.is(deluge::gui::combos::gesture::view::LaunchNow),
+			                         kInternalButtonPressLatency);
 		}
 		else {
 			exitUIMode(UI_MODE_HOLDING_STATUS_PAD);
@@ -3025,7 +3018,9 @@ ActionResult View::clipStatusPadAction(Clip* clip, bool on, int32_t yDisplayIfIn
 		// this is because it gets stuck in the stuttering UI mode and can't get out
 		if (on) {
 			sessionView.performActionOnPadRelease = false; // Even though there's a chance we're not in session view
-			session.toggleClipStatus(clip, nullptr, Buttons::isShiftButtonPressed(), kInternalButtonPressLatency);
+			session.toggleClipStatus(clip, nullptr,
+			                         deluge::gui::combos::kPad.is(deluge::gui::combos::gesture::view::LaunchNow),
+			                         kInternalButtonPressLatency);
 		}
 		break;
 
@@ -3037,7 +3032,7 @@ ActionResult View::clipStatusPadAction(Clip* clip, bool on, int32_t yDisplayIfIn
 		if (on) {
 			sessionView.performActionOnPadRelease = false; // Even though there's a chance we're not in session view
 			deluge::gui::combos::used(deluge::gui::combos::gesture::view::SoloClip);
-			session.soloClipAction(clip, Buttons::isShiftButtonPressed(), kInternalButtonPressLatency);
+			session.soloClipAction(clip, held(deluge::gui::combos::route::Shift), kInternalButtonPressLatency);
 		}
 		break;
 	}
@@ -3141,20 +3136,22 @@ void View::activateMacro(uint32_t y) {
 	SessionMacro& m = currentSong->sessionMacros[y];
 	switch (m.kind) {
 	case CLIP_LAUNCH:
-		if (Buttons::isButtonPressed(deluge::hid::button::AFFECT_ENTIRE)) {
+		if (held(deluge::gui::combos::route::MacroOpensClip)) {
 			if (getCurrentClip() != m.clip) {
 				sessionView.transitionToViewForClip(m.clip);
 			}
 		}
 		else {
-			session.toggleClipStatus(m.clip, nullptr, Buttons::isShiftButtonPressed(), kInternalButtonPressLatency);
+			session.toggleClipStatus(m.clip, nullptr, held(deluge::gui::combos::route::Shift),
+			                         kInternalButtonPressLatency);
 		}
 		break;
 
 	case OUTPUT_CYCLE: {
 		Clip* nextClip = findNextClipForOutput(m.output);
 		if (nextClip) {
-			session.toggleClipStatus(nextClip, nullptr, Buttons::isShiftButtonPressed(), kInternalButtonPressLatency);
+			session.toggleClipStatus(nextClip, nullptr, held(deluge::gui::combos::route::Shift),
+			                         kInternalButtonPressLatency);
 		}
 		break;
 	}

@@ -817,7 +817,8 @@ ActionResult SoundEditor::buttonAction(deluge::hid::Button b, bool on, bool inCa
 			}
 		}
 		else {
-			return instrumentClipView.InstrumentClipMinder::buttonAction(b, on, inCardRoutine);
+			return instrumentClipView.InstrumentClipMinder::handleButton(
+			    deluge::gui::combos::ButtonInput{b, on, inCardRoutine});
 		}
 	}
 
@@ -883,11 +884,12 @@ ActionResult SoundEditor::buttonAction(deluge::hid::Button b, bool on, bool inCa
 	}
 
 	else if (inNoteEditor()) {
-		return instrumentClipView.handleNoteEditorButtonAction(b, on, inCardRoutine);
+		return instrumentClipView.handleNoteEditorButtonAction(deluge::gui::combos::ButtonInput{b, on, inCardRoutine});
 	}
 
 	else if (inNoteRowEditor()) {
-		return instrumentClipView.handleNoteRowEditorButtonAction(b, on, inCardRoutine);
+		return instrumentClipView.handleNoteRowEditorButtonAction(
+		    deluge::gui::combos::ButtonInput{b, on, inCardRoutine});
 	}
 
 	// allow toggling fill mode while in the sound editor menu

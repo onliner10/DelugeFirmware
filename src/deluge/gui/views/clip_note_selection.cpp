@@ -28,6 +28,9 @@
 #include <limits>
 #include <utility>
 
+// Last: button reads go through gesture and route entries from here on
+#include "gui/combos/input_only.h"
+
 namespace {
 constexpr int32_t kNumYNotes = 128;
 }

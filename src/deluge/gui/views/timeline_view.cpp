@@ -34,6 +34,9 @@
 #include <algorithm>
 #include <string.h>
 
+// Last: button reads go through gesture and route entries from here on
+#include "gui/combos/input_only.h"
+
 // Gestures handled in this view, for command search (gui/combos/gesture_list.h)
 namespace {
 PLACE_SDRAM_RODATA constexpr deluge::gui::combos::Gesture const* kGestures[] = {
@@ -81,15 +84,16 @@ void TimelineView::tellMatrixDriverWhichRowsContainSomethingZoomable() {
 	memset(PadLEDs::transitionTakingPlaceOnRow, 1, sizeof(PadLEDs::transitionTakingPlaceOnRow));
 }
 
-ActionResult TimelineView::buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) {
-	using namespace deluge::hid::button;
+ActionResult TimelineView::handleButton(deluge::gui::combos::ButtonInput const& in) {
+	using namespace deluge::gui::combos;
+	bool on = in.on();
+	bool inCardRoutine = in.inCardRoutine();
 
 	// Horizontal encoder button
-	if (b == X_ENC) {
+	if (in.is(gesture::timeline::ShowZoom)) {
 		if (on) {
 			// Show current zoom level
 			if (isNoUIModeActive()) {
-				deluge::gui::combos::used(deluge::gui::combos::gesture::timeline::ShowZoom);
 				displayZoomLevel();
 			}
 
@@ -106,19 +110,18 @@ ActionResult TimelineView::buttonAction(deluge::hid::Button b, bool on, bool inC
 	}
 
 	// Triplets button
-	else if (b == TRIPLETS) {
+	else if (in.is(gesture::timeline::Triplets)) {
 		if (on) {
 			if (inCardRoutine) {
 				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 			}
-			deluge::gui::combos::used(deluge::gui::combos::gesture::timeline::Triplets);
 			tripletsButtonPressed();
 		}
 	}
 
 #ifdef soloButtonX
 	// Solo button
-	else if (b == solo) {
+	else if (in.is(route::SoloButton)) {
 		if (on) {
 			if (isNoUIModeActive()) {
 				enterUIMode(UI_MODE_SOLO_BUTTON_HELD);
@@ -134,7 +137,7 @@ ActionResult TimelineView::buttonAction(deluge::hid::Button b, bool on, bool inC
 #endif
 
 	else {
-		return view.buttonAction(b, on, inCardRoutine);
+		return view.handleButton(in);
 	}
 
 	return ActionResult::DEALT_WITH;
@@ -178,8 +181,8 @@ ActionResult TimelineView::horizontalEncoderAction(int32_t offset) {
 	if (isUIModeActive(UI_MODE_HOLDING_HORIZONTAL_ENCODER_BUTTON)) {
 
 		// in note row editor we are holding horizontal encoder + auditioning to zoom
-		if (isUIModeActiveExclusively(UI_MODE_HOLDING_HORIZONTAL_ENCODER_BUTTON) || inNoteRowEditor) {
-			deluge::gui::combos::used(deluge::gui::combos::gesture::timeline::Zoom);
+		if ((isUIModeActiveExclusively(UI_MODE_HOLDING_HORIZONTAL_ENCODER_BUTTON) || inNoteRowEditor)
+		    && deluge::gui::combos::kTurnX.is(deluge::gui::combos::gesture::timeline::Zoom)) {
 			int32_t oldXZoom = currentSong->xZoom[navSysId];
 			int32_t zoomMagnitude = -offset;
 			uint32_t newZoom = zoomMagnitude == -1 ? oldXZoom >> 1 : oldXZoom << 1;
@@ -221,8 +224,8 @@ ActionResult TimelineView::horizontalEncoderAction(int32_t offset) {
 	else if (isNoUIModeActive() || isUIModeActiveExclusively(UI_MODE_AUDITIONING)) {
 		// If shift button not pressed
 		// or it's pressed and you're in note row editor
-		if (!Buttons::isShiftButtonPressed() || inNoteRowEditor) {
-			deluge::gui::combos::used(deluge::gui::combos::gesture::timeline::Scroll);
+		if ((!held(deluge::gui::combos::route::Shift) || inNoteRowEditor)
+		    && deluge::gui::combos::kTurnX.is(deluge::gui::combos::gesture::timeline::Scroll)) {
 
 			int32_t newXScroll = currentSong->xScroll[navSysId] + offset * currentSong->xZoom[navSysId] * kDisplayWidth;
 

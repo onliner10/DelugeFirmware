@@ -91,7 +91,7 @@ public:
 
 	// BUTTON ACTION button press / release handling
 
-	ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) override;
+	ActionResult handleButton(deluge::gui::combos::ButtonInput const& in) override;
 	// Used to reveal Session macros only after the Session button has passed the long-press threshold.
 	ActionResult timerCallback() override;
 	ActionResult handleScaleButtonAction(bool on, bool inCardRoutine);
@@ -304,7 +304,7 @@ public:
 	void deselectNoteAndGoUpOneLevel();
 	ActionResult handleNoteEditorVerticalEncoderAction(int32_t offset, bool inCardRoutine);
 	ActionResult handleNoteEditorHorizontalEncoderAction(int32_t offset);
-	ActionResult handleNoteEditorButtonAction(deluge::hid::Button b, bool on, bool inCardRoutine);
+	ActionResult handleNoteEditorButtonAction(deluge::gui::combos::ButtonInput const& in);
 
 	SquareInfo gridSquareInfo[kDisplayHeight][kDisplayWidth]{};
 
@@ -346,7 +346,7 @@ public:
 	void patternClear();
 	ActionResult handleNoteRowEditorVerticalEncoderAction(int32_t offset, bool inCardRoutine);
 	ActionResult handleNoteRowEditorHorizontalEncoderAction(int32_t offset);
-	ActionResult handleNoteRowEditorButtonAction(deluge::hid::Button b, bool on, bool inCardRoutine);
+	ActionResult handleNoteRowEditorButtonAction(deluge::gui::combos::ButtonInput const& in);
 
 	// adjust note row parameters
 	int32_t setNoteRowProbabilityWithOffset(int32_t offset);

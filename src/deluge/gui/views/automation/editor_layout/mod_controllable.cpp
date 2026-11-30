@@ -28,6 +28,9 @@
 #include "playback/mode/playback_mode.h"
 #include "playback/playback_handler.h"
 
+// Last: button reads go through gesture and route entries from here on
+#include "gui/combos/input_only.h"
+
 // namespace deluge::gui::views::automation::editor_layout {
 
 namespace params = deluge::modulation::params;

@@ -36,6 +36,9 @@
 #include <algorithm>
 #include <array>
 
+// Last: button reads go through gesture and route entries from here on
+#include "gui/combos/input_only.h"
+
 namespace params = deluge::modulation::params;
 namespace note_locks = deluge::note_locks;
 

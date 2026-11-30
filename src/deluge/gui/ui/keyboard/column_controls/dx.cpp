@@ -23,6 +23,9 @@
 #include "hid/buttons.h"
 #include "processing/sound/sound_instrument.h"
 
+// Last: button reads go through gesture and route entries from here on
+#include "gui/combos/input_only.h"
+
 using namespace deluge::gui::ui::keyboard::layout;
 
 namespace deluge::gui::ui::keyboard::controls {
@@ -93,7 +96,7 @@ void DXColumn::handlePad(ModelStackWithTimelineCounter* modelStackWithTimelineCo
 	}
 
 	int op = 8 - pad.y - 1; // op 0-5
-	if (Buttons::isShiftButtonPressed()) {
+	if (held(deluge::gui::combos::route::DxColumnMenu)) {
 		menu_item::dxParam.openForOpOrGlobal(op);
 	}
 	else if (op < 6) {

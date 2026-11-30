@@ -78,6 +78,7 @@ private:
 		KEYBOARD,
 		SONG,
 		ARRANGER,
+		PERFORMANCE,
 	};
 
 	/// Something command search can list, found when it opens

@@ -54,6 +54,7 @@ enum SysexCommands : uint8_t {
 	Debug,      // Debugging
 	Json,       // Json Request
 	JsonReply,  // Json Response
+	HostSync,   // Song info for a subscribed host (io/midi/host_sync.h)
 	Pong = 0x7F // Pong reply
 };
 

@@ -94,6 +94,9 @@ extern "C" {
 #include "gui/combos/gesture_list.h"
 #include "gui/combos/tables.h"
 
+// Last: button reads go through gesture and route entries from here on
+#include "gui/combos/input_only.h"
+
 // Gestures handled in this view, for command search (gui/combos/gesture_list.h)
 namespace {
 PLACE_SDRAM_RODATA constexpr deluge::gui::combos::Gesture const* kGestures[] = {
@@ -259,12 +262,14 @@ void SessionView::focusRegained() {
 	}
 }
 
-ActionResult SessionView::buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) {
-	using namespace deluge::hid::button;
+ActionResult SessionView::handleButton(deluge::gui::combos::ButtonInput const& in) {
+	using namespace deluge::gui::combos;
+	bool on = in.on();
+	bool inCardRoutine = in.inCardRoutine();
 
 	// when stem export process has started,
 	// do not action anybutton presses except BACK to cancel the process
-	if (b != BACK && stemExport.processStarted) {
+	if (!in.is(route::CancelStemExport) && stemExport.processStarted) {
 		return ActionResult::DEALT_WITH;
 	}
 
@@ -274,11 +279,11 @@ ActionResult SessionView::buttonAction(deluge::hid::Button b, bool on, bool inCa
 		if (inCardRoutine) {
 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 		}
-		return clipCreationButtonPressed(b, on, inCardRoutine);
+		return clipCreationButtonPressed(in);
 	}
 
 	// Clip-view button
-	if (b == CLIP_VIEW) {
+	if (in.is(gesture::session::EnterClip)) {
 		bool isGridView = currentSong->sessionLayout == SessionLayoutType::SessionLayoutTypeGrid;
 		if (on
 		    && ((currentUIMode == UI_MODE_NONE) || (currentUIMode == UI_MODE_CLIP_PRESSED_IN_SONG_VIEW && isGridView))
@@ -286,7 +291,6 @@ ActionResult SessionView::buttonAction(deluge::hid::Button b, bool on, bool inCa
 			if (inCardRoutine) {
 				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 			}
-			deluge::gui::combos::used(deluge::gui::combos::gesture::session::EnterClip);
 			transitionToViewForClip(); // May fail if no currentClip
 		}
 	}
@@ -297,7 +301,7 @@ ActionResult SessionView::buttonAction(deluge::hid::Button b, bool on, bool inCa
 #ifdef arrangerViewButtonX
 	else if (b == arrangerView) {
 #else
-	else if (b == SESSION_VIEW && !Buttons::isShiftButtonPressed()) {
+	else if (in.is(gesture::session::ArrangerView) && !held(route::Shift)) {
 #endif
 		if (inCardRoutine) {
 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
@@ -310,14 +314,13 @@ ActionResult SessionView::buttonAction(deluge::hid::Button b, bool on, bool inCa
 			sessionButtonUsed = false;
 
 			// If holding record button...
-			if (Buttons::isButtonPressed(deluge::hid::button::RECORD)) {
+			if (in.is(gesture::session::RecordArrangement)) {
 				Buttons::recordButtonPressUsedUp = true;
 
 				// Make sure we weren't already playing...
 				if (!playbackHandler.playbackState) {
 
-					deluge::gui::combos::used(deluge::gui::combos::gesture::session::RecordArrangement);
-					Action* action =
+					::Action* action =
 					    actionLogger.getNewAction(ActionType::ARRANGEMENT_RECORD, ActionAddition::NOT_ALLOWED);
 
 					arrangerView.xScrollWhenPlaybackStarted = currentSong->xScroll[NAVIGATION_ARRANGEMENT];
@@ -447,7 +450,6 @@ moveAfterClipInstance:
 					playbackHandler.setLedStates();
 				}
 				else {
-					deluge::gui::combos::used(deluge::gui::combos::gesture::session::ArrangerView);
 					goToArrangementEditor();
 				}
 
@@ -457,23 +459,22 @@ moveAfterClipInstance:
 	}
 
 	// Affect-entire button
-	else if (b == AFFECT_ENTIRE) {
+	else if (in.is(gesture::session::AffectEntire)) {
 		if (on && currentUIMode == UI_MODE_NONE) {
-			deluge::gui::combos::used(deluge::gui::combos::gesture::session::AffectEntire);
 			currentSong->affectEntire = !currentSong->affectEntire;
 			view.setActiveModControllableTimelineCounter(currentSong);
 		}
 	}
 
 	// Record button - adds to what MatrixDriver does with it
-	else if (b == RECORD) {
+	else if (in.is(gesture::session::RecordArming)) {
 		if (on) {
 			if (isNoUIModeActive()) {
 				uiTimerManager.setTimer(TimerName::UI_SPECIFIC, 500);
 				view.blinkOn = true;
 			}
 			// trigger stem export when pressing record while holding save
-			else if (isUIModeActive(UI_MODE_HOLDING_SAVE_BUTTON)) {
+			else if (isUIModeActive(UI_MODE_HOLDING_SAVE_BUTTON) && in.is(gesture::session::ExportStems)) {
 				if (playbackHandler.isEitherClockActive() || playbackHandler.recording != RecordingMode::OFF) {
 					display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_CANT_EXPORT_STEMS));
 				}
@@ -481,7 +482,6 @@ moveAfterClipInstance:
 					if (inCardRoutine) {
 						return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 					}
-					deluge::gui::combos::used(deluge::gui::combos::gesture::session::ExportStems);
 					stemExport.startStemExportProcess(StemExportType::CLIP);
 					return ActionResult::DEALT_WITH;
 				}
@@ -505,7 +505,7 @@ moveAfterClipInstance:
 	}
 
 	// cancel stem export process
-	else if (b == BACK && isUIModeActive(UI_MODE_STEM_EXPORT)) {
+	else if (in.is(route::CancelStemExport) && isUIModeActive(UI_MODE_STEM_EXPORT)) {
 		if (on) {
 			bool available = context_menu::cancelStemExport.setupAndCheckAvailability();
 
@@ -517,7 +517,7 @@ moveAfterClipInstance:
 	}
 
 	// Overwrite to allow not showing zoom level in grid
-	else if (b == X_ENC) {
+	else if (in.is(gesture::timeline::ShowZoom)) {
 		horizontalEncoderPressed = on;
 		if (on) {
 			// Show current zoom level
@@ -541,7 +541,8 @@ moveAfterClipInstance:
 	// If save / delete button pressed, delete the Clip!
 	// Not while we're animating into or out of a Clip: in grid layout a short tap leaves its pad counted as held for
 	// the whole animation, and deleting the Clip we're on the way into leaves no current Clip to open (E369).
-	else if (b == SAVE && (currentUIMode == UI_MODE_CLIP_PRESSED_IN_SONG_VIEW || gridFirstPadActive())
+	else if (in.is(gesture::session::DeleteClip)
+	         && (currentUIMode == UI_MODE_CLIP_PRESSED_IN_SONG_VIEW || gridFirstPadActive())
 	         && currentUIMode != UI_MODE_EXPLODE_ANIMATION && currentUIMode != UI_MODE_IMPLODE_ANIMATION) {
 		if (on) {
 
@@ -555,7 +556,6 @@ moveAfterClipInstance:
 				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 			}
 
-			deluge::gui::combos::used(deluge::gui::combos::gesture::session::DeleteClip);
 			Clip* clip = getClipForLayout();
 
 			if (clip != nullptr) {
@@ -566,7 +566,7 @@ moveAfterClipInstance:
 	}
 
 	// Select encoder button
-	else if (b == SELECT_ENC && !Buttons::isShiftButtonPressed()) {
+	else if (in.is(gesture::session::SongFx) && !held(route::Shift)) {
 		if (on) {
 			if (inCardRoutine) {
 				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
@@ -621,7 +621,6 @@ moveAfterClipInstance:
 						requestRendering(this, 0, 0xFFFFFFFF);
 					}
 				}
-				deluge::gui::combos::used(deluge::gui::combos::gesture::session::SongFx);
 				// open Song FX menu
 				display->setNextTransitionDirection(1);
 				soundEditor.setup();
@@ -631,11 +630,11 @@ moveAfterClipInstance:
 	}
 
 	// Which-instrument-type buttons
-	else if (b == SYNTH) {
+	else if (in.is(gesture::session::ClipType)) {
 		newOutputType = OutputType::SYNTH;
 
 changeOutputType:
-		if (on && currentUIMode == UI_MODE_CLIP_PRESSED_IN_SONG_VIEW && !Buttons::isShiftButtonPressed()) {
+		if (on && currentUIMode == UI_MODE_CLIP_PRESSED_IN_SONG_VIEW && !held(route::Shift)) {
 
 			performActionOnPadRelease = false;
 
@@ -668,7 +667,8 @@ changeOutputType:
 					}
 
 					// If load button held, go into LoadInstrumentPresetUI
-					if (Buttons::isButtonPressed(deluge::hid::button::LOAD)) {
+					// (the entry names the synth one; kit, MIDI and CV go the same way)
+					if (in.is(gesture::session::ClipPreset) || held(route::ClipTypePreset)) {
 
 						// Can't do that for MIDI or CV Clips though
 						if (newOutputType == OutputType::MIDI_OUT || newOutputType == OutputType::CV) {
@@ -720,28 +720,26 @@ doActualSimpleChange:
 			}
 		}
 	}
-	else if (b == KIT) {
+	else if (in.is(route::ClipTypeKit)) {
 		newOutputType = OutputType::KIT;
 		goto changeOutputType;
 	}
-	else if (b == MIDI) {
+	else if (in.is(route::ClipTypeMidi)) {
 		newOutputType = OutputType::MIDI_OUT;
 		goto changeOutputType;
 	}
-	else if (b == CV) {
+	else if (in.is(route::ClipTypeCv)) {
 		newOutputType = OutputType::CV;
 		goto changeOutputType;
 	}
-	else if (b == KEYBOARD) {
+	else if (in.is(gesture::session::PerformanceView)) {
 		if (on && (currentUIMode == UI_MODE_NONE)) {
-			deluge::gui::combos::used(deluge::gui::combos::gesture::session::PerformanceView);
 			performanceView.timeKeyboardShortcutPress = AudioEngine::audioSampleTimer;
 			changeRootUI(&performanceView);
 		}
 	}
-	else if (b == Y_ENC) {
-		if (on && !Buttons::isShiftButtonPressed()) {
-			deluge::gui::combos::used(deluge::gui::combos::gesture::session::ShowScale);
+	else if (in.is(gesture::session::ShowScale)) {
+		if (on && !held(route::Shift)) {
 			UI* currentUI = getCurrentUI();
 			bool isOLEDSessionView = display->haveOLED() && (currentUI == &sessionView || currentUI == &arrangerView);
 			// only display pop-up if we're using 7SEG or we're not currently in Song / Arranger View
@@ -752,7 +750,7 @@ doActualSimpleChange:
 	}
 	else {
 notDealtWith:
-		return TimelineView::buttonAction(b, on, inCardRoutine);
+		return TimelineView::handleButton(in);
 	}
 
 	return ActionResult::DEALT_WITH;
@@ -800,7 +798,7 @@ ActionResult SessionView::padAction(int32_t xDisplay, int32_t yDisplay, int32_t 
 			if (currentUIMode == UI_MODE_NONE) {
 
 				// If they're holding down the record button...
-				if (Buttons::isButtonPressed(deluge::hid::button::RECORD)) {
+				if (deluge::gui::combos::kPad.is(deluge::gui::combos::gesture::session::Overdub)) {
 
 holdingRecord:
 					// If doing recording stuff, create a "pending overdub".
@@ -874,8 +872,7 @@ holdingRecord:
 				else if (clip) {
 
 					// If holding down tempo knob...
-					if (Buttons::isButtonPressed(deluge::hid::button::TEMPO_ENC)) {
-						deluge::gui::combos::used(deluge::gui::combos::gesture::session::GrabTempo);
+					if (deluge::gui::combos::kPad.is(deluge::gui::combos::gesture::session::GrabTempo)) {
 						playbackHandler.grabTempoFromClip(clip);
 					}
 
@@ -895,7 +892,7 @@ removePendingOverdub:
 
 						selectedClipYDisplay = yDisplay;
 						// This is only interresting for changing colour
-						clipWasSelectedWithShift = Buttons::isShiftButtonPressed();
+						clipWasSelectedWithShift = held(deluge::gui::combos::route::Shift);
 startHoldingDown:
 						selectedClipPressYDisplay = yDisplay;
 						// we've either created or selected a clip, so set it to be current
@@ -912,7 +909,7 @@ startHoldingDown:
 				// Otherwise, try and create one
 				else {
 
-					if (Buttons::isButtonPressed(deluge::hid::button::RECORD)) {
+					if (held(deluge::gui::combos::route::NoNewClipWhileRecord)) {
 						return ActionResult::DEALT_WITH;
 					}
 					if (sdRoutineLock) {
@@ -954,7 +951,7 @@ startHoldingDown:
 					}
 
 					// This is only interresting for changing colour
-					clipWasSelectedWithShift = Buttons::isShiftButtonPressed();
+					clipWasSelectedWithShift = held(deluge::gui::combos::route::Shift);
 					selectedClipYDisplay = clipIndex - currentSong->songViewYScroll;
 					requestRendering(this, 0, 1 << selectedClipYDisplay);
 
@@ -1125,7 +1122,7 @@ justEndClipPress:
 			// Section pad
 			else if (xDisplay == kDisplayWidth + 1) {
 
-				if (on && Buttons::isButtonPressed(deluge::hid::button::RECORD)
+				if (on && deluge::gui::combos::kPad.is(deluge::gui::combos::gesture::session::Overdub)
 				    && (!currentUIMode || currentUIMode == UI_MODE_VIEWING_RECORD_ARMING)) {
 					Buttons::recordButtonPressUsedUp = true;
 					goto holdingRecord;
@@ -1236,8 +1233,7 @@ void SessionView::sectionPadAction(uint8_t y, bool on) {
 
 		if (isNoUIModeActive()) {
 			// If user wanting to change Clip's section
-			if (Buttons::isShiftButtonPressed()) {
-				deluge::gui::combos::used(deluge::gui::combos::gesture::session::ChangeSection);
+			if (deluge::gui::combos::kPad.is(deluge::gui::combos::gesture::session::ChangeSection)) {
 
 				// Not allowed if recording arrangement
 				if (playbackHandler.recording == RecordingMode::ARRANGEMENT) {
@@ -1293,7 +1289,7 @@ void SessionView::sectionPadAction(uint8_t y, bool on) {
 	else {
 
 		if (isUIModeActive(UI_MODE_HOLDING_SECTION_PAD)) {
-			if (!Buttons::isShiftButtonPressed() && performActionOnSectionPadRelease) {
+			if (!held(deluge::gui::combos::route::Shift) && performActionOnSectionPadRelease) {
 				deluge::gui::combos::used(deluge::gui::combos::gesture::session::ArmSection);
 				session.armSection(sectionPressed, kInternalButtonPressLatency);
 			}
@@ -1322,7 +1318,7 @@ ActionResult SessionView::timerCallback() {
 		break;
 
 	case UI_MODE_NONE:
-		if (Buttons::isButtonPressed(deluge::hid::button::RECORD)) {
+		if (held(deluge::gui::combos::route::RecordArmingPending)) {
 			if (currentSong->sessionLayout != SessionLayoutType::SessionLayoutTypeGrid
 			    || (currentSong->sessionLayout == SessionLayoutType::SessionLayoutTypeGrid
 			        && gridModeActive == SessionGridModeLaunch)) {
@@ -1509,7 +1505,7 @@ ActionResult SessionView::horizontalEncoderAction(int32_t offset) {
 	if (isNoUIModeActive()) {
 
 		// Or, if the shift key is pressed
-		if (Buttons::isShiftButtonPressed()) {
+		if (held(deluge::gui::combos::route::Shift)) {
 			// Tell the user why they can't resize
 			indicator_leds::indicateAlertOnLed(IndicatorLED::CLIP_VIEW);
 			return ActionResult::DEALT_WITH;
@@ -1521,8 +1517,8 @@ ActionResult SessionView::horizontalEncoderAction(int32_t offset) {
 
 ActionResult SessionView::verticalEncoderAction(int32_t offset, bool inCardRoutine) {
 
-	if (currentUIMode == UI_MODE_NONE && Buttons::isButtonPressed(deluge::hid::button::Y_ENC)) {
-		deluge::gui::combos::used(deluge::gui::combos::gesture::session::TransposeSong);
+	if (currentUIMode == UI_MODE_NONE
+	    && deluge::gui::combos::kTurnY.is(deluge::gui::combos::gesture::session::TransposeSong)) {
 		currentSong->commandTranspose(offset);
 	}
 	else if (currentUIMode == UI_MODE_HOLDING_SECTION_PAD
@@ -1547,9 +1543,9 @@ ActionResult SessionView::verticalEncoderAction(int32_t offset, bool inCardRouti
 		// uses shift for inserting empty pads instead.
 		if (currentUIMode == UI_MODE_CLIP_PRESSED_IN_SONG_VIEW
 		    && currentSong->sessionLayout != SessionLayoutType::SessionLayoutTypeGrid
-		    && (Buttons::isShiftButtonPressed() || clipWasSelectedWithShift)) {
+		    && (deluge::gui::combos::kTurnY.is(deluge::gui::combos::gesture::session::ClipColour)
+		        || clipWasSelectedWithShift)) {
 
-			deluge::gui::combos::used(deluge::gui::combos::gesture::session::ClipColour);
 			Clip* clip = getClipOnScreen(selectedClipYDisplay);
 			if (!clip)
 				return ActionResult::NOT_DEALT_WITH;
@@ -4446,16 +4442,21 @@ void SessionView::setupTrackCreation() const { // start clip creation, blink LED
 	openUI(&context_menu::clip_settings::newClipType);
 }
 
-ActionResult SessionView::clipCreationButtonPressed(hid::Button i, bool on, bool routine) {
-	using namespace deluge::hid::button;
-	OutputType toCreate = buttonToOutputType(i);
+ActionResult SessionView::clipCreationButtonPressed(deluge::gui::combos::ButtonInput const& in) {
+	using namespace deluge::gui::combos;
+	OutputType toCreate = in.is(route::CreateSynthClip)   ? OutputType::SYNTH
+	                      : in.is(route::CreateMidiClip)  ? OutputType::MIDI_OUT
+	                      : in.is(route::CreateKitClip)   ? OutputType::KIT
+	                      : in.is(route::CreateCvClip)    ? OutputType::CV
+	                      : in.is(route::CreateAudioClip) ? OutputType::AUDIO
+	                                                      : OutputType::NONE;
 	if (toCreate != OutputType::NONE) {
 		context_menu::clip_settings::newClipType.toCreate = toCreate;
 		exitTrackCreation();
 		return ActionResult::ACTIONED_AND_CAUSED_CHANGE;
 	}
 	// exit on back, cancel creation
-	if (i == BACK) {
+	if (in.is(route::CancelClipCreation)) {
 		createClip = false;
 		exitTrackCreation();
 		clipPressEnded();
@@ -4500,8 +4501,7 @@ ActionResult SessionView::gridHandlePadsLaunch(int32_t x, int32_t y, int32_t on,
 				return ActionResult::DEALT_WITH;
 			}
 			// Immediate launch if shift pressed
-			if (Buttons::isShiftButtonPressed()) {
-				deluge::gui::combos::used(deluge::gui::combos::gesture::session::LaunchSectionNow);
+			if (deluge::gui::combos::kPad.is(deluge::gui::combos::gesture::session::LaunchSectionNow)) {
 				gridStartSection(section, true);
 			}
 			// With green selection enabled, holding the section pad allows changing repeats (like blue mode),
@@ -4570,7 +4570,9 @@ ActionResult SessionView::gridHandlePadsLaunch(int32_t x, int32_t y, int32_t on,
 						Clip* sessionClip = currentSong->sessionClips.getClipAtIndex(idxClip);
 						if (sessionClip->output == track) {
 							if (sessionClip->activeIfNoSolo) {
-								gridToggleClipPlay(sessionClip, Buttons::isShiftButtonPressed());
+								gridToggleClipPlay(
+								    sessionClip,
+								    deluge::gui::combos::kPad.is(deluge::gui::combos::gesture::session::LaunchClipNow));
 							}
 							else {
 								sessionClip->armState = ArmState::OFF;
@@ -4592,7 +4594,8 @@ ActionResult SessionView::gridHandlePadsLaunch(int32_t x, int32_t y, int32_t on,
 				// (depending on setting)
 				if (clip != nullptr && playbackHandler.playbackState
 				    && playbackHandler.recording == RecordingMode::NORMAL && FlashStorage::gridEmptyPadsCreateRec) {
-					gridToggleClipPlay(clip, Buttons::isShiftButtonPressed());
+					gridToggleClipPlay(
+					    clip, deluge::gui::combos::kPad.is(deluge::gui::combos::gesture::session::LaunchClipNow));
 				}
 
 				// if you didn't create a clip, don't change clip selection, don't update display and mod controllable
@@ -4661,14 +4664,15 @@ ActionResult SessionView::gridHandlePadsLaunchImmediate(int32_t x, int32_t y, in
 		return ActionResult::DEALT_WITH;
 	}
 
-	gridHandlePadsLaunchToggleArming(clip, Buttons::isShiftButtonPressed());
+	gridHandlePadsLaunchToggleArming(
+	    clip, deluge::gui::combos::kPad.is(deluge::gui::combos::gesture::session::LaunchClipNow));
 	return ActionResult::ACTIONED_AND_CAUSED_CHANGE;
 }
 
 ActionResult SessionView::gridHandlePadsLaunchWithSelection(int32_t x, int32_t y, int32_t on, Clip* clip) {
 	if (on) {
 		// Immediate arming, immediate consumption
-		if (Buttons::isShiftButtonPressed()) {
+		if (deluge::gui::combos::kPad.is(deluge::gui::combos::gesture::session::LaunchClipNow)) {
 			gridHandlePadsLaunchToggleArming(clip, true);
 			return ActionResult::ACTIONED_AND_CAUSED_CHANGE;
 		}
@@ -4729,8 +4733,8 @@ void SessionView::gridHandlePadsLaunchToggleArming(Clip* clip, bool immediate) {
 			clip->armedForRecording = !clip->armedForRecording;
 			PadLEDs::reassessGreyout(true);
 		}
-		else if (currentUIMode == UI_MODE_NONE && Buttons::isButtonPressed(deluge::hid::button::RECORD)) {
-			deluge::gui::combos::used(deluge::gui::combos::gesture::session::ArmClipGrid);
+		else if (currentUIMode == UI_MODE_NONE
+		         && deluge::gui::combos::kPad.is(deluge::gui::combos::gesture::session::ArmClipGrid)) {
 			clip->armedForRecording = !clip->armedForRecording;
 			sessionView.timerCallback();
 		}
@@ -4888,12 +4892,11 @@ ActionResult SessionView::gridHandleScroll(int32_t offsetX, int32_t offsetY) {
 	// Holding a clip: the scroll encoders move what is held, pushing the vertical one changes the track colour
 	if (currentUIMode == UI_MODE_CLIP_PRESSED_IN_SONG_VIEW && gridFirstPadActive()) {
 		if (offsetY != 0) {
-			if (Buttons::isButtonPressed(hid::button::Y_ENC)) {
-				deluge::gui::combos::used(deluge::gui::combos::gesture::session::TrackColour);
+			if (deluge::gui::combos::kTurnY.is(deluge::gui::combos::gesture::session::TrackColour)) {
 				gridColourHeldTrack(offsetY);
 				return ActionResult::DEALT_WITH;
 			}
-			if (Buttons::isShiftButtonPressed()) {
+			if (deluge::gui::combos::kTurnY.is(deluge::gui::combos::gesture::session::InsertEmptyPad)) {
 				return gridInsertEmptyAtHeld(offsetY);
 			}
 			return gridMoveHeldSections(offsetY);

@@ -30,6 +30,9 @@
 #include "util/functions.h"
 #include <stdlib.h>
 
+// Last: button reads go through gesture and route entries from here on
+#include "gui/combos/input_only.h"
+
 namespace deluge::gui::ui::keyboard::layout {
 
 void KeyboardLayoutChordLibrary::evaluatePads(PressedPad presses[kMaxNumKeyboardPadPresses]) {

@@ -549,6 +549,7 @@ void CommandSearchUI::collectCandidates() {
 	         GestureTable{c::audioClipGestures(), Where::AUDIO_CLIP},
 	         GestureTable{c::sessionGestures(), Where::SONG},
 	         GestureTable{c::arrangerGestures(), Where::ARRANGER},
+	         GestureTable{c::performanceGestures(), Where::PERFORMANCE},
 	     }) {
 		if (!isHere(other.table.data())) {
 			AudioEngine::routineWithClusterLoading();
@@ -871,14 +872,15 @@ namespace {
 deluge::l10n::String whereName(uint8_t where) {
 	using enum deluge::l10n::String;
 	constexpr deluge::l10n::String kNames[] = {
-	    STRING_FOR_COMMAND_SEARCH_NOT_NOW,       // HERE: not shown
-	    STRING_FOR_COMMAND_SEARCH_NOT_NOW,       // NOT_NOW
-	    STRING_FOR_COMMAND_SEARCH_IN_CLIP,       // CLIP_VIEW
-	    STRING_FOR_COMMAND_SEARCH_IN_AUDIO_CLIP, // AUDIO_CLIP
-	    STRING_FOR_COMMAND_SEARCH_IN_AUTOMATION, // AUTOMATION
-	    STRING_FOR_COMMAND_SEARCH_IN_KEYBOARD,   // KEYBOARD
-	    STRING_FOR_COMMAND_SEARCH_IN_SONG,       // SONG
-	    STRING_FOR_COMMAND_SEARCH_IN_ARRANGER,   // ARRANGER
+	    STRING_FOR_COMMAND_SEARCH_NOT_NOW,        // HERE: not shown
+	    STRING_FOR_COMMAND_SEARCH_NOT_NOW,        // NOT_NOW
+	    STRING_FOR_COMMAND_SEARCH_IN_CLIP,        // CLIP_VIEW
+	    STRING_FOR_COMMAND_SEARCH_IN_AUDIO_CLIP,  // AUDIO_CLIP
+	    STRING_FOR_COMMAND_SEARCH_IN_AUTOMATION,  // AUTOMATION
+	    STRING_FOR_COMMAND_SEARCH_IN_KEYBOARD,    // KEYBOARD
+	    STRING_FOR_COMMAND_SEARCH_IN_SONG,        // SONG
+	    STRING_FOR_COMMAND_SEARCH_IN_ARRANGER,    // ARRANGER
+	    STRING_FOR_COMMAND_SEARCH_IN_PERFORMANCE, // PERFORMANCE
 	};
 	return kNames[std::min<size_t>(where, std::size(kNames) - 1)];
 }
