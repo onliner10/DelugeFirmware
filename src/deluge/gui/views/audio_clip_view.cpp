@@ -81,18 +81,22 @@ using namespace deluge::gui;
 PLACE_SDRAM_BSS AudioClipView audioClipView{};
 
 inline Sample* getSample() {
-	AudioClip& clip = *getCurrentAudioClip();
+	AudioClip& clip = AudioClipView::clip();
 	if (clip.getCurrentlyRecordingLinearly()) {
 		return clip.recorder->sample;
 	}
 	return static_cast<Sample*>(clip.sampleHolder.audioFile);
 }
 
+AudioClip& AudioClipView::clip() {
+	return currentSong->requireAudioClip();
+}
+
 bool AudioClipView::opened() {
 	mustRedrawTickSquares = true;
 	uiNeedsRendering(this);
 
-	getCurrentClip()->onAutomationClipView = false;
+	clip().onAutomationClipView = false;
 
 	focusRegained();
 	return true;
@@ -104,18 +108,18 @@ void AudioClipView::focusRegained() {
 	startMarkerVisible = false;
 	indicator_leds::setLedState(IndicatorLED::BACK, false);
 	view.focusRegained();
-	view.setActiveModControllableTimelineCounter(getCurrentClip());
+	view.setActiveModControllableTimelineCounter(&clip());
 
 	if (display->have7SEG()) {
-		view.displayOutputName(getCurrentOutput(), false);
+		view.displayOutputName(&currentSong->requireOutput(), false);
 	}
 #ifdef currentClipStatusButtonX
-	view.drawCurrentClipPad(getCurrentClip());
+	view.drawCurrentClipPad(&clip());
 #endif
 }
 
 void AudioClipView::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
-	view.displayOutputName(getCurrentOutput(), false, getCurrentClip());
+	view.displayOutputName(&currentSong->requireOutput(), false, &clip());
 }
 
 bool AudioClipView::renderMainPads(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth],
@@ -140,7 +144,7 @@ bool AudioClipView::renderMainPads(uint32_t whichRows, RGB image[][kDisplayWidth
 	}
 
 	// If no audio clip, clear display
-	AudioClip* clipPtr = getCurrentAudioClip();
+	AudioClip* clipPtr = currentAudioClip().orNull();
 	if (!clipPtr) {
 		for (int32_t y = 0; y < kDisplayHeight; y++) {
 			memset(image[y], 0, kDisplayWidth * 3);
@@ -295,26 +299,26 @@ void AudioClipView::graphicsRoutine() {
 
 	int32_t newTickSquare;
 
-	if (!playbackHandler.playbackState || !currentSong->isClipActive(getCurrentClip())
+	if (!playbackHandler.playbackState || !currentSong->isClipActive(&clip())
 	    || currentUIMode == UI_MODE_EXPLODE_ANIMATION || currentUIMode == UI_MODE_IMPLODE_ANIMATION
 	    || playbackHandler.ticksLeftInCountIn) {
 		newTickSquare = 255;
 	}
 	// Tempoless or arranger recording
 	else if (!playbackHandler.isEitherClockActive()
-	         || (currentPlaybackMode == &arrangement && getCurrentClip()->getCurrentlyRecordingLinearly())) {
+	         || (currentPlaybackMode == &arrangement && clip().getCurrentlyRecordingLinearly())) {
 		newTickSquare = kDisplayWidth - 1;
 
 		// Linearly recording
-		if (getCurrentClip()->getCurrentlyRecordingLinearly()) { // This would have to be true if we got here, I think?
-			getCurrentAudioClip()->renderData.xScroll = -1;      // Make sure values are recalculated
+		if (clip().getCurrentlyRecordingLinearly()) { // This would have to be true if we got here, I think?
+			clip().renderData.xScroll = -1;           // Make sure values are recalculated
 			needsRenderingDependingOnSubMode();
 		}
 	}
 	else {
 		newTickSquare = getTickSquare();
 
-		if (getCurrentAudioClip()->getCurrentlyRecordingLinearly()) {
+		if (clip().getCurrentlyRecordingLinearly()) {
 			needsRenderingDependingOnSubMode();
 		}
 		if (newTickSquare < 0 || newTickSquare >= kDisplayWidth) {
@@ -327,7 +331,7 @@ void AudioClipView::graphicsRoutine() {
 		memset(tickSquares, newTickSquare, kDisplayHeight);
 
 		std::array<uint8_t, 8> coloursArray = {0};
-		if (getCurrentClip()->getCurrentlyRecordingLinearly()) {
+		if (clip().getCurrentlyRecordingLinearly()) {
 			coloursArray.fill(2);
 		}
 
@@ -435,7 +439,7 @@ dontDeactivateMarker:
 				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 			}
 
-			if (!soundEditor.setup(getCurrentClip())) {
+			if (!soundEditor.setup(&clip())) {
 				return ActionResult::DEALT_WITH;
 			}
 			openUI(&soundEditor);
@@ -458,9 +462,9 @@ dontDeactivateMarker:
 
 			char modelStackMemory[MODEL_STACK_MAX_SIZE];
 			ModelStackWithTimelineCounter* modelStack =
-			    setupModelStackWithTimelineCounter(modelStackMemory, currentSong, getCurrentClip());
+			    setupModelStackWithTimelineCounter(modelStackMemory, currentSong, &clip());
 
-			getCurrentAudioClip()->clear(action, modelStack, !FlashStorage::automationClear, true);
+			clip().clear(action, modelStack, !FlashStorage::automationClear, true);
 
 			// New default as part of Automation Clip View Implementation
 			// If this is enabled, then when you are in Audio Clip View, clearing
@@ -506,7 +510,7 @@ ActionResult AudioClipView::padAction(int32_t x, int32_t y, int32_t on) {
 	if (x < kDisplayWidth) {
 		if (deluge::gui::combos::kPad.is(deluge::gui::combos::gesture::audioClip::GrabTempo)) {
 			if (on) {
-				playbackHandler.grabTempoFromClip(getCurrentAudioClip());
+				playbackHandler.grabTempoFromClip(&clip());
 			}
 		}
 		else {
@@ -526,7 +530,7 @@ ActionResult AudioClipView::padAction(int32_t x, int32_t y, int32_t on) {
 				return soundEditorResult;
 			}
 			else if (on && !currentUIMode) {
-				AudioClip* clip = getCurrentAudioClip();
+				AudioClip* clip = &AudioClipView::clip();
 				if (!clip) {
 					return ActionResult::DEALT_WITH;
 				}
@@ -744,7 +748,7 @@ void AudioClipView::playbackEnded() {
 }
 
 void AudioClipView::clipNeedsReRendering(Clip* c) {
-	if (c == getCurrentAudioClip()) {
+	if (currentAudioClip() == c) { // Called from anywhere a clip changes: may be no current audio clip
 		// Scroll back left if we need to - it's possible that the length just reverted, if recording got aborted.
 		// Ok, coming back to this, it seems it was a bit hacky that I put this in this function...
 		if (currentSong->xScroll[NAVIGATION_CLIP] >= c->loopLength) {
@@ -768,16 +772,16 @@ void AudioClipView::selectEncoderAction(int8_t offset) {
 	}
 	// allows you to assign an audio clip to a different audio track
 	if (deluge::gui::combos::kTurnSelect.is(deluge::gui::combos::gesture::audioClip::MoveToTrack)) {
-		view.navigateThroughAudioOutputsForAudioClip(offset, getCurrentAudioClip());
+		view.navigateThroughAudioOutputsForAudioClip(offset, &clip());
 	}
 	else if (deluge::gui::combos::kTurnSelect.is(deluge::gui::combos::gesture::audioClip::OutputMode)) {
-		auto ao = (AudioOutput*)getCurrentAudioClip()->output;
+		auto ao = (AudioOutput*)clip().output;
 		ao->scrollAudioOutputMode(offset);
 	}
 }
 
 void AudioClipView::setClipLengthEqualToSampleLength() {
-	AudioClip& audioClip = *getCurrentAudioClip();
+	AudioClip& audioClip = clip();
 	SamplePlaybackGuide guide = audioClip.guide;
 	SampleHolder* sampleHolder = (SampleHolder*)guide.audioFileHolder;
 	if (sampleHolder) {
@@ -790,7 +794,7 @@ void AudioClipView::setClipLengthEqualToSampleLength() {
 }
 
 void AudioClipView::adjustLoopLength(int32_t newLength) {
-	int32_t oldLength = getCurrentClip()->loopLength;
+	int32_t oldLength = clip().loopLength;
 
 	if (oldLength != newLength) {
 		ActionScope actionScope = ActionScope::empty();
@@ -836,13 +840,13 @@ ActionResult AudioClipView::horizontalEncoderAction(int32_t offset) {
 
 ActionResult AudioClipView::editClipLengthWithoutTimestretching(int32_t offset) {
 	// If tempoless recording, don't allow
-	if (!getCurrentClip()->currentlyScrollableAndZoomable()) {
+	if (!clip().currentlyScrollableAndZoomable()) {
 		display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_CANT_EDIT_LENGTH));
 		return ActionResult::DEALT_WITH;
 	}
 
 	// If we're not scrolled all the way to the right, go there now
-	if (scrollRightToEndOfLengthIfNecessary(getCurrentClip()->loopLength)) {
+	if (scrollRightToEndOfLengthIfNecessary(clip().loopLength)) {
 		return ActionResult::DEALT_WITH;
 	}
 
@@ -850,13 +854,13 @@ ActionResult AudioClipView::editClipLengthWithoutTimestretching(int32_t offset) 
 		return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 	}
 
-	int32_t oldLength = getCurrentClip()->loopLength;
-	uint64_t oldLengthSamples = getCurrentAudioClip()->sampleHolder.getDurationInSamples(true);
+	int32_t oldLength = clip().loopLength;
+	uint64_t oldLengthSamples = clip().sampleHolder.getDurationInSamples(true);
 
 	ActionScope actionScope = ActionScope::empty();
 	uint32_t newLength = changeClipLength(offset, oldLength, actionScope);
 
-	AudioClip& audioClip = *getCurrentAudioClip();
+	AudioClip& audioClip = clip();
 	SamplePlaybackGuide guide = audioClip.guide;
 	SampleHolder* sampleHolder = (SampleHolder*)guide.audioFileHolder;
 	if (sampleHolder) {
@@ -880,14 +884,14 @@ ActionResult AudioClipView::verticalEncoderAction(int32_t offset, bool inCardRou
 		}
 
 		// Shift colour spectrum
-		getCurrentAudioClip()->colourOffset += offset;
+		clip().colourOffset += offset;
 		uiNeedsRendering(this, 0xFFFFFFFF, 0);
 	}
 	return ActionResult::DEALT_WITH;
 }
 
 bool AudioClipView::setupScroll(uint32_t oldScroll) {
-	if (!getCurrentAudioClip()->currentlyScrollableAndZoomable()) {
+	if (!clip().currentlyScrollableAndZoomable()) {
 		return false;
 	}
 	return ClipView::setupScroll(oldScroll);
@@ -895,13 +899,13 @@ bool AudioClipView::setupScroll(uint32_t oldScroll) {
 
 uint32_t AudioClipView::getMaxLength() {
 	if (endMarkerVisible) {
-		return getCurrentClip()->loopLength + 1;
+		return clip().loopLength + 1;
 	}
-	return getCurrentClip()->loopLength;
+	return clip().loopLength;
 }
 
 uint32_t AudioClipView::getMaxZoom() {
-	int32_t maxZoom = getCurrentClip()->getMaxZoom();
+	int32_t maxZoom = clip().getMaxZoom();
 	if (endMarkerVisible && maxZoom < 1073741824) {
 		maxZoom <<= 1;
 	}

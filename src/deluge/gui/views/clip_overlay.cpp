@@ -391,12 +391,11 @@ void refreshViews() {
 }
 
 void toggleOrOpenMenu() {
-	Clip* currentClip = getCurrentClip();
-	if (currentClip == nullptr || currentClip->type != ClipType::INSTRUMENT || currentClip->output == nullptr
-	    || !deluge::overlay::isEligibleOutputType(currentClip->output->type)) {
+	auto maybeClip = currentInstrumentClip();
+	if (!maybeClip || !deluge::overlay::isEligibleOutputType(currentOutputType())) {
 		return;
 	}
-	auto* clip = static_cast<InstrumentClip*>(currentClip);
+	InstrumentClip* clip = &*maybeClip;
 	deluge::overlay::OverlayTarget target = configuredTarget(*clip, *currentSong);
 
 	if (target.empty()) {

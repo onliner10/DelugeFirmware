@@ -85,6 +85,9 @@ enum class NudgeMode { QUANTIZE, QUANTIZE_ALL };
 class InstrumentClipView final : public ClipView, public InstrumentClipMinder {
 public:
 	InstrumentClipView();
+	/// The clip this view edits. Whenever the view's code runs there is one and it's an instrument clip: freezes with
+	/// an error if not. Don't keep the reference, the current clip changes.
+	static InstrumentClip& clip();
 	bool opened() override;
 	void focusRegained() override;
 	void displayOrLanguageChanged() override;

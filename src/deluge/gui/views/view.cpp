@@ -473,16 +473,16 @@ cant:
 				}
 
 				// Can't do it for arranger-only Clips
-				if (getCurrentClip()->isArrangementOnlyClip()) {
+				if (currentSong->requireClip().isArrangementOnlyClip()) {
 					goto cant;
 				}
 
 				// Can't do it for Clips recording linearly
-				if (getCurrentClip()->getCurrentlyRecordingLinearly()) {
+				if (currentSong->requireClip().getCurrentlyRecordingLinearly()) {
 					goto cant;
 				}
 
-				currentSong->setInputTickScaleClip(getCurrentClip());
+				currentSong->setInputTickScaleClip(&currentSong->requireClip());
 			}
 
 			// Or if scaling already, stop it
@@ -582,7 +582,7 @@ void View::endMIDILearn() {
 
 void View::setTimeBaseScaleLedState() {
 	// If this Clip is the inputTickScaleClip, flash the LED
-	if (getCurrentUI()->toClipMinder() && getCurrentClip() == currentSong->getSyncScalingClip()) {
+	if (getCurrentUI()->toClipMinder() && currentClip() == currentSong->getSyncScalingClip()) {
 		indicator_leds::blinkLed(IndicatorLED::SYNC_SCALING);
 	}
 
@@ -655,7 +655,7 @@ void View::drumMidiLearnPadPressed(bool on, Drum* drum, Kit* kit) {
 	else if (thingPressedForMidiLearn == MidiLearn::DRUM_INPUT) {
 		if (deleteMidiCommandOnRelease) {
 			learnedThing->clear();
-			getCurrentInstrument()->beenEdited(false);
+			currentSong->requireInstrument().beenEdited(false);
 		}
 		endMidiLearnPressSession();
 	}
@@ -713,7 +713,7 @@ void View::noteOnReceivedForMidiLearn(MIDICable& cable, int32_t channelOrZone, i
 
 		case MidiLearn::DRUM_INPUT: {
 			// For a Drum, we can assume that the user must be viewing a Clip, as the currentClip.
-			getCurrentInstrument()->beenEdited(false);
+			currentSong->requireInstrument().beenEdited(false);
 
 			// Copy bend ranges if appropriate. This logic is duplicated in NoteRow::setDrum().
 			int32_t newBendRange = 0;
@@ -725,7 +725,7 @@ void View::noteOnReceivedForMidiLearn(MIDICable& cable, int32_t channelOrZone, i
 			}
 
 			if (newBendRange) {
-				NoteRow* noteRow = getCurrentInstrumentClip()->getNoteRowForDrum(drumPressedForMIDILearn);
+				NoteRow* noteRow = currentSong->requireInstrumentClip().getNoteRowForDrum(drumPressedForMIDILearn);
 				if (noteRow) {
 					ExpressionParamSet* expressionParams = noteRow->paramManager.getOrCreateExpressionParamSet(true);
 					if (expressionParams) {
@@ -1060,7 +1060,7 @@ void View::modEncoderAction_existentParam(int32_t whichModEncoder, int32_t offse
 	// and it's the same param displayed in the automation editor open underneath
 	// then refresh the automation editor grid
 	if ((getCurrentUI() == &soundEditor) && (getRootUI() == &automationView)) {
-		automationView.possiblyRefreshAutomationEditorGrid(getCurrentClip(), kind, modelStackWithParam->paramId);
+		automationView.possiblyRefreshAutomationEditorGrid(currentClip(), kind, modelStackWithParam->paramId);
 	}
 }
 
@@ -1765,7 +1765,7 @@ void View::setModLedStates() {
 	// affect entire is always true if you are in an audio clip, or automation view for an audio clip
 	// otherwise the affect entire status is derived from the instrument clip
 	if (!itsTheSong) {
-		Clip* clip = getCurrentClip();
+		Clip* clip = &currentSong->requireClip();
 		// if you're in an instrument clip, get affectEntire status from clip class
 		// otherwise you're in an audio clip or automation view for an audio clip, in which case affect entire is always
 		// enabled
@@ -1815,7 +1815,7 @@ void View::setModLedStates() {
 			break;
 		}
 		case UIType::KEYBOARD_SCREEN:
-			if (getCurrentClip()->onAutomationClipView) {
+			if (currentSong->requireClip().onAutomationClipView) {
 				onAutomationClipView = true;
 			}
 			break;
@@ -3066,7 +3066,7 @@ void View::flashPlayDisable() {
 	}
 #ifdef currentClipStatusButtonX
 	else if (getRootUI()->toClipMinder()) {
-		drawCurrentClipPad(getCurrentClip());
+		drawCurrentClipPad(&currentSong->requireClip());
 	}
 #endif
 }
@@ -3139,7 +3139,7 @@ void View::activateMacro(uint32_t y) {
 	switch (m.kind) {
 	case CLIP_LAUNCH:
 		if (held(deluge::gui::combos::route::MacroOpensClip)) {
-			if (getCurrentClip() != m.clip) {
+			if (currentClip() != m.clip) {
 				sessionView.transitionToViewForClip(m.clip);
 			}
 		}

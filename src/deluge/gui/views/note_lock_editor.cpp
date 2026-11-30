@@ -146,7 +146,7 @@ ChangeResult changeLocks(ModelStackWithNoteRow* rowStack, const EditPadPress& ta
 } // namespace
 
 std::optional<NoteLockEditor::PressedRow> NoteLockEditor::getRowOfPress(int32_t i) {
-	InstrumentClip* clip = getCurrentInstrumentClip();
+	InstrumentClip& clip = currentSong->requireInstrumentClip();
 	int32_t noteRowIndex;
 	// Accidental-aware: a press on a greyed pad targets the hidden out-of-scale row, not the in-scale one it sits on
 	NoteRow* row = AccidentalRows::noteRowForPress(clipView_.editPadPresses[i], &noteRowIndex);
@@ -158,7 +158,7 @@ std::optional<NoteLockEditor::PressedRow> NoteLockEditor::getRowOfPress(int32_t 
 	if (sound == nullptr) {
 		return std::nullopt;
 	}
-	return PressedRow{sound, row, clip->getNoteRowId(row, noteRowIndex)};
+	return PressedRow{sound, row, clip.getNoteRowId(row, noteRowIndex)};
 }
 
 void NoteLockEditor::arm(int32_t i, bool samePress) {
@@ -171,7 +171,7 @@ void NoteLockEditor::arm(int32_t i, bool samePress) {
 		note_locks::liveEdits.disarm(i);
 		return;
 	}
-	InstrumentClip* clip = getCurrentInstrumentClip();
+	InstrumentClip* clip = &currentSong->requireInstrumentClip();
 	note_locks::liveEdits.arm(i, currentSong, static_cast<TimelineCounter*>(clip), pressed->noteRowId,
 	                          press.intendedPos, pressLength(press), clip->getWrapEditLevel(), samePress);
 }
@@ -182,7 +182,7 @@ void NoteLockEditor::commit(int32_t i) {
 		return;
 	}
 	const EditPadPress& press = clipView_.editPadPresses[i];
-	InstrumentClip* clip = getCurrentInstrumentClip();
+	InstrumentClip* clip = &currentSong->requireInstrumentClip();
 	if (!live.edits.empty() && clip != nullptr && live.isFor(currentSong, static_cast<TimelineCounter*>(clip))
 	    && press.isActive) {
 		// Find the notes from the press as it is now (it may have been nudged since the slot was armed)
@@ -259,7 +259,7 @@ bool NoteLockEditor::editsHeldNotes(ModelStackWithAutoParam const* modelStack) {
 	    || modelStack->autoParam == nullptr || modelStack->paramCollection == nullptr) {
 		return false;
 	}
-	InstrumentClip* clip = getCurrentInstrumentClip();
+	InstrumentClip* clip = &currentSong->requireInstrumentClip();
 	return clip != nullptr && modelStack->getTimelineCounterAllowNull() == static_cast<TimelineCounter*>(clip);
 }
 

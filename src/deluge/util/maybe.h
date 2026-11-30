@@ -18,6 +18,7 @@
 #pragma once
 
 #include "definitions.h"
+#include <cstddef>
 #include <type_traits>
 
 namespace util {
@@ -58,8 +59,18 @@ public:
 	/// The raw pointer, null if there isn't one. For handing to code that takes a pointer and checks it.
 	[[nodiscard]] constexpr T* orNull() const { return p_; }
 
-	/// Is this exactly that object (a null `other` matches an empty Maybe)?
-	constexpr bool operator==(T const* other) const { return p_ == other; }
+	/// Is this exactly that object (a null `other` matches an empty Maybe)? Any pointer along T's inheritance chain
+	template <class U>
+	requires(std::is_convertible_v<T*, U const*> || std::is_convertible_v<U*, T const*>)
+	constexpr bool operator==(U const* other) const {
+		if constexpr (std::is_convertible_v<T*, U const*>) {
+			return static_cast<U const*>(p_) == other;
+		}
+		else {
+			return p_ == static_cast<T const*>(other);
+		}
+	}
+	constexpr bool operator==(std::nullptr_t) const { return p_ == nullptr; }
 
 	/// The same object as a U, if it is one: upcasts always work, downcasts ask KindOf<U, T>.
 	template <class U>

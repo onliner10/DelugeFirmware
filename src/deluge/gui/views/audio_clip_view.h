@@ -27,6 +27,9 @@ class AudioClip;
 class AudioClipView final : public ClipView, public ClipMinder {
 public:
 	AudioClipView() = default;
+	/// The clip this view edits. Whenever the view's code runs there is one and it's an audio clip: freezes with an
+	/// error if not. Don't keep the reference, the current clip changes.
+	static AudioClip& clip();
 
 	bool opened() override;
 	void focusRegained() override;

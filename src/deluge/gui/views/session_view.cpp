@@ -2055,7 +2055,7 @@ void SessionView::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) 
 
 	UI* currentUI = getCurrentUI();
 	if (currentUIMode == UI_MODE_CLIP_PRESSED_IN_SONG_VIEW) {
-		view.displayOutputName(getCurrentClip()->output, true, getCurrentClip());
+		view.displayOutputName(currentSong->requireClip().output, true, &currentSong->requireClip());
 	}
 	else if (currentUI != &performanceView) {
 		renderViewDisplay();
@@ -2915,7 +2915,7 @@ bool SessionView::renderRow(ModelStack* modelStack, uint8_t yDisplay, RGB thisIm
 void SessionView::transitionToViewForClip(Clip* clip) {
 	// If no Clip, just go back into the previous one we were in
 	if (!clip) {
-		clip = getCurrentClip();
+		clip = currentClip().orNull();
 
 		// If there was no previous one (e.g. because we just loaded the Song), do nothing.
 		if (!clip || clip->section == 255) {
@@ -3031,7 +3031,7 @@ void SessionView::transitionToViewForClip(Clip* clip) {
 
 	// AudioClips
 	else {
-		AudioClip* clip = getCurrentAudioClip();
+		AudioClip* clip = &currentSong->requireAudioClip();
 
 		Sample* sample = (Sample*)clip->sampleHolder.audioFile;
 
@@ -3063,8 +3063,8 @@ void SessionView::transitionToSessionView() {
 		return;
 	}
 
-	if (getCurrentClip()->type == ClipType::AUDIO && getCurrentUI() != &automationView) {
-		AudioClip* clip = getCurrentAudioClip();
+	if (currentAudioClip() && getCurrentUI() != &automationView) {
+		AudioClip* clip = currentAudioClip().orNull();
 		// !clip probably couldn't happen, but just in case...
 		if (!clip || !clip->sampleHolder.audioFile) {
 			memcpy(PadLEDs::imageStore, PadLEDs::image, sizeof(PadLEDs::image));
@@ -3072,7 +3072,7 @@ void SessionView::transitionToSessionView() {
 		}
 		else {
 			currentUIMode = UI_MODE_AUDIO_CLIP_COLLAPSING;
-			waveformRenderer.collapseAnimationToWhichRow = getClipPlaceOnScreen(getCurrentClip());
+			waveformRenderer.collapseAnimationToWhichRow = getClipPlaceOnScreen(&currentSong->requireClip());
 
 			PadLEDs::setupAudioClipCollapseOrExplodeAnimation(clip);
 
@@ -3081,14 +3081,15 @@ void SessionView::transitionToSessionView() {
 		}
 	}
 	else {
-		int32_t transitioningToRow = getClipPlaceOnScreen(getCurrentClip());
+		int32_t transitioningToRow = getClipPlaceOnScreen(&currentSong->requireClip());
 		bool transitioningFromKeyboardScreen = false;
 		if (getCurrentUI() == &automationView) {
 			// Automation collapse follows the same store layout as instrument clip view: offscreen row, visible rows,
 			// offscreen row.
 			automationView.renderMainPads(0xFFFFFFFF, &PadLEDs::imageStore[1], &PadLEDs::occupancyMaskStore[1], false);
-			getCurrentClip()->renderSidebar(0xFFFFFFFF, &PadLEDs::imageStore[1], &PadLEDs::occupancyMaskStore[1]);
-			if (getCurrentClip()->type == ClipType::INSTRUMENT) {
+			currentSong->requireClip().renderSidebar(0xFFFFFFFF, &PadLEDs::imageStore[1],
+			                                         &PadLEDs::occupancyMaskStore[1]);
+			if (currentInstrumentClip()) {
 				instrumentClipView.fillOffScreenImageStores();
 			}
 			else {
@@ -3103,8 +3104,8 @@ void SessionView::transitionToSessionView() {
 			}
 		}
 		else {
-			InstrumentClip* instrumentClip = getCurrentInstrumentClip();
-			if (instrumentClip->onKeyboardScreen) {
+			InstrumentClip& instrumentClip = currentSong->requireInstrumentClip();
+			if (instrumentClip.onKeyboardScreen) {
 				transitioningFromKeyboardScreen = true;
 				// Start keyboard collapse from the exact frame currently on the LEDs. Re-rendering here can change
 				// transient sidebar colours before the first animation frame and reads as a blink.
@@ -5151,9 +5152,9 @@ ActionResult SessionView::gridShiftHeldSections(Output* track, int32_t offset) {
 void SessionView::gridTransitionToSessionView() {
 	Sample* sample;
 
-	if (getCurrentClip()->type == ClipType::AUDIO && getCurrentUI() != &automationView) {
+	if (currentAudioClip() && getCurrentUI() != &automationView) {
 		// If no sample, just skip directly there
-		if (!getCurrentAudioClip()->sampleHolder.audioFile) {
+		if (!currentSong->requireAudioClip().sampleHolder.audioFile) {
 			changeRootUI(&sessionView);
 			memcpy(PadLEDs::imageStore, PadLEDs::image, sizeof(PadLEDs::image));
 			finishedTransitioningHere();
@@ -5166,19 +5167,18 @@ void SessionView::gridTransitionToSessionView() {
 	memcpy(PadLEDs::imageStore[1], PadLEDs::image, (kDisplayWidth + kSideBarWidth) * kDisplayHeight * sizeof(RGB));
 	memcpy(PadLEDs::occupancyMaskStore[1], PadLEDs::occupancyMask, (kDisplayWidth + kSideBarWidth) * kDisplayHeight);
 	// Grid collapse uses the same offscreen instrument rows whether the current editor is notes or automation.
-	if (getCurrentClip()->type == ClipType::INSTRUMENT
-	    && (getCurrentUI() == &instrumentClipView || getCurrentUI() == &automationView)) {
+	if (currentInstrumentClip() && (getCurrentUI() == &instrumentClipView || getCurrentUI() == &automationView)) {
 		instrumentClipView.fillOffScreenImageStores();
 	}
 
-	auto clipX = std::clamp<int32_t>(gridXFromTrack(gridTrackIndexFromTrack(getCurrentOutput(), gridTrackCount())), 0,
-	                                 kDisplayWidth);
-	auto clipY = std::clamp<int32_t>(gridYFromSection(getCurrentClip()->section), 0, kDisplayHeight);
+	auto clipX = std::clamp<int32_t>(
+	    gridXFromTrack(gridTrackIndexFromTrack(&currentSong->requireOutput(), gridTrackCount())), 0, kDisplayWidth);
+	auto clipY = std::clamp<int32_t>(gridYFromSection(currentSong->requireClip().section), 0, kDisplayHeight);
 
-	if (getCurrentClip()->type == ClipType::AUDIO && getCurrentUI() != &automationView) {
+	if (currentAudioClip() && getCurrentUI() != &automationView) {
 		waveformRenderer.collapseAnimationToWhichRow = clipY;
 
-		PadLEDs::setupAudioClipCollapseOrExplodeAnimation(getCurrentAudioClip());
+		PadLEDs::setupAudioClipCollapseOrExplodeAnimation(&currentSong->requireAudioClip());
 	}
 	else {
 		PadLEDs::explodeAnimationYOriginBig = clipY << 16;
@@ -5205,9 +5205,9 @@ void SessionView::gridTransitionToSessionView() {
 void SessionView::gridTransitionToViewForClip(Clip* clip) {
 	currentUIMode = UI_MODE_EXPLODE_ANIMATION;
 
-	auto clipX = std::clamp<int32_t>(gridXFromTrack(gridTrackIndexFromTrack(getCurrentOutput(), gridTrackCount())), 0,
-	                                 kDisplayWidth);
-	auto clipY = std::clamp<int32_t>(gridYFromSection(getCurrentClip()->section), 0, kDisplayHeight);
+	auto clipX = std::clamp<int32_t>(
+	    gridXFromTrack(gridTrackIndexFromTrack(&currentSong->requireOutput(), gridTrackCount())), 0, kDisplayWidth);
+	auto clipY = std::clamp<int32_t>(gridYFromSection(currentSong->requireClip().section), 0, kDisplayHeight);
 
 	bool onKeyboardScreen = ((clip->type == ClipType::INSTRUMENT) && ((InstrumentClip*)clip)->onKeyboardScreen);
 
@@ -5539,10 +5539,11 @@ void SessionView::gridPulseSelectedClip() {
 	}
 
 	// Try getting the current clip. If there isn't one, exit
-	Clip* clip = getCurrentClip();
-	if (clip == nullptr || clip->output == nullptr) {
+	auto maybeClip = currentClip();
+	if (!maybeClip || (*maybeClip).output == nullptr) {
 		return;
 	}
+	Clip* clip = &*maybeClip;
 
 	Output& output = *clip->output;
 

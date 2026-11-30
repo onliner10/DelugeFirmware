@@ -2873,19 +2873,19 @@ bool ArrangerView::transitionToArrangementEditor() {
 
 	Sample* sample;
 
-	if (getCurrentClip()->type == ClipType::AUDIO && getCurrentUI() != &automationView) {
+	if (currentAudioClip() && getCurrentUI() != &automationView) {
 
 		// If no sample, just skip directly there
-		if (!getCurrentAudioClip()->sampleHolder.audioFile) {
+		if (!currentSong->requireAudioClip().sampleHolder.audioFile) {
 			changeRootUI(&arrangerView);
 			return true;
 		}
 	}
 
-	Output* output = getCurrentOutput();
+	Output* output = &currentSong->requireOutput();
 	int32_t i = output->clipInstances.search(currentSong->lastClipInstanceEnteredStartPos, GREATER_OR_EQUAL);
 	ClipInstance* clipInstance = output->clipInstances.getElement(i);
-	if (!clipInstance || clipInstance->clip != getCurrentClip()) {
+	if (!clipInstance || clipInstance->clip != currentClip().orNull()) {
 		return false;
 	}
 
@@ -2897,8 +2897,7 @@ bool ArrangerView::transitionToArrangementEditor() {
 	memcpy(PadLEDs::imageStore[1], PadLEDs::image, (kDisplayWidth + kSideBarWidth) * kDisplayHeight * sizeof(RGB));
 	memcpy(PadLEDs::occupancyMaskStore[1], PadLEDs::occupancyMask, (kDisplayWidth + kSideBarWidth) * kDisplayHeight);
 	// Both instrument and automation views need the offscreen instrument rows for a complete collapse into Arranger.
-	if (getCurrentClip()->type == ClipType::INSTRUMENT
-	    && (getCurrentUI() == &instrumentClipView || getCurrentUI() == &automationView)) {
+	if (currentInstrumentClip() && (getCurrentUI() == &instrumentClipView || getCurrentUI() == &automationView)) {
 		instrumentClipView.fillOffScreenImageStores();
 	}
 
@@ -2913,21 +2912,22 @@ bool ArrangerView::transitionToArrangementEditor() {
 		yDisplay = kDisplayHeight - 1;
 	}
 
-	if (getCurrentClip()->type == ClipType::AUDIO && getCurrentUI() != &automationView) {
+	if (currentAudioClip() && getCurrentUI() != &automationView) {
 		waveformRenderer.collapseAnimationToWhichRow = yDisplay;
 
-		PadLEDs::setupAudioClipCollapseOrExplodeAnimation(getCurrentAudioClip());
+		PadLEDs::setupAudioClipCollapseOrExplodeAnimation(&currentSong->requireAudioClip());
 	}
 	else {
 		PadLEDs::explodeAnimationYOriginBig = yDisplay << 16;
 	}
 
-	int64_t clipLengthBig = ((uint64_t)getCurrentClip()->loopLength << 16) / currentSong->xZoom[NAVIGATION_ARRANGEMENT];
+	int64_t clipLengthBig =
+	    ((uint64_t)currentSong->requireClip().loopLength << 16) / currentSong->xZoom[NAVIGATION_ARRANGEMENT];
 	int64_t xStartBig = getSquareFromPos(clipInstance->pos + start) << 16;
 
 	int64_t potentialMidClip = xStartBig + (clipLengthBig >> 1);
 
-	int32_t numExtraRepeats = (uint32_t)(clipInstance->length - 1) / (uint32_t)getCurrentClip()->loopLength;
+	int32_t numExtraRepeats = (uint32_t)(clipInstance->length - 1) / (uint32_t)currentSong->requireClip().loopLength;
 
 	int64_t midClipDistanceFromMidDisplay;
 

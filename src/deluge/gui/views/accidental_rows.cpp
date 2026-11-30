@@ -33,7 +33,7 @@ RGB accidentalColour(RGB c) {
 } // namespace
 
 AccidentalRows::Layout::Layout() {
-	InstrumentClip* clip = getCurrentInstrumentClip();
+	InstrumentClip* clip = &currentSong->requireInstrumentClip();
 	if (clip->isScaleModeClip() && currentOutputType() != OutputType::KIT) {
 		clip_ = clip;
 		flats_ = currentSong->key.prefersFlats();
@@ -55,17 +55,17 @@ std::optional<YNoteRange> AccidentalRows::Layout::hiddenYNotes(int32_t yDisplay)
 
 NoteRow* AccidentalRows::noteRowForPress(const EditPadPress& press, int32_t* getIndex) {
 	if (press.yNoteOverride) {
-		return getCurrentInstrumentClip()->getNoteRowForYNote(*press.yNoteOverride, getIndex);
+		return currentSong->requireInstrumentClip().getNoteRowForYNote(*press.yNoteOverride, getIndex);
 	}
-	return getCurrentInstrumentClip()->getNoteRowOnScreen(press.yDisplay, currentSong, getIndex);
+	return currentSong->requireInstrumentClip().getNoteRowOnScreen(press.yDisplay, currentSong, getIndex);
 }
 
 ModelStackWithNoteRow* AccidentalRows::noteRowForPress(const EditPadPress& press,
                                                        ModelStackWithTimelineCounter* modelStack) {
 	if (press.yNoteOverride) {
-		return getCurrentInstrumentClip()->getNoteRowForYNote(*press.yNoteOverride, modelStack);
+		return currentSong->requireInstrumentClip().getNoteRowForYNote(*press.yNoteOverride, modelStack);
 	}
-	return getCurrentInstrumentClip()->getNoteRowOnScreen(press.yDisplay, modelStack);
+	return currentSong->requireInstrumentClip().getNoteRowOnScreen(press.yDisplay, modelStack);
 }
 
 int32_t AccidentalRows::auditionYNote(bool on, uint8_t yDisplay, int32_t yNoteOfRow,
@@ -89,18 +89,17 @@ int32_t AccidentalRows::auditionYNote(bool on, uint8_t yDisplay, int32_t yNoteOf
 
 void AccidentalRows::render(YNoteRange hidden, RGB rowColour, bool allowNoteTails, TimelineView* view, RGB* image,
                             uint8_t* occupancyMask, int32_t renderWidth, int32_t xScroll, uint32_t xZoom) {
-	InstrumentClip* clip = getCurrentInstrumentClip();
+	InstrumentClip& clip = currentSong->requireInstrumentClip();
 	RGB colour = accidentalColour(rowColour);
 
 	for (int32_t hiddenY = hidden.first; hiddenY <= hidden.last; hiddenY++) {
-		NoteRow* hiddenRow = clip->getNoteRowForYNote(hiddenY);
+		NoteRow* hiddenRow = clip.getNoteRowForYNote(hiddenY);
 		if (!hiddenRow || !hiddenRow->notes.getNumElements()) {
 			continue;
 		}
 		RGB hiddenImage[kDisplayWidth + kSideBarWidth];
 		uint8_t hiddenMask[kDisplayWidth + kSideBarWidth];
-		uint32_t loopLength =
-		    hiddenRow->loopLengthIfIndependent ? hiddenRow->loopLengthIfIndependent : clip->loopLength;
+		uint32_t loopLength = hiddenRow->loopLengthIfIndependent ? hiddenRow->loopLengthIfIndependent : clip.loopLength;
 		hiddenRow->renderRow(view, colour, colour.forTail(), colour.forBlur(), hiddenImage, hiddenMask, true,
 		                     loopLength, allowNoteTails, renderWidth, xScroll, xZoom, 0, renderWidth, false);
 		// The in-scale note wins any shared square

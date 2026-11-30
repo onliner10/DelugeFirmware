@@ -53,11 +53,11 @@ deluge::gui::combos::Gestures deluge::gui::combos::clipGestures() {
 }
 
 uint32_t ClipView::getMaxZoom() {
-	return getCurrentClip()->getMaxZoom();
+	return currentSong->requireClip().getMaxZoom();
 }
 
 uint32_t ClipView::getMaxLength() {
-	return getCurrentClip()->getMaxLength();
+	return currentSong->requireClip().getMaxLength();
 }
 
 void ClipView::focusRegained() {
@@ -75,14 +75,15 @@ ActionResult ClipView::handleButton(deluge::gui::combos::ButtonInput const& in) 
 
 	// Horizontal encoder button press-down - don't let it do its zoom level thing if zooming etc not currently
 	// accessible
-	if (in.is(route::ZoomButtonWhenNotZoomable) && in.on() && !getCurrentClip()->currentlyScrollableAndZoomable()) {}
+	if (in.is(route::ZoomButtonWhenNotZoomable) && in.on()
+	    && !currentSong->requireClip().currentlyScrollableAndZoomable()) {}
 
 #ifdef BUTTON_SEQUENCE_DIRECTION_X
 	else if (x == BUTTON_SEQUENCE_DIRECTION_X && y == BUTTON_SEQUENCE_DIRECTION_Y) {
 		if (on && isNoUIModeActive()) {
-			getCurrentClip()->sequenceDirection++;
-			if (getCurrentClip()->sequenceDirection == NUM_SEQUENCE_DIRECTION_OPTIONS) {
-				getCurrentClip()->sequenceDirection = 0;
+			currentSong->requireClip().sequenceDirection++;
+			if (currentSong->requireClip().sequenceDirection == NUM_SEQUENCE_DIRECTION_OPTIONS) {
+				currentSong->requireClip().sequenceDirection = 0;
 			}
 			view.setModLedStates();
 		}
@@ -105,7 +106,7 @@ ActionScope ClipView::lengthenClip(int32_t newLength) {
 	// If the last action was a shorten, undo it
 	Action const* newest = actionLogger.newestAction();
 	bool undoing = (newest && newest->openForAdditions && newest->type == ActionType::CLIP_LENGTH_DECREASE
-	                && newest->currentClip == getCurrentClip());
+	                && newest->currentClip == currentClip().orNull());
 
 	if (undoing) {
 		allowResyncingDuringClipLengthChange =
@@ -116,9 +117,9 @@ ActionScope ClipView::lengthenClip(int32_t newLength) {
 
 	// Only if that didn't get us directly to the correct length, manually set length. This will do a resync if playback
 	// active
-	if (getCurrentClip()->loopLength != newLength) {
-		ActionType actionType = (newLength < getCurrentClip()->loopLength) ? ActionType::CLIP_LENGTH_DECREASE
-		                                                                   : ActionType::CLIP_LENGTH_INCREASE;
+	if (currentSong->requireClip().loopLength != newLength) {
+		ActionType actionType = (newLength < currentSong->requireClip().loopLength) ? ActionType::CLIP_LENGTH_DECREASE
+		                                                                            : ActionType::CLIP_LENGTH_INCREASE;
 
 		// If we are in middle of PATTERN_PASTE Action -> Resize need to be part of preview Pattern. (The undo log can
 		// be empty - e.g. after the revert above, or on a fresh song.)
@@ -128,11 +129,11 @@ ActionScope ClipView::lengthenClip(int32_t newLength) {
 		}
 
 		scope = ActionScope(actionType, ActionAddition::ALLOWED);
-		if (scope && scope.ref().currentClip() != getCurrentClip()) {
+		if (scope && scope.ref().currentClip() != currentClip().orNull()) {
 			scope = ActionScope(actionType, ActionAddition::NOT_ALLOWED);
 		}
 
-		currentSong->setClipLength(getCurrentClip(), newLength, scope.ref());
+		currentSong->setClipLength(&currentSong->requireClip(), newLength, scope.ref());
 	}
 
 	// Otherwise, do the resync that we missed out on doing
@@ -160,13 +161,13 @@ ActionScope ClipView::shortenClip(int32_t newLength) {
 	}
 	else {
 		scope = ActionScope(ActionType::CLIP_LENGTH_DECREASE, ActionAddition::ALLOWED);
-		if (scope && scope.ref().currentClip() != getCurrentClip()) {
+		if (scope && scope.ref().currentClip() != currentClip().orNull()) {
 			scope = ActionScope(ActionType::CLIP_LENGTH_DECREASE, ActionAddition::NOT_ALLOWED);
 		}
 	}
 
 	currentSong->setClipLength(
-	    getCurrentClip(), newLength,
+	    &currentSong->requireClip(), newLength,
 	    scope.ref()); // Subsequently shortening by more squares won't cause additional Consequences to be added to the
 	                  // same Action - it checks, and only stores the data (snapshots and original length) once
 	return scope;
@@ -180,12 +181,12 @@ ActionResult ClipView::horizontalEncoderAction(int32_t offset) {
 	    && deluge::gui::combos::kTurnX.is(deluge::gui::combos::gesture::clip::ClipLength)) {
 
 		// If tempoless recording, don't allow
-		if (!getCurrentClip()->currentlyScrollableAndZoomable()) {
+		if (!currentSong->requireClip().currentlyScrollableAndZoomable()) {
 			display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_CANT_EDIT_LENGTH));
 			return ActionResult::DEALT_WITH;
 		}
 
-		uint32_t oldLength = getCurrentClip()->loopLength;
+		uint32_t oldLength = currentSong->requireClip().loopLength;
 
 		// If we're not scrolled all the way to the right, go there now
 		if (scrollRightToEndOfLengthIfNecessary(oldLength)) {
@@ -219,7 +220,7 @@ ActionResult ClipView::horizontalEncoderAction(int32_t offset) {
 
 		int32_t squareSize = getPosFromSquare(1) - getPosFromSquare(0);
 		int32_t shiftAmount = offset * squareSize;
-		Clip* clip = getCurrentClip();
+		Clip* clip = &currentSong->requireClip();
 
 		char modelStackMemory[MODEL_STACK_MAX_SIZE];
 		ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
@@ -267,7 +268,7 @@ ActionResult ClipView::horizontalEncoderAction(int32_t offset) {
 	else {
 
 		// If tempoless recording, don't allow
-		if (!getCurrentClip()->currentlyScrollableAndZoomable()) {
+		if (!currentSong->requireClip().currentlyScrollableAndZoomable()) {
 			return ActionResult::DEALT_WITH;
 		}
 
@@ -369,14 +370,15 @@ int32_t ClipView::getLengthExtendAmount(int32_t square) {
 
 int32_t ClipView::getTickSquare() {
 
-	int32_t newTickSquare = getSquareFromPos(getCurrentClip()->getLivePos());
+	int32_t newTickSquare = getSquareFromPos(currentSong->requireClip().getLivePos());
 
 	// See if we maybe want to do an auto-scroll
-	if (getCurrentClip()->getCurrentlyRecordingLinearly()) {
+	if (currentSong->requireClip().getCurrentlyRecordingLinearly()) {
 
 		if (newTickSquare == kDisplayWidth && (!currentUIMode || currentUIMode == UI_MODE_AUDITIONING)
 		    && getCurrentUI() == this && // currentPlaybackMode == &session &&
-		    (getCurrentClip()->armState == ArmState::OFF || xScrollBeforeFollowingAutoExtendingLinearRecording != -1)) {
+		    (currentSong->requireClip().armState == ArmState::OFF
+		     || xScrollBeforeFollowingAutoExtendingLinearRecording != -1)) {
 
 			if (xScrollBeforeFollowingAutoExtendingLinearRecording == -1) {
 				xScrollBeforeFollowingAutoExtendingLinearRecording = currentSong->xScroll[NAVIGATION_CLIP];
