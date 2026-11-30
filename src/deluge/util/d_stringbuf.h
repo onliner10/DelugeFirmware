@@ -69,3 +69,11 @@ private:
 #define DEF_STACK_STRING_BUF(name, capacity)                                                                           \
 	char name##__buf[capacity] = {0};                                                                                  \
 	StringBuf name = {name##__buf, capacity}
+
+/// Same, with a capacity known only at run time (a variable-length array, a GCC extension that clang can't
+/// zero-initialise): only the terminator is written
+#define DEF_DYNAMIC_STACK_STRING_BUF(name, capacity)                                                                   \
+	const size_t name##__capacity = (capacity);                                                                        \
+	char name##__buf[name##__capacity];                                                                                \
+	name##__buf[0] = '\0';                                                                                             \
+	StringBuf name = {name##__buf, name##__capacity}

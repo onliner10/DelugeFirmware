@@ -2346,7 +2346,8 @@ oledDrawString:
 
 			if (clip) {
 				// section + 1 can have 3 digits, so "Section NNN" is 11 and "NNN: " is 5, plus the terminator
-				DEF_STACK_STRING_BUF(info, clip->name.getLength() + 12);
+				size_t infoCapacity = clip->name.getLength() + 12;
+				DEF_DYNAMIC_STACK_STRING_BUF(info, infoCapacity); // NOLINT(clang-diagnostic-vla-cxx-extension)
 				if (clip->name.isEmpty()) {
 					info.append("Section ");
 					info.appendInt(clip->section + 1);

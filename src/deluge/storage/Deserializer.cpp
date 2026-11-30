@@ -79,7 +79,6 @@ skipToNextTag:
 
 	char thisChar;
 	int32_t charPos = 0;
-	bool sawDelimiter = false;
 
 	while (readChar(&thisChar)) {
 		switch (thisChar) {
@@ -91,7 +90,6 @@ skipToNextTag:
 		case '\n':
 		case '\t':
 			xmlArea = IN_TAG_PAST_NAME;
-			sawDelimiter = true;
 			goto getOut;
 
 		case '?':
@@ -99,7 +97,6 @@ skipToNextTag:
 
 		case '>':
 			xmlArea = BETWEEN_TAGS;
-			sawDelimiter = true;
 			goto getOut;
 
 		default:
@@ -114,14 +111,13 @@ skipToNextTag:
 		}
 	}
 
-	if (!sawDelimiter) {
-		// Reached EOF mid-tag name: treat as truncated/invalid tag rather than leaving xmlArea == IN_TAG_NAME
-		if (charPos > 0) {
-			tagDepthFile--;
-		}
-		charPos = 0;
-		xmlArea = BETWEEN_TAGS;
+	// Only reached at EOF mid-tag name (a delimiter jumps to getOut): treat as truncated/invalid tag rather than
+	// leaving xmlArea == IN_TAG_NAME
+	if (charPos > 0) {
+		tagDepthFile--;
 	}
+	charPos = 0;
+	xmlArea = BETWEEN_TAGS;
 
 getOut:
 	readDone();
