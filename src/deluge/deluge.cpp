@@ -53,6 +53,7 @@
 #include "io/midi/midi_follow.h"
 #include "lib/printf.h" // IWYU pragma: keep this over rides printf with a non allocating version
 #include "memory/general_memory_allocator.h"
+#include "model/action/action_logger.h"
 #include "model/clip/instrument_clip.h"
 #include "model/clip/instrument_clip_minder.h"
 #include "model/output.h"
@@ -324,6 +325,7 @@ bool readButtonsAndPads() {
 			// Between UI events, the song should be whole. Not while a card routine or another event is part-way
 			if (readButtonsAndPadsDepth == 0 && !sdRoutineLock && currentSong != nullptr) {
 				currentSong->checkInvariants("a pad or button action");
+				actionLogger.checkNoScopesOpen("a pad or button action");
 			}
 #endif
 		}

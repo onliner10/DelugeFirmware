@@ -44,6 +44,7 @@
 #include "model/consequence/consequence_swing_change.h"
 #include "model/consequence/consequence_tempo_change.h"
 #include "model/instrument/kit.h"
+#include "model/lifetime.h"
 #include "model/song/clip_iterators.h"
 #include "model/song/song.h"
 #include "playback/mode/arrangement.h"
@@ -165,7 +166,11 @@ Action* ActionLogger::getNewAction(ActionType newActionType, ActionAddition addT
 	// If we can't do that...
 	else {
 
-		deleteLastActionIfEmpty();
+		// An empty RECORD Action may be the one an enclosing scope is recording into (playback opens RECORD scopes
+		// while UI code has one open), so only tidy it away when no scope can be holding it
+		if (openScopes == 0) {
+			deleteLastActionIfEmpty();
+		}
 
 		// Make sure we close off any existing action
 		if (firstAction[BEFORE]) {
@@ -197,6 +202,10 @@ Action* ActionLogger::getNewAction(ActionType newActionType, ActionAddition addT
 
 		newAction = new (actionMemory) Action(newActionType);
 		newAction->clipStates = clipStates;
+		newAction->id = ++lastActionId;
+		if (newAction->id == 0) {
+			newAction->id = ++lastActionId;
+		}
 
 		int32_t i = 0;
 		for (Clip* clip : AllClips::everywhere(currentSong)) {
@@ -294,79 +303,52 @@ void ActionLogger::recordUnautomatedParamChange(ModelStackWithAutoParam const* m
 		actionType = getParameterChangeActionType();
 	}
 
-	Action* action = getNewAction(actionType, ActionAddition::ALLOWED);
-	if (!action) {
-		return;
-	}
-
-	action->recordParamChangeIfNotAlreadySnapshotted(modelStack, false);
+	ActionScope scope(actionType, ActionAddition::ALLOWED);
+	scope.ref().recordParamChange(modelStack, false);
 }
 
 void ActionLogger::recordSwingChange(int8_t swingBefore, int8_t swingAfter) {
 
-	Action* action = getNewAction(ActionType::SWING_CHANGE, ActionAddition::ALLOWED);
-	if (!action) {
-		return;
-	}
+	ActionScope scope(ActionType::SWING_CHANGE, ActionAddition::ALLOWED);
+	ActionRef action = scope.ref();
 
 	// See if there's a previous one we can update
-	if (action->firstConsequence) {
-		ConsequenceSwingChange* consequence = (ConsequenceSwingChange*)action->firstConsequence;
-		consequence->swing[AFTER] = swingAfter;
+	if (Consequence* previous = action.newestConsequence()) {
+		static_cast<ConsequenceSwingChange*>(previous)->swing[AFTER] = swingAfter;
 	}
 	else {
-		void* consMemory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceSwingChange));
-
-		if (consMemory) {
-			ConsequenceSwingChange* newConsequence = new (consMemory) ConsequenceSwingChange(swingBefore, swingAfter);
-			action->addConsequence(newConsequence);
-		}
+		action.addNew<ConsequenceSwingChange>(swingBefore, swingAfter);
 	}
 }
 
 void ActionLogger::recordTempoChange(uint64_t timePerBigBefore, uint64_t timePerBigAfter) {
 
-	Action* action = getNewAction(ActionType::TEMPO_CHANGE, ActionAddition::ALLOWED);
-	if (!action) {
-		return;
-	}
+	ActionScope scope(ActionType::TEMPO_CHANGE, ActionAddition::ALLOWED);
+	ActionRef action = scope.ref();
 
 	// See if there's a previous one we can update
-	if (action->firstConsequence) {
-		ConsequenceTempoChange* consequence = (ConsequenceTempoChange*)action->firstConsequence;
-		consequence->timePerBig[AFTER] = timePerBigAfter;
+	if (Consequence* previous = action.newestConsequence()) {
+		static_cast<ConsequenceTempoChange*>(previous)->timePerBig[AFTER] = timePerBigAfter;
 	}
 	else {
-
-		void* consMemory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceTempoChange));
-
-		if (consMemory) {
-			ConsequenceTempoChange* newConsequence =
-			    new (consMemory) ConsequenceTempoChange(timePerBigBefore, timePerBigAfter);
-			action->addConsequence(newConsequence);
-		}
+		action.addNew<ConsequenceTempoChange>(timePerBigBefore, timePerBigAfter);
 	}
 }
 
 /// Record Performance View Hold Press
-Action* ActionLogger::recordPerformanceViewPress(FXColumnPress fxPressBefore[kDisplayWidth],
-                                                 FXColumnPress fxPressAfter[kDisplayWidth], int32_t xDisplay) {
+ActionType ActionLogger::recordPerformanceViewPress(FXColumnPress fxPressBefore[kDisplayWidth],
+                                                    FXColumnPress fxPressAfter[kDisplayWidth], int32_t xDisplay) {
 
 	// The held-pad state must undo together with the parameter value changed by the pad.
-	Action* action = getNewAction(getParameterChangeActionType(), ActionAddition::ALLOWED);
+	ActionType type = getParameterChangeActionType();
+	ActionScope scope(type, ActionAddition::ALLOWED);
 
-	if (!action) {
-		return nullptr;
+	if (!scope) {
+		return ActionType::MISC;
 	}
 
-	void* consMemory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequencePerformanceViewPress));
-
-	if (consMemory) {
-		ConsequencePerformanceViewPress* newConsequence =
-		    new (consMemory) ConsequencePerformanceViewPress(fxPressBefore, fxPressAfter, xDisplay);
-		action->addConsequence(newConsequence);
-	}
-	return action;
+	scope.ref().addNew<ConsequencePerformanceViewPress>(fxPressBefore, fxPressAfter, xDisplay);
+	return type;
 }
 
 // Returns whether anything was reverted.
@@ -394,10 +376,17 @@ bool ActionLogger::revert(TimeType time, bool updateVisually, bool doNavigation)
 
 		firstAction[time] = firstAction[time]->nextAction;
 
-		revertAction(toRevert, updateVisually, doNavigation, time);
+		Error error = revertAction(toRevert, updateVisually, doNavigation, time);
 
 		toRevert->nextAction = firstAction[1 - time];
 		firstAction[1 - time] = toRevert;
+
+		// If there was an actual error in the reversion itself, the song no longer matches the history - including
+		// the Action just reverted, which is why this is done only once it's back in a list
+		if (error != Error::NONE) {
+			display->displayError(error);
+			resetHistory(UndoBarrier::NONE);
+		}
 		currentSong->checkInvariants(time == BEFORE ? "undo" : "redo");
 		return true;
 	}
@@ -424,7 +413,7 @@ enum class Animation {
 
 // doNavigation and updateVisually are only false when doing one of those undo-Clip-resize things as part of another
 // Clip resize
-void ActionLogger::revertAction(Action* action, bool updateVisually, bool doNavigation, TimeType time) {
+Error ActionLogger::revertAction(Action* action, bool updateVisually, bool doNavigation, TimeType time) {
 	currentSong->deletePendingOverdubs();
 
 	Animation whichAnimation = Animation::NONE;
@@ -829,12 +818,7 @@ currentClipSwitchedOver:
 		currentPlaybackMode->reversionDone(); // Re-gets automation and stuff
 	}
 
-	// If there was an actual error in the reversion itself...
-	if (error != Error::NONE) {
-		display->displayError(error);
-
-		deleteAllLogs();
-	}
+	return error;
 }
 
 void ActionLogger::closeAction(ActionType actionType) {
@@ -854,6 +838,59 @@ void ActionLogger::deleteAllLogs(UndoBarrier reason) {
 	deleteLog(BEFORE);
 	deleteLog(AFTER);
 	barrier = reason;
+}
+
+void ActionLogger::resetHistory(UndoBarrier why) {
+	if (openScopes > 0) {
+		// Someone may be recording into an Action: don't free it under them. Nothing can be reverted from now on,
+		// and the scope that closes last deletes it all
+		invalidateLogs(why);
+		resetPending = true;
+		pendingBarrier = why;
+		return;
+	}
+	deleteAllLogs(why);
+}
+
+void ActionLogger::deleteStaleLogs() {
+	for (int32_t time = BEFORE; time <= AFTER; time++) {
+		// Actions made since the reset are newer than the one it marked: keep those, as an immediate reset would have
+		Action** link = &firstAction[time];
+		while (*link != nullptr && !(*link)->stale) {
+			link = &(*link)->nextAction;
+		}
+		while (*link != nullptr) {
+			Action* toDelete = *link;
+			*link = toDelete->nextAction;
+			toDelete->prepareForDestruction(time, currentSong);
+			toDelete->~Action();
+			delugeDealloc(toDelete);
+		}
+	}
+}
+
+void ActionLogger::scopeClosed() {
+	openScopes--;
+	if (openScopes == 0 && resetPending) {
+		resetPending = false;
+		deleteStaleLogs();
+		barrier = pendingBarrier;
+	}
+}
+
+ActionId ActionLogger::newestActionId() const {
+	return (firstAction[BEFORE] != nullptr) ? firstAction[BEFORE]->id : 0;
+}
+
+void ActionLogger::checkNoScopesOpen(char const* where) const {
+#if DELUGE_CHECK_INVARIANTS
+	if (openScopes != 0) {
+		D_PRINTLN("Undo invariant broken (after %s): %d ActionScopes still open", where, static_cast<int>(openScopes));
+		FREEZE_WITH_ERROR("E490");
+	}
+#else
+	(void)where;
+#endif
 }
 
 void ActionLogger::invalidateLogs(UndoBarrier reason) {
@@ -1105,7 +1142,13 @@ void ActionLogger::notifyClipRecordingAborted(Clip* clip) {
 		if (firstConsequence && !firstConsequence->next
 		    && firstConsequence->type == Consequence::CLIP_BEGIN_LINEAR_RECORD) {
 			if (clip == ((ConsequenceClipBeginLinearRecord*)firstConsequence)->clip) {
-				deleteLastAction();
+				if (openScopes == 0) {
+					deleteLastAction();
+				}
+				else {
+					// An open scope may be recording into it: just empty it, and getNewAction() tidies it away later
+					firstAction[BEFORE]->deleteAllConsequences(BEFORE, currentSong);
+				}
 			}
 		}
 	}
@@ -1183,4 +1226,243 @@ bool ActionLogger::undoJustOneConsequencePerNoteRow(ModelStack* modelStack) {
 	}
 
 	return revertedWholeAction;
+}
+
+// ---- ActionScope ----------------------------------------------------------------------------------------------------
+
+ActionScope::ActionScope(Opened) : open_(true) {
+	actionLogger.scopeOpened();
+}
+
+ActionScope::ActionScope(ActionType type, ActionAddition addition) : ActionScope(Opened{}) {
+	action_ = actionLogger.getNewAction(type, addition);
+}
+
+ActionScope ActionScope::continueNewest(ActionType type) {
+	ActionScope scope(Opened{});
+	Action* newest = actionLogger.firstAction[BEFORE];
+	if (newest != nullptr && newest->type == type && newest->openForAdditions && !newest->stale) {
+		scope.action_ = newest;
+	}
+	return scope;
+}
+
+ActionScope ActionScope::resume(ActionId id) {
+	ActionScope scope(Opened{});
+	Action* newest = actionLogger.firstAction[BEFORE];
+	if (id != 0 && newest != nullptr && newest->id == id && newest->openForAdditions && !newest->stale) {
+		scope.action_ = newest;
+	}
+	return scope;
+}
+
+ActionScope ActionScope::empty() {
+	return ActionScope(Opened{});
+}
+
+ActionScope::ActionScope(ActionScope&& other) noexcept : action_(other.action_), open_(other.open_) {
+	other.action_ = nullptr;
+	other.open_ = false;
+}
+
+ActionScope& ActionScope::operator=(ActionScope&& other) noexcept {
+	if (this != &other) {
+		close();
+		action_ = other.action_;
+		open_ = other.open_;
+		other.action_ = nullptr;
+		other.open_ = false;
+	}
+	return *this;
+}
+
+ActionScope::~ActionScope() {
+	close();
+}
+
+void ActionScope::close() {
+	action_ = nullptr;
+	if (open_) {
+		open_ = false;
+		actionLogger.scopeClosed();
+	}
+}
+
+// ---- ActionRef ------------------------------------------------------------------------------------------------------
+
+bool ActionRef::live() const {
+	// A stale Action will only ever be deleted, never reverted: recording more into it would be wasted
+	return action_ != nullptr && !action_->stale;
+}
+
+void ActionRef::lost() {
+	actionLogger.invalidateLogs(UndoBarrier::LOW_MEMORY);
+	if (action_ != nullptr) {
+		action_->stale = true; // In case it isn't the newest (a nested scope's Action got in front)
+		action_->openForAdditions = false;
+	}
+	action_ = nullptr;
+}
+
+void* ActionRef::allocateConsequence(size_t size) {
+	if (!live()) {
+		return nullptr;
+	}
+	void* memory = GeneralMemoryAllocator::get().allocLowSpeed(size);
+	if (memory == nullptr) {
+		lost();
+	}
+	return memory;
+}
+
+void ActionRef::adopt(Consequence* consequence) {
+	action_->addConsequence(consequence);
+}
+
+void ActionRef::recordParamChange(ModelStackWithAutoParam const* modelStack, bool stealData) {
+	if (live()) {
+		action_->recordParamChangeIfNotAlreadySnapshotted(modelStack, stealData);
+	}
+}
+
+void ActionRef::recordParamChangeDefinitely(ModelStackWithAutoParam const* modelStack, bool stealData) {
+	if (live()) {
+		action_->recordParamChangeDefinitely(modelStack, stealData);
+	}
+}
+
+void ActionRef::recordNoteArrayChange(InstrumentClip* clip, int32_t noteRowId, NoteVector* noteVector, bool stealData,
+                                      bool moveToFrontIfAlreadySnapshotted) {
+	if (live()
+	    && action_->recordNoteArrayChangeIfNotAlreadySnapshotted(clip, noteRowId, noteVector, stealData,
+	                                                             moveToFrontIfAlreadySnapshotted)
+	           != Error::NONE) {
+		lost();
+	}
+}
+
+void ActionRef::recordNoteArrayChangeDefinitely(InstrumentClip* clip, int32_t noteRowId, NoteVector* noteVector,
+                                                bool stealData) {
+	if (live() && action_->recordNoteArrayChangeDefinitely(clip, noteRowId, noteVector, stealData) != Error::NONE) {
+		lost();
+	}
+}
+
+Error ActionRef::tryRecordNoteArrayChange(InstrumentClip* clip, int32_t noteRowId, NoteVector* noteVector,
+                                          bool stealData) {
+	if (!live()) {
+		return Error::NONE;
+	}
+	return action_->recordNoteArrayChangeIfNotAlreadySnapshotted(clip, noteRowId, noteVector, stealData);
+}
+
+Error ActionRef::tryRecordNoteArrayChangeDefinitely(InstrumentClip* clip, int32_t noteRowId, NoteVector* noteVector,
+                                                    bool stealData) {
+	if (!live()) {
+		return Error::NONE;
+	}
+	return action_->recordNoteArrayChangeDefinitely(clip, noteRowId, noteVector, stealData);
+}
+
+void ActionRef::recordNoteExistenceChange(InstrumentClip* clip, int32_t noteRowId, Note* note,
+                                          ExistenceChangeType type) {
+	if (live()) {
+		action_->recordNoteExistenceChange(clip, noteRowId, note, type);
+	}
+}
+
+void ActionRef::recordClipInstanceExistenceChange(Output* output, ClipInstance* clipInstance,
+                                                  ExistenceChangeType type) {
+	if (live()) {
+		action_->recordClipInstanceExistenceChange(output, clipInstance, type);
+	}
+}
+
+void ActionRef::recordClipLengthChange(Clip* clip, int32_t oldLength) {
+	if (live()) {
+		action_->recordClipLengthChange(clip, oldLength);
+	}
+}
+
+bool ActionRef::recordClipExistenceChange(Song* song, ClipArray* clipArray, Clip* clip, ExistenceChangeType type) {
+	return live() && action_->recordClipExistenceChange(song, clipArray, clip, type);
+}
+
+void ActionRef::recordAudioClipSampleChange(AudioClip* clip) {
+	if (live()) {
+		action_->recordAudioClipSampleChange(clip);
+	}
+}
+
+bool ActionRef::containsParamChange(ParamCollection* paramCollection, int32_t paramId) const {
+	return live() && action_->containsConsequenceParamChange(paramCollection, paramId);
+}
+
+bool ActionRef::containsNoteArrayChange(InstrumentClip* clip, int32_t noteRowId, bool moveToFrontIfFound) const {
+	return live() && action_->containsConsequenceNoteArrayChange(clip, noteRowId, moveToFrontIfFound);
+}
+
+Consequence* ActionRef::newestConsequence() const {
+	return live() ? action_->firstConsequence : nullptr;
+}
+
+ActionId ActionRef::id() const {
+	return live() ? action_->id : 0;
+}
+
+Clip* ActionRef::currentClip() const {
+	return live() ? action_->currentClip : nullptr;
+}
+
+void ActionRef::setOffset(int8_t offset) {
+	if (live()) {
+		action_->offset = offset;
+	}
+}
+
+void ActionRef::setPosToClearArrangementFrom(int32_t pos) {
+	if (live()) {
+		action_->posToClearArrangementFrom = pos;
+	}
+}
+
+void ActionRef::setClipScrollAfterFromSong(bool zoomToo) {
+	if (live()) {
+		action_->xScrollClip[AFTER] = currentSong->xScroll[NAVIGATION_CLIP];
+		if (zoomToo) {
+			action_->xZoomClip[AFTER] = currentSong->xZoom[NAVIGATION_CLIP];
+		}
+	}
+}
+
+void ActionRef::updateYScrollClipViewAfter(InstrumentClip* clip) {
+	if (live()) {
+		action_->updateYScrollClipViewAfter(clip);
+	}
+}
+
+void ActionRef::updateAfterState() {
+	if (live()) {
+		actionLogger.updateAction(action_);
+	}
+}
+
+bool ActionRef::arrangerViewChangedSinceCreated() const {
+	return live()
+	       && (action_->xScrollArranger[BEFORE] != currentSong->xScroll[NAVIGATION_ARRANGEMENT]
+	           || action_->xZoomArranger[BEFORE] != currentSong->xZoom[NAVIGATION_ARRANGEMENT]);
+}
+
+void ActionRef::dropClipStates() {
+	if (live()) {
+		if (action_->clipStates != nullptr) {
+			delugeDealloc(action_->clipStates);
+			action_->clipStates = nullptr;
+		}
+		action_->numClipStates = 0;
+	}
+}
+
+Action* ActionRef::rawForConsequence(ConsequenceTag) const {
+	return live() ? action_ : nullptr;
 }

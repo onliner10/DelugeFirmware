@@ -20,70 +20,73 @@
 #include "definitions_cxx.hpp"
 #include "gui/views/performance_view.h"
 #include "model/action/action.h"
+#include "model/action/action_ref.h"
 #include <cstdint>
 
 class ParamCollection;
 class Sound;
 class ModelStack;
 
-enum class ActionAddition {
-	NOT_ALLOWED,
-	ALLOWED,
-	ALLOWED_ONLY_IF_NO_TIME_PASSED,
-};
-
-/// What wiped the undo history last, so that undo can say why it can't go back any further
-enum class UndoBarrier : uint8_t {
-	NONE,
-	PRESET,
-	INSTRUMENT,
-	SCALE,
-	KIT_ROWS,
-	TRANSPOSE,
-	NEW_CLIP,
-	DELETE_CLIP,
-	REARRANGE,
-	MENU,
-	SAMPLE,
-	LOW_MEMORY,
-};
-
 class ActionLogger {
 public:
 	ActionLogger();
 
-	// warning - super not thread safe
-	Action* getNewAction(ActionType newActionType,
-	                     ActionAddition addToExistingIfPossible = ActionAddition::NOT_ALLOWED);
 	void recordUnautomatedParamChange(ModelStackWithAutoParam const* modelStack,
 	                                  ActionType actionType = ActionType::PARAM_UNAUTOMATED_VALUE_CHANGE);
 	void recordSwingChange(int8_t swingBefore, int8_t swingAfter);
 	void recordTempoChange(uint64_t timePerBigBefore, uint64_t timePerBigAfter);
-	Action* recordPerformanceViewPress(FXColumnPress fxPressBefore[kDisplayWidth],
-	                                   FXColumnPress fxPressAfter[kDisplayWidth], int32_t xDisplay);
+	/// Returns the type of the Action it recorded into, or MISC if none
+	ActionType recordPerformanceViewPress(FXColumnPress fxPressBefore[kDisplayWidth],
+	                                      FXColumnPress fxPressAfter[kDisplayWidth], int32_t xDisplay);
 	void closeAction(ActionType actionType);
 	void closeActionUnlessCreatedJustNow(ActionType actionType);
-	/// `reason` is what undo shows when it reaches the start of the history: give one wherever the user did something
-	/// that cleared it
-	void deleteAllLogs(UndoBarrier reason = UndoBarrier::NONE);
+	/// Nothing done so far can be undone or redone any more: the user did something that can't be. `why` is what undo
+	/// shows when it reaches the start of the history. Deletes the history, or if an ActionScope is open (someone may
+	/// still be recording into an Action), invalidates it now and deletes it when the outermost scope closes.
+	void resetHistory(UndoBarrier why);
 	/// Makes sure nothing logged so far can be undone or redone any more, without freeing anything now: the Actions
-	/// are only marked, and deleted when an undo or redo reaches them. Unlike deleteAllLogs(), this is safe to call
-	/// from playback (e.g. a sequenced transpose), which may be running in the middle of UI code that holds an Action.
+	/// are only marked, and deleted when an undo or redo reaches them. Unlike resetHistory(), this never deletes even
+	/// once the scopes close, so it is what playback (e.g. a sequenced transpose) uses.
 	void invalidateLogs(UndoBarrier reason = UndoBarrier::NONE);
-	void deleteLog(int32_t time);
 	bool revert(TimeType time, bool updateVisually = true, bool doNavigation = true);
-	void updateAction(Action* newAction);
 	void undo();
 	void redo();
 	bool undoJustOneConsequencePerNoteRow(ModelStack* modelStack);
 	bool allowedToDoReversion();
 	void notifyClipRecordingAborted(Clip* clip);
 
+	/// The newest Action that undo (BEFORE) or redo (AFTER) would revert, to look at: record into one through an
+	/// ActionScope. nullptr if none. Don't keep it: use its id.
+	[[nodiscard]] Action const* newestAction(TimeType time = BEFORE) const { return firstAction[time]; }
+	/// The id of the newest Action that undo would revert, or 0
+	[[nodiscard]] ActionId newestActionId() const;
+	/// How many ActionScopes are open now
+	[[nodiscard]] int32_t openScopeCount() const { return openScopes; }
+	/// In debug and emulator builds, freezes with E490 if an ActionScope is still open where none should be (between
+	/// UI events)
+	void checkNoScopesOpen(char const* where) const;
+
+	// TEMPORARY: public until every caller uses ActionScope / resetHistory()
+	// warning - super not thread safe
+	Action* getNewAction(ActionType newActionType,
+	                     ActionAddition addToExistingIfPossible = ActionAddition::NOT_ALLOWED);
+	/// `reason` is what undo shows when it reaches the start of the history
+	void deleteAllLogs(UndoBarrier reason = UndoBarrier::NONE);
+	void updateAction(Action* newAction);
 	Action* firstAction[2];
 
 private:
+	friend class ActionScope;
+	friend class ActionRef;
+
+	/// Deletes every Action that invalidateLogs() marked, and everything older, in both lists
+	void deleteStaleLogs();
+	void deleteLog(int32_t time);
+	void scopeOpened() { openScopes++; }
+	void scopeClosed();
+
 	ActionType getParameterChangeActionType() const;
-	void revertAction(Action* action, bool updateVisually, bool doNavigation, TimeType time);
+	Error revertAction(Action* action, bool updateVisually, bool doNavigation, TimeType time);
 	void deleteLastActionIfEmpty();
 	void deleteLastAction();
 	bool deleteLogIfStale(TimeType time);
@@ -91,6 +94,11 @@ private:
 	void displayNothingToRevert(TimeType time);
 
 	UndoBarrier barrier = UndoBarrier::NONE;
+	ActionId lastActionId = 0;
+	int32_t openScopes = 0;
+	/// resetHistory() was called while a scope was open: delete the stale history when the last one closes
+	bool resetPending = false;
+	UndoBarrier pendingBarrier = UndoBarrier::NONE;
 };
 
 extern ActionLogger actionLogger;
