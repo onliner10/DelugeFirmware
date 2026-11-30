@@ -100,6 +100,12 @@ public:
 	void sendPolyphonicAftertouch(MIDISource source, int32_t channel, int32_t value, uint8_t noteCode, int32_t filter);
 	bool anythingInOutputBuffer();
 
+	/// Whether a cable is putting a SysEx into its output buffer right now (see SysexSendGuard). The MIDI/gate output
+	/// timer ISR holds queued MIDI back meanwhile, or it would land in the middle of the SysEx.
+	[[nodiscard]] bool sysexSendInProgress() const { return sysexSendsInProgress_ != 0; }
+	/// Only for SysexSendGuard
+	volatile uint8_t sysexSendsInProgress_{0};
+
 	/// MIDI sent with sendMidi() doesn't go straight into the USB / DIN output buffers - it's queued along with the
 	/// time it's due so the MIDI/gate output timer can actually queue it then. This
 	/// sets the due time given to everything sent from now on.
@@ -181,6 +187,16 @@ private:
 };
 
 extern MidiEngine midiEngine;
+
+/// Hold while putting a whole SysEx into a cable's output buffer, so the MIDI/gate output timer ISR doesn't put queued
+/// MIDI in the middle of it. Interrupts stay enabled - only the ISR's flush of queued MIDI is held off (it retries).
+/// Main thread only.
+struct SysexSendGuard {
+	SysexSendGuard() { midiEngine.sysexSendsInProgress_ = midiEngine.sysexSendsInProgress_ + 1; }
+	~SysexSendGuard() { midiEngine.sysexSendsInProgress_ = midiEngine.sysexSendsInProgress_ - 1; }
+	SysexSendGuard(const SysexSendGuard&) = delete;
+	SysexSendGuard& operator=(const SysexSendGuard&) = delete;
+};
 extern bool anythingInUSBOutputBuffer;
 
 extern "C" {

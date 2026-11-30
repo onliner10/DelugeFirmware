@@ -94,7 +94,8 @@ q31_t tempRenderBuffer[SSI_TX_BUFFER_NUM_SAMPLES * 2]; // * 2 to accomodate ster
 		renderLPFLong(startSample, endSample, sampleIncrememt);
 
 		for (int i = 0; i < length; i++) {
-			startSample[i] += tempRenderBuffer[i];
+			// The two filters can each be near full scale
+			startSample[i] = add_saturate(startSample[i], tempRenderBuffer[i]);
 		}
 		break;
 	}
@@ -127,7 +128,8 @@ q31_t tempRenderBuffer[SSI_TX_BUFFER_NUM_SAMPLES * 2]; // * 2 to accomodate ster
 		renderLPFLongStereo(startSample, endSample);
 
 		for (int i = 0; i < length; i++) {
-			startSample[i] += tempRenderBuffer[i];
+			// The two filters can each be near full scale
+			startSample[i] = add_saturate(startSample[i], tempRenderBuffer[i]);
 		}
 		break;
 	}

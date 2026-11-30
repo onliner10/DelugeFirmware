@@ -142,6 +142,10 @@ void Delay::setupWorkingState(Delay::State& workingState, uint32_t timePerIntern
 			workingState.userDelayRate = static_cast<int32_t>(std::min<int64_t>(adjustedRate, limit));
 			workingState.userDelayRate <<= (syncLevel + 5);
 		}
+
+		// The rate is divided by when sizing the buffers. At a slow synced tempo with strong negative modulation it
+		// can round down to 0 (or below).
+		workingState.userDelayRate = std::max<int32_t>(workingState.userDelayRate, 1);
 	}
 
 	// Tell it to allocate memory if that hasn't already happened

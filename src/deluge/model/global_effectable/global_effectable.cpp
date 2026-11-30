@@ -1196,6 +1196,7 @@ void GlobalEffectable::processFXForGlobalEffectable(std::span<StereoSample> buff
 		disableGrain();
 	}
 	else if (modFXTypeNow == ModFXType::GRAIN) {
+		modfx.disableBuffer(); // Grain doesn't use it - don't sit on 64 KiB, as Sound::setModFXType() doesn't
 		if (anySoundComingIn && !grainFX) {
 			enableGrain();
 		}

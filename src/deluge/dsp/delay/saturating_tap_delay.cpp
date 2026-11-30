@@ -104,10 +104,12 @@ void SaturatingTapDelay::startSegment(int32_t targetTap, q31_t feedback, int32_t
 StereoSample SaturatingTapDelay::readTap(int32_t tap, int32_t offset) const {
 	uint32_t age = static_cast<uint32_t>(tap - offset); // frames back from this sample's write position
 	uint32_t pos = writePos_ + offset - tap;
-	if (age <= written_) {
+	// Age 0 is this sample's own write slot, which hasn't been written yet (and a negative age wraps to huge), so
+	// only 1 <= age <= written_ is valid. age - 1 wraps age 0 round to the top, so one compare checks both ends.
+	if (age - 1 < written_) {
 		return ring_[pos & mask_];
 	}
-	if (previousRing_ != nullptr && age <= written_ + previousValid_) {
+	if (previousRing_ != nullptr && age - 1 < written_ + previousValid_) {
 		return previousRing_[pos & previousMask_];
 	}
 	return StereoSample{0, 0};

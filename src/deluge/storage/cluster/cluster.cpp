@@ -249,6 +249,13 @@ bool Cluster::mayBeStolen(void* thingNotToStealFrom) {
 		return false;
 	}
 
+	// removeReasonFromCluster() can leave a Cluster with no reasons while DMA is still writing into it. It's not in a
+	// stealable queue then, but neighbouring-memory grabs still find it. Stealing it would make ~Cluster() busy-wait
+	// for the DMA in forgetClusterRead(), so leave it - finishClusterRead() files it away once it's done.
+	if (type == Type::SAMPLE && audioFileManager.isClusterBeingReadNow(this)) {
+		return false;
+	}
+
 	if (!thingNotToStealFrom) {
 		return true;
 	}

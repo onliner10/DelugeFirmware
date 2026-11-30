@@ -151,7 +151,9 @@ float RMSFeedbackCompressor::runEnvelope(float current, float desired, float num
 // output range is 0-21 (2^31)
 // dac clipping is at 16
 float RMSFeedbackCompressor::calcRMS(std::span<StereoSample> buffer) {
-	q31_t sum = 0;
+	// Each term is up to 2^30 and a block can be 128 samples, so a 32-bit accumulator overflows for hot signals
+	// (going negative and making sqrt() produce NaN). A 64-bit add is only an extra adc per sample.
+	uint64_t sum = 0;
 	q31_t offset = 0; // to remove dc offset
 	float lastMean = mean;
 
@@ -159,7 +161,7 @@ float RMSFeedbackCompressor::calcRMS(std::span<StereoSample> buffer) {
 		q31_t l = sample.l - hpfL.doFilter(sample.l, hpfA_);
 		q31_t r = sample.r - hpfR.doFilter(sample.r, hpfA_);
 		q31_t s = std::max(std::abs(l), std::abs(r));
-		sum += multiply_32x32_rshift32(s, s);
+		sum += static_cast<uint32_t>(multiply_32x32_rshift32(s, s));
 	}
 
 	float ns = buffer.size() * 2;

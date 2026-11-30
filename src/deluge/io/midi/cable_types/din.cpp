@@ -54,6 +54,9 @@ void MIDICableDINPorts::sendSysex(const uint8_t* data, int32_t len) {
 		return;
 	}
 
+	// The MIDI/gate output timer ISR mustn't put queued MIDI in the middle of the SysEx
+	SysexSendGuard sysexGuard;
+
 	// NB: beware of MIDI_TX_BUFFER_SIZE
 	for (int32_t i = 0; i < len; i++) {
 		// The MIDI/gate output timer ISR writes to this buffer too

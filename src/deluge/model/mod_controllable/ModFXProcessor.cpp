@@ -39,6 +39,20 @@ void ModFXProcessor::processModFX(std::span<StereoSample> buffer, const ModFXTyp
 	if (modFXBuffer == nullptr && modFXType != ModFXType::PHASER && modFXType != ModFXType::GRAIN) [[unlikely]] {
 		return;
 	}
+	// The triangle chorus assumes its line holds its own half-scale, filtered signal, and the other effects'
+	// full-scale lines (with feedback) would come out as a loud burst through it - and vice versa. So clear the line
+	// when switching between them. Only happens on a type change.
+	if (modFXBuffer != nullptr && modFXType != ModFXType::NONE && modFXType != ModFXType::PHASER
+	    && modFXType != ModFXType::GRAIN) {
+		bool triChorus = (modFXType == ModFXType::TRI_CHORUS);
+		if (triChorus != modFXBufferHoldsTriChorus) [[unlikely]] {
+			memset(modFXBuffer, 0, kModFXBufferSize * sizeof(StereoSample));
+			triChorusChannels[0] = {};
+			triChorusChannels[1] = {};
+			modFXBufferHoldsTriChorus = triChorus;
+		}
+	}
+
 	if (modFXType != ModFXType::NONE) {
 
 		LFOType modFXLFOWaveType{};
@@ -165,13 +179,13 @@ template <bool right, bool mono>
 		int32_t filtered = filterTriChorusInput(input, highPass, lowPass, highPassCoef);
 		if constexpr (right) {
 			line[writeIndex].r = filtered;
-			sample.r = input + wet;
+			sample.r = add_saturate(input, wet);
 		}
 		else {
 			line[writeIndex].l = filtered;
-			sample.l = input + wet;
+			sample.l = add_saturate(input, wet);
 			if constexpr (mono) {
-				sample.r += wet;
+				sample.r = add_saturate(sample.r, wet);
 			}
 		}
 		writeIndex = (writeIndex + 1) & kModFXBufferIndexMask;

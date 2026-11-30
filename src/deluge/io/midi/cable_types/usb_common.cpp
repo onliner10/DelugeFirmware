@@ -100,6 +100,9 @@ void MIDICableUSB::sendSysex(const uint8_t* data, int32_t len) {
 
 	int32_t pos = 0;
 
+	// The MIDI/gate output timer ISR mustn't put queued MIDI in the middle of the SysEx
+	SysexSendGuard sysexGuard;
+
 	// While we are standardizing on using the 4 byte Synthstrom Deluge in our messages, it is possible that client
 	// programs have not been updated yet, so if we get a SysEx request with 0x7D as the ID, we respond in-kind. This
 	// involves skipping the the first 5 bytes and sending 0xF0, 0x7D instead. Since the USB driver batches things in 3

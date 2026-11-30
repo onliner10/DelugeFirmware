@@ -2735,7 +2735,7 @@ void Sound::render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSa
 		if (sharedFilterSet_ != nullptr && sharedFilterGain_ != 0) {
 			sharedFilterSet_->reset();
 			sharedFilterGain_ = 0;
-			sharedSaturationState_ = {};
+			sharedSaturationState_ = {2147483648u, 2147483648u}; // offset binary: this is silence
 			sharedSaturationTreble_ = {};
 		}
 		if (!delayWorkingState.doDelay) {
@@ -3405,6 +3405,8 @@ bool Sound::setSharedFilter(bool on) {
 		sharedFilterSet_ = nullptr;
 	}
 	sharedFilterGain_ = 0;
+	sharedSaturationState_ = {2147483648u, 2147483648u}; // offset binary: this is silence
+	sharedSaturationTreble_ = {};
 	return true;
 }
 

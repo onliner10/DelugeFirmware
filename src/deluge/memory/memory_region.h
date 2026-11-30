@@ -31,6 +31,9 @@ struct NeighbouringMemoryGrabAttemptResult {
 	uint32_t address; // 0 means didn't grab / not found.
 	int32_t amountsExtended[2];
 	uint32_t longestRunFound; // Only valid if didn't return some space.
+	// Only valid if didn't return some space: the original Stealable was stolen anyway (and its memory, with anything
+	// grabbed around it, given back as empty space), so the caller mustn't touch it any more.
+	bool originalStolen = false;
 };
 #define SPACE_HEADER_EMPTY 0
 #define SPACE_HEADER_STEALABLE 0x40000000

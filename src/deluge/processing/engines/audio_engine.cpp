@@ -868,6 +868,13 @@ void sendDueOutputs(uint32_t now, const InterruptsDisabled& guard) {
 	}
 	scheduledOutputs.erase(scheduledOutputs.begin(), firstNotDue);
 
+	// A SysEx is being put into the output buffers (we've interrupted it): queued MIDI would land in the middle of it,
+	// so leave that, and the flush, til the retry
+	if (midiEngine.sysexSendInProgress()) {
+		midiFlushIncomplete = true;
+		return;
+	}
+
 	// The output buffers only hold MIDI which is already due so a retry can't send anything early anymore
 	midiFlushIncomplete = midiEngine.flushDueMIDI(now + kOutputTimeTolerance, guard);
 }
@@ -884,7 +891,9 @@ void armMidiGateOutputTimer(uint32_t now, const InterruptsDisabled&) {
 	if (!scheduledOutputs.empty()) {
 		ticksTilDue = std::min(ticksTilDue, (int32_t)(scheduledOutputs[0].due - now));
 	}
-	if (midiQueued) {
+	// While a SysEx is being buffered, queued MIDI is held back (see sendDueOutputs()), so don't fire straight away
+	// again for MIDI that's already due - the retry will get it
+	if (midiQueued && !midiEngine.sysexSendInProgress()) {
 		ticksTilDue = std::min(ticksTilDue, (int32_t)(midiDue - now));
 	}
 	// If it's further away than the timer can count, it'll just fire early, send nothing and re-arm
@@ -1583,7 +1592,14 @@ void routine() {
 		        // called from within this!
 	}
 
-	audioRoutineLocked = true;
+	// Released on every exit path, including an exception escaping to the scheduler (which catches and carries on) -
+	// otherwise audio would stay locked forever.
+	struct AudioRoutineLockGuard {
+		AudioRoutineLockGuard() { audioRoutineLocked = true; }
+		~AudioRoutineLockGuard() { audioRoutineLocked = false; }
+		AudioRoutineLockGuard(const AudioRoutineLockGuard&) = delete;
+		AudioRoutineLockGuard& operator=(const AudioRoutineLockGuard&) = delete;
+	} lockGuard;
 
 	numRoutines = 0;
 	if (!stemExport.processStarted || (stemExport.processStarted && !stemExport.renderOffline)) {
@@ -1658,7 +1674,6 @@ void routine() {
 			}
 		}
 	}
-	audioRoutineLocked = false;
 	routineBeenCalled = true;
 }
 

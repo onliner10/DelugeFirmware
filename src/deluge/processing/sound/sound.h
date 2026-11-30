@@ -404,7 +404,8 @@ private:
 	/// The gain sharedFilterSet_'s last setConfig() gave, for the voices' sources. 0 until the first one
 	int32_t sharedFilterGain_ = 0;
 	/// The drive's working values for the shared filter's mix (each voice has its own otherwise)
-	std::array<uint32_t, 2> sharedSaturationState_{};
+	/// Offset binary, so silence is 2147483648, as Voice::setup() resets its own to
+	std::array<uint32_t, 2> sharedSaturationState_{2147483648u, 2147483648u};
 	std::array<int32_t, 4> sharedSaturationTreble_{};
 
 	uint32_t getGlobalLFOPhaseIncrement(LFO_ID lfoId, deluge::modulation::params::Global param);

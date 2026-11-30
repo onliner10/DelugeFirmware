@@ -600,6 +600,9 @@ NeighbouringMemoryGrabAttemptResult MemoryRegion::attemptToGrabNeighbouringMemor
 	toReturn.amountsExtended[0] = 0;
 	toReturn.amountsExtended[1] = 0;
 
+	// So it can be put back if the grabbing pass comes up short - see below
+	uint32_t const originalHeaderValue = *(uint32_t*)((uint32_t)originalSpaceAddress - 4);
+
 	// Go through twice - once not actually grabbing but just exploring, and then a second time actually grabbing
 	for (int32_t actuallyGrabbing = 0; actuallyGrabbing < 2; actuallyGrabbing++) {
 
@@ -749,6 +752,31 @@ tryNotStealingFirst:
 				while (1) {}
 			}
 #endif
+			// The grabbing pass can come up short of what exploring found (thefts can free or move memory). By now
+			// we've stolen neighbours and deleted their empty space records, so give it all back as empty space, or
+			// it'd be lost for good.
+			if (actuallyGrabbing) {
+				uint32_t grabbedLeft = toReturn.amountsExtended[1];
+				uint32_t grabbedRight = toReturn.amountsExtended[0];
+				if (originalSpaceNeedsStealing) {
+					// The original's been stolen too, so the whole lot is free
+					markSpaceAsEmpty(toReturn.address, originalSpaceSize + grabbedLeft + grabbedRight);
+					toReturn.originalStolen = true;
+				}
+				else {
+					// The original's still allocated - undo the temp headers that may have overwritten its own
+					*(uint32_t*)((uint32_t)originalSpaceAddress - 4) = originalHeaderValue;
+					*(uint32_t*)((uint32_t)originalSpaceAddress + originalSpaceSize) = originalHeaderValue;
+					if (grabbedLeft) {
+						markSpaceAsEmpty(toReturn.address, grabbedLeft - 8, true, false);
+					}
+					if (grabbedRight) {
+						markSpaceAsEmpty((uint32_t)originalSpaceAddress + originalSpaceSize + 8, grabbedRight - 8,
+						                 false, true);
+					}
+				}
+			}
+
 			// Anyway yup we didn't find enough memory
 			toReturn.address = 0;
 			toReturn.longestRunFound = originalSpaceSize + amountOfExtraSpaceFoundSoFar;

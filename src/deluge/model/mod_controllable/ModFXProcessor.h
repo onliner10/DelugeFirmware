@@ -92,6 +92,9 @@ public:
 	StereoSample phaserMemory{0, 0};
 	StereoSample allpassMemory[kNumAllpassFiltersPhaser];
 	StereoSample* modFXBuffer{nullptr};
+	/// Whether modFXBuffer's contents were written by the triangle chorus (half-scale, filtered) rather than by the
+	/// other delay-based effects. Switching between the two clears it. See processModFX()
+	bool modFXBufferHoldsTriChorus{false};
 	uint16_t modFXBufferWriteIndex{0};
 	LFO modFXLFO;
 	LFO modFXLFOStereo;

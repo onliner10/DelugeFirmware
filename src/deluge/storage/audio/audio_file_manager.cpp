@@ -601,6 +601,7 @@ notLoadableAsWaveTable:
 
 			*error = newWaveTable->setup((Sample*)foundAudioFile);
 			if (*error != Error::NONE) {
+				foundAudioFile->removeReason("E398"); // Undo the one added above
 waveTableCloneError:
 				newWaveTable->~WaveTable();
 				delugeDealloc(waveTableMemory);
@@ -803,9 +804,9 @@ notFound:
 					return NULL;
 				}
 
-				// Ok, found file.
-				effectiveFilePointer.sclust = activeDeserializer->readFIL.obj.sclust;
-				effectiveFilePointer.objsize = activeDeserializer->readFIL.obj.objsize;
+				// Ok, found file. (Opened into smDeserializer above, which activeDeserializer needn't be)
+				effectiveFilePointer.sclust = smDeserializer.readFIL.obj.sclust;
+				effectiveFilePointer.objsize = smDeserializer.readFIL.obj.objsize;
 			}
 		}
 	}
@@ -1443,10 +1444,21 @@ void AudioFileManager::finishClusterReads() {
 void AudioFileManager::finishClusterRead(Cluster& cluster, int32_t error) {
 	bool unloadable = cluster.unloadable || cluster.sample->unloadable;
 
+	// finishLoadingCluster() runs the audio routine every 1 KB while converting, which can add and remove reasons, and
+	// mayBeStolen() only looks at reasons - so we hold one of our own meanwhile. Otherwise the Cluster could be stolen
+	// (e.g. by a neighbouring-memory grab) or filed away into a stealable queue mid-conversion. It's not in any queue
+	// here, so the count can be bumped directly without addReason()'s side effects.
+
 	// Its last reason was removed while it was being read, and removeReasonFromCluster() left it to us
 	if (cluster.numReasonsToBeLoaded <= 0) {
 		if (error == SD_OK && !unloadable) {
+			cluster.numReasonsToBeLoaded++;
 			finishLoadingCluster(cluster);
+			cluster.numReasonsToBeLoaded--;
+			// Something took a reason on it while we converted, and still holds it - so it's wanted after all
+			if (cluster.numReasonsToBeLoaded > 0) {
+				return;
+			}
 		}
 		recycleUnwantedCluster(cluster);
 		return;
@@ -1468,7 +1480,10 @@ void AudioFileManager::finishClusterRead(Cluster& cluster, int32_t error) {
 		return;
 	}
 
+	cluster.numReasonsToBeLoaded++;
 	finishLoadingCluster(cluster);
+	// If the other reasons went away meanwhile, this files it away as stealable, now that that's safe
+	removeReasonFromCluster(cluster, "E470");
 }
 
 void AudioFileManager::recycleUnwantedCluster(Cluster& cluster) {

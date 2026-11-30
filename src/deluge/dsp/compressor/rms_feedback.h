@@ -20,6 +20,7 @@
 #include "definitions_cxx.hpp"
 #include "dsp/filter/ladder_components.h"
 #include "dsp/stereo_sample.h"
+#include <algorithm>
 #include <cmath>
 #include <span>
 
@@ -122,6 +123,9 @@ public:
 	constexpr int32_t setRatio(q31_t rat) {
 		ratioKnobPos = rat;
 		fraction = 0.5f + (float(ratioKnobPos) / ONE_Q31f) / 2;
+		// Full-scale input rounds fraction to exactly 1.0f, which would make the ratio +Inf (and the int32 return
+		// value UB). Cap at the documented maximum ratio of 256:1.
+		fraction = std::min(fraction, 1.0f - (1.0f / 256.0f));
 		ratio = 1 / (1 - fraction);
 		return ratio;
 	}

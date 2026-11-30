@@ -151,6 +151,9 @@ public:
 	/// @brief Makes sure the SD interrupt is done with @p cluster, and won't hand it back to finish loading, so it can
 	/// be deleted. Waits if it's being read right now. ~Cluster() calls this.
 	void forgetClusterRead(Cluster const* cluster);
+	/// Whether the SD interrupt's DMA is writing into @p cluster right now. A single pointer read, so it's cheap enough
+	/// for Cluster::mayBeStolen() and needs no critical section.
+	[[nodiscard]] bool isClusterBeingReadNow(Cluster const* cluster) const { return clusterBeingRead_ == cluster; }
 	/// If songname isn't supplied the file is placed in the main recording folder and named as samples/folder/REC###.
 	/// If song and channel are supplied then it's placed in samples/folder/song/channel_###
 	Error getUnusedAudioRecordingFilePath(String& filePath, String* tempFilePathForRecording,

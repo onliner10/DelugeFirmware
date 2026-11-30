@@ -141,6 +141,13 @@ uint32_t CacheManager::ReclaimMemory(MemoryRegion& region, int32_t totalSizeNeed
 			// If that couldn't be done (in which case the original, central Stealable won't have been stolen either),
 			// move on to next Stealable to assess
 			if (!result.address) {
+				// Rarely, it stole the central Stealable (and maybe its neighbours) and then came up short. That memory
+				// is empty space again, but `stealable` is gone and the next one may be too, so start the queue over.
+				// Each time this happens at least one Stealable is gone, so it can't go on forever.
+				if (result.originalStolen) {
+					stealable = static_cast<Stealable*>(reclamation_queue_[q].getFirst());
+					continue;
+				}
 				if (result.longestRunFound > longestRunSeenInThisQueue) {
 					longestRunSeenInThisQueue = result.longestRunFound;
 				}

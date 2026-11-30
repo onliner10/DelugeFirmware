@@ -63,6 +63,8 @@ void DelayBuffer::clear() {
 }
 
 std::pair<int32_t, bool> DelayBuffer::getIdealBufferSizeFromRate(uint32_t newRate) {
+	// A synced delay at a slow tempo with strong negative modulation can round the rate down to 0
+	newRate = std::max<uint32_t>(newRate, 1);
 	int32_t buffer_size = (uint64_t)kNeutralSize * kMaxSampleValue / newRate;
 
 	bool clamped = false;
@@ -142,7 +144,10 @@ void DelayBuffer::setupForRender(int32_t rate) {
 	uint32_t writeSizeAdjustment;
 
 	actualSpinRate = (uint64_t)((double)((uint64_t)rate << 24) / (double)native_rate_); // 1 is represented as 16777216
-	divideByRate = (uint32_t)((double)0xFFFFFFFF / (double)(actualSpinRate >> 8));      // 1 is represented as 65536
+	// A near-zero rate (e.g. slow synced tempo with strong negative modulation) would make actualSpinRate >> 8 zero,
+	// dividing by zero below, and the slow-spin maths overflows below 2. 4 is still effectively stopped.
+	actualSpinRate = std::max<uint32_t>(actualSpinRate, 4 << 8);
+	divideByRate = (uint32_t)((double)0xFFFFFFFF / (double)(actualSpinRate >> 8)); // 1 is represented as 65536
 
 	// If buffer spinning slow
 	if (actualSpinRate < kMaxSampleValue) {
