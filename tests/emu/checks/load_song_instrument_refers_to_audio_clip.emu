@@ -1,0 +1,7 @@
+# sd: broken_files
+# An instrument clip whose pre-V2 <instrument referToTrackId> names an audio clip took the audio clip's AudioOutput
+# as its Instrument and reached __builtin_unreachable() (undefined behaviour). It must fail to load as corrupted.
+wait 1
+mark
+load-song /SONGS/REFAUDIO.XML
+expect log 'File corrupted'

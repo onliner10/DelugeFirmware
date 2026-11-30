@@ -56,9 +56,8 @@ char const* getTagNameFromMIDIMessageType(int32_t midiMessageType) {
 	case MIDI_MESSAGE_CC:
 		return "ccNumber";
 
-	default:
-		__builtin_unreachable();
-		return NULL;
+	default: // Callers pass a constant, but don't make a bad one undefined behaviour while reading a file
+		return "";
 	}
 }
 

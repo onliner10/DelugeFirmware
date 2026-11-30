@@ -4756,6 +4756,7 @@ int32_t InstrumentClipView::setNoteRowParameterValue(int32_t withOffset, int32_t
 		                                                         false)
 		    != Error::NONE) {
 			// The edit itself needs no RAM, so it goes ahead, but it can't be undone. Frees action - not used below
+			// lint-allow: deleteAllLogs the Action isn't used below
 			actionLogger.deleteAllLogs(UndoBarrier::LOW_MEMORY);
 		}
 
@@ -7767,6 +7768,7 @@ void InstrumentClipView::commandQuantizeNotes(int8_t offset, NudgeMode nudgeMode
 		                                               &thisNoteRow->notes, false)
 		           != Error::NONE) {
 			// Quantizing needs no RAM, so it goes ahead, but it can't be undone
+			// lint-allow: deleteAllLogs action is set to null straight after
 			actionLogger.deleteAllLogs(UndoBarrier::LOW_MEMORY); // Frees action
 			action = nullptr;
 		}
@@ -8699,6 +8701,7 @@ justDisplayOldNumNotes:
 					           != Error::NONE) {
 						// The new notes are already allocated, so the edit goes ahead, but it can't be undone - and a
 						// later "partial undo" mustn't revert an older step instead. Frees action - not used below
+						// lint-allow: deleteAllLogs the Action isn't used below
 						actionLogger.deleteAllLogs(UndoBarrier::LOW_MEMORY);
 					}
 

@@ -3703,6 +3703,7 @@ Clip* SessionView::gridCreateClipInTrack(Output* targetOutput) {
 	bool clearAutomation = true;
 	bool clearSequenceAndMPE = true;
 	newClip->clear(action, modelStack, clearAutomation, clearSequenceAndMPE);
+	// lint-allow: deleteAllLogs the Action isn't used below
 	actionLogger.deleteAllLogs(UndoBarrier::NEW_CLIP);
 
 	// For safety we set it up exactly as we want it

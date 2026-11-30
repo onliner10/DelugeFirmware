@@ -2662,7 +2662,9 @@ someError:
 					if (!output) {
 						int32_t clipId = reader.readTagOrAttributeValueInt();
 						clipId = std::max((int32_t)0, clipId);
-						if (clipId >= song->sessionClips.getNumElements()) {
+						// Only an instrument clip's Instrument can be shared: an audio clip's AudioOutput isn't one
+						if (clipId >= song->sessionClips.getNumElements()
+						    || song->sessionClips.getClipAtIndex(clipId)->type != ClipType::INSTRUMENT) {
 							error = Error::FILE_CORRUPTED;
 							goto someError;
 						}
@@ -2896,8 +2898,8 @@ doReadBendRange:
 				((Instrument*)output)->name.set(&instrumentPresetName);
 				break;
 
-			default:
-				__builtin_unreachable();
+			default: // Not an Instrument: the file referred to something else
+				return Error::FILE_CORRUPTED;
 			}
 		}
 
@@ -2990,8 +2992,8 @@ doReadBendRange:
 		backedUpInstrumentSubSlot[outputTypeWhileLoadingAsIdx] = instrumentPresetSubSlot;
 		break;
 
-	default:
-		__builtin_unreachable();
+	default: // Not an Instrument: the file referred to something else
+		return Error::FILE_CORRUPTED;
 	}
 
 	return Error::NONE;

@@ -307,6 +307,7 @@ Error ArrangerView::moveArrangementOnlyClipToSession(Clip* clip, int32_t session
 	                        : nullptr;
 	if (cons_memory == nullptr) {
 		// Earlier undo steps would no longer match the song
+		// lint-allow: deleteAllLogs returns straight after: the Action isn't used below
 		actionLogger.deleteAllLogs(UndoBarrier::LOW_MEMORY);
 		return Error::NONE;
 	}
@@ -1790,6 +1791,7 @@ void ArrangerView::cloneClipInstanceToWhite(Output* output, int32_t x, int32_t y
 		if (oldClip && !oldClip->isArrangementOnlyClip() && !oldClip->getCurrentlyRecordingLinearly()) {
 			Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
 			if (action == nullptr) {
+				// lint-allow: deleteAllLogs action is null here
 				actionLogger.deleteAllLogs(
 				    UndoBarrier::LOW_MEMORY); // Can't record it, and earlier steps would no longer match
 			}
@@ -2193,6 +2195,7 @@ void ArrangerView::copyClipInstanceToSquare(Output* output, int32_t y, int32_t s
 		if (action != nullptr
 		    && !action->recordClipExistenceChange(currentSong, &currentSong->arrangementOnlyClips, newClip,
 		                                          ExistenceChangeType::CREATE)) {
+			// lint-allow: deleteAllLogs action is set to null straight after
 			actionLogger.deleteAllLogs(UndoBarrier::LOW_MEMORY);
 			action = nullptr;
 		}
