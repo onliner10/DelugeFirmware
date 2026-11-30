@@ -104,9 +104,19 @@ void Output::pickAnActiveClipIfPossible(ModelStack* modelStack, bool searchSessi
 			}
 		}
 
+		// Then white Clips with no live instance, which the stored arrangement version can still use - otherwise this
+		// Output could look clipless and get deleted along with that version's instances
+		ClipArray& arrangementOnlyClips = modelStack->song->arrangementOnlyClips;
+		for (int32_t c = 0; c < arrangementOnlyClips.getNumElements(); c++) {
+			Clip* clip = arrangementOnlyClips.getClipAtIndex(c);
+			if (clip->output == this) {
+				setActiveClip(modelStack->addTimelineCounter(clip), maySendMIDIPGMs);
+				return;
+			}
+		}
+
 		if (searchSessionClipsIfNeeded) {
-			// If still here, might need to search session Clips (we've already effectively searched arrangement-only
-			// Clips)
+			// If still here, might need to search session Clips
 			Clip* newClip = modelStack->song->getSessionClipWithOutput(this);
 			if (newClip) {
 				setActiveClip(modelStack->addTimelineCounter(newClip), maySendMIDIPGMs);

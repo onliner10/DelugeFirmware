@@ -5016,8 +5016,8 @@ void Song::setParamsInAutomationMode(bool newState) {
 // available in session for active clips in clip view, and any for inactive clips
 bool Song::shouldOldOutputBeReplaced(Clip* clip, Availability* availabilityRequirement) {
 	// If Clip has an "instance" within its Output in arranger, then we can only change the entire Output to a
-	// different Output If in session view, change the whole instrument
-	if (!clip || clip->output->clipHasInstance(clip) || getRootUI() == &sessionView) {
+	// different Output If in session view, change the whole instrument. Same if the stored arrangement version has one.
+	if (!clip || clip->output->clipHasInstance(clip) || arrangementVersion.uses(clip) || getRootUI() == &sessionView) {
 		if (availabilityRequirement) {
 			*availabilityRequirement = Availability::INSTRUMENT_UNUSED;
 		}

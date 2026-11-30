@@ -160,6 +160,8 @@ Action* ActionLogger::getNewAction(ActionType newActionType, ActionAddition addT
 
 		if (!actionMemory) {
 			D_PRINTLN("no ram to create new Action");
+			// The caller goes ahead with its edit unlogged, so older steps mustn't be undone onto it
+			invalidateLogs(UndoBarrier::LOW_MEMORY);
 			return nullptr;
 		}
 
@@ -172,6 +174,7 @@ Action* ActionLogger::getNewAction(ActionType newActionType, ActionAddition addT
 
 		if (!clipStates) {
 			delugeDealloc(actionMemory);
+			invalidateLogs(UndoBarrier::LOW_MEMORY);
 			return nullptr;
 		}
 

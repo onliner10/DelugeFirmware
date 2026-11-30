@@ -2821,7 +2821,13 @@ void PlaybackHandler::finishTempolessRecording(bool shouldStartPlaybackAgain, in
 				uint32_t oldLength = clip->loopLength;
 				clip->loopLength = ticksLong;
 
-				action->recordClipLengthChange(clip, oldLength);
+				if (action) {
+					action->recordClipLengthChange(clip, oldLength);
+				}
+				else {
+					// Can't log it, so older undo steps mustn't revert onto the new length
+					actionLogger.invalidateLogs(UndoBarrier::LOW_MEMORY);
+				}
 			}
 
 			clip->originalLength =
