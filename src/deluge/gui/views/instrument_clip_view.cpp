@@ -461,7 +461,7 @@ struct InstrumentClipViewShortcuts {
 		if (instrumentClipView.numEditPadPresses > 0) {
 			instrumentClipView.endAllEditPadPresses();
 		}
-		actionLogger.deleteAllLogs(UndoBarrier::SCALE); // Can't undo past this!
+		actionLogger.resetHistory(UndoBarrier::SCALE); // Can't undo past this!
 		if (!getCurrentInstrumentClip()->inScaleMode) {
 			instrumentClipView.commandEnterScaleMode();
 		}
@@ -508,7 +508,7 @@ struct InstrumentClipViewShortcuts {
 		if (instrumentClipView.numEditPadPresses > 0) {
 			instrumentClipView.endAllEditPadPresses();
 		}
-		actionLogger.deleteAllLogs(UndoBarrier::SCALE); // Can't undo past this!
+		actionLogger.resetHistory(UndoBarrier::SCALE); // Can't undo past this!
 		return instrumentClipView.commandSelectScale();
 	}
 	static ActionResult newSynth(Button) {
@@ -536,9 +536,9 @@ struct InstrumentClipViewShortcuts {
 				clip->deleteNoteRow(modelStack, i);
 			}
 		}
-		clip->yScroll = 0;                                 // Reset scroll position
-		actionLogger.deleteAllLogs(UndoBarrier::KIT_ROWS); // Can't undo past this
-		instrumentClipView.clearNoteSelection();           // Its rows are kit row indices, which just shifted
+		clip->yScroll = 0;                                // Reset scroll position
+		actionLogger.resetHistory(UndoBarrier::KIT_ROWS); // Can't undo past this
+		instrumentClipView.clearNoteSelection();          // Its rows are kit row indices, which just shifted
 		instrumentClipView.setSelectedDrum(nullptr, true);
 		instrumentClipView.recalculateColours();
 		uiNeedsRendering(&instrumentClipView);
@@ -1049,7 +1049,7 @@ ActionResult InstrumentClipView::handleButton(deluge::gui::combos::ButtonInput c
 						}
 					}
 
-					actionLogger.deleteAllLogs(UndoBarrier::KIT_ROWS); // Can't undo past this
+					actionLogger.resetHistory(UndoBarrier::KIT_ROWS); // Can't undo past this
 
 					setSelectedDrum(nullptr, true);
 
@@ -1134,7 +1134,7 @@ doCancelPopup:
 							}
 
 							deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::MoveKitRowHere);
-							actionLogger.deleteAllLogs(UndoBarrier::KIT_ROWS);
+							actionLogger.resetHistory(UndoBarrier::KIT_ROWS);
 							cancelAllAuditioning();
 							InstrumentClip* clip = getCurrentInstrumentClip();
 							clip->noteRows.repositionElement(yDisplay + clip->yScroll,
@@ -1224,7 +1224,7 @@ ActionResult InstrumentClipView::handleScaleButtonAction(bool on, bool inCardRou
 		endAllEditPadPresses();
 	}
 
-	actionLogger.deleteAllLogs(UndoBarrier::SCALE); // Can't undo past this!
+	actionLogger.resetHistory(UndoBarrier::SCALE); // Can't undo past this!
 
 	bool inScaleMode = getCurrentInstrumentClip()->inScaleMode;
 
@@ -1311,7 +1311,7 @@ void InstrumentClipView::createDrumForAuditionedNoteRow(DrumType drumType) {
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
 
-	actionLogger.deleteAllLogs(UndoBarrier::INSTRUMENT);
+	actionLogger.resetHistory(UndoBarrier::INSTRUMENT);
 
 	if (currentUIMode == UI_MODE_ADDING_DRUM_NOTEROW) {
 		currentUIMode = UI_MODE_AUDITIONING;
@@ -2787,7 +2787,7 @@ void InstrumentClipView::editPadAction(bool state, uint8_t yDisplay, uint8_t xDi
 
 			// If that just created a new NoteRow for a Kit, then we can't undo any further back than this
 			if (instrument->type == OutputType::KIT) {
-				actionLogger.deleteAllLogs(UndoBarrier::KIT_ROWS);
+				actionLogger.resetHistory(UndoBarrier::KIT_ROWS);
 			}
 		}
 
@@ -4757,8 +4757,7 @@ int32_t InstrumentClipView::setNoteRowParameterValue(int32_t withOffset, int32_t
 		                                                         false)
 		    != Error::NONE) {
 			// The edit itself needs no RAM, so it goes ahead, but it can't be undone. Frees action - not used below
-			// lint-allow: deleteAllLogs the Action isn't used below
-			actionLogger.deleteAllLogs(UndoBarrier::LOW_MEMORY);
+			actionLogger.resetHistory(UndoBarrier::LOW_MEMORY);
 		}
 
 		// Covers probabily, iterance, and fill (set based on offset)
@@ -5265,7 +5264,7 @@ void InstrumentClipView::scrollVertical_grabNotesPressed(ModelStackWithTimelineC
 
 void InstrumentClipView::scrollVertical_dragSelectedNoteRow(InstrumentClip* clip, Output* output, bool isKit,
                                                             int32_t noteRowToShiftI, int32_t noteRowToSwapWithI) {
-	actionLogger.deleteAllLogs(UndoBarrier::KIT_ROWS); // Can't undo past this!
+	actionLogger.resetHistory(UndoBarrier::KIT_ROWS); // Can't undo past this!
 
 	clip->noteRows.getElement(noteRowToShiftI)->y = -32768; // Need to remember not to try and use the yNote value
 	                                                        // of this NoteRow if we switch back out of Kit mode
@@ -5605,7 +5604,7 @@ uint8_t InstrumentClipView::oneNoteAuditioning() {
 
 void InstrumentClipView::offsetNoteCodeAction(int32_t newOffset) {
 
-	actionLogger.deleteAllLogs(UndoBarrier::SCALE); // Can't undo past this!
+	actionLogger.resetHistory(UndoBarrier::SCALE); // Can't undo past this!
 
 	uint8_t yVisualWithinOctave{};
 
@@ -7168,7 +7167,7 @@ ActionResult InstrumentClipView::commandTransposeKey(int32_t offset, bool inCard
 		return ActionResult::DEALT_WITH;
 	}
 
-	actionLogger.deleteAllLogs(UndoBarrier::TRANSPOSE); // Can't undo past this
+	actionLogger.resetHistory(UndoBarrier::TRANSPOSE); // Can't undo past this
 
 	recalculateColours();
 	uiNeedsRendering(getRootUI(), 0xFFFFFFFF, 0xFFFFFFFF);
@@ -7729,8 +7728,7 @@ void InstrumentClipView::commandQuantizeNotes(int8_t offset, NudgeMode nudgeMode
 		                                               &thisNoteRow->notes, false)
 		           != Error::NONE) {
 			// Quantizing needs no RAM, so it goes ahead, but it can't be undone
-			// lint-allow: deleteAllLogs action is set to null straight after
-			actionLogger.deleteAllLogs(UndoBarrier::LOW_MEMORY); // Frees action
+			actionLogger.resetHistory(UndoBarrier::LOW_MEMORY); // Frees action
 			action = nullptr;
 		}
 
@@ -8662,8 +8660,7 @@ justDisplayOldNumNotes:
 					           != Error::NONE) {
 						// The new notes are already allocated, so the edit goes ahead, but it can't be undone - and a
 						// later "partial undo" mustn't revert an older step instead. Frees action - not used below
-						// lint-allow: deleteAllLogs the Action isn't used below
-						actionLogger.deleteAllLogs(UndoBarrier::LOW_MEMORY);
+						actionLogger.resetHistory(UndoBarrier::LOW_MEMORY);
 					}
 
 					// Swap the new temporary note data into the permanent place

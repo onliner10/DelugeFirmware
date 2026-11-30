@@ -5038,7 +5038,7 @@ Output* Song::navigateThroughPresetsForInstrument(Output* output, int32_t offset
 		return output;
 	}
 
-	actionLogger.deleteAllLogs(UndoBarrier::PRESET);
+	actionLogger.resetHistory(UndoBarrier::PRESET);
 
 	Instrument* oldInstrument = (Instrument*)output;
 

@@ -352,7 +352,7 @@ void LoadSongUI::performLoad() {
 		return;
 	}
 
-	actionLogger.deleteAllLogs();
+	actionLogger.resetHistory(UndoBarrier::NONE);
 
 	if (arrangement.hasPlaybackActive()) {
 		playbackHandler.switchToSession();

@@ -301,7 +301,7 @@ void PerformanceView::focusRegained() {
 
 	if (!successfullyReadDefaultsFromFile) {
 		readDefaultsFromFile();
-		actionLogger.deleteAllLogs();
+		actionLogger.resetHistory(UndoBarrier::NONE);
 	}
 
 	setLedStates();
@@ -1878,7 +1878,7 @@ void PerformanceView::loadPerformanceViewLayout() {
 	else {
 		readDefaultsFromFile();
 	}
-	actionLogger.deleteAllLogs();
+	actionLogger.resetHistory(UndoBarrier::NONE);
 	backupPerformanceLayout();
 	updateLayoutChangeStatus();
 	uiNeedsRendering(this, 0xFFFFFFFF, 0); // refresh main pads only

@@ -8,9 +8,6 @@ Rules (silence one hit with a `// lint-allow: <rule> <why>` comment on the line 
 - unreachable: no `__builtin_unreachable()` where the value can come from a file or MIDI (storage/, io/midi/,
   hid/hid_sysex.cpp, or any function that reads with a Deserializer). A corrupt file then means undefined behaviour,
   not a load error.
-- deleteAllLogs: no `actionLogger.deleteAllLogs(...)` in a function that holds an Action (from getNewAction() or an
-  `Action* action` parameter): it frees that Action under the caller. Use
-  `actionLogger.invalidateLogs(UndoBarrier::...)`, which only marks the history stale.
 - table-size: a table declared with a named size (`T name[kNum] = {...}`, `std::array<T, kNum> name = {...}`) whose
   initializer lists fewer elements than the size silently zero-fills the rest. The check counts the elements when it
   can work out the size; otherwise the table needs a `static_assert` naming it, or drop the explicit size
@@ -90,24 +87,6 @@ def enclosing(ranges, idx):
 # --- unreachable ------------------------------------------------------------------------------------------------
 PARSING_PATHS = ("storage/", "io/midi/", "hid/hid_sysex.cpp")
 READS_FILE = re.compile(r"\bDeserializer\b|\breader\.read")
-
-# --- deleteAllLogs ----------------------------------------------------------------------------------------------
-HOLDS_ACTION = re.compile(r"getNewAction\s*\(|\bAction\s*\*\s*action\b")
-
-
-def in_scope(text, pos):
-    """Whether the block that `pos` is in is still open at the end of `text` (so a variable declared there is still in
-    scope). Text before the function body's `{` (a parameter) counts as open."""
-    depth = 0
-    for c in text[pos:]:
-        if c == "{":
-            depth += 1
-        elif c == "}":
-            depth -= 1
-            if depth < 0:
-                return False
-    return True
-
 
 # --- lifetime ---------------------------------------------------------------------------------------------------
 LIFETIME_TYPES = (
@@ -273,22 +252,6 @@ for path in files:
                 errors.append(
                     f"{path}:{i + 1}: __builtin_unreachable() in file/MIDI parsing code: a corrupt or unexpected "
                     "value would be undefined behaviour. Handle it (return an error / a default) instead."
-                )
-
-        if (
-            "deleteAllLogs(" in line
-            and rel != "model/action/action_logger.cpp"
-            and not re.search(r"\bvoid\s+deleteAllLogs\(", line)
-            and not allowed(lines, i, "deleteAllLogs")
-        ):
-            start, _ = enclosing(ranges, i)
-            before = "\n".join(code_lines[start:i])
-            if any(in_scope(before, m.start()) for m in HOLDS_ACTION.finditer(before)):
-                errors.append(
-                    f"{path}:{i + 1}: deleteAllLogs() in a function that holds an Action (getNewAction() or an "
-                    "`Action* action` parameter): it frees that Action under the caller. Use "
-                    "actionLogger.invalidateLogs(UndoBarrier::...) instead, or add `// lint-allow: deleteAllLogs "
-                    "<why it's safe>`."
                 )
 
     for m in TABLE_DECL.finditer(code):

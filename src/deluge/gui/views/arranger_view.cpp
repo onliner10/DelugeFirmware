@@ -307,8 +307,7 @@ Error ArrangerView::moveArrangementOnlyClipToSession(Clip* clip, int32_t session
 	                        : nullptr;
 	if (cons_memory == nullptr) {
 		// Earlier undo steps would no longer match the song
-		// lint-allow: deleteAllLogs returns straight after: the Action isn't used below
-		actionLogger.deleteAllLogs(UndoBarrier::LOW_MEMORY);
+		actionLogger.resetHistory(UndoBarrier::LOW_MEMORY);
 		return Error::NONE;
 	}
 	action->addConsequence(new (cons_memory) ConsequenceClipMoveToSession(clip, arrangement_only_index, session_index));
@@ -610,7 +609,7 @@ doChangeOutputType:
 						return ActionResult::DEALT_WITH;
 					}
 
-					actionLogger.deleteAllLogs(UndoBarrier::PRESET);
+					actionLogger.resetHistory(UndoBarrier::PRESET);
 
 					currentUIMode = UI_MODE_NONE;
 					endAudition(output);
@@ -721,7 +720,7 @@ void ArrangerView::deleteOutput() {
 
 	// Undo steps can still point at this track (e.g. a white clip's instance deleted earlier) and would revert onto it
 	// once it's freed. As with deleting a session clip, the history can't reach past this
-	actionLogger.deleteAllLogs(UndoBarrier::DELETE_CLIP);
+	actionLogger.resetHistory(UndoBarrier::DELETE_CLIP);
 
 	output->clipInstances.empty(); // Because none of these have Clips, this is ok
 	output->cutAllSound();
@@ -1791,8 +1790,7 @@ void ArrangerView::cloneClipInstanceToWhite(Output* output, int32_t x, int32_t y
 		if (oldClip && !oldClip->isArrangementOnlyClip() && !oldClip->getCurrentlyRecordingLinearly()) {
 			Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
 			if (action == nullptr) {
-				// lint-allow: deleteAllLogs action is null here
-				actionLogger.deleteAllLogs(
+				actionLogger.resetHistory(
 				    UndoBarrier::LOW_MEMORY); // Can't record it, and earlier steps would no longer match
 			}
 
@@ -2195,8 +2193,7 @@ void ArrangerView::copyClipInstanceToSquare(Output* output, int32_t y, int32_t s
 		if (action != nullptr
 		    && !action->recordClipExistenceChange(currentSong, &currentSong->arrangementOnlyClips, newClip,
 		                                          ExistenceChangeType::CREATE)) {
-			// lint-allow: deleteAllLogs action is set to null straight after
-			actionLogger.deleteAllLogs(UndoBarrier::LOW_MEMORY);
+			actionLogger.resetHistory(UndoBarrier::LOW_MEMORY);
 			action = nullptr;
 		}
 	}
@@ -3245,7 +3242,7 @@ void ArrangerView::changeOutputType(OutputType newOutputType) {
 		return;
 	}
 
-	actionLogger.deleteAllLogs(UndoBarrier::INSTRUMENT); // Can't undo past this!
+	actionLogger.resetHistory(UndoBarrier::INSTRUMENT); // Can't undo past this!
 
 	endAudition(oldInstrument);
 
@@ -3305,7 +3302,7 @@ cant:
 		// We'll do some other specific stuff below
 	}
 
-	actionLogger.deleteAllLogs(UndoBarrier::INSTRUMENT); // Can't undo past this!
+	actionLogger.resetHistory(UndoBarrier::INSTRUMENT); // Can't undo past this!
 
 	endAudition(oldOutput);
 	oldOutput->cutAllSound();
@@ -3716,7 +3713,7 @@ ActionResult ArrangerView::verticalScrollOneSquare(int32_t direction) {
 		if (!deluge::gui::combos::kTurnY.is(deluge::gui::combos::gesture::arranger::MoveTrack)) {
 			return ActionResult::DEALT_WITH;
 		}
-		actionLogger.deleteAllLogs(UndoBarrier::REARRANGE);
+		actionLogger.resetHistory(UndoBarrier::REARRANGE);
 
 		currentSong->arrangementYScroll += direction;
 

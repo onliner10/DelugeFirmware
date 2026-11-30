@@ -459,7 +459,7 @@ ActionResult KeyboardScreen::handleButton(deluge::gui::combos::ButtonInput const
 			return ActionResult::DEALT_WITH;
 		}
 
-		actionLogger.deleteAllLogs(UndoBarrier::SCALE); // Can't undo past this!
+		actionLogger.resetHistory(UndoBarrier::SCALE); // Can't undo past this!
 
 		bool inScaleMode = getCurrentInstrumentClip()->inScaleMode;
 

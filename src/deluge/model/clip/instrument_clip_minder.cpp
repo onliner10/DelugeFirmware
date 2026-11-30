@@ -212,7 +212,7 @@ gotError:
 		goto gotError; // Leaving ownedInstrument's scope deletes it
 	}
 
-	actionLogger.deleteAllLogs(UndoBarrier::INSTRUMENT); // Can't undo past this!
+	actionLogger.resetHistory(UndoBarrier::INSTRUMENT); // Can't undo past this!
 
 	currentSong->ensureAllInstrumentsHaveAClipOrBackedUpParamManager("E059", "H059");
 

@@ -317,8 +317,7 @@ void ArrangerView::switchVersion() {
 		action->addConsequence(new (memory) ConsequenceArrangementSwap());
 	}
 	else {
-		// lint-allow: deleteAllLogs Frees this function's Action, which isn't used below
-		actionLogger.deleteAllLogs(UndoBarrier::LOW_MEMORY); // Earlier steps were for the other version
+		actionLogger.resetHistory(UndoBarrier::LOW_MEMORY); // Earlier steps were for the other version
 	}
 	actionLogger.closeAction(ActionType::CLIP_INSTANCE_EDIT);
 
