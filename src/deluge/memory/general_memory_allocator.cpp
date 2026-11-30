@@ -243,8 +243,29 @@ void* GeneralMemoryAllocator::allocInternal(uint32_t requiredSize) {
 	}
 	return address;
 }
+#if DELUGE_EMULATOR_HARDENING
+// Emulator builds only: overwrites a block being freed, so code still using it reads 0xDEADBEEF - as a pointer, an
+// address that faults - rather than what was there, which would carry on working until the memory is reused. Only
+// blocks allocated as such: stealable ones (sample clusters and other caches) are freed and reused by design.
+static void poisonFreedBlock(void* address) {
+	uint32_t header = *reinterpret_cast<uint32_t*>(reinterpret_cast<uintptr_t>(address) - 4);
+	if ((header & SPACE_TYPE_MASK) != SPACE_HEADER_ALLOCATED) {
+		return; // Stealable, or already free (the region reports a double free)
+	}
+	uint32_t numWords = (header & SPACE_SIZE_MASK) / sizeof(uint32_t);
+	auto* words = static_cast<uint32_t*>(address);
+	for (uint32_t i = 0; i < numWords; i++) {
+		words[i] = 0xDEADBEEF;
+	}
+}
+#endif
+
 void GeneralMemoryAllocator::deallocExternal(void* address) {
-	regions[getRegion(address)].dealloc(address);
+	int32_t region = getRegion(address); // Freezes for an address that isn't ours, before we write there
+#if DELUGE_EMULATOR_HARDENING
+	poisonFreedBlock(address);
+#endif
+	regions[region].dealloc(address);
 }
 
 // Watch the heck out - in the older V3.1 branch, this had one less argument - makeStealable was missing - so in code
@@ -373,7 +394,11 @@ void GeneralMemoryAllocator::dealloc(void* address) {
 	if (address == nullptr) [[unlikely]] {
 		return;
 	}
-	regions[getRegion(address)].dealloc(address);
+	int32_t region = getRegion(address); // Freezes for an address that isn't ours, before we write there
+#if DELUGE_EMULATOR_HARDENING
+	poisonFreedBlock(address);
+#endif
+	regions[region].dealloc(address);
 }
 
 void GeneralMemoryAllocator::putStealableInQueue(Stealable* stealable, StealableQueue q) {

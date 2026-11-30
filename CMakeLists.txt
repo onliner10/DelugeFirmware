@@ -77,6 +77,13 @@ if(DELUGE_OOM_INJECT)
                             DELUGE_OOM_INJECT_KEEP_CATCH=${DELUGE_OOM_INJECT_KEEP_CATCH})
 endif()
 
+# Emulator hardening (never for hardware builds; tests/emu/deluge_emu/build.py turns it on): memory freed with
+# delugeDealloc() is overwritten with 0xDEADBEEF, so code still using it reads garbage and faults near the cause.
+option(DELUGE_EMULATOR_HARDENING "Poison freed memory (emulator testing only)" OFF)
+if(DELUGE_EMULATOR_HARDENING)
+    add_compile_definitions(DELUGE_EMULATOR_HARDENING=1)
+endif()
+
 # RTT option
 option(ENABLE_RTT "Enable RTT output" ON)
 

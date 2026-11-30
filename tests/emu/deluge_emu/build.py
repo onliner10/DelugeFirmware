@@ -115,12 +115,19 @@ def _toolchain_env() -> dict[str, str]:
 def build_firmware(config: str = "Debug") -> Path:
     """Build the firmware for the emulator into build-emu/<config>/deluge.elf.
 
-    Differences from `./dbt build`: a separate build dir, and RTT disabled so
+    Differences from `./dbt build`: a separate build dir, RTT disabled so
     D_PRINTLN output goes to the DIN-MIDI UART, which delugemu prints to the
-    session's serial log (RTT is invisible inside QEMU).
+    session's serial log (RTT is invisible inside QEMU), and freed memory
+    poisoned (DELUGE_EMULATOR_HARDENING) so use-after-free faults near the cause.
     """
     env = _toolchain_env()
-    if not (paths.BUILD_DIR / "build.ninja").exists():
+    cache = paths.BUILD_DIR / "CMakeCache.txt"
+    # Configured before freed-memory poisoning existed: configure again to turn it on
+    hardened = (
+        cache.exists()
+        and "DELUGE_EMULATOR_HARDENING:BOOL=ON" in cache.read_text(errors="replace")
+    )
+    if not (paths.BUILD_DIR / "build.ninja").exists() or not hardened:
         _run(
             [
                 "cmake",
@@ -133,6 +140,7 @@ def build_firmware(config: str = "Debug") -> Path:
                 "-DCMAKE_CROSS_CONFIGS=all",
                 "-DCMAKE_DEFAULT_CONFIGS=Debug;Release",
                 "-DENABLE_RTT=OFF",
+                "-DDELUGE_EMULATOR_HARDENING=ON",
             ],
             env=env,
         )
