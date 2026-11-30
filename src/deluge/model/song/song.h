@@ -357,7 +357,7 @@ public:
 
 	String dirPath;
 
-	std::array<SessionMacro, 8> sessionMacros{};
+	util::IndexedArray<SessionMacro, SessionMacroId> sessionMacros{};
 
 #if DELUGE_CHECK_INVARIANTS
 	/// Checks that the song's raw pointers to Clips and Outputs (and the UI's, for the current song) all point at

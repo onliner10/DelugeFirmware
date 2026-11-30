@@ -109,9 +109,9 @@ GateOutputs CVEngine::takePendingGateOutputs(bool includeAsap) {
 	if (outputs.mask == 0) {
 		return outputs;
 	}
-	for (int32_t g = 0; g < NUM_GATE_CHANNELS; g++) {
-		if (outputs.mask & (1 << g)) {
-			outputs.levels |= gateLevel(g) << g;
+	for (auto gate : GateChannelId::all()) {
+		if (outputs.mask & (1 << gate.raw())) {
+			outputs.levels |= gateLevel(gate) << gate.raw();
 		}
 	}
 	outputs.cvWaitMask = pendingNoteOnGates & outputs.mask;
@@ -157,18 +157,26 @@ void CVEngine::switchGateNow(int32_t channel) {
 
 // These next two functions get called for run but not clock
 void CVEngine::switchGateOff(int32_t channel) {
-	gateChannels[channel].on = false;
+	auto gate = GateChannelId::tryFrom(channel);
+	if (!gate) {
+		return;
+	}
+	gateChannels[*gate].on = false;
 	switchGateNow(channel);
-	gateChannels[channel].timeLastSwitchedOff = AudioEngine::audioSampleTimer;
+	gateChannels[*gate].timeLastSwitchedOff = AudioEngine::audioSampleTimer;
 }
 
 // In the future, it'd be great if manually-auditioned notes could supply doInstantlyIfPossible as true. Currently
 // there's no infrastructure for an Instrument to know whether a note is manually auditioned.
 void CVEngine::switchGateOn(int32_t channel, int32_t doInstantlyIfPossible) {
-	gateChannels[channel].on = true;
+	auto gate = GateChannelId::tryFrom(channel);
+	if (!gate) {
+		return;
+	}
+	gateChannels[*gate].on = true;
 
 	if (doInstantlyIfPossible) {
-		uint32_t timeSinceLastSwitchedOff = AudioEngine::audioSampleTimer - gateChannels[channel].timeLastSwitchedOff;
+		uint32_t timeSinceLastSwitchedOff = AudioEngine::audioSampleTimer - gateChannels[*gate].timeLastSwitchedOff;
 		if (timeSinceLastSwitchedOff >= minGateOffTime * 441) {
 			switchGateNow(channel);
 			return;
@@ -188,27 +196,31 @@ void CVEngine::switchGateOn(int32_t channel, int32_t doInstantlyIfPossible) {
 
 	// If this gate was switched off more recently than any previous gate switch-off of a pending note-on, update the
 	// running record of that
-	if ((int32_t)(gateChannels[channel].timeLastSwitchedOff - mostRecentSwitchOffTimeOfPendingNoteOn) > 0) {
-		mostRecentSwitchOffTimeOfPendingNoteOn = gateChannels[channel].timeLastSwitchedOff;
+	if ((int32_t)(gateChannels[*gate].timeLastSwitchedOff - mostRecentSwitchOffTimeOfPendingNoteOn) > 0) {
+		mostRecentSwitchOffTimeOfPendingNoteOn = gateChannels[*gate].timeLastSwitchedOff;
 	}
 }
 
 // note -32768 means switch "all notes off", or switch on without changing actual CV voltage output
 void CVEngine::sendNote(bool on, uint8_t channel, int16_t note) {
-
-	// If this gate channel is reserved for a special purpose, don't do anything
-	if (gateChannels[channel].mode == GateType::SPECIAL) {
+	auto gate = GateChannelId::tryFrom(channel);
+	if (!gate) {
 		return;
 	}
+
+	// If this gate channel is reserved for a special purpose, don't do anything
+	if (gateChannels[*gate].mode == GateType::SPECIAL) {
+		return;
+	}
+
+	auto cv = CVChannelId::tryFrom(channel);
 
 	// Note-off
 	if (!on) {
 
 		// Switch off, unless the note that's playing is a different one (i.e. if a new one had already cut short this
 		// one that we're now saying we wanted to stop)
-		if (gateChannels[channel].on
-		    && (channel >= NUM_PHYSICAL_CV_CHANNELS || note == ALL_NOTES_OFF
-		        || cvChannels[channel].noteCurrentlyPlaying == note)) {
+		if (gateChannels[*gate].on && (!cv || note == ALL_NOTES_OFF || cvChannels[*cv].noteCurrentlyPlaying == note)) {
 
 			// Physically switch it right now, to get a head-start before it turns back on
 			switchGateOff(channel);
@@ -221,7 +233,7 @@ void CVEngine::sendNote(bool on, uint8_t channel, int16_t note) {
 		int32_t voltage;
 
 		// If it's not a gate-only note-on (and there's a physical CV output for this channel)...
-		if (note != ALL_NOTES_OFF && channel < NUM_PHYSICAL_CV_CHANNELS) {
+		if (note != ALL_NOTES_OFF && cv) {
 
 			// Calculate the voltage
 			voltage = calculateVoltage(note, channel);
@@ -234,8 +246,8 @@ void CVEngine::sendNote(bool on, uint8_t channel, int16_t note) {
 			switchGateOn(channel);
 		}
 
-		if (note != ALL_NOTES_OFF && channel < NUM_PHYSICAL_CV_CHANNELS) {
-			cvChannels[channel].noteCurrentlyPlaying = note;
+		if (note != ALL_NOTES_OFF && cv) {
+			cvChannels[*cv].noteCurrentlyPlaying = note;
 		}
 	}
 }
@@ -257,31 +269,43 @@ void CVEngine::sendVoltageOut(uint8_t channel, uint16_t voltage) {
 }
 
 void CVEngine::physicallySwitchGate(int32_t channel) {
-	setOutputState(gatePort[channel], gatePin[channel], gateLevel(channel));
+	if (auto gate = GateChannelId::tryFrom(channel)) {
+		setOutputState(gatePort[gate->index()], gatePin[gate->index()], gateLevel(*gate));
+	}
 }
 
 void CVEngine::setCVVoltsPerOctave(uint8_t channel, uint8_t value) {
-	cvChannels[channel].voltsPerOctave = value;
-	recalculateCVChannelVoltage(channel);
+	if (auto cv = CVChannelId::tryFrom(channel)) {
+		cvChannels[*cv].voltsPerOctave = value;
+		recalculateCVChannelVoltage(channel);
+	}
 }
 
 void CVEngine::setCVTranspose(uint8_t channel, int32_t semitones, int32_t cents) {
-	cvChannels[channel].transpose = semitones;
-	cvChannels[channel].cents = cents;
-	recalculateCVChannelVoltage(channel);
+	if (auto cv = CVChannelId::tryFrom(channel)) {
+		cvChannels[*cv].transpose = semitones;
+		cvChannels[*cv].cents = cents;
+		recalculateCVChannelVoltage(channel);
+	}
 }
 
 void CVEngine::setCVPitchBend(uint8_t channel, int32_t value, bool outputToo) {
-	cvChannels[channel].pitchBend = value;
-	if (outputToo) {
-		recalculateCVChannelVoltage(channel);
+	if (auto cv = CVChannelId::tryFrom(channel)) {
+		cvChannels[*cv].pitchBend = value;
+		if (outputToo) {
+			recalculateCVChannelVoltage(channel);
+		}
 	}
 }
 
 // Does it even if the corresponding gate isn't "on", because the note might still be audible on the connected physical
 // synth
 void CVEngine::recalculateCVChannelVoltage(uint8_t channel) {
-	int32_t voltage = calculateVoltage(cvChannels[channel].noteCurrentlyPlaying, channel);
+	auto cv = CVChannelId::tryFrom(channel);
+	if (!cv) {
+		return;
+	}
+	int32_t voltage = calculateVoltage(cvChannels[*cv].noteCurrentlyPlaying, channel);
 
 	voltage = std::min(voltage, (int32_t)65535);
 	voltage = std::max(voltage, (int32_t)0);
@@ -290,13 +314,17 @@ void CVEngine::recalculateCVChannelVoltage(uint8_t channel) {
 
 // Represents 1V as 6552. So 10V is 65520.
 int32_t CVEngine::calculateVoltage(int32_t note, uint8_t channel) {
-	double transposedNoteCode = (double)(note + cvChannels[channel].transpose)
-	                            + (double)cvChannels[channel].cents * 0.01
-	                            + (double)cvChannels[channel].pitchBend / (1 << 23);
+	auto cv = CVChannelId::tryFrom(channel);
+	if (!cv) {
+		return 0;
+	}
+	CVChannel const& ch = cvChannels[*cv];
+	double transposedNoteCode =
+	    (double)(note + ch.transpose) + (double)ch.cents * 0.01 + (double)ch.pitchBend / (1 << 23);
 
 	int32_t voltage;
 	// Hz per volt
-	if (cvChannels[channel].voltsPerOctave == 0) {
+	if (ch.voltsPerOctave == 0) {
 		voltage = round(pow((double)2, (transposedNoteCode - 60) / 12)
 		                * 6552); // Puts middle C at 1V - I think? Would 2V be better?
 	}
@@ -304,7 +332,7 @@ int32_t CVEngine::calculateVoltage(int32_t note, uint8_t channel) {
 	// Volts per octave
 	else {
 		voltage =
-		    (transposedNoteCode - 24) * 5.46 * cvChannels[channel].voltsPerOctave
+		    (transposedNoteCode - 24) * 5.46 * ch.voltsPerOctave
 		    + 0.5; // The 0.5 rounds it. And it's 5.46 rather than 546 because voltsPerOctave is in 0.01's of a volt.
 	}
 
@@ -333,9 +361,13 @@ void CVEngine::playbackEnded() {
 }
 
 void CVEngine::setGateType(uint8_t channel, GateType value) {
-	GateType oldValue = gateChannels[channel].mode;
+	auto gate = GateChannelId::tryFrom(channel);
+	if (!gate) {
+		return;
+	}
+	GateType oldValue = gateChannels[*gate].mode;
 
-	gateChannels[channel].mode = value;
+	gateChannels[*gate].mode = value;
 
 	// We now need to update the output's physical status
 
@@ -370,21 +402,22 @@ void CVEngine::setGateType(uint8_t channel, GateType value) {
 
 void CVEngine::updateClockOutput() {
 	constexpr uint8_t clockBit = 1 << WHICH_GATE_OUTPUT_IS_CLOCK;
+	constexpr auto clockGate = GateChannelId::literal<WHICH_GATE_OUTPUT_IS_CLOCK>();
 	if (pendingGates & clockBit) {
 		D_PRINTLN("update clock while clock pending");
 	}
-	if (gateChannels[WHICH_GATE_OUTPUT_IS_CLOCK].mode != GateType::SPECIAL) {
+	if (gateChannels[clockGate].mode != GateType::SPECIAL) {
 		return;
 	}
 
-	gateChannels[WHICH_GATE_OUTPUT_IS_CLOCK].on = clockState;
+	gateChannels[clockGate].on = clockState;
 	pendingGates |= clockBit;
 	pendingAsapGates &= ~clockBit;
 	pendingNoteOnGates &= ~clockBit;
 }
 
 void CVEngine::updateRunOutput() {
-	if (gateChannels[WHICH_GATE_OUTPUT_IS_RUN].mode != GateType::SPECIAL) {
+	if (gateChannels[GateChannelId::literal<WHICH_GATE_OUTPUT_IS_RUN>()].mode != GateType::SPECIAL) {
 		return;
 	}
 
@@ -403,7 +436,8 @@ void CVEngine::updateRunOutput() {
 }
 
 bool CVEngine::isTriggerClockOutputEnabled() {
-	return (gateChannels[WHICH_GATE_OUTPUT_IS_CLOCK].mode == GateType::SPECIAL && !arrangement.isPreviewing());
+	return (gateChannels[GateChannelId::literal<WHICH_GATE_OUTPUT_IS_CLOCK>()].mode == GateType::SPECIAL
+	        && !arrangement.isPreviewing());
 }
 void CVEngine::cvOutUpdated(uint8_t channel, const InterruptsDisabled& guard) {
 	cv_out_pending_ &= ~(1u << channel);

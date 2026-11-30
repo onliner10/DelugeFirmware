@@ -155,8 +155,8 @@ void MidiFollow::clearMappings() {
 	ccToSoundParam.fill(PARAM_ID_NONE);
 	ccToGlobalParam.fill(PARAM_ID_NONE);
 
-	soundParamToCC.fill(MIDI_CC_NONE);
-	globalParamToCC.fill(MIDI_CC_NONE);
+	soundParamToCC.fill(std::nullopt);
+	globalParamToCC.fill(std::nullopt);
 }
 
 void MidiFollow::initDefaultMappings() {
@@ -164,11 +164,15 @@ void MidiFollow::initDefaultMappings() {
 
 	auto bindSound = [this](MidiCC cc, uint8_t param) {
 		ccToSoundParam[cc] = param;
-		soundParamToCC[param] = cc.raw();
+		if (auto soundParam = MidiFollowSoundParamId::tryFrom(param)) {
+			soundParamToCC[*soundParam] = cc;
+		}
 	};
 	auto bindGlobal = [this](MidiCC cc, uint8_t param) {
 		ccToGlobalParam[cc] = param;
-		globalParamToCC[param] = cc.raw();
+		if (auto globalParam = MidiFollowGlobalParamId::tryFrom(param)) {
+			globalParamToCC[*globalParam] = cc;
+		}
 	};
 
 	// SOUND PARAMS
@@ -281,13 +285,13 @@ void MidiFollow::initDefaultMappings() {
 	bindGlobal(MidiCC::literal<82>(), params::UNPATCHED_HPF_RES);
 	bindGlobal(MidiCC::literal<83>(), params::UNPATCHED_HPF_MORPH);
 	ccToGlobalParam[MidiCC::literal<84>()] = params::UNPATCHED_BASS_FREQ;
-	globalParamToCC[params::UNPATCHED_BASS_FREQ] = 74;
+	globalParamToCC[MidiFollowGlobalParamId::literal<params::UNPATCHED_BASS_FREQ>()] = MidiCC::literal<74>();
 	ccToGlobalParam[MidiCC::literal<85>()] = params::UNPATCHED_TREBLE_FREQ;
-	globalParamToCC[params::UNPATCHED_TREBLE_FREQ] = 81;
+	globalParamToCC[MidiFollowGlobalParamId::literal<params::UNPATCHED_TREBLE_FREQ>()] = MidiCC::literal<81>();
 	ccToGlobalParam[MidiCC::literal<86>()] = params::UNPATCHED_BASS;
-	globalParamToCC[params::UNPATCHED_BASS] = 71;
+	globalParamToCC[MidiFollowGlobalParamId::literal<params::UNPATCHED_BASS>()] = MidiCC::literal<71>();
 	ccToGlobalParam[MidiCC::literal<87>()] = params::UNPATCHED_TREBLE;
-	globalParamToCC[params::UNPATCHED_TREBLE] = 82;
+	globalParamToCC[MidiFollowGlobalParamId::literal<params::UNPATCHED_TREBLE>()] = MidiCC::literal<82>();
 	bindGlobal(MidiCC::literal<91>(), params::UNPATCHED_REVERB_SEND_AMOUNT);
 	bindGlobal(MidiCC::literal<93>(), params::UNPATCHED_MOD_FX_DEPTH);
 }
@@ -582,16 +586,22 @@ int32_t MidiFollow::getCCFromParam(params::Kind paramKind, int32_t paramID) {
 	// audio clip or kit with affect entire enabled
 	if (isGlobalEffectableContext()) {
 		if (paramKind == params::Kind::UNPATCHED_GLOBAL) {
-			return globalParamToCC[paramID];
+			if (auto globalParam = MidiFollowGlobalParamId::tryFrom(paramID)) {
+				return globalParamToCC[*globalParam].raw();
+			}
 		}
 	}
 	// synth clip or kit row
 	else {
 		if (paramKind == params::Kind::PATCHED) {
-			return soundParamToCC[paramID];
+			if (auto soundParam = MidiFollowSoundParamId::tryFrom(paramID)) {
+				return soundParamToCC[*soundParam].raw();
+			}
 		}
 		else if (paramKind == params::Kind::UNPATCHED_SOUND) {
-			return soundParamToCC[params::UNPATCHED_START + paramID];
+			if (auto soundParam = MidiFollowSoundParamId::tryFrom(params::UNPATCHED_START + paramID)) {
+				return soundParamToCC[*soundParam].raw();
+			}
 		}
 	}
 	return MIDI_CC_NONE;
@@ -1833,7 +1843,9 @@ void MidiFollow::readDefaultMappingsFromFile(Deserializer& reader) {
 		// Loop through patched sound params
 		for (uint8_t paramId = 0; paramId < params::GLOBAL_NONE; paramId++) {
 			if (!strcmp(tag_name, params::paramNameForFile(params::Kind::PATCHED, paramId, true))) {
-				soundParamToCC[paramId] = cc->raw();
+				if (auto soundParam = MidiFollowSoundParamId::tryFrom(paramId)) {
+					soundParamToCC[*soundParam] = *cc;
+				}
 				ccToSoundParam[*cc] = paramId;
 				foundParam = true;
 				break;
@@ -1844,7 +1856,9 @@ void MidiFollow::readDefaultMappingsFromFile(Deserializer& reader) {
 			for (uint8_t paramId = 0; paramId < params::UNPATCHED_SOUND_MAX_NUM; paramId++) {
 				if (!strcmp(tag_name, params::paramNameForFile(params::Kind::UNPATCHED_SOUND,
 				                                               params::UNPATCHED_START + paramId, true))) {
-					soundParamToCC[params::UNPATCHED_START + paramId] = cc->raw();
+					if (auto soundParam = MidiFollowSoundParamId::tryFrom(params::UNPATCHED_START + paramId)) {
+						soundParamToCC[*soundParam] = *cc;
+					}
 					ccToSoundParam[*cc] = params::UNPATCHED_START + paramId;
 					foundParam = true;
 					break;
@@ -1852,11 +1866,11 @@ void MidiFollow::readDefaultMappingsFromFile(Deserializer& reader) {
 			}
 		}
 		// Loop through global params
-		for (uint8_t paramId = 0; paramId < params::UNPATCHED_GLOBAL_MAX_NUM; paramId++) {
+		for (auto globalParam : MidiFollowGlobalParamId::all()) {
 			if (!strcmp(tag_name, params::paramNameForFile(params::Kind::UNPATCHED_GLOBAL,
-			                                               params::UNPATCHED_START + paramId, true))) {
-				globalParamToCC[paramId] = cc->raw();
-				ccToGlobalParam[*cc] = paramId;
+			                                               params::UNPATCHED_START + globalParam.raw(), true))) {
+				globalParamToCC[globalParam] = *cc;
+				ccToGlobalParam[*cc] = globalParam.raw();
 				break;
 			}
 		}

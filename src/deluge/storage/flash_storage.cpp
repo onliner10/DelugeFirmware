@@ -470,31 +470,28 @@ void readSettings() {
 
 	midiEngine.midiThru = buffer[37];
 
-	midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::PLAYBACK_RESTART)].channelOrZone =
-	    buffer[38] - 1;
-	midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::PLAYBACK_RESTART)].noteOrCC = buffer[39] - 1;
-	midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::PLAY)].channelOrZone = buffer[40] - 1;
-	midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::PLAY)].noteOrCC = buffer[41] - 1;
-	midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::RECORD)].channelOrZone = buffer[42] - 1;
-	midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::RECORD)].noteOrCC = buffer[43] - 1;
-	midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::TAP)].channelOrZone = buffer[44] - 1;
-	midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::TAP)].noteOrCC = buffer[45] - 1;
-	midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::LOOP)].channelOrZone = buffer[63] - 1;
-	midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::LOOP)].noteOrCC = buffer[64] - 1;
-	midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::UNDO)].channelOrZone = buffer[65] - 1;
-	midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::UNDO)].noteOrCC = buffer[66] - 1;
-	midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::REDO)].channelOrZone = buffer[67] - 1;
-	midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::REDO)].noteOrCC = buffer[68] - 1;
-	midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::LOOP_CONTINUOUS_LAYERING)].channelOrZone =
-	    buffer[70] - 1;
-	midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::LOOP_CONTINUOUS_LAYERING)].noteOrCC =
-	    buffer[71] - 1;
-	midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::FILL)].channelOrZone = buffer[114] - 1;
-	midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::FILL)].noteOrCC = buffer[115] - 1;
-	midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::NEXT_SONG)].channelOrZone = buffer[179] - 1;
-	midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::NEXT_SONG)].noteOrCC = buffer[180] - 1;
-	midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::SHIFT)].channelOrZone = buffer[190] - 1;
-	midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::SHIFT)].noteOrCC = buffer[191] - 1;
+	midiEngine.globalMIDICommands[GlobalMIDICommand::PLAYBACK_RESTART].channelOrZone = buffer[38] - 1;
+	midiEngine.globalMIDICommands[GlobalMIDICommand::PLAYBACK_RESTART].noteOrCC = buffer[39] - 1;
+	midiEngine.globalMIDICommands[GlobalMIDICommand::PLAY].channelOrZone = buffer[40] - 1;
+	midiEngine.globalMIDICommands[GlobalMIDICommand::PLAY].noteOrCC = buffer[41] - 1;
+	midiEngine.globalMIDICommands[GlobalMIDICommand::RECORD].channelOrZone = buffer[42] - 1;
+	midiEngine.globalMIDICommands[GlobalMIDICommand::RECORD].noteOrCC = buffer[43] - 1;
+	midiEngine.globalMIDICommands[GlobalMIDICommand::TAP].channelOrZone = buffer[44] - 1;
+	midiEngine.globalMIDICommands[GlobalMIDICommand::TAP].noteOrCC = buffer[45] - 1;
+	midiEngine.globalMIDICommands[GlobalMIDICommand::LOOP].channelOrZone = buffer[63] - 1;
+	midiEngine.globalMIDICommands[GlobalMIDICommand::LOOP].noteOrCC = buffer[64] - 1;
+	midiEngine.globalMIDICommands[GlobalMIDICommand::UNDO].channelOrZone = buffer[65] - 1;
+	midiEngine.globalMIDICommands[GlobalMIDICommand::UNDO].noteOrCC = buffer[66] - 1;
+	midiEngine.globalMIDICommands[GlobalMIDICommand::REDO].channelOrZone = buffer[67] - 1;
+	midiEngine.globalMIDICommands[GlobalMIDICommand::REDO].noteOrCC = buffer[68] - 1;
+	midiEngine.globalMIDICommands[GlobalMIDICommand::LOOP_CONTINUOUS_LAYERING].channelOrZone = buffer[70] - 1;
+	midiEngine.globalMIDICommands[GlobalMIDICommand::LOOP_CONTINUOUS_LAYERING].noteOrCC = buffer[71] - 1;
+	midiEngine.globalMIDICommands[GlobalMIDICommand::FILL].channelOrZone = buffer[114] - 1;
+	midiEngine.globalMIDICommands[GlobalMIDICommand::FILL].noteOrCC = buffer[115] - 1;
+	midiEngine.globalMIDICommands[GlobalMIDICommand::NEXT_SONG].channelOrZone = buffer[179] - 1;
+	midiEngine.globalMIDICommands[GlobalMIDICommand::NEXT_SONG].noteOrCC = buffer[180] - 1;
+	midiEngine.globalMIDICommands[GlobalMIDICommand::SHIFT].channelOrZone = buffer[190] - 1;
+	midiEngine.globalMIDICommands[GlobalMIDICommand::SHIFT].noteOrCC = buffer[191] - 1;
 
 	MIDIDeviceManager::readDeviceReferenceFromFlash(GlobalMIDICommand::PLAYBACK_RESTART, &buffer[80]);
 	/* buffer[81]  \
@@ -725,8 +722,8 @@ void readSettings() {
 	keyboardFunctionsVelocityGlide = buffer[154];
 	keyboardFunctionsModwheelGlide = buffer[155];
 
-	midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::TRANSPOSE)].channelOrZone = buffer[156] - 1;
-	midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::TRANSPOSE)].noteOrCC = buffer[157] - 1;
+	midiEngine.globalMIDICommands[GlobalMIDICommand::TRANSPOSE].channelOrZone = buffer[156] - 1;
+	midiEngine.globalMIDICommands[GlobalMIDICommand::TRANSPOSE].noteOrCC = buffer[157] - 1;
 	MIDIDeviceManager::readDeviceReferenceFromFlash(GlobalMIDICommand::TRANSPOSE, &buffer[158]);
 	/* buffer[159]  \
 	   buffer[160]   device reference above occupies 4 bytes
@@ -947,17 +944,17 @@ void writeSettings() {
 	buffer[VERSION_MINOR] = FirmwareVersion::current().version().minor;
 	buffer[VERSION_PATCH] = FirmwareVersion::current().version().patch;
 
-	buffer[12] = cvEngine.cvChannels[0].voltsPerOctave;
-	buffer[13] = cvEngine.cvChannels[1].voltsPerOctave;
+	buffer[12] = cvEngine.cvChannels[CVChannelId::literal<0>()].voltsPerOctave;
+	buffer[13] = cvEngine.cvChannels[CVChannelId::literal<1>()].voltsPerOctave;
 
-	buffer[14] = cvEngine.cvChannels[0].transpose;
-	buffer[15] = cvEngine.cvChannels[1].transpose;
+	buffer[14] = cvEngine.cvChannels[CVChannelId::literal<0>()].transpose;
+	buffer[15] = cvEngine.cvChannels[CVChannelId::literal<1>()].transpose;
 
-	buffer[18] = cvEngine.cvChannels[0].cents;
-	buffer[19] = cvEngine.cvChannels[1].cents;
+	buffer[18] = cvEngine.cvChannels[CVChannelId::literal<0>()].cents;
+	buffer[19] = cvEngine.cvChannels[CVChannelId::literal<1>()].cents;
 
-	for (int32_t i = 0; i < NUM_GATE_CHANNELS; i++) {
-		buffer[22 + i] = util::to_underlying(cvEngine.gateChannels[i].mode);
+	for (auto gate : GateChannelId::all()) {
+		buffer[22 + gate.index()] = util::to_underlying(cvEngine.gateChannels[gate].mode);
 	}
 
 	buffer[30] = cvEngine.minGateOffTime;
@@ -969,32 +966,28 @@ void writeSettings() {
 	buffer[35] = playbackHandler.tempoMagnitudeMatchingEnabled;
 	buffer[36] = PadLEDs::flashCursor;
 	buffer[37] = midiEngine.midiThru;
-	buffer[38] =
-	    midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::PLAYBACK_RESTART)].channelOrZone + 1;
-	buffer[39] = midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::PLAYBACK_RESTART)].noteOrCC + 1;
-	buffer[40] = midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::PLAY)].channelOrZone + 1;
-	buffer[41] = midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::PLAY)].noteOrCC + 1;
-	buffer[42] = midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::RECORD)].channelOrZone + 1;
-	buffer[43] = midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::RECORD)].noteOrCC + 1;
-	buffer[44] = midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::TAP)].channelOrZone + 1;
-	buffer[45] = midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::TAP)].noteOrCC + 1;
-	buffer[63] = midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::LOOP)].channelOrZone + 1;
-	buffer[64] = midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::LOOP)].noteOrCC + 1;
-	buffer[65] = midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::UNDO)].channelOrZone + 1;
-	buffer[66] = midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::UNDO)].noteOrCC + 1;
-	buffer[67] = midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::REDO)].channelOrZone + 1;
-	buffer[68] = midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::REDO)].noteOrCC + 1;
-	buffer[70] =
-	    midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::LOOP_CONTINUOUS_LAYERING)].channelOrZone
-	    + 1;
-	buffer[71] =
-	    midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::LOOP_CONTINUOUS_LAYERING)].noteOrCC + 1;
-	buffer[114] = midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::FILL)].channelOrZone + 1;
-	buffer[115] = midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::FILL)].noteOrCC + 1;
-	buffer[179] = midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::NEXT_SONG)].channelOrZone + 1;
-	buffer[180] = midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::NEXT_SONG)].noteOrCC + 1;
-	buffer[190] = midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::SHIFT)].channelOrZone + 1;
-	buffer[191] = midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::SHIFT)].noteOrCC + 1;
+	buffer[38] = midiEngine.globalMIDICommands[GlobalMIDICommand::PLAYBACK_RESTART].channelOrZone + 1;
+	buffer[39] = midiEngine.globalMIDICommands[GlobalMIDICommand::PLAYBACK_RESTART].noteOrCC + 1;
+	buffer[40] = midiEngine.globalMIDICommands[GlobalMIDICommand::PLAY].channelOrZone + 1;
+	buffer[41] = midiEngine.globalMIDICommands[GlobalMIDICommand::PLAY].noteOrCC + 1;
+	buffer[42] = midiEngine.globalMIDICommands[GlobalMIDICommand::RECORD].channelOrZone + 1;
+	buffer[43] = midiEngine.globalMIDICommands[GlobalMIDICommand::RECORD].noteOrCC + 1;
+	buffer[44] = midiEngine.globalMIDICommands[GlobalMIDICommand::TAP].channelOrZone + 1;
+	buffer[45] = midiEngine.globalMIDICommands[GlobalMIDICommand::TAP].noteOrCC + 1;
+	buffer[63] = midiEngine.globalMIDICommands[GlobalMIDICommand::LOOP].channelOrZone + 1;
+	buffer[64] = midiEngine.globalMIDICommands[GlobalMIDICommand::LOOP].noteOrCC + 1;
+	buffer[65] = midiEngine.globalMIDICommands[GlobalMIDICommand::UNDO].channelOrZone + 1;
+	buffer[66] = midiEngine.globalMIDICommands[GlobalMIDICommand::UNDO].noteOrCC + 1;
+	buffer[67] = midiEngine.globalMIDICommands[GlobalMIDICommand::REDO].channelOrZone + 1;
+	buffer[68] = midiEngine.globalMIDICommands[GlobalMIDICommand::REDO].noteOrCC + 1;
+	buffer[70] = midiEngine.globalMIDICommands[GlobalMIDICommand::LOOP_CONTINUOUS_LAYERING].channelOrZone + 1;
+	buffer[71] = midiEngine.globalMIDICommands[GlobalMIDICommand::LOOP_CONTINUOUS_LAYERING].noteOrCC + 1;
+	buffer[114] = midiEngine.globalMIDICommands[GlobalMIDICommand::FILL].channelOrZone + 1;
+	buffer[115] = midiEngine.globalMIDICommands[GlobalMIDICommand::FILL].noteOrCC + 1;
+	buffer[179] = midiEngine.globalMIDICommands[GlobalMIDICommand::NEXT_SONG].channelOrZone + 1;
+	buffer[180] = midiEngine.globalMIDICommands[GlobalMIDICommand::NEXT_SONG].noteOrCC + 1;
+	buffer[190] = midiEngine.globalMIDICommands[GlobalMIDICommand::SHIFT].channelOrZone + 1;
+	buffer[191] = midiEngine.globalMIDICommands[GlobalMIDICommand::SHIFT].noteOrCC + 1;
 
 	/* Global MIDI command device references - these occupy 4 bytes each */
 	MIDIDeviceManager::writeDeviceReferenceToFlash(GlobalMIDICommand::PLAYBACK_RESTART, &buffer[80]);
@@ -1103,8 +1096,8 @@ void writeSettings() {
 	buffer[154] = keyboardFunctionsVelocityGlide;
 	buffer[155] = keyboardFunctionsModwheelGlide;
 
-	buffer[156] = midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::TRANSPOSE)].channelOrZone + 1;
-	buffer[157] = midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::TRANSPOSE)].noteOrCC + 1;
+	buffer[156] = midiEngine.globalMIDICommands[GlobalMIDICommand::TRANSPOSE].channelOrZone + 1;
+	buffer[157] = midiEngine.globalMIDICommands[GlobalMIDICommand::TRANSPOSE].noteOrCC + 1;
 	MIDIDeviceManager::writeDeviceReferenceToFlash(GlobalMIDICommand::TRANSPOSE, &buffer[158]);
 	/* buffer[159]  \
 	   buffer[160]   device reference above occupies 4 bytes

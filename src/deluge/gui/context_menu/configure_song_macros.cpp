@@ -98,9 +98,8 @@ ActionResult ConfigureSongMacros::padAction(int32_t x, int32_t y, int32_t on) {
 void ConfigureSongMacros::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
 	ContextMenu::renderOLED(canvas);
 
-	if (sessionView.selectedMacro != -1) {
-		const char* macroKind =
-		    sessionView.getMacroKindString(currentSong->sessionMacros[sessionView.selectedMacro].kind);
+	if (auto macroId = SessionMacroId::tryFrom(sessionView.selectedMacro)) {
+		const char* macroKind = sessionView.getMacroKindString(currentSong->sessionMacros[*macroId].kind);
 		int32_t windowHeight = 40;
 		int32_t windowMinY = (OLED_MAIN_HEIGHT_PIXELS - windowHeight) >> 1;
 		int32_t textPixelY = windowMinY + 20 + kTextSpacingY;

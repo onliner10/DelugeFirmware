@@ -78,6 +78,7 @@
 #include "timers_interrupts/timers_interrupts.h"
 #include "util/cfunctions.h"
 #include "util/functions.h"
+#include "util/scoped_value.h"
 #include <math.h>
 #include <new>
 
@@ -608,16 +609,15 @@ void PlaybackHandler::setupPlayback(int32_t newPlaybackState, int32_t playFromPo
 	}
 
 	// May not call audio routine during this, cos that'd try doing ticks before everything's set up
-	bool oldState = AudioEngine::audioRoutineLocked;
-	AudioEngine::audioRoutineLocked = true;
-	currentlyActioningSwungTickOrResettingPlayPos = true;
-	// Start synced global LFOs with fresh state, including sounds without an active clip.
-	// Periodic timer ticks only realign their phase.
-	currentSong->resyncLFOs(true);
-	// Have to do this after calling AudioEngine::routine()
-	currentPlaybackMode->resetPlayPos(playFromPos, !ticksLeftInCountIn, buttonPressLatencyForTempolessRecord);
-	currentlyActioningSwungTickOrResettingPlayPos = false;
-	AudioEngine::audioRoutineLocked = oldState;
+	{
+		AudioEngine::AudioRoutineLock lock;
+		util::ScopedValue tickGuard{currentlyActioningSwungTickOrResettingPlayPos, true};
+		// Start synced global LFOs with fresh state, including sounds without an active clip.
+		// Periodic timer ticks only realign their phase.
+		currentSong->resyncLFOs(true);
+		// Have to do this after calling AudioEngine::routine()
+		currentPlaybackMode->resetPlayPos(playFromPos, !ticksLeftInCountIn, buttonPressLatencyForTempolessRecord);
+	}
 
 	posToNextContinuePlaybackFrom = playFromPos;
 
@@ -2964,13 +2964,13 @@ bool PlaybackHandler::tryGlobalMIDICommands(MIDICable& cable, int32_t channel, i
 	for (int32_t c = 0; c < kNumGlobalMIDICommands; c++) {
 		GlobalMIDICommand command = static_cast<GlobalMIDICommand>(c);
 
-		if (midiEngine.globalMIDICommands[c].equalsChannelOrZone(&cable, channel)
+		if (midiEngine.globalMIDICommands[command].equalsChannelOrZone(&cable, channel)
 		    && command == GlobalMIDICommand::TRANSPOSE) {
 			foundAnything = true;
 			MIDITranspose::doTranspose(true, note);
 		}
 
-		else if (midiEngine.globalMIDICommands[c].equalsNoteOrCC(&cable, channel, note)) {
+		else if (midiEngine.globalMIDICommands[command].equalsNoteOrCC(&cable, channel, note)) {
 			switch (command) {
 			case GlobalMIDICommand::PLAYBACK_RESTART:
 				if (recording != RecordingMode::ARRANGEMENT) {
@@ -3048,19 +3048,16 @@ bool PlaybackHandler::tryGlobalMIDICommandsOff(MIDICable& cable, int32_t channel
 
 	bool foundAnything = false;
 
-	if (midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::TRANSPOSE)].equalsChannelOrZone(&cable,
-	                                                                                                         channel)) {
+	if (midiEngine.globalMIDICommands[GlobalMIDICommand::TRANSPOSE].equalsChannelOrZone(&cable, channel)) {
 		MIDITranspose::doTranspose(false, note);
 		foundAnything = true;
 	}
 	// Check for FILL command at index [8]
-	else if (midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::FILL)].equalsNoteOrCC(&cable, channel,
-	                                                                                                    note)) {
+	else if (midiEngine.globalMIDICommands[GlobalMIDICommand::FILL].equalsNoteOrCC(&cable, channel, note)) {
 		currentSong->changeFillMode(false);
 		foundAnything = true;
 	}
-	else if (midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::SHIFT)].equalsNoteOrCC(
-	             &cable, channel, note)) {
+	else if (midiEngine.globalMIDICommands[GlobalMIDICommand::SHIFT].equalsNoteOrCC(&cable, channel, note)) {
 		Buttons::commandToggleShift(false);
 		indicator_leds::setLedState(indicator_leds::LED::SHIFT, Buttons::isShiftButtonPressed());
 		foundAnything = true;
@@ -3251,8 +3248,10 @@ void PlaybackHandler::pitchBendReceived(MIDICable& cable, uint8_t channel, uint8
 	bool isMPE = cable.ports[MIDI_DIRECTION_INPUT_TO_DELUGE].isChannelPartOfAnMPEZone(channel);
 
 	if (isMPE) {
-		cable.inputChannels[channel].defaultInputMPEValues[0] = (((uint32_t)data1 | ((uint32_t)data2 << 7)) - 8192)
-		                                                        << 2;
+		if (auto ch = MidiChannel::tryFrom(channel)) {
+			cable.inputChannels[*ch].defaultInputMPEValues[0] = (((uint32_t)data1 | ((uint32_t)data2 << 7)) - 8192)
+			                                                    << 2;
+		}
 	}
 	else {
 		// If the SoundEditor is the active UI, give it first dibs on the message
@@ -3302,7 +3301,9 @@ void PlaybackHandler::midiCCReceived(MIDICable& cable, uint8_t channel, uint8_t 
 	bool isMPE = cable.ports[MIDI_DIRECTION_INPUT_TO_DELUGE].isChannelPartOfAnMPEZone(channel);
 
 	if (isMPE) {
-		cable.inputChannels[channel].defaultInputMPEValues[1] = (value - 64) << 9;
+		if (auto ch = MidiChannel::tryFrom(channel)) {
+			cable.inputChannels[*ch].defaultInputMPEValues[1] = (value - 64) << 9;
+		}
 	}
 	else {
 		int32_t channelOrZone = cable.ports[MIDI_DIRECTION_INPUT_TO_DELUGE].channelToZone(channel);
@@ -3370,7 +3371,9 @@ void PlaybackHandler::aftertouchReceived(MIDICable& cable, int32_t channel, int3
 	bool isMPE = (noteCode == -1 && cable.ports[MIDI_DIRECTION_INPUT_TO_DELUGE].isChannelPartOfAnMPEZone(channel));
 
 	if (isMPE) {
-		cable.inputChannels[channel].defaultInputMPEValues[2] = value << 8;
+		if (auto ch = MidiChannel::tryFrom(channel)) {
+			cable.inputChannels[*ch].defaultInputMPEValues[2] = value << 8;
+		}
 	}
 
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];

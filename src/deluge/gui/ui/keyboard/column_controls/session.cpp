@@ -41,8 +41,12 @@ void SessionColumn::renderColumn(RGB image[][kDisplayWidth + kSideBarWidth], int
 }
 
 bool SessionColumn::handleVerticalEncoder(int8_t pad, int32_t offset) {
+	auto macroId = SessionMacroId::tryFrom(pad);
+	if (!macroId) {
+		return false;
+	}
 	deluge::gui::combos::used(deluge::gui::combos::gesture::keyboard::ColumnSetting);
-	SessionMacro& m = currentSong->sessionMacros[pad];
+	SessionMacro& m = currentSong->sessionMacros[*macroId];
 	int kindIndex = (int32_t)m.kind + offset;
 	if (kindIndex >= SessionMacroKind::NUM_KINDS) {
 		kindIndex = 0;

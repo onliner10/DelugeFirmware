@@ -1422,16 +1422,19 @@ weAreInArrangementEditorOrInClipInstance:
 
 	// macros
 	int maxSessionMacroToSave = 0;
-	for (int32_t y = 0; y < kDisplayHeight; y++) {
-		if (sessionMacros[y].kind != SessionMacroKind::NO_MACRO) {
-			maxSessionMacroToSave = y + 1;
+	for (auto macroId : SessionMacroId::all()) {
+		if (sessionMacros[macroId].kind != SessionMacroKind::NO_MACRO) {
+			maxSessionMacroToSave = static_cast<int>(macroId.index()) + 1;
 		}
 	}
 	if (maxSessionMacroToSave > 0) {
 		// some macros to save
 		writer.writeArrayStart("sessionMacros");
-		for (int32_t y = 0; y < maxSessionMacroToSave; y++) {
-			auto& m = sessionMacros[y];
+		for (auto macroId : SessionMacroId::all()) {
+			if (static_cast<int>(macroId.index()) >= maxSessionMacroToSave) {
+				break;
+			}
+			auto& m = sessionMacros[macroId];
 			writer.writeOpeningTagBeginning("macro", true);
 			switch (m.kind) {
 			case CLIP_LAUNCH: {
@@ -1495,8 +1498,8 @@ Error Song::readFromFile(Deserializer& reader) {
 	}
 	// Songs saved before section colours were stored use each section's default colour
 	resetSectionColours(*this);
-	for (int32_t y = 0; y < 8; y++) {
-		sessionMacros[y].kind = NO_MACRO;
+	for (auto& macro : sessionMacros) {
+		macro.kind = NO_MACRO;
 	}
 
 	uint64_t newTimePerTimerTick = (uint64_t)1 << 32; // TODO: make better!
@@ -1933,12 +1936,12 @@ unknownTag:
 				reader.match('[');
 				while (reader.match('{') && *(tagName = reader.readNextTagOrAttributeName())) {
 					if (!strcmp(tagName, "macro")) {
-						int y = slot_index++;
-						if (y >= 8) {
+						auto macroId = SessionMacroId::tryFrom(slot_index++);
+						if (!macroId) {
 							reader.exitTag("macro", true);
 							continue;
 						}
-						auto& m = sessionMacros[y];
+						auto& m = sessionMacros[*macroId];
 						reader.match('{'); // enter value object
 						while (*(tagName = reader.readNextTagOrAttributeName())) {
 							if (!strcmp(tagName, "kind")) {
@@ -5746,8 +5749,7 @@ void Song::removeSessionClipLowLevel(Clip* clip, int32_t clipIndex) {
 		clip->activeIfNoSolo = false;
 	}
 
-	for (int y = 0; y < 8; y++) {
-		auto& m = sessionMacros[y];
+	for (auto& m : sessionMacros) {
 		if (m.kind == CLIP_LAUNCH && m.clip == clip) {
 			m.kind = NO_MACRO;
 		}

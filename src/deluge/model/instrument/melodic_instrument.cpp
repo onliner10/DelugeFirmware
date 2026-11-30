@@ -104,7 +104,9 @@ void MelodicInstrument::receivedNote(ModelStackWithTimelineCounter* modelStack, 
 		return;
 	case MIDIMatchType::MPE_MASTER:
 	case MIDIMatchType::MPE_MEMBER:
-		mpeValues = mpeValuesOrNull = cable.inputChannels[midiChannel].defaultInputMPEValues.data();
+		if (auto ch = MidiChannel::tryFrom(midiChannel)) {
+			mpeValues = mpeValuesOrNull = cable.inputChannels[*ch].defaultInputMPEValues.data();
+		}
 		[[fallthrough]];
 	case MIDIMatchType::CHANNEL:
 		// -1 means no change

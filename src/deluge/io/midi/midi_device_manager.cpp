@@ -417,12 +417,12 @@ static MIDICable* readCableFromFlash(uint8_t const* memory) {
 }
 
 void readDeviceReferenceFromFlash(GlobalMIDICommand whichCommand, uint8_t const* memory) {
-	midiEngine.globalMIDICommands[util::to_underlying(whichCommand)].cable = readCableFromFlash(memory);
+	midiEngine.globalMIDICommands[whichCommand].cable = readCableFromFlash(memory);
 }
 
 void writeDeviceReferenceToFlash(GlobalMIDICommand whichCommand, uint8_t* memory) {
-	if (midiEngine.globalMIDICommands[util::to_underlying(whichCommand)].cable) {
-		midiEngine.globalMIDICommands[util::to_underlying(whichCommand)].cable->writeToFlash(memory);
+	if (midiEngine.globalMIDICommands[whichCommand].cable) {
+		midiEngine.globalMIDICommands[whichCommand].cable->writeToFlash(memory);
 	}
 }
 

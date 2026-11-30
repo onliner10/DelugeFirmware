@@ -1588,10 +1588,11 @@ goingToRecordNoteOnEarly:
 		// If input is MPE, we need to give the Drum the most recent MPE expression values received on the channel on
 		// the Device. It doesn't keep track of these when a note isn't on, and even if it did this new note might be on
 		// a different channel (just same notecode).
-		if (cable.ports[MIDI_DIRECTION_INPUT_TO_DELUGE].isChannelPartOfAnMPEZone(channel)) {
+		if (auto ch = MidiChannel::tryFrom(channel);
+		    ch && cable.ports[MIDI_DIRECTION_INPUT_TO_DELUGE].isChannelPartOfAnMPEZone(channel)) {
 			for (int32_t i = 0; i < kNumExpressionDimensions; i++) {
 				thisDrum->lastExpressionInputsReceived[BEND_RANGE_FINGER_LEVEL][i] =
-				    cable.inputChannels[channel].defaultInputMPEValues[i] >> 8;
+				    cable.inputChannels[*ch].defaultInputMPEValues[i] >> 8;
 			}
 		}
 

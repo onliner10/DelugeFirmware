@@ -36,7 +36,11 @@ public:
 	Mode() : Selection(), FormattedTitle(l10n::String::STRING_FOR_GATE_MODE_TITLE) {}
 	[[nodiscard]] std::string_view getTitle() const override { return FormattedTitle::title(); }
 
-	void readCurrentValue() override { this->setValue(cvEngine.gateChannels[soundEditor.currentSourceIndex].mode); }
+	void readCurrentValue() override {
+		if (auto ch = GateChannelId::tryFrom(soundEditor.currentSourceIndex)) {
+			this->setValue(cvEngine.gateChannels[*ch].mode);
+		}
+	}
 	void writeCurrentValue() override {
 		cvEngine.setGateType(soundEditor.currentSourceIndex, this->getValue<GateType>());
 	}

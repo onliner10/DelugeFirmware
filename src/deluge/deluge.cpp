@@ -68,10 +68,12 @@
 #include "scheduler_api.h"
 #include "storage/audio/audio_file_manager.h"
 #include "storage/flash_storage.h"
+#include "storage/scoped_file.h"
 #include "storage/smsysex.h"
 #include "storage/storage_manager.h"
 #include "util/misc.h"
 #include "util/pack.h"
+#include "util/scoped_value.h"
 #include <stdlib.h>
 
 #include "RZA1/cache/cache.h"
@@ -479,15 +481,14 @@ void setupStartupSong() {
 		[[fallthrough]];
 	case StartupSongMode::LASTSAVED: {
 		// Create canary
-		FIL f;
-		if (f_open(&f, failSafePath.get(), FA_CREATE_ALWAYS | FA_WRITE) == FR_OK) {
-			f_close(&f);
-		}
-		else {
-			// Could not create canary, not a user-facing error so code is fine.
-			// We're going to skip the startup song to avoid any issues.
-			display->consoleText("Startup fault F2");
-			return; // no canary, no cleanup
+		{
+			deluge::storage::ScopedFile f;
+			if (f.open(failSafePath.get(), FA_CREATE_ALWAYS | FA_WRITE) != FR_OK) {
+				// Could not create canary, not a user-facing error so code is fine.
+				// We're going to skip the startup song to avoid any issues.
+				display->consoleText("Startup fault F2");
+				return; // no canary, no cleanup
+			}
 		}
 		// Handle missing song
 		if (!StorageManager::fileExists(filename)) {
@@ -1015,10 +1016,8 @@ extern "C" bool yieldingRoutineWithTimeoutForSD(RunCondition until, double timeo
 		}
 		return true;
 	}
-	sdRoutineLock = true;
-	bool ret = yieldWithTimeout(until, timeoutSeconds);
-	sdRoutineLock = false;
-	return ret;
+	util::ScopedValue sdLockGuard{sdRoutineLock, true};
+	return yieldWithTimeout(until, timeoutSeconds);
 }
 
 extern "C" void yieldingRoutineForSD(RunCondition until) {
@@ -1035,9 +1034,8 @@ extern "C" void yieldingRoutineForSD(RunCondition until) {
 		}
 		return;
 	}
-	sdRoutineLock = true;
+	util::ScopedValue sdLockGuard{sdRoutineLock, true};
 	yield(until);
-	sdRoutineLock = false;
 }
 enum class UIStage { oled, readEnc, readButtons };
 
@@ -1054,7 +1052,7 @@ extern "C" void routineForSD(void) {
 		return;
 	}
 
-	sdRoutineLock = true;
+	util::ScopedValue sdLockGuard{sdRoutineLock, true};
 	static UIStage step = UIStage::oled;
 	AudioEngine::logAction("from routineForSD()");
 	// process audio
@@ -1082,7 +1080,6 @@ extern "C" void routineForSD(void) {
 		step = UIStage::oled;
 		break;
 	}
-	sdRoutineLock = false;
 }
 
 extern "C" void sdCardInserted(void) {

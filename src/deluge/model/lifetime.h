@@ -112,7 +112,7 @@ void destroy(Drum* drum, LifetimeKey key);
 /// out of scope, so an error path can just return. Once something in the song keeps it, release() hands it over
 /// (the song deletes it from then on, through Song::retireClip() and friends).
 template <class T>
-class Unattached {
+class [[nodiscard]] Unattached {
 public:
 	Unattached() = default;
 	Unattached(std::nullptr_t /*empty*/) {}

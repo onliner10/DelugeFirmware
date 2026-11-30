@@ -23,6 +23,7 @@
 #include "definitions_cxx.hpp"
 #include "io/midi/learned_midi.h"
 #include "playback/playback_handler.h"
+#include "util/bounded_index.h"
 
 struct InterruptsDisabled;
 struct QueuedMIDI;
@@ -124,7 +125,7 @@ public:
 	void flushUSBMIDIOutput();
 
 	// If bit "16" (actually bit 4) is 1, this is a program change. (Wait, still?)
-	LearnedMIDI globalMIDICommands[kNumGlobalMIDICommands];
+	util::EnumIndexedArray<LearnedMIDI, GlobalMIDICommand, kNumGlobalMIDICommands> globalMIDICommands;
 
 	bool midiThru;
 	LearnedMIDI midiFollowChannelType[kNumMIDIFollowChannelTypesIncludingTracks]; // A, B, C, Track 1-16

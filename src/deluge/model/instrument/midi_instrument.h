@@ -18,6 +18,7 @@
 #pragma once
 
 #include "definitions_cxx.hpp"
+#include "io/midi/midi_types.h"
 #include "model/instrument/non_audio_instrument.h"
 #include "util/containers.h"
 #include "util/d_stringbuf.h"
@@ -117,7 +118,7 @@ public:
 	std::array<int8_t, kNumModButtons * kNumPhysicalModKnobs> modKnobCCAssignments;
 
 	// Numbers 0 to 15 can all be an MPE member depending on configuration
-	MPEOutputMemberChannel mpeOutputMemberChannels[16];
+	util::IndexedArray<MPEOutputMemberChannel, MidiChannel> mpeOutputMemberChannels;
 
 	char const* getXMLTag() override { return "midi"; }
 	char const* getSlotXMLTag() override {

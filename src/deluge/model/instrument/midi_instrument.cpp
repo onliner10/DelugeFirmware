@@ -973,14 +973,18 @@ void MIDIInstrument::noteOnPostArp(int32_t noteCodePostArp, ArpNote* arpNote, in
 		bool foundOneWithRightNoteCode = false;
 
 		for (int32_t c = lowestMemberChannel; c <= highestMemberChannel; c++) {
+			auto ch = MidiChannel::tryFrom(c);
+			if (!ch) {
+				continue;
+			}
 
 			// If it has the right noteCode, that trumps everything.
-			if (mpeOutputMemberChannels[c].lastNoteCode == noteCodePostArp) {
+			if (mpeOutputMemberChannels[*ch].lastNoteCode == noteCodePostArp) {
 				outputMemberChannel = c;
 				break;
 			}
 
-			uint16_t timeSinceNoteOff = lastNoteOffOrder - mpeOutputMemberChannels[c].noteOffOrder;
+			uint16_t timeSinceNoteOff = lastNoteOffOrder - mpeOutputMemberChannels[*ch].noteOffOrder;
 			uint32_t goodness = ((256 - numNotesPreviouslyActiveOnMemberChannel[c]) << 16) | timeSinceNoteOff;
 
 			if (goodness > bestGoodnessFound) {
@@ -1055,23 +1059,27 @@ void MIDIInstrument::noteOnPostArp(int32_t noteCodePostArp, ArpNote* arpNote, in
 // Will store them too. Only for when we definitely want to send all three.
 // And obviously you can't call this unless you know that this Instrument sendsToMPE().
 void MIDIInstrument::outputAllMPEValuesOnMemberChannel(int16_t const* mpeValuesToUse, int32_t outputMemberChannel) {
+	auto memberCh = MidiChannel::tryFrom(outputMemberChannel);
+	if (!memberCh) {
+		return;
+	}
 	int32_t channel = getChannel();
 	{ // X
 		int32_t outputValue14 = mpeValuesToUse[0] >> 2;
-		mpeOutputMemberChannels[outputMemberChannel].lastXValueSent = outputValue14;
+		mpeOutputMemberChannels[*memberCh].lastXValueSent = outputValue14;
 		int32_t outputValue14Unsigned = outputValue14 + 8192;
 		midiEngine.sendPitchBend(this, outputMemberChannel, outputValue14Unsigned, channel);
 	}
 
 	{ // Y
 		int32_t outputValue7 = mpeValuesToUse[1] >> 9;
-		mpeOutputMemberChannels[outputMemberChannel].lastYAndZValuesSent[0] = outputValue7;
+		mpeOutputMemberChannels[*memberCh].lastYAndZValuesSent[0] = outputValue7;
 		midiEngine.sendCC(this, outputMemberChannel, outputMPEY, outputValue7 + 64, channel);
 	}
 
 	{ // Z
 		int32_t outputValue7 = mpeValuesToUse[2] >> 8;
-		mpeOutputMemberChannels[outputMemberChannel].lastYAndZValuesSent[1] = outputValue7;
+		mpeOutputMemberChannels[*memberCh].lastYAndZValuesSent[1] = outputValue7;
 		midiEngine.sendChannelAftertouch(this, outputMemberChannel, outputValue7, channel);
 	}
 }
@@ -1101,9 +1109,10 @@ void MIDIInstrument::noteOffPostArp(int32_t noteCodePostArp, int32_t oldOutputMe
 
 	// Or, MPE
 	else {
-
-		mpeOutputMemberChannels[oldOutputMemberChannel].lastNoteCode = noteCodePostArp;
-		mpeOutputMemberChannels[oldOutputMemberChannel].noteOffOrder = lastNoteOffOrder++;
+		if (auto memberCh = MidiChannel::tryFrom(oldOutputMemberChannel)) {
+			mpeOutputMemberChannels[*memberCh].lastNoteCode = noteCodePostArp;
+			mpeOutputMemberChannels[*memberCh].noteOffOrder = lastNoteOffOrder++;
+		}
 
 		midiEngine.sendNote(this, false, noteCodePostArp, velocity, oldOutputMemberChannel, channel);
 
@@ -1215,15 +1224,18 @@ void MIDIInstrument::polyphonicExpressionEventPostArpeggiator(int32_t value32, i
 				}
 			}
 
-			// If there in fact are multiple notes sharing the channel, to combine...
+			auto memberCh = MidiChannel::tryFrom(memberChannel);
+			if (!memberCh) {
+				return;
+			}
 			if (numNotesFound > 1) {
 				int32_t averageValue16 = mpeValuesSum / numNotesFound;
 
 				int32_t averageValue7Or14 = averageValue16 >> shiftAmountsFrom16Bit[expressionDimension];
 				int32_t lastValue7Or14 =
 				    expressionDimension
-				        ? mpeOutputMemberChannels[memberChannel].lastYAndZValuesSent[expressionDimension - 1]
-				        : mpeOutputMemberChannels[memberChannel].lastXValueSent;
+				        ? mpeOutputMemberChannels[*memberCh].lastYAndZValuesSent[expressionDimension - 1]
+				        : mpeOutputMemberChannels[*memberCh].lastXValueSent;
 
 				// If there's been no actual change, don't send anything
 				if (averageValue7Or14 == lastValue7Or14) {
@@ -1235,10 +1247,15 @@ void MIDIInstrument::polyphonicExpressionEventPostArpeggiator(int32_t value32, i
 			}
 		}
 
+		auto memberCh = MidiChannel::tryFrom(memberChannel);
+		if (!memberCh) {
+			return;
+		}
+
 		switch (expressionDimension) {
 		case 0: { // X
 			int32_t value14 = (value32 >> 18);
-			mpeOutputMemberChannels[memberChannel].lastXValueSent = value14;
+			mpeOutputMemberChannels[*memberCh].lastXValueSent = value14;
 			int32_t value14Unsigned = value14 + 8192;
 			midiEngine.sendPitchBend(this, memberChannel, value14Unsigned, channel);
 			break;
@@ -1246,14 +1263,14 @@ void MIDIInstrument::polyphonicExpressionEventPostArpeggiator(int32_t value32, i
 
 		case 1: { // Y
 			int32_t value7 = value32 >> 25;
-			mpeOutputMemberChannels[memberChannel].lastYAndZValuesSent[0] = value7;
+			mpeOutputMemberChannels[*memberCh].lastYAndZValuesSent[0] = value7;
 			midiEngine.sendCC(this, memberChannel, outputMPEY, value7 + 64, channel);
 			break;
 		}
 
 		case 2: { // Z
 			int32_t value7 = value32 >> 24;
-			mpeOutputMemberChannels[memberChannel].lastYAndZValuesSent[1] = value7;
+			mpeOutputMemberChannels[*memberCh].lastYAndZValuesSent[1] = value7;
 			midiEngine.sendChannelAftertouch(this, memberChannel, value7, channel);
 			break;
 		}

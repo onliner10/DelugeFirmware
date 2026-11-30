@@ -1088,25 +1088,27 @@ void MidiEngine::midiMessageReceived(MIDICable& cable, uint8_t statusType, uint8
 
 					// Interpret RPN stuff, before we additionally try to process the CC within the song, in case it
 					// means something different to the user.
-					switch (data1) {
-					case 100: // RPN LSB
-						cable.inputChannels[channel].rpnLSB = data2;
-						break;
+					if (auto ch = MidiChannel::tryFrom(channel)) {
+						switch (data1) {
+						case 100: // RPN LSB
+							cable.inputChannels[*ch].rpnLSB = data2;
+							break;
 
-					case 101: // RPN MSB
-						cable.inputChannels[channel].rpnMSB = data2;
-						break;
+						case 101: // RPN MSB
+							cable.inputChannels[*ch].rpnMSB = data2;
+							break;
 
-					case 6: { // (RPN) data entry MSB
-						char modelStackMemory[MODEL_STACK_MAX_SIZE];
-						ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, currentSong);
-						cable.dataEntryMessageReceived(modelStack, channel, data2);
-						break;
-					}
-					default: { // not an rpn - let's reset the msb/lsb
-						cable.inputChannels[channel].rpnLSB = 0x7F;
-						cable.inputChannels[channel].rpnMSB = 0x7F;
-					}
+						case 6: { // (RPN) data entry MSB
+							char modelStackMemory[MODEL_STACK_MAX_SIZE];
+							ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, currentSong);
+							cable.dataEntryMessageReceived(modelStack, channel, data2);
+							break;
+						}
+						default: { // not an rpn - let's reset the msb/lsb
+							cable.inputChannels[*ch].rpnLSB = 0x7F;
+							cable.inputChannels[*ch].rpnMSB = 0x7F;
+						}
+						}
 					}
 
 					playbackHandler.midiCCReceived(cable, channel, data1, data2, &shouldDoMidiThruNow);

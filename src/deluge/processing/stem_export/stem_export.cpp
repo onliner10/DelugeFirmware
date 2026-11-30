@@ -99,7 +99,7 @@ void StemExport::startStemExportProcess(StemExportType stemExportType) {
 
 	// enter stem export UI mode to prevent other actions from taking place while exporting stems
 	// restart file numbering for stem export
-	audioFileManager.highestUsedAudioRecordingNumber[util::to_underlying(AudioRecordingFolder::STEMS)] = -1;
+	audioFileManager.highestUsedAudioRecordingNumber[AudioRecordingFolder::STEMS] = -1;
 	enterUIMode(UI_MODE_STEM_EXPORT);
 	indicator_leds::blinkLed(IndicatorLED::BACK);
 
@@ -878,8 +878,6 @@ void StemExport::displayStemExportProgress7SEG() {
 
 // creates the full file path for stem exporting including the stem folder structure and wav file name
 Error StemExport::getUnusedStemRecordingFilePath(String* filePath, AudioRecordingFolder folder) {
-	const auto folderID = util::to_underlying(folder);
-
 	Error error = StorageManager::initSD();
 	if (error != Error::NONE) {
 		return error;
@@ -907,8 +905,8 @@ Error StemExport::getUnusedStemRecordingFilePath(String* filePath, AudioRecordin
 		if (error != Error::NONE) {
 			return error;
 		}
-		audioFileManager.highestUsedAudioRecordingNumber[folderID]++;
-		error = filePath->concatenateInt(audioFileManager.highestUsedAudioRecordingNumber[folderID], 5);
+		audioFileManager.highestUsedAudioRecordingNumber[folder]++;
+		error = filePath->concatenateInt(audioFileManager.highestUsedAudioRecordingNumber[folder], 5);
 		if (error != Error::NONE) {
 			return error;
 		}

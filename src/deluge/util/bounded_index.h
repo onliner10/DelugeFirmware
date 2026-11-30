@@ -22,6 +22,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <type_traits>
 #include <utility>
 
 namespace util {
@@ -88,12 +89,61 @@ public:
 	[[nodiscard]] static constexpr Range all() noexcept { return {}; }
 
 private:
+	template <typename Index, typename Index::value_type Sentinel>
+	friend class OptionalBoundedIndex;
+
 	constexpr explicit BoundedIndex(Rep value) noexcept : value_(value) {}
 	Rep value_;
 };
 
+/// Zero-overhead 1-byte optional for `BoundedIndex` using a niche sentinel value outside [0, Limit)
+/// (analogous to Rust's `Option<NonMaxU8>`).
+///
+/// Guarantees `sizeof(OptionalBoundedIndex<Index>) == sizeof(Index::value_type)` while still
+/// preventing direct array indexing or accidental arithmetic on sentinel values at compile time.
+template <typename Index, typename Index::value_type Sentinel = static_cast<typename Index::value_type>(-1)>
+class OptionalBoundedIndex {
+	static_assert(Sentinel >= Index::kLimit, "OptionalBoundedIndex sentinel must not collide with valid [0, kLimit)");
+
+public:
+	using index_type = Index;
+	using value_type = typename Index::value_type;
+	static constexpr value_type kSentinel = Sentinel;
+
+	constexpr OptionalBoundedIndex() noexcept = default;
+	constexpr OptionalBoundedIndex(std::nullopt_t) noexcept : value_(Sentinel) {}
+	constexpr OptionalBoundedIndex(Index idx) noexcept : value_(idx.raw()) {}
+	constexpr OptionalBoundedIndex(std::optional<Index> opt) noexcept : value_(opt ? opt->raw() : Sentinel) {}
+
+	template <std::integral Int>
+	[[nodiscard]] static constexpr OptionalBoundedIndex tryFrom(Int value) noexcept {
+		if (auto idx = Index::tryFrom(value)) {
+			return OptionalBoundedIndex{*idx};
+		}
+		return std::nullopt;
+	}
+
+	[[nodiscard]] constexpr bool has_value() const noexcept { return value_ < Index::kLimit; }
+	[[nodiscard]] constexpr explicit operator bool() const noexcept { return has_value(); }
+
+	/// Caller must check `has_value()` first (just like `std::optional::operator*`).
+	[[nodiscard]] constexpr Index operator*() const noexcept { return Index{value_}; }
+	[[nodiscard]] constexpr Index value() const noexcept { return Index{value_}; }
+	[[nodiscard]] constexpr value_type raw() const noexcept { return value_; }
+
+	constexpr void reset() noexcept { value_ = Sentinel; }
+
+	constexpr bool operator==(OptionalBoundedIndex const&) const noexcept = default;
+	constexpr bool operator==(std::nullopt_t) const noexcept { return !has_value(); }
+	constexpr bool operator==(Index rhs) const noexcept { return value_ == rhs.raw(); }
+
+private:
+	value_type value_{Sentinel};
+};
+
 /// Fixed-size array that can ONLY be indexed by its matching `BoundedIndex` type.
-/// Raw integers (`int`, `uint8_t`, `size_t`) and other `BoundedIndex` tags are rejected at compile time.
+/// Raw integers (`int`, `uint8_t`, `size_t`), `OptionalBoundedIndex`, and other `BoundedIndex` tags
+/// are rejected at compile time.
 template <typename T, typename Index>
 class IndexedArray {
 public:
@@ -119,6 +169,44 @@ public:
 	constexpr void fill(T const& value) { data_.fill(value); }
 
 	constexpr bool operator==(IndexedArray const& other) const
+	requires std::equality_comparable<T>
+	{
+		return data_ == other.data_;
+	}
+
+private:
+	std::array<T, kSize> data_{};
+};
+
+/// Fixed-size array that can ONLY be indexed by its exact enum type `Enum`.
+/// Rejects raw integers and unrelated enums at compile time with zero runtime overhead.
+template <typename T, typename Enum, std::size_t Count>
+requires(std::is_enum_v<Enum> && Count > 0)
+class EnumIndexedArray {
+public:
+	using value_type = T;
+	using index_type = Enum;
+	static constexpr std::size_t kSize = Count;
+
+	[[nodiscard]] constexpr T& operator[](Enum e) noexcept { return data_[static_cast<std::size_t>(e)]; }
+	[[nodiscard]] constexpr T const& operator[](Enum e) const noexcept { return data_[static_cast<std::size_t>(e)]; }
+
+	template <std::integral Int>
+	T& operator[](Int) = delete;
+	template <std::integral Int>
+	T const& operator[](Int) const = delete;
+
+	[[nodiscard]] constexpr auto begin() noexcept { return data_.begin(); }
+	[[nodiscard]] constexpr auto end() noexcept { return data_.end(); }
+	[[nodiscard]] constexpr auto begin() const noexcept { return data_.begin(); }
+	[[nodiscard]] constexpr auto end() const noexcept { return data_.end(); }
+	[[nodiscard]] constexpr std::size_t size() const noexcept { return kSize; }
+	[[nodiscard]] constexpr T* data() noexcept { return data_.data(); }
+	[[nodiscard]] constexpr T const* data() const noexcept { return data_.data(); }
+
+	constexpr void fill(T const& value) { data_.fill(value); }
+
+	constexpr bool operator==(EnumIndexedArray const& other) const
 	requires std::equality_comparable<T>
 	{
 		return data_ == other.data_;

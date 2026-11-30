@@ -27,6 +27,7 @@
 #include "util/containers.h"
 #include <cstdint>
 #include <memory>
+#include <utility>
 
 struct InterruptsDisabled;
 
@@ -243,7 +244,23 @@ extern uint32_t i2sTXBufferPos;
 extern uint32_t i2sRXBufferPos;
 extern int32_t cpuDireness;
 extern InputMonitoringMode inputMonitoringMode;
-extern bool audioRoutineLocked;
+/// RAII lock preventing re-entrant calls into AudioEngine::routine().
+/// The underlying flag is private so callers cannot forget to unlock on early returns or clobber a nested lock.
+class [[nodiscard]] AudioRoutineLock {
+public:
+	AudioRoutineLock() noexcept : previous_(std::exchange(locked_, true)) {}
+	~AudioRoutineLock() noexcept { locked_ = previous_; }
+	AudioRoutineLock(AudioRoutineLock const&) = delete;
+	AudioRoutineLock& operator=(AudioRoutineLock const&) = delete;
+	AudioRoutineLock(AudioRoutineLock&&) = delete;
+	AudioRoutineLock& operator=(AudioRoutineLock&&) = delete;
+
+	[[nodiscard]] static bool isLocked() noexcept { return locked_; }
+
+private:
+	static bool locked_;
+	bool previous_;
+};
 extern bool routineBeenCalled;
 extern uint8_t numHopsEndedThisRoutineCall;
 extern SideChain reverbSidechain;

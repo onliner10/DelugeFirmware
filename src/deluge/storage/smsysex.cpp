@@ -14,6 +14,7 @@
 #include "memory/general_memory_allocator.h"
 #include "processing/engines/audio_engine.h"
 #include "scheduler_api.h"
+#include "storage/scoped_file.h"
 #include "util/containers.h"
 #include "util/pack.h"
 #include <cstring>
@@ -943,18 +944,18 @@ FRESULT smSysex::performFileCopy(const FileOpParams& params) {
 	bool pathCreateTried = false;
 retry_copy:
 	// Open source file for reading
-	FIL srcFile, dstFile;
-	errCode = f_open(&srcFile, fromTC, FA_READ);
+	deluge::storage::ScopedFile srcFile;
+	deluge::storage::ScopedFile dstFile;
+	errCode = srcFile.open(fromTC, FA_READ);
 	if (errCode == FRESULT::FR_OK) {
 		// Open destination file for writing
-		errCode = f_open(&dstFile, toTC, FA_WRITE | FA_CREATE_ALWAYS);
+		errCode = dstFile.open(toTC, FA_WRITE | FA_CREATE_ALWAYS);
 		if (errCode == FRESULT::FR_NO_PATH && !pathCreateTried) {
 			// Try to create the destination directory
 			// Don't set timestamps on directories - let them use current time
 			String toNameCopy = params.toName;
 			createPathDirectories(toNameCopy, 0, 0);
 			pathCreateTried = true;
-			f_close(&srcFile);
 			goto retry_copy;
 		}
 
@@ -969,9 +970,9 @@ retry_copy:
 			if (copyBuffer) {
 				UINT bytesRead, bytesWritten;
 				do {
-					errCode = f_read(&srcFile, copyBuffer, blockBufferMax, &bytesRead);
+					errCode = f_read(srcFile.ptr(), copyBuffer, blockBufferMax, &bytesRead);
 					if (errCode == FRESULT::FR_OK && bytesRead > 0) {
-						errCode = f_write(&dstFile, copyBuffer, bytesRead, &bytesWritten);
+						errCode = f_write(dstFile.ptr(), copyBuffer, bytesRead, &bytesWritten);
 						if (errCode == FRESULT::FR_OK && bytesWritten != bytesRead) {
 							errCode = FRESULT::FR_DENIED; // Short write - most likely the card is full
 						}
@@ -985,7 +986,7 @@ retry_copy:
 				errCode = FRESULT::FR_NOT_ENOUGH_CORE;
 			}
 
-			FRESULT closeResult = f_close(&dstFile);
+			FRESULT closeResult = dstFile.close();
 			if (errCode == FRESULT::FR_OK) {
 				errCode = closeResult;
 			}
@@ -1000,7 +1001,6 @@ retry_copy:
 				setFileTimestamp(toTC, params.date, params.time);
 			}
 		}
-		f_close(&srcFile);
 	}
 
 	return errCode;

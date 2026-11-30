@@ -20,6 +20,7 @@
 #include "storage/audio/audio_file_vector.h"
 #include "storage/cluster/cluster.h"
 #include "storage/cluster/cluster_priority_queue.h"
+#include "util/bounded_index.h"
 #include <array>
 #include <cstdint>
 
@@ -183,7 +184,7 @@ public:
 	ThingType thingTypeBeingLoaded = ThingType::NONE;
 	DIR alternateLoadDir;
 
-	std::array<int32_t, kNumAudioRecordingFolders> highestUsedAudioRecordingNumber;
+	util::EnumIndexedArray<int32_t, AudioRecordingFolder, kNumAudioRecordingFolders> highestUsedAudioRecordingNumber;
 	std::bitset<kNumAudioRecordingFolders> highestUsedAudioRecordingNumberNeedsReChecking;
 	void firstCardRead();
 

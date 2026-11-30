@@ -39,10 +39,10 @@ MIDICable::MIDICable() {
 	defaultVelocityToLevel = 0; // Means none set.
 
 	// These defaults for MPE are prescribed in the MPE standard. Wish we had the same for regular MIDI
-	mpeZoneBendRanges[MPE_ZONE_LOWER_NUMBERED_FROM_0][BEND_RANGE_MAIN] = 2;
-	mpeZoneBendRanges[MPE_ZONE_UPPER_NUMBERED_FROM_0][BEND_RANGE_MAIN] = 2;
-	mpeZoneBendRanges[MPE_ZONE_LOWER_NUMBERED_FROM_0][BEND_RANGE_FINGER_LEVEL] = 48;
-	mpeZoneBendRanges[MPE_ZONE_UPPER_NUMBERED_FROM_0][BEND_RANGE_FINGER_LEVEL] = 48;
+	mpeZoneBendRanges[MPEZoneId::literal<MPE_ZONE_LOWER_NUMBERED_FROM_0>()][BEND_RANGE_MAIN] = 2;
+	mpeZoneBendRanges[MPEZoneId::literal<MPE_ZONE_UPPER_NUMBERED_FROM_0>()][BEND_RANGE_MAIN] = 2;
+	mpeZoneBendRanges[MPEZoneId::literal<MPE_ZONE_LOWER_NUMBERED_FROM_0>()][BEND_RANGE_FINGER_LEVEL] = 48;
+	mpeZoneBendRanges[MPEZoneId::literal<MPE_ZONE_UPPER_NUMBERED_FROM_0>()][BEND_RANGE_FINGER_LEVEL] = 48;
 }
 
 void MIDICable::writeReferenceToFile(Serializer& writer, char const* tagName) {
@@ -52,20 +52,23 @@ void MIDICable::writeReferenceToFile(Serializer& writer, char const* tagName) {
 }
 
 void MIDICable::dataEntryMessageReceived(ModelStack* modelStack, int32_t channel, int32_t msb) {
+	auto ch = MidiChannel::tryFrom(channel);
+	if (!ch) {
+		return;
+	}
 
 	// If it's pitch bend range...
-	if (!inputChannels[channel].rpnMSB && !inputChannels[channel].rpnLSB) {
+	if (!inputChannels[*ch].rpnMSB && !inputChannels[*ch].rpnLSB) {
 
 		int32_t whichBendRange = BEND_RANGE_MAIN; // Default
 
 		int32_t channelOrZone = ports[MIDI_DIRECTION_INPUT_TO_DELUGE].channelToZone(channel);
-		int32_t zone = channelOrZone - MIDI_CHANNEL_MPE_LOWER_ZONE;
-		if (zone >= 0) { // If it *is* MPE-related...
+		if (auto zone = mpeZoneFromChannelOrZone(channelOrZone)) { // If it *is* MPE-related...
 
 			// If it's on the "main" channel
 			if (ports[MIDI_DIRECTION_INPUT_TO_DELUGE].isMasterChannel(channel)) {
 setMPEBendRange:
-				mpeZoneBendRanges[zone][whichBendRange] = msb;
+				mpeZoneBendRanges[*zone][whichBendRange] = msb;
 			}
 
 			// Or, member channel (in which case it should be applied for all member channels, according to the MPE
@@ -78,7 +81,7 @@ setMPEBendRange:
 
 		// Or, if *not* MPE-related
 		else {
-			inputChannels[channel].bendRange = msb;
+			inputChannels[*ch].bendRange = msb;
 		}
 
 		// Inform the Song
@@ -86,13 +89,13 @@ setMPEBendRange:
 	}
 
 	// Or if it's an MCM (MPE Configuration Message) to set up an MPE zone...
-	else if (!inputChannels[channel].rpnMSB && inputChannels[channel].rpnLSB == 6) {
+	else if (!inputChannels[*ch].rpnMSB && inputChannels[*ch].rpnLSB == 6) {
 		if (msb < 16) {
-			int32_t zone;
+			std::optional<MPEZoneId> zone;
 
 			// Master Channel of Lower zone
 			if (ports[MIDI_DIRECTION_INPUT_TO_DELUGE].mpeLowerZoneLastMemberChannel && channel == 0) {
-				zone = MPE_ZONE_LOWER_NUMBERED_FROM_0;
+				zone = MPEZoneId::literal<MPE_ZONE_LOWER_NUMBERED_FROM_0>();
 				ports[MIDI_DIRECTION_INPUT_TO_DELUGE].mpeLowerZoneLastMemberChannel = msb;
 				ports[MIDI_DIRECTION_INPUT_TO_DELUGE]
 				    .moveUpperZoneOutOfWayOfLowerZone(); // Move other zone out of the way if necessary (MPE spec says
@@ -101,14 +104,14 @@ setMPEBendRange:
 resetBendRanges: // Have to reset pitch bend range for zone, according to MPE spec. Unless we just deactivated the MPE
                  // zone...
 				if (msb) {
-					mpeZoneBendRanges[zone][BEND_RANGE_MAIN] = 2;
-					mpeZoneBendRanges[zone][BEND_RANGE_FINGER_LEVEL] = 48;
+					mpeZoneBendRanges[*zone][BEND_RANGE_MAIN] = 2;
+					mpeZoneBendRanges[*zone][BEND_RANGE_FINGER_LEVEL] = 48;
 
 					// Inform the Song about the changed bend ranges
-					int32_t channelOrZone = zone + MIDI_CHANNEL_MPE_LOWER_ZONE;
+					int32_t channelOrZone = zone->raw() + MIDI_CHANNEL_MPE_LOWER_ZONE;
 					for (int32_t r = 0; r < 2; r++) {
 						modelStack->song->midiCableBendRangeUpdatedViaMessage(modelStack, *this, channelOrZone, r,
-						                                                      mpeZoneBendRanges[zone][r]);
+						                                                      mpeZoneBendRanges[*zone][r]);
 					}
 				}
 
@@ -122,7 +125,7 @@ resetBendRanges: // Have to reset pitch bend range for zone, according to MPE sp
 
 			// Master Channel of Upper zone
 			else if (ports[MIDI_DIRECTION_INPUT_TO_DELUGE].mpeUpperZoneLastMemberChannel < 15 && channel == 15) {
-				zone = MPE_ZONE_UPPER_NUMBERED_FROM_0;
+				zone = MPEZoneId::literal<MPE_ZONE_UPPER_NUMBERED_FROM_0>();
 				ports[MIDI_DIRECTION_INPUT_TO_DELUGE].mpeUpperZoneLastMemberChannel = 15 - msb;
 				// Move other zone out of the way if necessary (MPE spec says to do this).
 				ports[MIDI_DIRECTION_INPUT_TO_DELUGE].moveLowerZoneOutOfWayOfUpperZone();

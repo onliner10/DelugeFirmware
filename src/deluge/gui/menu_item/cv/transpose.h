@@ -32,8 +32,10 @@ public:
 	[[nodiscard]] int32_t getNumDecimalPlaces() const override { return 2; }
 
 	void readCurrentValue() override {
-		this->setValue(computeCurrentValueForTranspose(cvEngine.cvChannels[soundEditor.currentSourceIndex].transpose,
-		                                               cvEngine.cvChannels[soundEditor.currentSourceIndex].cents));
+		if (auto ch = CVChannelId::tryFrom(soundEditor.currentSourceIndex)) {
+			this->setValue(
+			    computeCurrentValueForTranspose(cvEngine.cvChannels[*ch].transpose, cvEngine.cvChannels[*ch].cents));
+		}
 	}
 
 	void writeCurrentValue() override {
