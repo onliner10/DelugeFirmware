@@ -2791,7 +2791,7 @@ getOut:
 		if (shouldReplaceWholeInstrument) {
 
 			// We know the Instrument hasn't been added to the Song, and this call will do it
-			modelStack->song->replaceInstrument(oldInstrument, newInstrument);
+			modelStack->song->replaceOutput(*oldInstrument, *newInstrument);
 		}
 
 		// Otherwise, just changeInstrument() for this one Clip

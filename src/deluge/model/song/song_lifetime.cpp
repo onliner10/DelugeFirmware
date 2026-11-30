@@ -34,6 +34,66 @@
 
 using lifetime::LifetimeEventType;
 
+void Song::retireClip(Clip& clip, InstrumentRemoval outputIfUnused) {
+	deleteClipObject(&clip, false, outputIfUnused);
+}
+
+bool Song::isInMainList(Output const& output) const {
+	for (Output const* thisOutput = firstOutput; thisOutput != nullptr; thisOutput = thisOutput->next) {
+		if (thisOutput == &output) {
+			return true;
+		}
+	}
+	return false;
+}
+
+void Song::retireOutput(Output& output, OutputFate fate) {
+	if (isInMainList(output)) {
+		switch (fate) {
+		case OutputFate::DELETE:
+			deleteOutputThatIsInMainList(&output);
+			break;
+		case OutputFate::DELETE_OR_HIBERNATE:
+			deleteOrHibernateOutput(&output);
+			break;
+		case OutputFate::DELETE_OR_HIBERNATE_IF_NO_CLIPS:
+			deleteOrHibernateOutputIfNoClips(&output);
+			break;
+		}
+		return;
+	}
+
+	// In no list: only ever made or loaded, or a replaced one
+	switch (fate) {
+	case OutputFate::DELETE:
+		deleteOutput(&output);
+		break;
+	case OutputFate::DELETE_OR_HIBERNATE:
+		deleteOrAddToHibernationListOutput(&output);
+		break;
+	case OutputFate::DELETE_OR_HIBERNATE_IF_NO_CLIPS:
+		FREEZE_WITH_ERROR("E489"); // Only for outputs in the song, which could have clips
+		break;
+	}
+}
+
+void Song::replaceOutput(Output& oldOutput, Output& newOutput, OutputReplacement how) {
+	switch (how) {
+	case OutputReplacement::MOVE_CLIPS:
+	case OutputReplacement::MOVE_CLIPS_DROPPING_MIDI_ONLY_ROWS:
+		if (oldOutput.type == OutputType::AUDIO || newOutput.type == OutputType::AUDIO) {
+			FREEZE_WITH_ERROR("E489"); // An audio output's clips can't go to another output
+			return;
+		}
+		replaceInstrument(static_cast<Instrument*>(&oldOutput), static_cast<Instrument*>(&newOutput),
+		                  how == OutputReplacement::MOVE_CLIPS);
+		break;
+	case OutputReplacement::MOVE_INSTANCES_ONLY:
+		replaceOutputLowLevel(&newOutput, &oldOutput);
+		break;
+	}
+}
+
 void Song::clipLeaving(Clip& clip) {
 	arrangementVersion.clipLeaving(&clip);
 	if (currentClip == &clip) {

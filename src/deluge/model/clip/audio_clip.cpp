@@ -312,7 +312,7 @@ bool AudioClip::cloneOutput(ModelStackWithTimelineCounter* modelStack) {
 
 	newOutput->wasCreatedForAutoOverdub = true;
 	if (changeOutput(modelStack, newOutput) != Error::NONE) {
-		modelStack->song->deleteOutputThatIsInMainList(newOutput); // Out of RAM: the Clip kept its Output
+		modelStack->song->retireOutput(*newOutput, OutputFate::DELETE); // Out of RAM: the Clip kept its Output
 		return false;
 	}
 

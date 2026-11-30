@@ -244,7 +244,8 @@ gotError:
 		//  This is how we feed a ParamManager into the replaceInstrument() function
 		currentSong->backUpParamManager((ModControllableAudio*)newInstrument->toModControllable(), nullptr,
 		                                &newParamManager, true);
-		currentSong->replaceInstrument(getCurrentInstrument(), newInstrument, false);
+		currentSong->replaceOutput(*getCurrentInstrument(), *newInstrument,
+		                           OutputReplacement::MOVE_CLIPS_DROPPING_MIDI_ONLY_ROWS);
 	}
 
 	// Or if just adding new Instrument

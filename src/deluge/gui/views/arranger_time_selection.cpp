@@ -647,7 +647,7 @@ bool ArrangerView::makeTurnedCopy(Output* output, Clip* clip, int32_t turn, int3
 void ArrangerView::discardTimeEditCopies() {
 	for (int32_t c = 0; c < numTimeEditCopies; c++) {
 		if (timeEditCopies[c].clip != nullptr) {
-			currentSong->deleteClipObject(timeEditCopies[c].clip, false, InstrumentRemoval::NONE);
+			currentSong->retireClip(*timeEditCopies[c].clip, InstrumentRemoval::NONE);
 			timeEditCopies[c].clip = nullptr;
 		}
 	}

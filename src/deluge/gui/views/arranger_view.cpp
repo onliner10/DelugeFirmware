@@ -725,7 +725,7 @@ void ArrangerView::deleteOutput() {
 
 	output->clipInstances.empty(); // Because none of these have Clips, this is ok
 	output->cutAllSound();
-	currentSong->deleteOrHibernateOutput(output);
+	currentSong->retireOutput(*output, OutputFate::DELETE_OR_HIBERNATE);
 
 	auditionEnded();
 

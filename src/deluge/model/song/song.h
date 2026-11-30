@@ -104,6 +104,28 @@ enum SessionMacroKind : int8_t {
 	NUM_KINDS,
 };
 
+/// What Song::retireOutput() does with an output
+enum class OutputFate : uint8_t {
+	/// Deleted
+	DELETE,
+	/// Hibernated if the user edited it (an instrument other than CV), so its settings come back if it's chosen again;
+	/// otherwise deleted
+	DELETE_OR_HIBERNATE,
+	/// As DELETE_OR_HIBERNATE, but only if no clip in the song has it (it may be the active clip's output, about to
+	/// change); otherwise it stays
+	DELETE_OR_HIBERNATE_IF_NO_CLIPS,
+};
+
+/// How Song::replaceOutput() replaces an output
+enum class OutputReplacement : uint8_t {
+	/// The new instrument takes over the old one's clips (and their instances), keeping their rows (preset change)
+	MOVE_CLIPS,
+	/// As MOVE_CLIPS, but kit rows which only have a MIDI input aren't kept
+	MOVE_CLIPS_DROPPING_MIDI_ONLY_ROWS,
+	/// Only its place in the list of outputs and its arrangement instances move; it has no clips
+	MOVE_INSTANCES_ONLY,
+};
+
 struct SessionMacro {
 	SessionMacroKind kind{NO_MACRO};
 	Clip* clip{nullptr};
@@ -190,25 +212,49 @@ public:
 	void setTempoFromParams(int32_t magnitude, int8_t whichValue, bool shouldLogAction);
 	void deleteSoundsWhichWontSound();
 	void writeTemplateSong(const char* templateSong);
-	void
-	deleteClipObject(Clip* clip, bool songBeingDestroyedToo = false,
-	                 InstrumentRemoval instrumentRemovalInstruction = InstrumentRemoval::DELETE_OR_HIBERNATE_IF_UNUSED);
+
+	// Lifetime of the song's Clips and Outputs (see model/lifetime.h). These are the only ways one leaves the song
+	// for good, and each tells everything that keeps a raw pointer to it.
+
+	/// Deletes clip, which the caller has already taken out of sessionClips or arrangementOnlyClips (and whose
+	/// instances it removed). outputIfUnused: what happens to its output if no other clip of the song has it then.
+	void retireClip(Clip& clip, InstrumentRemoval outputIfUnused);
+	/// Deletes or hibernates output, which is in the song's list of outputs, or (fate DELETE or DELETE_OR_HIBERNATE)
+	/// in no list at all (made or loaded, but never added). Free its voices first.
+	void retireOutput(Output& output, OutputFate fate);
+	/// newOutput, in no list, takes oldOutput's place in the song; oldOutput is then deleted or hibernated
+	/// (OutputFate::DELETE_OR_HIBERNATE). Free oldOutput's voices first.
+	void replaceOutput(Output& oldOutput, Output& newOutput, OutputReplacement how = OutputReplacement::MOVE_CLIPS);
+
+	/// Passkey for the undo history's existence consequences, which take clips and outputs out of the song (and put
+	/// them back) without deleting them
+	class UndoAccess {
+		UndoAccess() = default;
+		friend class ConsequenceClipExistence;
+		friend class ConsequenceOutputExistence;
+		friend class ConsequenceClipMoveToSession;
+	};
+	/// Before the undo history takes clip out of the song (it stays allocated)
+	void clipLeaving(Clip& clip, UndoAccess /*key*/) { clipLeaving(clip); }
+	/// Before the undo history takes output out of the list of outputs (it stays allocated)
+	void outputLeaving(Output& output, UndoAccess /*key*/) { outputLeaving(output); }
+	int32_t removeOutputFromMainList(Output* output, UndoAccess /*key*/) { return removeOutputFromMainList(output); }
+	void removeSessionClipLowLevel(Clip* clip, int32_t clipIndex, UndoAccess /*key*/) {
+		removeSessionClipLowLevel(clip, clipIndex);
+	}
+
 	int32_t getMaxMIDIChannelSuffix(int32_t channel);
 	void addOutput(Output* output, bool atStart = true);
-	void deleteOutputThatIsInMainList(Output* output, bool stopAnyAuditioningFirst = true);
 	void markAllInstrumentsAsEdited();
 	Instrument* getInstrumentFromPresetSlot(OutputType outputType, int32_t presetNumber, int32_t presetSubSlotNumber,
 	                                        char const* name, char const* dirPath, bool searchHibernatingToo = true,
 	                                        bool searchNonHibernating = true);
 	AudioOutput* getAudioOutputFromName(std::string_view name);
 	void setupPatchingForAllParamManagers();
-	void replaceInstrument(Instrument* oldInstrument, Instrument* newInstrument, bool keepNoteRowsWithMIDIInput = true);
 	void stopAllMIDIAndGateNotesPlaying();
 	void stopAllAuditioning();
-	void deleteOrHibernateOutput(Output* output);
 	Instrument* getNonAudioInstrumentToSwitchTo(OutputType newOutputType, Availability availabilityRequirement,
 	                                            int16_t newSlot, int8_t newSubSlot, bool* instrumentWasAlreadyInSong);
-	void removeSessionClipLowLevel(Clip* clip, int32_t clipIndex);
 	void changeSwingInterval(int32_t newValue);
 	int32_t convertSyncLevelFromFileValueToInternalValue(int32_t fileValue);
 	int32_t convertSyncLevelFromInternalValueToFileValue(int32_t internalValue);
@@ -341,8 +387,6 @@ public:
 	                                                        ParamManager* stealInto = nullptr);
 	void backUpParamManager(ModControllableAudio* modControllable, Clip* clip, ParamManagerForTimeline* paramManager,
 	                        bool shouldStealExpressionParamsToo = false);
-	void moveInstrumentToHibernationList(Instrument* instrument);
-	void deleteOrHibernateOutputIfNoClips(Output* output);
 	void removeInstrumentFromHibernationList(Instrument* instrument);
 	bool doesOutputHaveActiveClipInSession(Output* output);
 	bool doesNonAudioSlotHaveActiveClipInSession(OutputType outputType, int32_t slot, int32_t subSlot = -1);
@@ -356,7 +400,6 @@ public:
 	Clip* getSessionClipWithOutput(Output* output, int32_t requireSection = -1, Clip* excludeClip = nullptr,
 	                               int32_t* clipIndex = nullptr, bool excludePendingOverdubs = false);
 	void restoreClipStatesBeforeArrangementPlay();
-	void deleteOrAddToHibernationListOutput(Output* output);
 	int32_t getLowestSectionWithNoSessionClipForOutput(Output* output);
 	void assertActiveness(ModelStackWithTimelineCounter* modelStack, int32_t endInstanceAtTime = -1);
 	[[nodiscard]] bool isClipActive(Clip const* clip) const;
@@ -396,7 +439,6 @@ public:
 	/// buffer must have at least 5 characters on 7seg, or 30 for OLED
 	void getNoteLengthName(StringBuf& buffer, uint32_t noteLength, char const* notesString = "-notes",
 	                       bool clarifyPerColumn = false) const;
-	void replaceOutputLowLevel(Output* newOutput, Output* oldOutput);
 	void removeSessionClip(Clip* clip, int32_t clipIndex, bool forceClipsAboveToMoveVertically = false);
 	bool deletePendingOverdubs(Output* onlyWithOutput = nullptr, int32_t* originalClipIndex = nullptr,
 	                           bool createConsequencesForOtherLinearlyRecordingClips = false);
@@ -405,12 +447,10 @@ public:
 	Clip* createPendingNextOverdubBelowClip(Clip* clip, int32_t clipIndex, OverDubType newOverdubNature);
 	bool hasAnyPendingNextOverdubs();
 	Output* getNextAudioOutput(int32_t offset, Output* oldOutput, Availability availabilityRequirement);
-	void deleteOutput(Output* output);
 	void clearRecordingFromReferencesTo(Output* output);
 	void retargetRecordingFromReferences(Output* oldOutput, Output* newOutput);
 	void cullAudioClipVoice();
 	int32_t getYScrollSongViewWithoutPendingOverdubs();
-	int32_t removeOutputFromMainList(Output* output, bool stopAnyAuditioningFirst = true);
 	void swapClips(Clip* newClip, Clip* oldClip, int32_t clipIndex);
 	Clip* replaceInstrumentClipWithAudioClip(Clip* oldClip, int32_t clipIndex);
 	void setDefaultVelocityForAllInstruments(uint8_t newDefaultVelocity);
@@ -519,8 +559,6 @@ private:
 
 	// Lifetime hooks: everything in the song that keeps a raw pointer to a Clip or Output is told here, and the UI
 	// through lifetime::notifyUi(). Each only forgets pointers to what's going, so being told twice does no harm.
-	friend class ConsequenceClipExistence;
-	friend class ConsequenceOutputExistence;
 	/// Before clip leaves the song: deleted, or kept only by the undo history
 	void clipLeaving(Clip& clip);
 	/// Before output leaves the list of outputs: deleted, hibernated, or kept only by the undo history. Its instances
@@ -532,6 +570,21 @@ private:
 	/// Forgets every pointer to output, which isn't in the list of outputs (any more), before it's deleted or
 	/// hibernated. Part of outputLeaving().
 	void forgetOutputReferences(Output& output);
+
+	// The low-level steps of retireClip(), retireOutput() and replaceOutput()
+	void deleteClipObject(Clip* clip, bool songBeingDestroyedToo, InstrumentRemoval instrumentRemovalInstruction);
+	void deleteOutputThatIsInMainList(Output* output, bool stopAnyAuditioningFirst = true);
+	void deleteOrHibernateOutput(Output* output);
+	void deleteOrHibernateOutputIfNoClips(Output* output);
+	void deleteOrAddToHibernationListOutput(Output* output);
+	void moveInstrumentToHibernationList(Instrument* instrument);
+	void deleteOutput(Output* output);
+	void replaceInstrument(Instrument* oldInstrument, Instrument* newInstrument, bool keepNoteRowsWithMIDIInput);
+	void replaceOutputLowLevel(Output* newOutput, Output* oldOutput);
+	int32_t removeOutputFromMainList(Output* output, bool stopAnyAuditioningFirst = true);
+	void removeSessionClipLowLevel(Clip* clip, int32_t clipIndex);
+	[[nodiscard]] bool isInMainList(Output const& output) const;
+
 	void inputTickScalePotentiallyJustChanged(uint32_t oldScale);
 	Error readClipsFromFile(Deserializer& reader, ClipArray* clipArray);
 	void addInstrumentToHibernationList(Instrument* instrument);

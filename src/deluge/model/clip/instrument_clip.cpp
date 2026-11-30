@@ -1836,10 +1836,10 @@ probablyApplyBendRangeMain:
 	// Dispose of old Instrument down here, now that we can breathe (we've done all the stuff above quickly because we
 	// couldn't call the audio routine during it).
 	if (instrumentRemovalInstruction == InstrumentRemoval::DELETE_OR_HIBERNATE_IF_UNUSED) {
-		modelStack->song->deleteOrHibernateOutputIfNoClips(oldInstrument);
+		modelStack->song->retireOutput(*oldInstrument, OutputFate::DELETE_OR_HIBERNATE_IF_NO_CLIPS);
 	}
 	else if (instrumentRemovalInstruction == InstrumentRemoval::DELETE) {
-		modelStack->song->deleteOutputThatIsInMainList(oldInstrument);
+		modelStack->song->retireOutput(*oldInstrument, OutputFate::DELETE);
 	}
 
 	return Error::NONE;
@@ -3827,7 +3827,7 @@ Instrument* InstrumentClip::changeOutputType(ModelStackWithTimelineCounter* mode
 
 	// If replacing whole Instrument
 	if (shouldReplaceWholeInstrument) {
-		modelStack->song->replaceInstrument((Instrument*)output, newInstrument);
+		modelStack->song->replaceOutput(*output, *newInstrument);
 	}
 
 	else {

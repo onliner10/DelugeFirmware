@@ -21,7 +21,7 @@ ClipIteratorBase ClipIteratorBase::operator++(int) {
 
 void ClipIteratorBase::deleteClip(InstrumentRemoval instrumentRemoval) {
 	Clip* clip = array->getClipAtIndex(index);
-	currentSong->deleteClipObject(clip, false, instrumentRemoval);
+	currentSong->retireClip(*clip, instrumentRemoval);
 	// This shifts all others down by one.
 	array->deleteAtIndex(index);
 	// By decreementing the index and doing next we force the type filter

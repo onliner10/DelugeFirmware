@@ -230,7 +230,7 @@ void ArrangementVersion::outputLeaving(Song* song, Output* output) {
 				song->setCurrentClip(nullptr);
 			}
 			song->arrangementOnlyClips.deleteAtIndex(c);
-			song->deleteClipObject(clip, false, InstrumentRemoval::NONE);
+			song->retireClip(*clip, InstrumentRemoval::NONE);
 		}
 	}
 }
@@ -460,7 +460,7 @@ void ArrangementVersion::forget(Song* song) {
 			song->setCurrentClip(nullptr);
 		}
 		song->arrangementOnlyClips.deleteAtIndex(index);
-		song->deleteClipObject(clip, false, InstrumentRemoval::NONE);
+		song->retireClip(*clip, InstrumentRemoval::NONE);
 		char modelStackMemory[MODEL_STACK_MAX_SIZE];
 		output->pickAnActiveClipIfPossible(setupModelStackWithSong(modelStackMemory, song), true);
 	}

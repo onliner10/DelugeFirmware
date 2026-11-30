@@ -5168,7 +5168,7 @@ removeWorkingAnimationAndGetOut:
 		Instrument* newInstrument = results.fileItem->instrument;
 		Browser::emptyFileItems();
 
-		currentSong->replaceInstrument(oldInstrument, newInstrument);
+		currentSong->replaceOutput(*oldInstrument, *newInstrument);
 
 		oldInstrument = newInstrument;
 		display->removeLoadingAnimation();
@@ -5332,7 +5332,7 @@ gotAnInstrument: {}
 		display->displayError(loadError); // Samples that couldn't load just stay silent
 	}
 
-	replaceInstrument(oldInstrument, newInstrument);
+	replaceOutput(*oldInstrument, *newInstrument);
 	if (display->have7SEG()) {
 		view.displayOutputName(newInstrument);
 	}
@@ -5959,7 +5959,7 @@ void Song::swapClips(Clip* newClip, Clip* oldClip, int32_t clipIndex) {
 		}
 	}
 
-	deleteClipObject(oldClip);
+	deleteClipObject(oldClip, false, InstrumentRemoval::DELETE_OR_HIBERNATE_IF_UNUSED);
 }
 
 Clip* Song::replaceInstrumentClipWithAudioClip(Clip* oldClip, int32_t clipIndex) {

@@ -42,7 +42,7 @@ Error ConsequenceClipMoveToSession::revert(TimeType time, ModelStack* model_stac
 			session.unsoloClip(clip_);
 		}
 		clip_->armState = ArmState::OFF;
-		song.removeSessionClipLowLevel(clip_, session_index);
+		song.removeSessionClipLowLevel(clip_, session_index, Song::UndoAccess{});
 
 		section_ = clip_->section;
 		clip_->section = 255;

@@ -6,10 +6,9 @@
 
 class Song {
 public:
-	void deleteClipObject(Clip* clip, bool x, InstrumentRemoval removal) {
-		(void)x;
+	void retireClip(Clip& clip, InstrumentRemoval removal) {
 		(void)removal;
-		clip->deleted = true;
+		clip.deleted = true;
 	}
 	void clear() {
 		sessionClips.clear();

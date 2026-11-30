@@ -861,11 +861,11 @@ void Clip::prepareForDestruction(ModelStackWithTimelineCounter* modelStack,
 		             // to be completely loaded
 
 		if (instrumentRemovalInstruction == InstrumentRemoval::DELETE_OR_HIBERNATE_IF_UNUSED) {
-			modelStack->song->deleteOrHibernateOutputIfNoClips(oldOutput);
+			modelStack->song->retireOutput(*oldOutput, OutputFate::DELETE_OR_HIBERNATE_IF_NO_CLIPS);
 		}
 
 		else if (instrumentRemovalInstruction == InstrumentRemoval::DELETE) {
-			modelStack->song->deleteOutputThatIsInMainList(oldOutput);
+			modelStack->song->retireOutput(*oldOutput, OutputFate::DELETE);
 		}
 	}
 }

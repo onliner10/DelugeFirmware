@@ -673,7 +673,7 @@ gotAnInstrument:
 	if (replacedWholeInstrument) {
 
 		// We know the Instrument hasn't been added to the Song, and this call will do it
-		currentSong->replaceInstrument(instrumentToReplace, initialInstrument);
+		currentSong->replaceOutput(*instrumentToReplace, *initialInstrument);
 
 		replacedWholeInstrument = true;
 	}
@@ -1001,7 +1001,7 @@ giveUsedError:
 	if (error != Error::NONE) {
 		// Probably need to do some cleaning up of the new Instrument
 		if (loadedFromFile) {
-			currentSong->deleteOutput(newInstrument);
+			currentSong->retireOutput(*newInstrument, OutputFate::DELETE);
 		}
 
 		return error;
@@ -1019,7 +1019,7 @@ giveUsedError:
 	if (shouldReplaceWholeInstrument) {
 
 		// We know the Instrument hasn't been added to the Song, and this call will do it
-		currentSong->replaceInstrument(instrumentToReplace, newInstrument);
+		currentSong->replaceOutput(*instrumentToReplace, *newInstrument);
 
 		replacedWholeInstrument = true;
 	}
@@ -1696,7 +1696,7 @@ doPendingPresetNavigation:
 		offset = encoders::select.take();
 
 		if (toReturn.loadedFromFile) {
-			currentSong->deleteOutput(toReturn.fileItem->instrument);
+			currentSong->retireOutput(*toReturn.fileItem->instrument, OutputFate::DELETE);
 			toReturn.fileItem->instrument = nullptr;
 		}
 		goto moveAgain;

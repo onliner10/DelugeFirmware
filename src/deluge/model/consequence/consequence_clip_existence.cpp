@@ -103,7 +103,7 @@ Error ConsequenceClipExistence::revert(TimeType time, ModelStack* modelStack) {
 		// Nothing may keep pointing at it while only the undo history has it - the currentClip included. Most of the
 		// time, ActionLogger::revertAction() reverts currentClip so we don't have to worry about it - but not if
 		// action->currentClip is NULL!
-		modelStackWithTimelineCounter->song->clipLeaving(*clip);
+		modelStackWithTimelineCounter->song->clipLeaving(*clip, Song::UndoAccess{});
 
 		clip->stopAllNotesPlaying(
 		    modelStackWithTimelineCounter->song); // Stops any MIDI-controlled auditioning / stuck notes
@@ -127,7 +127,7 @@ Error ConsequenceClipExistence::revert(TimeType time, ModelStack* modelStack) {
 				session.unsoloClip(clip);
 			}
 
-			modelStackWithTimelineCounter->song->removeSessionClipLowLevel(clip, clipIndex);
+			modelStackWithTimelineCounter->song->removeSessionClipLowLevel(clip, clipIndex, Song::UndoAccess{});
 		}
 		else {
 			clipArray->deleteAtIndex(clipIndex); // Deletes the array's pointer to the Clip - not the Clip itself.

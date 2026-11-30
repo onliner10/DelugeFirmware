@@ -1754,7 +1754,7 @@ Error setPresetOrNextUnlaunchedOne(InstrumentClip* clip, OutputType outputType, 
 			// Instrument we just brought in so it doesn't leak - delete it, or return it to the hibernation list if
 			// it's been edited. One that was already an active Output in the song is left untouched.
 			if (!*instrumentAlreadyInSong) {
-				currentSong->deleteOrAddToHibernationListOutput(newInstrument);
+				currentSong->retireOutput(*newInstrument, OutputFate::DELETE_OR_HIBERNATE);
 			}
 			return error;
 		}
@@ -3723,7 +3723,7 @@ bool SessionView::createNewTrackForAudioClip(AudioClip* newClip) {
 	ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, currentSong);
 	if (newClip->setOutput(modelStack->addTimelineCounter(newClip), newOutput) != Error::NONE) {
 		// Out of RAM before the new Clip got its Output: nothing points at the new Output yet
-		currentSong->deleteOutputThatIsInMainList(newOutput);
+		currentSong->retireOutput(*newOutput, OutputFate::DELETE);
 		return false;
 	}
 
