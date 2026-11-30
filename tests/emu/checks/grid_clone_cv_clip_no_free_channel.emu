@@ -1,0 +1,21 @@
+# sd: empty
+# Grid view: copying a clip into an empty column makes a new track for it. When no track can be made (here: both
+# CV channels already have a track), gridCreateClip() frees the new clip. It had already been inserted into
+# sessionClips, and 8e925ea0 dropped the line that took it out again, so the song kept a pointer to freed memory
+# (E480 "clip's output not in the song" in debug/emulator builds, use-after-free in release builds).
+press SONG; wait 1
+down SONG; turn SELECT 1; wait 0.5; up SONG; wait 1
+expect pad 0,7 on
+# Turn the first clip into a CV clip, then copy it to the next column: that takes the second CV channel.
+down 0,7; press CV; wait 0.3; up 0,7; wait 1
+down 0,7; wait 0.2; press 1,7; wait 0.3; up 0,7; wait 1
+expect pad 1,7 on
+# No CV channel is left for a third track. This copy has to fail cleanly.
+down 0,7; wait 0.2; press 2,7; wait 0.3; up 0,7; wait 1
+expect pad 2,7 off
+# The song must still be walkable: play, stop, and leave and re-enter the grid.
+press PLAY; wait 2; press PLAY; wait 1
+press 0,7; wait 1; press SONG; wait 1
+expect pad 0,7 on
+expect pad 1,7 on
+expect nolog 'FREEZE|\bE[0-9]{3}\b|HardFault|invariant broken'

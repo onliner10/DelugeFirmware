@@ -3976,6 +3976,8 @@ Clip* SessionView::gridCreateClip(uint32_t targetSection, Output* targetOutput, 
 			// Create a new track for the clip
 			if (targetOutput == nullptr) {
 				if (!createNewTrackForInstrumentClip(sourceClip->output->type, newInstrumentClip, false)) {
+					// retireClip() frees the clip but doesn't take it out of the list it was just inserted into
+					currentSong->sessionClips.deleteAtIndex(0);
 					currentSong->retireClip(*newClip, InstrumentRemoval::NONE);
 					return nullptr;
 				}
