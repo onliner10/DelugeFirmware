@@ -35,9 +35,8 @@ namespace deluge::gui::combos::gesture {
 
 namespace {
 bool keyboardLayoutIs(KeyboardLayoutType layout) {
-	Clip* clip = getCurrentClip();
-	return clip != nullptr && clip->type == ClipType::INSTRUMENT
-	       && static_cast<InstrumentClip*>(clip)->keyboardState.currentLayout == layout;
+	auto clip = currentInstrumentClip();
+	return clip && (*clip).keyboardState.currentLayout == layout;
 }
 
 // Whether plain PLAY starts from the screen (playback_handler.cpp), so the restart shortcut starts from the start
@@ -70,10 +69,10 @@ bool applies_notcv() {
 	return currentOutputType() != OutputType::CV;
 }
 bool applies_instrument() {
-	return getCurrentClip() != nullptr && getCurrentClip()->type == ClipType::INSTRUMENT;
+	return static_cast<bool>(currentInstrumentClip());
 }
 bool applies_audio() {
-	return getCurrentClip() != nullptr && getCurrentClip()->type == ClipType::AUDIO;
+	return static_cast<bool>(currentAudioClip());
 }
 bool applies_dx7() {
 	return runtimeFeatureSettings.get(RuntimeFeatureSettingType::EnableDX7Engine) == RuntimeFeatureStateToggle::On;

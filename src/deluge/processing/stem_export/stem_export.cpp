@@ -597,7 +597,7 @@ int32_t StemExport::disarmAllDrumsForStemExport() {
 	totalNumStemsToExport = 0;
 	currentSong->xScroll[NAVIGATION_CLIP] = 0;
 
-	InstrumentClip* clip = getCurrentInstrumentClip();
+	InstrumentClip* clip = &currentSong->requireInstrumentClip(); // Drum stems: from a kit clip
 	OutputType outputType = clip->output->type;
 
 	// when we trigger stem export, we don't know how many drums there are yet
@@ -635,7 +635,7 @@ int32_t StemExport::disarmAllDrumsForStemExport() {
 /// set drum mutes back to their previous state (before exporting stems)
 void StemExport::restoreAllDrumMutes(int32_t totalNumNoteRows) {
 	// iterate through all the drums to restore previous mute states
-	InstrumentClip* clip = getCurrentInstrumentClip();
+	InstrumentClip* clip = &currentSong->requireInstrumentClip(); // Drum stems: from a kit clip
 	for (int32_t idxNoteRow = 0; idxNoteRow < totalNumNoteRows; ++idxNoteRow) {
 		NoteRow* thisNoteRow = clip->noteRows.getElement(idxNoteRow);
 		if (thisNoteRow != nullptr) {
@@ -655,7 +655,7 @@ int32_t StemExport::exportDrumStems(StemExportType stemExportType) {
 
 	if (totalNumNoteRows != 0) {
 		// now we're going to iterate through all drums to find the ones that should be exported
-		InstrumentClip* clip = getCurrentInstrumentClip();
+		InstrumentClip* clip = &currentSong->requireInstrumentClip(); // Drum stems: from a kit clip
 		Output* output = clip->output;
 		OutputType outputType = output->type;
 		for (int32_t idxNoteRow = totalNumNoteRows - 1; idxNoteRow >= 0; --idxNoteRow) {
@@ -828,7 +828,7 @@ void StemExport::updateScrollPosition(StemExportType stemExportType, int32_t ind
 	else if (stemExportType == StemExportType::DRUM) {
 		// reset clip view scrolling so we're back at the top left of the kit
 		currentSong->xScroll[NAVIGATION_CLIP] = 0;
-		getCurrentInstrumentClip()->yScroll = indexNumber - kDisplayHeight;
+		currentSong->requireInstrumentClip().yScroll = indexNumber - kDisplayHeight;
 	}
 }
 

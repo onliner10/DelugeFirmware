@@ -27,7 +27,7 @@ ConsequenceNoteRowLength::ConsequenceNoteRowLength(int32_t newNoteRowId, int32_t
 }
 
 Error ConsequenceNoteRowLength::revert(TimeType time, ModelStack* modelStack) {
-	ModelStackWithNoteRow* modelStackWithNoteRow = modelStack->addTimelineCounter(modelStack->song->getCurrentClip())
+	ModelStackWithNoteRow* modelStackWithNoteRow = modelStack->addTimelineCounter(&*modelStack->song->currentClip())
 	                                                   ->addNoteRowId(noteRowId)
 	                                                   ->automaticallyAddNoteRowFromId();
 	performChange(modelStackWithNoteRow, nullptr, modelStackWithNoteRow->getLastProcessedPos(),

@@ -365,8 +365,8 @@ bool needsAllSamples(Song* song, Output* output) {
 		return true;
 	}
 	// The one shown or last shown, whose audition pads may be played, and anything MIDI may play any time
-	Clip* currentClip = song->getCurrentClip();
-	return (currentClip != nullptr && currentClip->output == output)
+	auto currentClip = song->currentClip();
+	return (currentClip && (*currentClip).output == output)
 	       || static_cast<Instrument*>(output)->midiInput.containsSomething();
 }
 
@@ -491,10 +491,10 @@ bool SoundInstrument::loadLazyAudioFile(Song* song, bool mayLoadTheRest) {
 	// The notes its Clips play, then the notes the audition pads play, if one of its Clips is on screen
 	PreviewNotes notes(transpose);
 	bool fits = addPlayedNotes(song, this, notes);
-	Clip* clip = song->getCurrentClip();
-	if (fits && clip && clip->output == this && clip->type == ClipType::INSTRUMENT) {
+	auto clip = song->currentClip().as<InstrumentClip>();
+	if (fits && clip && (*clip).output == this) {
 		for (int32_t yDisplay = 0; fits && yDisplay < kDisplayHeight; yDisplay++) {
-			fits = notes.add(static_cast<InstrumentClip*>(clip)->getYNoteFromYDisplay(yDisplay, song));
+			fits = notes.add((*clip).getYNoteFromYDisplay(yDisplay, song));
 		}
 	}
 	// The rest: if left from loading the Song, as soon as they're needed; if left from previewing presets, once the

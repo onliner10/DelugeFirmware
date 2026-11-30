@@ -101,7 +101,7 @@ Clip::~Clip() {
 	}
 
 	// currentSong is null while the old song is being torn down in deleteOldSongBeforeLoadingNew() (it's nulled before
-	// the delete), so guard against it - getCurrentClip() dereferences currentSong.
+	// the delete), so guard against it - currentClip() dereferences currentSong.
 	if (currentSong && currentClip() == this) {
 		currentSong->setCurrentClip(nullptr);
 	}

@@ -94,7 +94,7 @@ void doTranspose(bool on, int32_t newNoteOrCC) {
 
 void exitScaleModeForMIDITransposeClips() {
 	if (currentUIMode == UI_MODE_NONE && getRootUI()->getUIContextType() == UIType::INSTRUMENT_CLIP) {
-		InstrumentClip* clip = getCurrentInstrumentClip();
+		InstrumentClip* clip = currentInstrumentClip().orNull();
 
 		if (clip != nullptr) {
 			if (clip->output->type == OutputType::MIDI_OUT

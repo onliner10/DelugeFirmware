@@ -207,7 +207,7 @@ bool Session::giveClipOpportunityToBeginLinearRecording(Clip* clip, int32_t clip
 	}
 
 	// Must do this before calling opportunityToBeginLinearLoopRecording(), which may clone a new Output
-	bool currentClipHasSameOutput = (getCurrentClip() && getCurrentOutput() == clip->output);
+	bool currentClipHasSameOutput = (currentClip() && currentOutput() == clip->output);
 
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStackWithTimelineCounter* modelStack = setupModelStackWithTimelineCounter(modelStackMemory, currentSong, clip);
@@ -1141,8 +1141,8 @@ void Session::toggleClipStatus(Clip* clip, int32_t* clipIndex, bool doInstant, i
 							armClipToStopAction(clip);
 
 							sessionView.clipNeedsReRendering(clip);
-							if (getCurrentClip()) {
-								if (getCurrentClip()->onAutomationClipView) {
+							if (auto current = currentClip()) {
+								if ((*current).onAutomationClipView) {
 									uiNeedsRendering(&automationView, 0xFFFFFFFF, 0);
 								}
 								else {

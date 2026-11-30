@@ -183,8 +183,7 @@ Sources sourcesHere() {
 	}
 	else if (root == &automationView) {
 		// Arranger automation has no clip of its own: the current clip is just whichever was last entered
-		if (!automationView.onArrangerView && getCurrentClip() != nullptr
-		    && getCurrentClip()->type == ClipType::INSTRUMENT) {
+		if (!automationView.onArrangerView && currentInstrumentClip()) {
 			sources.shortcuts[1] = InstrumentClipMinder::shortcuts();
 		}
 		sources.gestures[2] = c::timelineGestures();
@@ -565,10 +564,13 @@ void CommandSearchUI::collectCandidates() {
 void CommandSearchUI::collectParams() {
 	// Shift + pad shortcuts, as the Shift overlay shows them for this clip
 	size_t firstParam = numCandidates_;
-	bool audio = getCurrentClip()->type == ClipType::AUDIO;
-	ModControllableAudio* target =
-	    audio ? static_cast<ModControllableAudio*>(getCurrentClip()->output->toModControllable())
-	          : instrumentClipView.getModControllableAudioOrNone();
+	auto clip = currentClip();
+	if (!clip) {
+		return; // The params of a clip (sources.params is only set in clip views)
+	}
+	bool audio = (*clip).type == ClipType::AUDIO;
+	ModControllableAudio* target = audio ? static_cast<ModControllableAudio*>((*clip).output->toModControllable())
+	                                     : instrumentClipView.getModControllableAudioOrNone();
 	bool affectEntire = !audio && SoundEditor::shouldEditKitAffectEntire();
 	bool kit = currentOutputType() == OutputType::KIT;
 	MenuChain menus = paramMenus(audio, affectEntire);

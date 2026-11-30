@@ -40,7 +40,7 @@ Error ConsequenceNoteRowHorizontalShift::revert(TimeType time, ModelStack* model
 		amountNow = -amountNow;
 	}
 
-	ModelStackWithNoteRow* modelStackWithNoteRow = modelStack->addTimelineCounter(modelStack->song->getCurrentClip())
+	ModelStackWithNoteRow* modelStackWithNoteRow = modelStack->addTimelineCounter(&*modelStack->song->currentClip())
 	                                                   ->addNoteRowId(noteRowId)
 	                                                   ->automaticallyAddNoteRowFromId();
 

@@ -143,30 +143,6 @@ OutputType currentOutputType() {
 	return OutputType::NONE;
 }
 
-Clip* getCurrentClip() {
-	return currentClip().orNull();
-}
-
-InstrumentClip* getCurrentInstrumentClip() {
-	return currentInstrumentClip().orNull();
-}
-
-AudioClip* getCurrentAudioClip() {
-	return currentAudioClip().orNull();
-}
-
-Output* getCurrentOutput() {
-	return currentOutput().orNull();
-}
-
-Kit* getCurrentKit() {
-	return currentKit().orNull();
-}
-
-Instrument* getCurrentInstrument() {
-	return currentInstrument().orNull();
-}
-
 Clip& Song::requireClip() {
 	return *currentClip();
 }
@@ -332,10 +308,6 @@ Song::~Song() {
 extern gui::menu_item::IntegerRange defaultTempoMenu;
 extern gui::menu_item::IntegerRange defaultSwingAmountMenu;
 extern gui::menu_item::KeyRange defaultKeyMenu;
-
-Clip* Song::getCurrentClip() {
-	return currentClip_;
-}
 
 // It's not super clear to me why this isn't done as part of the constructor.
 void Song::setupDefault() {

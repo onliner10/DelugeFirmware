@@ -727,7 +727,7 @@ void beginRender() {
 		return;
 	}
 	// The track kept is the selected clip's
-	Clip* clip = currentSong->getCurrentClip();
+	Clip* clip = currentSong->currentClip().orNull();
 	if (clip != lastCurrentClip) {
 		lastCurrentClip = clip;
 		if (clip != nullptr) {

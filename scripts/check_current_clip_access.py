@@ -1,25 +1,27 @@
 #!/usr/bin/env python3
-"""Build check: migrated code reaches the current clip only through the nullable / guaranteed accessors.
+"""Build check: the current clip only through the nullable / guaranteed accessors.
 
     check_current_clip_access.py <src/deluge> [stamp file to touch on success]
 
 The current clip can be null (arranger or song view with no clip open, after the clip is deleted) or another type
 than the caller assumes. The old getCurrentClip(), getCurrentInstrumentClip(), getCurrentAudioClip(),
-getCurrentOutput(), getCurrentKit(), getCurrentInstrument() and getCurrentOutputType() hand back a raw pointer that
-nothing makes the caller check, and Song::getCurrentClip() is the same thing.
-
-Anywhere, `x.orNull()->` is an error: orNull() is for handing the pointer to code that checks it.
-
-In MIGRATED (directories, ending in "/", or single files, relative to src/deluge) none of them may be called. Use:
+getCurrentOutput(), getCurrentKit(), getCurrentInstrument(), getCurrentOutputType() and Song::getCurrentClip()
+handed back a raw pointer that nothing made the caller check. All code is migrated and they are deleted, so a call
+doesn't compile; this check names the replacement (for code merged from elsewhere), and keeps them from coming back
+under the same names. Use:
 
 - currentClip(), currentInstrumentClip(), currentAudioClip(), currentOutput(), currentKit(), currentInstrument()
   (model/song/song.h): a util::Maybe<T>, which has no operator->. Test it (`if (auto clip = currentKit()) ...`), or
   `*` it where it must be there (freezes with an error, rather than read through null).
 - currentOutputType(): OutputType::NONE when there's no clip.
-- Where a clip must exist (a clip view's own code): the view's clip(), or currentSong->requireInstrumentClip() etc.
+- Where a clip must exist (a clip view's own code): the view's clip() (InstrumentClipView, AudioClipView,
+  KeyboardScreen, Slicer, SampleMarkerEditor), or currentSong->requireInstrumentClip() etc.
 - Another song's: song->currentClip() (a Maybe too).
 
-A directory, once listed, stays listed: add to MIGRATED as code moves over, never take away.
+Also `x.orNull()->` is an error: orNull() is for handing the pointer to code that checks it.
+
+MIGRATED lists the directories (ending in "/") or files, relative to src/deluge, where the old names are banned.
+It's everything now (""): never take anything away.
 """
 
 import re
@@ -28,16 +30,7 @@ from pathlib import Path
 
 root = Path(sys.argv[1])
 
-MIGRATED = [
-    "gui/menu_item/",
-    "gui/ui/browser/",
-    "gui/ui/sound_editor.cpp",
-    "gui/ui/sound_editor.h",
-    "gui/views/",
-    "model/clip/",
-    "model/song/",
-    "util/maybe.h",
-]
+MIGRATED = [""]  # All of src/deluge
 
 # orNull() is for handing the pointer to code that checks it; dereferencing it on the spot is the old bug again
 DEREF_OR_NULL = re.compile(r"\.orNull\(\)\s*->")
@@ -45,9 +38,6 @@ DEREF_OR_NULL = re.compile(r"\.orNull\(\)\s*->")
 OLD_API = re.compile(
     r"\bgetCurrent(Clip|InstrumentClip|AudioClip|Output|Kit|Instrument|OutputType)\s*\("
 )
-
-# The old API's own declaration and definition (kept for the code not migrated yet)
-DEFINES_OLD_API = {"model/song/song.h", "model/song/song.cpp"}
 
 
 def strip_comments_and_strings(text):
@@ -78,7 +68,9 @@ def strip_comments_and_strings(text):
 
 
 def migrated(rel):
-    return any(rel == m or (m.endswith("/") and rel.startswith(m)) for m in MIGRATED)
+    return any(
+        m == "" or rel == m or (m.endswith("/") and rel.startswith(m)) for m in MIGRATED
+    )
 
 
 errors = []
@@ -105,20 +97,15 @@ for path in files:
         continue
     for lineno, line in enumerate(code.splitlines(), 1):
         for m in OLD_API.finditer(line):
-            if rel in DEFINES_OLD_API and re.match(
-                r"\s*(Clip|InstrumentClip|AudioClip|Output|Kit|Instrument|OutputType)\s*\*?\s*(Song::)?getCurrent",
-                line,
-            ):
-                continue
             name = "getCurrent" + m.group(1)
             fix = (
                 "currentOutputType() (OutputType::NONE when there's no clip)"
                 if m.group(1) == "OutputType"
                 else f"current{m.group(1)}() (a Maybe: test it, or * it where it must be there), "
-                f"or the view's clip() / currentSong->require{m.group(1)}()"
+                f"or the view's clip() / currentSong->require{m.group(1)}() where it must be there"
             )
             errors.append(
-                f"{path}:{lineno}: error: {name}() in migrated code: the current clip may be null or another type. "
+                f"{path}:{lineno}: error: {name}() is gone: the current clip may be null or another type. "
                 f"Use {fix} [see scripts/check_current_clip_access.py]"
             )
 

@@ -107,11 +107,12 @@ int32_t ModelStackWithNoteRow::getRepeatCount() const {
 }
 
 ModelStackWithThreeMainThings* getModelStackFromSoundDrum(void* memory, SoundDrum* soundDrum) {
-	InstrumentClip* clip = getCurrentInstrumentClip();
+	// Only for the kit being edited, so its clip is the current one
+	InstrumentClip& clip = currentSong->requireInstrumentClip();
 	int32_t noteRowIndex;
-	NoteRow* noteRow = clip->getNoteRowForDrum(soundDrum, &noteRowIndex);
-	return setupModelStackWithThreeMainThingsIncludingNoteRow(memory, currentSong, getCurrentClip(), noteRowIndex,
-	                                                          noteRow, soundDrum, &noteRow->paramManager);
+	NoteRow* noteRow = clip.getNoteRowForDrum(soundDrum, &noteRowIndex);
+	return setupModelStackWithThreeMainThingsIncludingNoteRow(memory, currentSong, &clip, noteRowIndex, noteRow,
+	                                                          soundDrum, &noteRow->paramManager);
 }
 
 // That's *cut* - as in, cut out abruptly. If it's looping, and the user isn't stopping it, that's not a cut.

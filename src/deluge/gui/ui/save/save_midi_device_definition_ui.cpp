@@ -61,9 +61,9 @@ doReturnFalse:
 		return false;
 	}
 
-	MIDIInstrument* midiInstrument = (MIDIInstrument*)getCurrentOutput();
+	MIDIInstrument& midiInstrument = *currentOutput().as<MIDIInstrument>();
 
-	enteredText.set(&midiInstrument->deviceDefinitionFileName);
+	enteredText.set(&midiInstrument.deviceDefinitionFileName);
 	enteredTextEditPos = enteredText.getLength();
 	currentFolderIsEmpty = false;
 
@@ -147,7 +147,7 @@ bool SaveMidiDeviceDefinitionUI::performSave(bool mayOverwrite) {
 		display->displayLoadingAnimation();
 	}
 
-	MIDIInstrument* midiInstrumentToSave = (MIDIInstrument*)getCurrentInstrument();
+	MIDIInstrument& midiInstrumentToSave = *currentOutput().as<MIDIInstrument>();
 
 	String filePath;
 	Error error = getCurrentFilePath(&filePath);
@@ -184,7 +184,7 @@ fail:
 		deluge::hid::display::OLED::displayWorkingAnimation("Saving");
 	}
 
-	midiInstrumentToSave->writeDeviceDefinitionFile(file->writer(), false);
+	midiInstrumentToSave.writeDeviceDefinitionFile(file->writer(), false);
 
 	error = file->commit();
 
@@ -194,7 +194,7 @@ fail:
 	}
 
 	// Link the instrument with the definition file saved. Sharing the String can't fail
-	midiInstrumentToSave->deviceDefinitionFileName.set(&filePath);
+	midiInstrumentToSave.deviceDefinitionFileName.set(&filePath);
 
 	display->consoleText(deluge::l10n::get(deluge::l10n::String::STRING_FOR_MIDI_DEVICE_SAVED));
 	close();

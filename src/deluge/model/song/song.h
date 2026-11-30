@@ -123,8 +123,8 @@ struct util::KindOf<AudioOutput, Output> {
 /// The current song's current clip and what it plays through, each of which may not be there: in arranger or song
 /// view with no clip open, after the clip is deleted, or when the clip is the other type. Test before use; see
 /// util::Maybe. Where a clip must exist (a clip view's own code), use the view's clip() or Song::requireX() instead.
-/// scripts/check_current_clip_access.py keeps the old raw-pointer getCurrentX() out of the directories already moved
-/// onto these. Do not call in static/global constructors, song won't exist yet.
+/// (The raw-pointer getCurrentClip() and friends are gone; scripts/check_current_clip_access.py names the
+/// replacement if one comes back in merged code.) Do not call in static/global constructors, song won't exist yet.
 Maybe<Clip> currentClip();
 Maybe<InstrumentClip> currentInstrumentClip();
 Maybe<AudioClip> currentAudioClip();
@@ -133,14 +133,6 @@ Maybe<Kit> currentKit();
 Maybe<Instrument> currentInstrument();
 /// The current clip's output type, OutputType::NONE if there's no current clip
 OutputType currentOutputType();
-
-// Old raw-pointer forms: null when there's nothing, and nothing makes the caller check. Not allowed in migrated code
-Clip* getCurrentClip();
-InstrumentClip* getCurrentInstrumentClip();
-AudioClip* getCurrentAudioClip();
-Output* getCurrentOutput();
-Kit* getCurrentKit();
-Instrument* getCurrentInstrument();
 
 class Section {
 public:
@@ -435,7 +427,6 @@ public:
 #endif
 
 	bool getAnyClipsSoloing() const;
-	Clip* getCurrentClip();
 	/// This song's current clip, if it has one
 	Maybe<Clip> currentClip() { return Maybe<Clip>(currentClip_); }
 	void setCurrentClip(Clip* clip) { currentClip_ = clip; }

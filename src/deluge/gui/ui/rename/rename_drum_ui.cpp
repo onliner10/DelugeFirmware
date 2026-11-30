@@ -30,20 +30,22 @@
 PLACE_SDRAM_BSS RenameDrumUI renameDrumUI{"Drum Name"};
 
 std::string_view RenameDrumUI::getCurrentName() const {
-	Kit* kit = getCurrentKit();
-	if (kit == nullptr || kit->selectedDrum == nullptr) {
+	auto maybeKit = currentKit();
+	if (!maybeKit || (*maybeKit).selectedDrum == nullptr) {
 		FREEZE_WITH_ERROR("RN01");
 		return "NONE";
 	}
+	Kit* kit = &*maybeKit;
 	return kit->selectedDrum->drumName;
 }
 
 bool RenameDrumUI::trySetName(std::string_view name) {
-	Kit* kit = getCurrentKit();
-	if (kit == nullptr || kit->selectedDrum == nullptr) {
+	auto maybeKit = currentKit();
+	if (!maybeKit || (*maybeKit).selectedDrum == nullptr) {
 		FREEZE_WITH_ERROR("RN02");
 		return false;
 	}
+	Kit* kit = &*maybeKit;
 	Drum* other = kit->getDrumFromName(name);
 	if (other != nullptr && other != kit->selectedDrum) {
 		// We only allow renaming if there are no other drums with the same name.

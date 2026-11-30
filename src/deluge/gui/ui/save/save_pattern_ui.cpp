@@ -69,9 +69,9 @@ bool SavePatternUI::opened() {
 		return false;
 	}
 
-	Instrument* currentInstrument = getCurrentInstrument();
+	Instrument& currentInstrument = currentSong->requireInstrument();
 	// Must set this before calling SaveUI::opened(), which uses this to work out folder name
-	outputTypeToLoad = currentInstrument->type;
+	outputTypeToLoad = currentInstrument.type;
 
 	bool success = SaveUI::opened();
 	if (!success) { // In this case, an error will have already displayed.

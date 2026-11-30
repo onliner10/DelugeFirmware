@@ -546,7 +546,7 @@ void PlaybackHandler::decideOnCurrentPlaybackMode() {
 	}
 
 	if (rootUIIsClipMinderScreen()
-	    && (currentSong->lastClipInstanceEnteredStartPos != -1 || getCurrentClip()->isArrangementOnlyClip())) {
+	    && (currentSong->lastClipInstanceEnteredStartPos != -1 || currentSong->requireClip().isArrangementOnlyClip())) {
 useArranger:
 		currentPlaybackMode = &arrangement;
 	}
@@ -3468,8 +3468,8 @@ doCreateNextOverdub:
 			}
 
 			// Otherwise, prioritize the currentClip - so long as it's not arrangement-only
-			else if (getCurrentClip() && !getCurrentClip()->isArrangementOnlyClip()) {
-				clipToCreateOverdubFrom = getCurrentClip();
+			else if (auto current = currentClip(); current && !(*current).isArrangementOnlyClip()) {
+				clipToCreateOverdubFrom = current.orNull();
 				clipIndexToCreateOverdubFrom = currentSong->sessionClips.getIndexForClip(clipToCreateOverdubFrom);
 			}
 

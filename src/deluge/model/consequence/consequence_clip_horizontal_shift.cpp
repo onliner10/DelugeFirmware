@@ -36,7 +36,7 @@ Error ConsequenceClipHorizontalShift::revert(TimeType time, ModelStack* modelSta
 	}
 
 	ModelStackWithTimelineCounter* modelStackWithTimelineCounter =
-	    modelStack->addTimelineCounter(modelStack->song->getCurrentClip());
+	    modelStack->addTimelineCounter(&*modelStack->song->currentClip());
 
 	((Clip*)modelStackWithTimelineCounter->getTimelineCounter())
 	    ->shiftHorizontally(modelStackWithTimelineCounter, amountNow, shiftAutomation, shiftSequenceAndMPE);

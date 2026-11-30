@@ -30,25 +30,25 @@
 PLACE_SDRAM_BSS RenameMidiCCUI renameMidiCCUI{"CC Name"};
 
 bool RenameMidiCCUI::canRename() const {
-	Clip* clip = getCurrentClip();
-	int32_t cc = clip->lastSelectedParamID;
+	Clip& clip = currentSong->requireClip();
+	int32_t cc = clip.lastSelectedParamID;
 	// if we're not dealing with a real cc number
 	// then don't allow user to edit the name
 	return cc >= 0 && cc != CC_EXTERNAL_MOD_WHEEL && cc < kNumRealCCNumbers;
 }
 
 std::string_view RenameMidiCCUI::getCurrentName() const {
-	Clip* clip = getCurrentClip();
-	MIDIInstrument* midiInstrument = (MIDIInstrument*)clip->output;
-	int32_t cc = clip->lastSelectedParamID;
+	Clip& clip = currentSong->requireClip();
+	MIDIInstrument* midiInstrument = (MIDIInstrument*)clip.output;
+	int32_t cc = clip.lastSelectedParamID;
 	return midiInstrument->getNameFromCC(cc);
 }
 
 bool RenameMidiCCUI::trySetName(std::string_view name) {
 
-	Clip* clip = getCurrentClip();
-	MIDIInstrument* midiInstrument = (MIDIInstrument*)clip->output;
-	int32_t cc = clip->lastSelectedParamID;
+	Clip& clip = currentSong->requireClip();
+	MIDIInstrument* midiInstrument = (MIDIInstrument*)clip.output;
+	int32_t cc = clip.lastSelectedParamID;
 
 	midiInstrument->setNameForCC(cc, name);
 	midiInstrument->editedByUser = true; // need to set this to true so that the name gets saved with the song / preset

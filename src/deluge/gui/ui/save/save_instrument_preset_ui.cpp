@@ -43,9 +43,9 @@ PLACE_SDRAM_BSS SaveInstrumentPresetUI saveInstrumentPresetUI{};
 
 bool SaveInstrumentPresetUI::opened() {
 
-	Instrument* currentInstrument = getCurrentInstrument();
+	Instrument& currentInstrument = currentSong->requireInstrument();
 	// Must set this before calling SaveUI::opened(), which uses this to work out folder name
-	outputTypeToLoad = currentInstrument->type;
+	outputTypeToLoad = currentInstrument.type;
 
 	// Only synths, kits and MIDI instruments have preset files (the rest of this UI, e.g. the closing tag written in
 	// performSave(), has nothing for other types). The sound editor's SAVE can get here for a CV instrument.
@@ -62,13 +62,13 @@ doReturnFalse:
 		return false;
 	}
 
-	enteredText.set(&currentInstrument->name);
+	enteredText.set(&currentInstrument.name);
 	enteredTextEditPos = enteredText.getLength();
 	currentFolderIsEmpty = false;
 
 	char const* defaultDir = getInstrumentFolder(outputTypeToLoad);
 
-	currentDir.set(&currentInstrument->dirPath);
+	currentDir.set(&currentInstrument.dirPath);
 	if (currentDir.isEmpty()) { // Would this even be able to happen?
 tryDefaultDir:
 		// Left empty, the browser would open (and save in) the card's root folder instead
@@ -162,9 +162,9 @@ bool SaveInstrumentPresetUI::performSave(bool mayOverwrite) {
 	if (display->have7SEG()) {
 		display->displayLoadingAnimation();
 	}
-	Instrument* instrumentToSave = getCurrentInstrument();
+	Instrument& instrumentToSave = currentSong->requireInstrument();
 
-	bool isDifferentSlot = !enteredText.equalsCaseIrrespective(&instrumentToSave->name);
+	bool isDifferentSlot = !enteredText.equalsCaseIrrespective(&instrumentToSave.name);
 
 	// If saving into a new, different slot than the Instrument previously had...
 	if (isDifferentSlot) {
@@ -217,7 +217,7 @@ fail:
 		deluge::hid::display::OLED::displayWorkingAnimation("Saving");
 	}
 
-	instrumentToSave->writeToFile(getCurrentClip(), currentSong);
+	instrumentToSave.writeToFile(&currentSong->requireClip(), currentSong);
 
 	char const* endString{};
 	switch (outputTypeToLoad) {
@@ -242,9 +242,9 @@ fail:
 	}
 
 	// Give the Instrument in memory its new slot
-	instrumentToSave->name.set(&enteredText);
-	instrumentToSave->dirPath.set(&currentDir);
-	instrumentToSave->mightExistOnCard = true;
+	instrumentToSave.name.set(&enteredText);
+	instrumentToSave.dirPath.set(&currentDir);
+	instrumentToSave.mightExistOnCard = true;
 
 	// There's now no chance that we saved over a preset that's already in use in the song, because we didn't allow the
 	// user to select such a slot
@@ -262,14 +262,14 @@ void SaveInstrumentPresetUI::selectEncoderAction(int8_t offset) {
     // Normal navigation through numeric or text-based names
     if (numberEditPos == -1) {
 
-        Instrument* instrument = getCurrentInstrument();
+        Instrument& instrument = currentSong->requireInstrument();
 
-        int32_t previouslySavedSlot = instrument->name.isEmpty() ? instrument->slot : -1;
+        int32_t previouslySavedSlot = instrument.name.isEmpty() ? instrument.slot : -1;
 
         Error error = StorageManager::decideNextSaveableSlot(offset,
                 &currentSlot, &currentSubSlot, &enteredText, &currentFileIsFolder,
                 previouslySavedSlot, &currentFileExists, numInstrumentSlots, getThingName(outputType), currentDir.get(),
-outputType, getCurrentInstrument()); if (error != Error::NONE) { display->displayError(error); if (error !=
+outputType, &currentSong->requireInstrument()); if (error != Error::NONE) { display->displayError(error); if (error !=
 Error::FOLDER_DOESNT_EXIST) { close();
             }
             return;
@@ -308,7 +308,7 @@ Error::FOLDER_DOESNT_EXIST) { close();
 
         if (bestSlotFound == currentSlot) {
             // If the preset was already saved in this slot, offer a brand new subslot
-            if (currentSlot == getCurrentInstrument()->slot) {
+            if (currentSlot == currentSong->requireInstrument().slot) {
                 currentSubSlot = bestSubSlotFound + 1;
                 currentFileExists = false;
 

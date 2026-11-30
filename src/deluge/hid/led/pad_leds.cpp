@@ -350,12 +350,12 @@ void clearTransitionStoreOffScreenRows() {
 }
 
 void setupInstrumentClipCollapseAnimation(bool collapsingOutOfClipMinder) {
-	clipLength = getCurrentClip()->loopLength;
+	clipLength = currentSong->requireClip().loopLength;
 	morphKeyboardSidebar = false;
 
 	if (collapsingOutOfClipMinder) {
 		// This shouldn't have to be done every time
-		clipMuteSquareColour = view.getClipMuteSquareColour(getCurrentClip(), clipMuteSquareColour);
+		clipMuteSquareColour = view.getClipMuteSquareColour(&currentSong->requireClip(), clipMuteSquareColour);
 	}
 }
 
@@ -922,7 +922,7 @@ void timerRoutine() {
 	}
 
 	else if (isUIModeActive(UI_MODE_EXPLODE_ANIMATION) || isUIModeActive(UI_MODE_IMPLODE_ANIMATION)) {
-		Clip* clip = getCurrentClip();
+		Clip* clip = &currentSong->requireClip(); // Animating into or out of a clip
 
 		progress = getTransitionProgress();
 		if (progress >= 65536) { // If finished transitioning...
@@ -1151,7 +1151,7 @@ void renderClipExpandOrCollapse() {
 		if (progress >= 65536) {
 			currentUIMode = UI_MODE_NONE;
 
-			Clip* clip = getCurrentClip();
+			Clip* clip = &currentSong->requireClip(); // Animating into or out of a clip
 
 			bool onKeyboardScreen = ((clip->type == ClipType::INSTRUMENT) && ((InstrumentClip*)clip)->onKeyboardScreen);
 
@@ -1203,7 +1203,7 @@ void renderNoteRowExpandOrCollapse() {
 	int32_t progress = getTransitionProgress();
 	if (progress >= 65536) {
 		currentUIMode = UI_MODE_NONE;
-		if (getCurrentClip()->onAutomationClipView) {
+		if (currentSong->requireClip().onAutomationClipView) {
 			uiNeedsRendering(&automationView);
 		}
 		else {

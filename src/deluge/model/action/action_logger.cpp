@@ -237,7 +237,7 @@ Action* ActionLogger::getNewAction(ActionType newActionType, ActionAddition addT
 
 		newAction->view = getRootUI();
 		newAction->onArrangerAutomation = isInArrangerAutomation(newAction->view);
-		newAction->currentClip = getCurrentClip();
+		newAction->currentClip = currentClip().orNull();
 	}
 
 	updateAction(newAction);
@@ -499,7 +499,7 @@ Error ActionLogger::revertAction(Action* action, bool updateVisually, bool doNav
 			}
 
 			// Or if we've changed Clip but ended up back in the same view...
-			else if (getCurrentUI()->toClipMinder() && getCurrentClip() != action->currentClip) {
+			else if (getCurrentUI()->toClipMinder() && currentClip() != action->currentClip) {
 				whichAnimation = Animation::CHANGE_CLIP;
 			}
 
@@ -664,7 +664,7 @@ currentClipSwitchedOver:
 
 	else if (whichAnimation == Animation::EXIT_KEYBOARD_VIEW) {
 
-		if (getCurrentClip()->onAutomationClipView) {
+		if (currentSong->requireClip().onAutomationClipView) {
 			changeRootUI(&automationView);
 		}
 		else {
@@ -679,10 +679,10 @@ currentClipSwitchedOver:
 
 	else if (whichAnimation == Animation::EXIT_AUTOMATION_VIEW) {
 		automationView.resetShortcutBlinking();
-		if (automationView.onArrangerView || getCurrentClip() == nullptr) {
+		if (automationView.onArrangerView || !currentClip()) {
 			changeRootUI(&arrangerView);
 		}
-		else if (getCurrentClip()->type == ClipType::INSTRUMENT) {
+		else if (currentInstrumentClip()) {
 			changeRootUI(&instrumentClipView);
 		}
 		else {
@@ -711,13 +711,13 @@ currentClipSwitchedOver:
 
 	else if (whichAnimation == Animation::ARRANGEMENT_TO_CLIP_MINDER) {
 		automationView.onArrangerView = false; // We may be leaving arranger automation
-		if (getCurrentClip()->type == ClipType::AUDIO) {
+		if (currentAudioClip()) {
 			changeRootUI(&audioClipView);
 		}
-		else if (getCurrentInstrumentClip()->onKeyboardScreen) {
+		else if (currentSong->requireInstrumentClip().onKeyboardScreen) {
 			changeRootUI(&keyboardScreen);
 		}
-		else if (getCurrentClip()->onAutomationClipView) {
+		else if (currentSong->requireClip().onAutomationClipView) {
 			changeRootUI(&automationView);
 		}
 		else {
@@ -750,8 +750,7 @@ currentClipSwitchedOver:
 			// If we're not animating away from this view (but something like scrolling sideways would be allowed)
 			if (whichAnimation != Animation::CLIP_MINDER_TO_SESSION
 			    && whichAnimation != Animation::CLIP_MINDER_TO_ARRANGEMENT) {
-				if (!automationView.onArrangerView && getCurrentClip()
-				    && getCurrentClip()->type == ClipType::INSTRUMENT) {
+				if (!automationView.onArrangerView && currentInstrumentClip()) {
 					instrumentClipView.recalculateColours();
 				}
 				if (whichAnimation == Animation::NONE) {
@@ -801,7 +800,7 @@ currentClipSwitchedOver:
 		default:
 			ClipMinder* clipMinder = getCurrentUI()->toClipMinder();
 			if (clipMinder) {
-				if (getCurrentClip()->type == ClipType::INSTRUMENT) {
+				if (currentInstrumentClip()) {
 					((InstrumentClipMinder*)clipMinder)->setLedStates();
 				}
 			}

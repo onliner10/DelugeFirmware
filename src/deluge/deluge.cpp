@@ -369,7 +369,7 @@ void readButtonsAndPadsOnce() {
 void setUIForLoadedSong(Song* song) {
 
 	UI* newUI;
-	Clip* currentClip = song->getCurrentClip();
+	Clip* currentClip = song->currentClip().orNull();
 	// If in a Clip-minder view
 	if (currentClip && song->inClipMinderViewOnLoad) {
 		if (currentClip->onAutomationClipView) {

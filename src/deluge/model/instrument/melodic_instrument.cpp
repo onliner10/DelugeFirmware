@@ -121,7 +121,7 @@ void MelodicInstrument::receivedNote(ModelStackWithTimelineCounter* modelStack, 
 		if (on) {
 			if (runtimeFeatureSettings.get(RuntimeFeatureSettingType::HighlightIncomingNotes)
 			        == RuntimeFeatureStateToggle::On
-			    && instrumentClip == getCurrentInstrumentClip()) {
+			    && currentInstrumentClip() == instrumentClip) {
 				highlightNoteValue = velocity;
 			}
 
@@ -227,7 +227,7 @@ justAuditionNote:
 		else {
 			if (runtimeFeatureSettings.get(RuntimeFeatureSettingType::HighlightIncomingNotes)
 			        == RuntimeFeatureStateToggle::On
-			    && instrumentClip == getCurrentInstrumentClip()) {
+			    && currentInstrumentClip() == instrumentClip) {
 				highlightNoteValue = 0;
 			}
 			// NoteRow must already be auditioning

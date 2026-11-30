@@ -25,7 +25,7 @@ ConsequenceInstrumentClipMultiply::ConsequenceInstrumentClipMultiply() {
 }
 
 Error ConsequenceInstrumentClipMultiply::revert(TimeType time, ModelStack* modelStack) {
-	InstrumentClip* clip = (InstrumentClip*)modelStack->song->getCurrentClip();
+	InstrumentClip* clip = &*modelStack->song->currentClip().as<InstrumentClip>();
 	if (time == BEFORE) {
 		modelStack->song->setClipLength(clip, clip->loopLength >> 1, nullptr);
 

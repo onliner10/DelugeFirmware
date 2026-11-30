@@ -110,7 +110,7 @@ void MIDIDeviceLumiKeys::hookOnTransitionToArrangerView() {
 }
 
 void MIDIDeviceLumiKeys::hookOnRecalculateColour() {
-	InstrumentClip* clip = getCurrentInstrumentClip();
+	InstrumentClip* clip = currentInstrumentClip().orNull();
 
 	bool learnedToCurrentClip = false;
 

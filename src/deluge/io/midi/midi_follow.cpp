@@ -310,7 +310,7 @@ Clip* MidiFollow::getSelectedOrActiveClip() {
 	// Fall back only when no arranger row is held. A selected row without a clip must not control another output.
 	if (!clip && !isUIModeActive(UI_MODE_HOLDING_ARRANGEMENT_ROW_AUDITION)
 	    && !isUIModeActive(UI_MODE_HOLDING_ARRANGEMENT_ROW)) {
-		clip = getCurrentClip();
+		clip = currentClip().orNull();
 		if (clip) {
 			Output* output = clip->output;
 			if (output) {
@@ -357,7 +357,7 @@ Clip* MidiFollow::getSelectedClip() {
 		}
 		[[fallthrough]]; // you're in automation clip view
 	default:             // if you're in a clip view, then return the current clip
-		clip = getCurrentClip();
+		clip = currentClip().orNull();
 	}
 
 	return clip;
@@ -371,7 +371,7 @@ Clip* MidiFollow::getActiveClip(ModelStack* modelStack) {
 	Clip* clip = getSelectedClip();
 	if (!clip && !isUIModeActive(UI_MODE_HOLDING_ARRANGEMENT_ROW_AUDITION)
 	    && !isUIModeActive(UI_MODE_HOLDING_ARRANGEMENT_ROW)) {
-		clip = getCurrentClip();
+		clip = currentClip().orNull();
 	}
 	if (!clip || clip->type != ClipType::INSTRUMENT || !clip->output) {
 		return nullptr;

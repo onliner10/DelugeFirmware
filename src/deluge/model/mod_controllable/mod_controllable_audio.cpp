@@ -1363,7 +1363,7 @@ bool ModControllableAudio::offerReceivedCCToLearnedParamsForClip(MIDICable& cabl
 					Clip* clip = (Clip*)modelStack->getTimelineCounter();
 					// check that the clip that the param is being edited for is the same as the
 					// current clip as the current clip is what's actively displayed in automation view
-					if (clip == getCurrentClip()) {
+					if (currentClip() == clip) {
 						// pass the current clip because you want to check that you're editing the param
 						// for the same clip active in automation view
 						int32_t id = modelStackWithParam->paramId;

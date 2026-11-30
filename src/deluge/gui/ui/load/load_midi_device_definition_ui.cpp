@@ -93,17 +93,17 @@ Error LoadMidiDeviceDefinitionUI::setupForLoadingMidiDeviceDefinition() {
 
 	String searchFilename;
 
-	MIDIInstrument* midiInstrument = (MIDIInstrument*)getCurrentOutput();
+	MIDIInstrument& midiInstrument = *currentOutput().as<MIDIInstrument>();
 
 	// is empty we just start with nothing. currentSlot etc remain set to "zero" from before
-	if (midiInstrument->deviceDefinitionFileName.isEmpty()) {
+	if (midiInstrument.deviceDefinitionFileName.isEmpty()) {
 		Error error = currentDir.set(MIDI_DEVICES_DEFINITION_DEFAULT_FOLDER);
 		if (error != Error::NONE) {
 			return error;
 		}
 	}
 	else {
-		char const* fullPath = midiInstrument->deviceDefinitionFileName.get();
+		char const* fullPath = midiInstrument.deviceDefinitionFileName.get();
 
 		// locate last occurence of "/" in string
 		char* filename = strrchr((char*)fullPath, '/');
@@ -261,7 +261,7 @@ Error LoadMidiDeviceDefinitionUI::performLoad(bool doClone) {
 		return error;
 	}
 
-	error = StorageManager::loadMidiDeviceDefinitionFile((MIDIInstrument*)getCurrentOutput(),
+	error = StorageManager::loadMidiDeviceDefinitionFile(&*currentOutput().as<MIDIInstrument>(),
 	                                                     &currentFileItem->filePointer, &fileName);
 
 	if (error != Error::NONE) {
