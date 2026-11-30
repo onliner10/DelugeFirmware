@@ -107,7 +107,13 @@ public:
 	void choke();
 	void resyncLFOs(bool reset_state = false) override;
 	void removeDrumFromKitArpeggiator(int32_t drumIndex);
-	void removeDrum(Drum* drum);
+	/// The only way a drum leaves its kit for good (see model/lifetime.h). Stops it sounding, takes it out of the kit,
+	/// and deletes it along with its backed-up ParamManagers. Every row in song's clips of this kit that has it loses
+	/// it and keeps its notes - except the one in reassignRowIn, if given, which gets a drum that clip has no row for
+	/// yet, or, if there's none and the row has no notes (and isn't the clip's only one), is deleted. Returns whether
+	/// a row of reassignRowIn was deleted (so later rows' indexes shifted). The undo history may still have NoteRows
+	/// for it, in deleted clips, so it can't go back past here.
+	bool retireDrum(Drum& drum, Song& song, InstrumentClip* reassignRowIn = nullptr);
 	ModControllable* toModControllable() override;
 	Drum* getDrumFromName(std::string_view name, bool onlyIfNoNoteRow = false);
 	Error makeDrumNameUnique(String* name, int32_t startAtNumber);
@@ -177,6 +183,7 @@ private:
 	                       int32_t readAutomationUpToPos);
 	void writeDrumToFile(Serializer& writer, Drum* thisDrum, ParamManager* paramManagerForDrum, bool savingSong,
 	                     int32_t* selectedDrumIndex, int32_t* drumIndex, Song* song);
+	void removeDrum(Drum* drum);
 	void removeDrumFromLinkedList(Drum* drum);
 	void drumRemoved(Drum* drum);
 	void possiblySetSelectedDrumAndRefreshUI(Drum* thisDrum);

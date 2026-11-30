@@ -3231,21 +3231,15 @@ bool InstrumentClip::deleteSoundsWhichWontSound(Song* song) {
 				// (e.g. the one the view is showing), so also check that none of them has a NoteRow for the Drum.
 				if (clipIsActive && noteRow->drum && !drumIsUsedByAnotherClipOf(song, this, noteRow->drum)) {
 
-					// Voices must not outlive their Sound - kill any before it's deallocated below, in all builds
-					if (noteRow->drum->type == DrumType::SOUND
-					    && static_cast<SoundDrum*>(noteRow->drum)->hasActiveVoices()) {
-						if constexpr (ALPHA_OR_BETA_VERSION) {
+					// It shouldn't be sounding. retireDrum() kills any voices before it's deallocated, in all builds
+					if constexpr (ALPHA_OR_BETA_VERSION) {
+						if (noteRow->drum->type == DrumType::SOUND
+						    && static_cast<SoundDrum*>(noteRow->drum)->hasActiveVoices()) {
 							FREEZE_WITH_ERROR("E176");
 						}
-						noteRow->drum->killAllVoices();
 					}
 
-					Drum* drum = noteRow->drum;
-					kit->removeDrum(drum);
-
-					void* toDealloc = dynamic_cast<void*>(drum);
-					drum->~Drum();
-					delugeDealloc(toDealloc);
+					kit->retireDrum(*noteRow->drum, *song); // Leaves this row without it
 				}
 
 				noteRows.deleteNoteRowAtIndex(i);

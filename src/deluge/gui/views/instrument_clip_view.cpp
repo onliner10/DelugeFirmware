@@ -6394,44 +6394,9 @@ ModControllableAudio* InstrumentClipView::getModControllableAudioOrNone() {
 }
 
 void InstrumentClipView::deleteDrum(SoundDrum* drum) {
-
-	Kit* kit = getCurrentKit();
-
-	kit->removeDrum(drum);
-
-	// Find Drum's NoteRow
-	int32_t noteRowIndex;
-	NoteRow* noteRow = getCurrentInstrumentClip()->getNoteRowForDrum(drum, &noteRowIndex);
-	if (noteRow) {
-
-		char modelStackMemory[MODEL_STACK_MAX_SIZE];
-		ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
-
-		ModelStackWithNoteRow* modelStackWithNoteRow = modelStack->addNoteRow(noteRowIndex, noteRow);
-
-		// Give NoteRow another unassigned Drum, or no Drum if there are none
-		noteRow->setDrum(kit->getFirstUnassignedDrum(getCurrentInstrumentClip()), kit, modelStackWithNoteRow);
-
-		if (!noteRow->drum) {
-			// If NoteRow has no Notes, just delete it - if it's not the last one
-			if (noteRow->hasNoNotes() && getCurrentInstrumentClip()->getNumNoteRows() > 1) {
-				if (noteRowIndex == 0) {
-					getCurrentInstrumentClip()->yScroll--;
-				}
-
-				getCurrentInstrumentClip()->deleteNoteRow(modelStack, noteRowIndex);
-				clearNoteSelection(); // Its rows are kit row indices, which just shifted
-			}
-		}
+	if (getCurrentKit()->retireDrum(*drum, *currentSong, getCurrentInstrumentClip())) {
+		clearNoteSelection(); // Its rows are kit row indices, which just shifted
 	}
-
-	// Delete the Drum we came here to delete
-	currentSong->deleteBackedUpParamManagersForModControllable(drum);
-	void* toDealloc = dynamic_cast<void*>(drum);
-	drum->~SoundDrum();
-	delugeDealloc(toDealloc);
-
-	AudioEngine::mustUpdateReverbParamsBeforeNextRender = true;
 
 	// We should repopulateNoteRowsOnscreen() and everything, but this will only be called just before the UI
 	// sessions starts again anyway

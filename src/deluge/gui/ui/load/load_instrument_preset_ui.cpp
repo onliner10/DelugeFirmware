@@ -1180,15 +1180,9 @@ Error LoadInstrumentPresetUI::performLoadSynthToKit() {
 		}
 	}
 
-	// Nothing references the old drum now, so it can go
+	// No row of the song references the old drum now, so it can go
 	if (oldDrum != nullptr) {
-		oldDrum->wontBeRenderedForAWhile();
-		kitToLoadFor->drumsWithRenderingActive.deleteAtKey((int32_t)(Drum*)oldDrum);
-		kitToLoadFor->removeDrum(oldDrum);
-		currentSong->deleteBackedUpParamManagersForModControllable(oldDrum);
-		void* toDealloc = dynamic_cast<void*>(oldDrum);
-		oldDrum->~SoundDrum();
-		delugeDealloc(toDealloc);
+		kitToLoadFor->retireDrum(*oldDrum, *currentSong);
 	}
 
 	soundDrumToReplace = newDrum;

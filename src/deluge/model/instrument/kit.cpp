@@ -35,8 +35,10 @@
 #include "model/drum/midi_drum.h"
 #include "model/drum/non_audio_drum.h"
 #include "model/lifetime.h"
+#include "model/model_stack.h"
 #include "model/note/note_lock_playback.h"
 #include "model/note/note_row.h"
+#include "model/song/clip_iterators.h"
 #include "model/song/song.h"
 #include "modulation/arpeggiator.h"
 #include "modulation/params/param_set.h"
@@ -217,23 +219,9 @@ bool Kit::writeDataToFile(Serializer& writer, Clip* clipForSavingOutputOnly, Son
 				// doesn't affect drumIndexes!
 				if (!song->findNoteRowForDrum(this, thisDrum)) {
 
-					// findNoteRowForDrum() doesn't see deleted Clips kept by the undo log, whose NoteRows still point
-					// at this Drum and would use it if the deletion were undone. Make the logged Actions unrevertable
-					// (nothing is freed now) before freeing the Drum.
-					actionLogger.invalidateLogs();
-
-					*prevPointer = thisDrum->next;
-
-					if (thisDrum->type == DrumType::SOUND) {
-						song->deleteBackedUpParamManagersForModControllable((SoundDrum*)thisDrum);
-					}
-
-					drumRemoved(thisDrum);
-
-					void* toDealloc = dynamic_cast<void*>(thisDrum);
-					thisDrum->~Drum();
-					delugeDealloc(toDealloc);
-
+					// Takes it out of the list at *prevPointer. findNoteRowForDrum() doesn't see deleted Clips kept by
+					// the undo log, whose NoteRows still point at this Drum: retireDrum() makes those unrevertable.
+					retireDrum(*thisDrum, *song);
 					continue;
 				}
 			}
@@ -446,6 +434,70 @@ void Kit::addDrum(Drum* newDrum) {
 
 void Kit::removeDrumFromKitArpeggiator(int32_t drumIndex) {
 	arpeggiator.removeDrumIndex(getArpSettings(), drumIndex);
+}
+
+bool Kit::retireDrum(Drum& drum, Song& song, InstrumentClip* reassignRowIn) {
+	// Deleted clips kept by the undo history may have NoteRows for it, which would use it if the deletion were
+	// undone. Make the logged Actions unrevertable (nothing is freed now)
+	if (&song == currentSong) {
+		actionLogger.invalidateLogs();
+	}
+
+	// Voices must not outlive their Sound, and the render list mustn't keep it
+	drum.drumWontBeRenderedForAWhile();
+	int32_t renderIndex = drumsWithRenderingActive.searchExact((int32_t)&drum);
+	if (renderIndex != -1) {
+		drumsWithRenderingActive.deleteAtIndex(renderIndex);
+	}
+
+	// Out of the kit first, so it's never the "unassigned" drum a row is given below
+	removeDrum(&drum);
+
+	bool deletedRowOfReassignClip = false;
+	for (InstrumentClip* clip : InstrumentClips::everywhere(&song)) {
+		if (clip->output != this) {
+			continue;
+		}
+		char modelStackMemory[MODEL_STACK_MAX_SIZE];
+		ModelStackWithTimelineCounter* modelStack = setupModelStackWithTimelineCounter(modelStackMemory, &song, clip);
+		for (int32_t i = 0; i < clip->noteRows.getNumElements(); i++) {
+			NoteRow* noteRow = clip->noteRows.getElement(i);
+			if (noteRow->drum != &drum) {
+				continue;
+			}
+			ModelStackWithNoteRow* modelStackWithNoteRow =
+			    modelStack->addNoteRow(clip->getNoteRowId(noteRow, i), noteRow);
+			if (clip != reassignRowIn) {
+				// Another clip of this kit: the row keeps its notes, without a drum
+				noteRow->stopCurrentlyPlayingNote(modelStackWithNoteRow);
+				noteRow->setDrum(nullptr, this, modelStackWithNoteRow);
+				continue;
+			}
+
+			// Give the NoteRow another unassigned Drum, or no Drum if there are none
+			noteRow->setDrum(getFirstUnassignedDrum(clip), this, modelStackWithNoteRow);
+			// If it has no Drum and no Notes, just delete it - if it's not the last one
+			if (noteRow->drum == nullptr && noteRow->hasNoNotes() && clip->getNumNoteRows() > 1) {
+				if (i == 0) {
+					clip->yScroll--;
+				}
+				clip->deleteNoteRow(modelStack, i);
+				deletedRowOfReassignClip = true;
+				i--;
+			}
+		}
+	}
+
+	if (drum.type == DrumType::SOUND) {
+		song.deleteBackedUpParamManagersForModControllable(static_cast<SoundDrum*>(&drum));
+	}
+
+	void* toDealloc = dynamic_cast<void*>(&drum);
+	drum.~Drum();
+	delugeDealloc(toDealloc);
+
+	AudioEngine::mustUpdateReverbParamsBeforeNextRender = true;
+	return deletedRowOfReassignClip;
 }
 
 void Kit::removeDrum(Drum* drum) {
