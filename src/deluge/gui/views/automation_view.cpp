@@ -690,11 +690,12 @@ void AutomationView::graphicsRoutine() {
 // used to return whether Automation View is in the AUTOMATION_ARRANGER_VIEW UI Type, AUTOMATION_INSTRUMENT_CLIP_VIEW or
 // AUTOMATION_AUDIO_CLIP_VIEW UI Type
 UIType AutomationView::getUIContextType() {
-	if (onArrangerView) {
+	Clip* clip = getCurrentClip();
+	if (onArrangerView || clip == nullptr) {
 		return UIType::ARRANGER;
 	}
 	else {
-		if (getCurrentClip()->type == ClipType::AUDIO) {
+		if (clip->type == ClipType::AUDIO) {
 			return UIType::AUDIO_CLIP;
 		}
 		else {
@@ -1820,9 +1821,8 @@ void AutomationView::handleSelectEncoderButtonAction(bool on) {
 			return;
 		}
 
-		if ((getCurrentOutputType() == OutputType::KIT) && (getCurrentInstrumentClip()->affectEntire)) {
-			soundEditor.setupKitGlobalFXMenu = true;
-		}
+		// The song menu in arranger automation is never a kit's global FX menu (and there may be no current clip)
+		soundEditor.setupKitGlobalFXMenu = !onArrangerView && SoundEditor::shouldEditKitAffectEntire();
 
 		display->setNextTransitionDirection(1);
 		Clip* clip = onArrangerView ? nullptr : getCurrentClip();

@@ -775,6 +775,7 @@ void ArrangerView::clearArrangement() {
 
 bool ArrangerView::opened() {
 	automationView.onArrangerView = false;
+	pendingPartName = false; // A Learn + Select left over from before must not open the name editor later
 	// A selection (and its loop) stays while a clip is visited, so a looped part can be worked on in context
 	if (timeSelectionSong != currentSong) {
 		timeSelectionActive = false;
@@ -814,6 +815,7 @@ void ArrangerView::setLedStates() {
 }
 
 void ArrangerView::focusRegained() {
+	pendingPartName = false;
 	currentSong->clearPlayWindows(); // Loop view only lives inside a Clip
 	view.focusRegained();
 	// A UI opened on top (e.g. the sound editor) may have eaten the held pad's release, which would leave a later

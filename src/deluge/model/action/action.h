@@ -130,6 +130,8 @@ public:
 
 	// Grouping and navigation use the root view, including for edits made in an overlay.
 	RootUI* view;
+	// view is &automationView for both clip and arranger automation, so remember which one it was
+	bool onArrangerAutomation = false;
 
 	Clip* currentClip; // Watch out - this might get set to NULL
 

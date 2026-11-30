@@ -3134,7 +3134,7 @@ bool View::renderMacros(int32_t column, uint32_t y, int32_t selectedMacro, RGB i
 }
 
 void View::activateMacro(uint32_t y) {
-	if (y > 8) {
+	if (y >= currentSong->sessionMacros.size()) {
 		return;
 	}
 
