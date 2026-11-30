@@ -1,0 +1,41 @@
+# sd: empty
+# Undo through ActionScope: a row rotate turned twice joins the newest Action (one undo step), a row or clip length
+# turned back does a "secret undo" of the previous turn, and undo / redo put them back. In debug and emulator builds every
+# pad or button event also checks that no ActionScope was left open (E490) and that the song is whole.
+wait 1
+press 0,7; wait 0.3
+expect pad 0,7 on
+expect pad 2,7 off
+
+# Rotate the row right twice, holding <>: one Action
+down 17,7; wait 0.1; down X; turn X 1; wait 0.2; turn X 1; wait 0.2; up X; up 17,7; wait 0.3
+expect pad 0,7 off
+expect pad 2,7 on
+press BACK; wait 0.5
+expect pad 0,7 on
+expect pad 2,7 off
+press SHIFT BACK; wait 0.5
+expect pad 2,7 on
+press BACK; wait 0.5
+expect pad 0,7 on
+
+# Row length 16 -> 15 -> 14 -> 15: the last turn undoes the one before
+down 17,7; wait 0.1
+turn X -1; wait 0.3; expect oled 'STEPS 15'
+turn X -1; wait 0.3; expect oled 'STEPS 14'
+turn X 1; wait 0.3; expect oled 'STEPS 15'
+up 17,7; wait 0.3
+press BACK; wait 0.5
+down 17,7; wait 0.1; turn X -1; wait 0.3; expect oled 'STEPS 15'; up 17,7; wait 0.3
+
+# Clip length (16 squares, shown as bars / beats / squares): shorten twice, lengthen once (undoes the second
+# shorten), then one undo gets the whole clip back, so shortening again shows 15 squares
+down SHIFT; turn X -1; wait 0.3; expect oled '0 3 3'
+turn X -1; wait 0.3; expect oled '0 3 2'
+turn X 1; wait 0.3; expect oled '0 3 3'
+up SHIFT; wait 0.3
+press BACK; wait 0.5
+expect oled 'CLIP LENGTH'
+down SHIFT; turn X -1; wait 0.3; expect oled '0 3 3'; up SHIFT; wait 0.3
+
+expect nolog 'FREEZE|\bE[0-9]{3}\b|HardFault'
