@@ -96,6 +96,12 @@ extern void songLoaded(Song* song);
 GlobalMIDICommand pendingGlobalMIDICommand = GlobalMIDICommand::NONE; // -1 means none
 int32_t pendingGlobalMIDICommandNumClustersWritten;
 extern uint8_t currentlyAccessingCard;
+extern bool sdRoutineLock;
+
+// A NEXT_SONG MIDI command that arrived while the card was busy. midiRoutine() also runs inside routineForSD(), and
+// loading a song from there would re-enter the card (E259) or free the song that's being saved. It waits here until
+// the MIDI task runs with the card free.
+static bool pendingNextSongMIDICommand = false;
 
 // FineTempoKnob variable
 int32_t tempoKnobMode = 1;
@@ -131,6 +137,13 @@ void PlaybackHandler::midiRoutine() {
 		//  todo - should add the ability to block the task in the task manager instead but whatever
 		return;
 	}
+	if (pendingNextSongMIDICommand && !sdRoutineLock && !currentlyAccessingCard) {
+		pendingNextSongMIDICommand = false;
+		if (currentSong != nullptr) {
+			currentSong->loadNextSong();
+		}
+	}
+
 	// Check incoming USB MIDI
 	midiEngine.checkIncomingUsbMidi();
 
@@ -2992,7 +3005,12 @@ bool PlaybackHandler::tryGlobalMIDICommands(MIDICable& cable, int32_t channel, i
 				break;
 
 			case GlobalMIDICommand::NEXT_SONG:
-				currentSong->loadNextSong();
+				if (sdRoutineLock || currentlyAccessingCard) {
+					pendingNextSongMIDICommand = true; // See midiRoutine()
+				}
+				else {
+					currentSong->loadNextSong();
+				}
 				break;
 
 			case GlobalMIDICommand::SHIFT:

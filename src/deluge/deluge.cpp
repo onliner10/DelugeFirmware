@@ -1059,10 +1059,12 @@ extern "C" void routineForSD(void) {
 	AudioEngine::logAction("from routineForSD()");
 	// process audio
 	AudioEngine::runRoutine();
-#ifdef USE_TASK_MANAGER // if using task manager, analog clock is processed separately from audio.
-	// Do NOT call playbackHandler.midiRoutine() here: it requires RESOURCE_SD | RESOURCE_USB and can trigger
-	// GlobalMIDICommand::NEXT_SONG -> loadNextSong() while currentlyAccessingCard == 1 (re-entrant disk_read E259
-	// or freeing currentSong mid-save).
+#ifdef USE_TASK_MANAGER // if using task manager, midi and analog clock are processed separately from audio
+	// The scheduler won't run the MIDI task while the card is busy, so poll MIDI here: without it a save or load
+	// stalls incoming MIDI clock and notes until the card is free (#4769). A NEXT_SONG command that arrives here is
+	// deferred until the card is free; see pendingNextSongMIDICommand in playback_handler.cpp.
+	playbackHandler.midiRoutine();
+	// process analog clock
 	playbackHandler.routine();
 #endif
 	switch (step) {
