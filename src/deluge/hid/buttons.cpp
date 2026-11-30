@@ -195,7 +195,9 @@ ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) {
 				if (getCurrentUI() == &skipbackUI) {
 					skipbackUI.saveAndExit();
 				}
-				else {
+				// Only open over a root view with nothing held: on top of a menu, browser or other UI, or mid
+				// gesture, closing it later would leave that UI's state behind
+				else if (currentUIMode == UI_MODE_NONE && getCurrentUI() == getRootUI()) {
 					openUI(&skipbackUI);
 				}
 				goto dealtWith;

@@ -174,131 +174,135 @@ const uint32_t mutePadActionUIModes[] = {UI_MODE_NOTES_PRESSED, UI_MODE_AUDITION
 
 const uint32_t verticalScrollUIModes[] = {UI_MODE_NOTES_PRESSED, UI_MODE_AUDITIONING, UI_MODE_RECORD_COUNT_IN, 0};
 
-constexpr int32_t kNumNonGlobalParamsForAutomation = 84;
+constexpr int32_t kNumNonGlobalParamsForAutomation = 83;
 constexpr int32_t kNumGlobalParamsForAutomation = 39;
 
 // synth and kit rows FX - sorted in the order that Parameters are scrolled through on the display
-const std::array<std::pair<params::Kind, ParamType>, kNumNonGlobalParamsForAutomation> nonGlobalParamsForAutomation{{
-    // Master Volume, Pitch, Pan
-    {params::Kind::PATCHED, params::GLOBAL_VOLUME_POST_FX},
-    {params::Kind::PATCHED, params::LOCAL_PITCH_ADJUST},
-    {params::Kind::PATCHED, params::LOCAL_PAN},
-    // LPF Cutoff, Resonance, Morph
-    {params::Kind::PATCHED, params::LOCAL_LPF_FREQ},
-    {params::Kind::PATCHED, params::LOCAL_LPF_RESONANCE},
-    {params::Kind::PATCHED, params::LOCAL_LPF_MORPH},
-    // HPF Cutoff, Resonance, Morph
-    {params::Kind::PATCHED, params::LOCAL_HPF_FREQ},
-    {params::Kind::PATCHED, params::LOCAL_HPF_RESONANCE},
-    {params::Kind::PATCHED, params::LOCAL_HPF_MORPH},
-    // Bass, Bass Freq
-    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_BASS},
-    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_BASS_FREQ},
-    // Treble, Treble Freq
-    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_TREBLE},
-    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_TREBLE_FREQ},
-    // Reverb Amount
-    {params::Kind::PATCHED, params::GLOBAL_REVERB_AMOUNT},
-    // Delay Rate, Amount
-    {params::Kind::PATCHED, params::GLOBAL_DELAY_RATE},
-    {params::Kind::PATCHED, params::GLOBAL_DELAY_FEEDBACK},
-    // Sidechain Shape
-    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_SIDECHAIN_SHAPE},
-    // Decimation, Bitcrush, Wavefolder
-    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_SAMPLE_RATE_REDUCTION},
-    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_BITCRUSHING},
-    {params::Kind::PATCHED, params::LOCAL_FOLD},
-    // OSC 1 Volume, Pitch, Pulse Width, Carrier Feedback, Wave Index
-    {params::Kind::PATCHED, params::LOCAL_OSC_A_VOLUME},
-    {params::Kind::PATCHED, params::LOCAL_OSC_A_PITCH_ADJUST},
-    {params::Kind::PATCHED, params::LOCAL_OSC_A_PHASE_WIDTH},
-    {params::Kind::PATCHED, params::LOCAL_CARRIER_0_FEEDBACK},
-    {params::Kind::PATCHED, params::LOCAL_OSC_A_WAVE_INDEX},
-    // OSC 2 Volume, Pitch, Pulse Width, Carrier Feedback, Wave Index
-    {params::Kind::PATCHED, params::LOCAL_OSC_B_VOLUME},
-    {params::Kind::PATCHED, params::LOCAL_OSC_B_PITCH_ADJUST},
-    {params::Kind::PATCHED, params::LOCAL_OSC_B_PHASE_WIDTH},
-    {params::Kind::PATCHED, params::LOCAL_CARRIER_1_FEEDBACK},
-    {params::Kind::PATCHED, params::LOCAL_OSC_B_WAVE_INDEX},
-    // FM Mod 1 Volume, Pitch, Feedback
-    {params::Kind::PATCHED, params::LOCAL_MODULATOR_0_VOLUME},
-    {params::Kind::PATCHED, params::LOCAL_MODULATOR_0_PITCH_ADJUST},
-    {params::Kind::PATCHED, params::LOCAL_MODULATOR_0_FEEDBACK},
-    // FM Mod 2 Volume, Pitch, Feedback
-    {params::Kind::PATCHED, params::LOCAL_MODULATOR_1_VOLUME},
-    {params::Kind::PATCHED, params::LOCAL_MODULATOR_1_PITCH_ADJUST},
-    {params::Kind::PATCHED, params::LOCAL_MODULATOR_1_FEEDBACK},
-    // Env 1 ADSR
-    {params::Kind::PATCHED, params::LOCAL_ENV_0_ATTACK},
-    {params::Kind::PATCHED, params::LOCAL_ENV_0_DECAY},
-    {params::Kind::PATCHED, params::LOCAL_ENV_0_SUSTAIN},
-    {params::Kind::PATCHED, params::LOCAL_ENV_0_RELEASE},
-    // Env 2 ADSR
-    {params::Kind::PATCHED, params::LOCAL_ENV_1_ATTACK},
-    {params::Kind::PATCHED, params::LOCAL_ENV_1_DECAY},
-    {params::Kind::PATCHED, params::LOCAL_ENV_1_SUSTAIN},
-    {params::Kind::PATCHED, params::LOCAL_ENV_1_RELEASE},
-    // Env 3 ADSR
-    {params::Kind::PATCHED, params::LOCAL_ENV_2_ATTACK},
-    {params::Kind::PATCHED, params::LOCAL_ENV_2_DECAY},
-    {params::Kind::PATCHED, params::LOCAL_ENV_2_SUSTAIN},
-    {params::Kind::PATCHED, params::LOCAL_ENV_2_RELEASE},
-    // Env 4 ADSR
-    {params::Kind::PATCHED, params::LOCAL_ENV_3_ATTACK},
-    {params::Kind::PATCHED, params::LOCAL_ENV_3_DECAY},
-    {params::Kind::PATCHED, params::LOCAL_ENV_3_SUSTAIN},
-    {params::Kind::PATCHED, params::LOCAL_ENV_3_RELEASE},
-    // LFO 1
-    {params::Kind::PATCHED, params::GLOBAL_LFO_FREQ_1},
-    // LFO 2
-    {params::Kind::PATCHED, params::LOCAL_LFO_LOCAL_FREQ_1},
-    // LFO 3
-    {params::Kind::PATCHED, params::GLOBAL_LFO_FREQ_2},
-    // LFO 4
-    {params::Kind::PATCHED, params::LOCAL_LFO_LOCAL_FREQ_2},
-    // Mod FX Offset, Feedback, Depth, Rate
-    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_MOD_FX_OFFSET},
-    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_MOD_FX_FEEDBACK},
-    {params::Kind::PATCHED, params::GLOBAL_MOD_FX_DEPTH},
-    {params::Kind::PATCHED, params::GLOBAL_MOD_FX_RATE},
-    // Arp Rate, Gate, Rhythm, Chord Polyphony, Sequence Length, Ratchet Amount, Note Prob, Bass Prob, Chord Prob,
-    // Ratchet Prob, Spread Gate, Spread Octave, Spread Velocity
-    {params::Kind::PATCHED, params::GLOBAL_ARP_RATE},
-    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_GATE},
-    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_SPREAD_GATE},
-    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_SPREAD_OCTAVE},
-    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_SPREAD_VELOCITY},
-    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_RATCHET_AMOUNT},
-    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_RATCHET_PROBABILITY},
-    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_CHORD_POLYPHONY},
-    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_CHORD_PROBABILITY},
-    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_NOTE_PROBABILITY},
-    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_BASS_PROBABILITY},
-    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_SWAP_PROBABILITY},
-    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_GLIDE_PROBABILITY},
-    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_REVERSE_PROBABILITY},
-    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_RHYTHM},
-    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_SEQUENCE_LENGTH},
-    // Noise
-    {params::Kind::PATCHED, params::LOCAL_NOISE_VOLUME},
-    // Portamento
-    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_PORTAMENTO},
-    // Stutter Rate
-    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_STUTTER_RATE},
-    // Compressor Threshold
-    {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_COMPRESSOR_THRESHOLD},
-    // Mono Expression: X - Pitch Bend
-    {params::Kind::EXPRESSION, Expression::X_PITCH_BEND},
-    // Mono Expression: Y - Mod Wheel
-    {params::Kind::EXPRESSION, Expression::Y_SLIDE_TIMBRE},
-    // Mono Expression: Z - Channel Pressure
-    {params::Kind::EXPRESSION, Expression::Z_PRESSURE},
-    // Drive (last, so the positions of the params above, which songs save, don't move)
-}};
+constexpr std::array<std::pair<params::Kind, ParamType>, kNumNonGlobalParamsForAutomation> nonGlobalParamsForAutomation{
+    {
+        // Master Volume, Pitch, Pan
+        {params::Kind::PATCHED, params::GLOBAL_VOLUME_POST_FX},
+        {params::Kind::PATCHED, params::LOCAL_PITCH_ADJUST},
+        {params::Kind::PATCHED, params::LOCAL_PAN},
+        // LPF Cutoff, Resonance, Morph
+        {params::Kind::PATCHED, params::LOCAL_LPF_FREQ},
+        {params::Kind::PATCHED, params::LOCAL_LPF_RESONANCE},
+        {params::Kind::PATCHED, params::LOCAL_LPF_MORPH},
+        // HPF Cutoff, Resonance, Morph
+        {params::Kind::PATCHED, params::LOCAL_HPF_FREQ},
+        {params::Kind::PATCHED, params::LOCAL_HPF_RESONANCE},
+        {params::Kind::PATCHED, params::LOCAL_HPF_MORPH},
+        // Bass, Bass Freq
+        {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_BASS},
+        {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_BASS_FREQ},
+        // Treble, Treble Freq
+        {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_TREBLE},
+        {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_TREBLE_FREQ},
+        // Reverb Amount
+        {params::Kind::PATCHED, params::GLOBAL_REVERB_AMOUNT},
+        // Delay Rate, Amount
+        {params::Kind::PATCHED, params::GLOBAL_DELAY_RATE},
+        {params::Kind::PATCHED, params::GLOBAL_DELAY_FEEDBACK},
+        // Sidechain Shape
+        {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_SIDECHAIN_SHAPE},
+        // Decimation, Bitcrush, Wavefolder
+        {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_SAMPLE_RATE_REDUCTION},
+        {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_BITCRUSHING},
+        {params::Kind::PATCHED, params::LOCAL_FOLD},
+        // OSC 1 Volume, Pitch, Pulse Width, Carrier Feedback, Wave Index
+        {params::Kind::PATCHED, params::LOCAL_OSC_A_VOLUME},
+        {params::Kind::PATCHED, params::LOCAL_OSC_A_PITCH_ADJUST},
+        {params::Kind::PATCHED, params::LOCAL_OSC_A_PHASE_WIDTH},
+        {params::Kind::PATCHED, params::LOCAL_CARRIER_0_FEEDBACK},
+        {params::Kind::PATCHED, params::LOCAL_OSC_A_WAVE_INDEX},
+        // OSC 2 Volume, Pitch, Pulse Width, Carrier Feedback, Wave Index
+        {params::Kind::PATCHED, params::LOCAL_OSC_B_VOLUME},
+        {params::Kind::PATCHED, params::LOCAL_OSC_B_PITCH_ADJUST},
+        {params::Kind::PATCHED, params::LOCAL_OSC_B_PHASE_WIDTH},
+        {params::Kind::PATCHED, params::LOCAL_CARRIER_1_FEEDBACK},
+        {params::Kind::PATCHED, params::LOCAL_OSC_B_WAVE_INDEX},
+        // FM Mod 1 Volume, Pitch, Feedback
+        {params::Kind::PATCHED, params::LOCAL_MODULATOR_0_VOLUME},
+        {params::Kind::PATCHED, params::LOCAL_MODULATOR_0_PITCH_ADJUST},
+        {params::Kind::PATCHED, params::LOCAL_MODULATOR_0_FEEDBACK},
+        // FM Mod 2 Volume, Pitch, Feedback
+        {params::Kind::PATCHED, params::LOCAL_MODULATOR_1_VOLUME},
+        {params::Kind::PATCHED, params::LOCAL_MODULATOR_1_PITCH_ADJUST},
+        {params::Kind::PATCHED, params::LOCAL_MODULATOR_1_FEEDBACK},
+        // Env 1 ADSR
+        {params::Kind::PATCHED, params::LOCAL_ENV_0_ATTACK},
+        {params::Kind::PATCHED, params::LOCAL_ENV_0_DECAY},
+        {params::Kind::PATCHED, params::LOCAL_ENV_0_SUSTAIN},
+        {params::Kind::PATCHED, params::LOCAL_ENV_0_RELEASE},
+        // Env 2 ADSR
+        {params::Kind::PATCHED, params::LOCAL_ENV_1_ATTACK},
+        {params::Kind::PATCHED, params::LOCAL_ENV_1_DECAY},
+        {params::Kind::PATCHED, params::LOCAL_ENV_1_SUSTAIN},
+        {params::Kind::PATCHED, params::LOCAL_ENV_1_RELEASE},
+        // Env 3 ADSR
+        {params::Kind::PATCHED, params::LOCAL_ENV_2_ATTACK},
+        {params::Kind::PATCHED, params::LOCAL_ENV_2_DECAY},
+        {params::Kind::PATCHED, params::LOCAL_ENV_2_SUSTAIN},
+        {params::Kind::PATCHED, params::LOCAL_ENV_2_RELEASE},
+        // Env 4 ADSR
+        {params::Kind::PATCHED, params::LOCAL_ENV_3_ATTACK},
+        {params::Kind::PATCHED, params::LOCAL_ENV_3_DECAY},
+        {params::Kind::PATCHED, params::LOCAL_ENV_3_SUSTAIN},
+        {params::Kind::PATCHED, params::LOCAL_ENV_3_RELEASE},
+        // LFO 1
+        {params::Kind::PATCHED, params::GLOBAL_LFO_FREQ_1},
+        // LFO 2
+        {params::Kind::PATCHED, params::LOCAL_LFO_LOCAL_FREQ_1},
+        // LFO 3
+        {params::Kind::PATCHED, params::GLOBAL_LFO_FREQ_2},
+        // LFO 4
+        {params::Kind::PATCHED, params::LOCAL_LFO_LOCAL_FREQ_2},
+        // Mod FX Offset, Feedback, Depth, Rate
+        {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_MOD_FX_OFFSET},
+        {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_MOD_FX_FEEDBACK},
+        {params::Kind::PATCHED, params::GLOBAL_MOD_FX_DEPTH},
+        {params::Kind::PATCHED, params::GLOBAL_MOD_FX_RATE},
+        // Arp Rate, Gate, Rhythm, Chord Polyphony, Sequence Length, Ratchet Amount, Note Prob, Bass Prob, Chord Prob,
+        // Ratchet Prob, Spread Gate, Spread Octave, Spread Velocity
+        {params::Kind::PATCHED, params::GLOBAL_ARP_RATE},
+        {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_GATE},
+        {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_SPREAD_GATE},
+        {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_SPREAD_OCTAVE},
+        {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_SPREAD_VELOCITY},
+        {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_RATCHET_AMOUNT},
+        {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_RATCHET_PROBABILITY},
+        {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_CHORD_POLYPHONY},
+        {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_CHORD_PROBABILITY},
+        {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_NOTE_PROBABILITY},
+        {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_BASS_PROBABILITY},
+        {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_SWAP_PROBABILITY},
+        {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_GLIDE_PROBABILITY},
+        {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_REVERSE_PROBABILITY},
+        {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_RHYTHM},
+        {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_ARP_SEQUENCE_LENGTH},
+        // Noise
+        {params::Kind::PATCHED, params::LOCAL_NOISE_VOLUME},
+        // Portamento
+        {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_PORTAMENTO},
+        // Stutter Rate
+        {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_STUTTER_RATE},
+        // Compressor Threshold
+        {params::Kind::UNPATCHED_SOUND, params::UNPATCHED_COMPRESSOR_THRESHOLD},
+        // Mono Expression: X - Pitch Bend
+        {params::Kind::EXPRESSION, Expression::X_PITCH_BEND},
+        // Mono Expression: Y - Mod Wheel
+        {params::Kind::EXPRESSION, Expression::Y_SLIDE_TIMBRE},
+        // Mono Expression: Z - Channel Pressure
+        {params::Kind::EXPRESSION, Expression::Z_PRESSURE},
+    }};
+// the array size must match the number of initializers exactly; a missing entry would be value-initialized to
+// {Kind::NONE, 0} and become a selectable bogus param
+static_assert(nonGlobalParamsForAutomation.back().first != params::Kind::NONE,
+              "kNumNonGlobalParamsForAutomation larger than the initializer list");
 
 // global FX - sorted in the order that Parameters are scrolled through on the display
 // used with kit affect entire, audio clips, and arranger
-const std::array<std::pair<params::Kind, ParamType>, kNumGlobalParamsForAutomation> globalParamsForAutomation{{
+constexpr std::array<std::pair<params::Kind, ParamType>, kNumGlobalParamsForAutomation> globalParamsForAutomation{{
     // Master Volume, Pitch, Pan
     {params::Kind::UNPATCHED_GLOBAL, params::UNPATCHED_VOLUME},
     {params::Kind::UNPATCHED_GLOBAL, params::UNPATCHED_PITCH_ADJUST},
@@ -353,6 +357,8 @@ const std::array<std::pair<params::Kind, ParamType>, kNumGlobalParamsForAutomati
     {params::Kind::UNPATCHED_GLOBAL, params::UNPATCHED_ARP_RHYTHM},
     {params::Kind::UNPATCHED_GLOBAL, params::UNPATCHED_ARP_SEQUENCE_LENGTH},
 }};
+static_assert(globalParamsForAutomation.back().first != params::Kind::NONE,
+              "kNumGlobalParamsForAutomation larger than the initializer list");
 
 // shortcuts for toggling interpolation and pad selection mode
 constexpr uint8_t kInterpolationShortcutX = 0;
@@ -760,8 +766,9 @@ void AutomationView::performActualRender(RGB image[][kDisplayWidth + kSideBarWid
                                          bool drawUndefinedArea) {
 
 	Clip* clip = getCurrentClip();
-	Output* output = clip->output;
-	OutputType outputType = output->type;
+	// in arranger automation the current clip is irrelevant and may be null (e.g. after it was deleted)
+	Output* output = (!onArrangerView && clip) ? clip->output : nullptr;
+	OutputType outputType = output ? output->type : OutputType::NONE;
 
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStackWithTimelineCounter* modelStackWithTimelineCounter = nullptr;
@@ -1066,8 +1073,9 @@ void AutomationView::renderDisplay(int32_t knobPosLeft, int32_t knobPosRight, bo
 	}
 
 	Clip* clip = getCurrentClip();
-	Output* output = clip->output;
-	OutputType outputType = output->type;
+	// in arranger automation the current clip is irrelevant and may be null (e.g. after it was deleted)
+	Output* output = (!onArrangerView && clip) ? clip->output : nullptr;
+	OutputType outputType = output ? output->type : OutputType::NONE;
 
 	// if you're not in a MIDI instrument clip, convert the knobPos to the same range as the menu (0-50)
 	if (inAutomationEditor() && (onArrangerView || outputType != OutputType::MIDI_OUT)) {
@@ -1239,7 +1247,8 @@ ActionResult AutomationView::buttonAction(hid::Button b, bool on, bool inCardRou
 	// Sean todo: need to refactor this to handle different automation view types more cleanly and safely
 
 	Clip* clip = getCurrentClip();
-	bool isAudioClip = clip->type == ClipType::AUDIO;
+	// in arranger automation the current clip is irrelevant and may be null (e.g. after it was deleted)
+	bool isAudioClip = !onArrangerView && clip && clip->type == ClipType::AUDIO;
 
 	// these button actions are not used in the arranger or audio clip automation view
 	// (in arranger view the current clip is just whichever clip was last entered, so don't act on it)
@@ -1253,7 +1262,7 @@ ActionResult AutomationView::buttonAction(hid::Button b, bool on, bool inCardRou
 		}
 	}
 
-	OutputType outputType = clip->output->type;
+	OutputType outputType = (!onArrangerView && clip) ? clip->output->type : OutputType::NONE;
 
 	// Scale mode button
 	if (b == SCALE_MODE) {
@@ -1378,7 +1387,8 @@ passToOthers:
 		else {
 			result = InstrumentClipMinder::buttonAction(b, on, inCardRoutine);
 		}
-		if (result == ActionResult::NOT_DEALT_WITH) {
+		// ClipView dereferences the current clip, which may be null in arranger automation
+		if (result == ActionResult::NOT_DEALT_WITH && (!onArrangerView || clip)) {
 			result = ClipView::buttonAction(b, on, inCardRoutine);
 		}
 
@@ -1614,7 +1624,7 @@ bool AutomationView::handleHorizontalEncoderButtonAction(bool on, bool isAudioCl
 	if (Buttons::isButtonPressed(deluge::hid::button::LEARN)) {
 		if (inAutomationEditor()) {
 			Clip* clip = getCurrentClip();
-			OutputType outputType = clip->output->type;
+			OutputType outputType = (!onArrangerView && clip) ? clip->output->type : OutputType::NONE;
 
 			char modelStackMemory[MODEL_STACK_MAX_SIZE];
 			ModelStackWithTimelineCounter* modelStackWithTimelineCounter = nullptr;
@@ -1694,7 +1704,7 @@ bool AutomationView::handleHorizontalEncoderButtonAction(bool on, bool isAudioCl
 bool AutomationView::handleBackAndHorizontalEncoderButtonComboAction(Clip* clip, bool on) {
 	// only allow clearing of a clip if you're on the automation overview
 	if (on && onAutomationOverview()) {
-		if (clip->type == ClipType::AUDIO || onArrangerView) {
+		if (onArrangerView || clip->type == ClipType::AUDIO) {
 			deluge::gui::combos::used(deluge::gui::combos::gesture::automation::ClearAutomation);
 			// clear all arranger automation
 			if (onArrangerView) {
@@ -1832,8 +1842,9 @@ ActionResult AutomationView::padAction(int32_t x, int32_t y, int32_t velocity) {
 
 	Clip* clip = getCurrentClip();
 
-	if (clip->type == ClipType::AUDIO) {
-		if (x >= kDisplayWidth) {
+	// in arranger automation the current clip is irrelevant and may be null (e.g. after it was deleted)
+	if (!onArrangerView && (!clip || clip->type == ClipType::AUDIO)) {
+		if (!clip || x >= kDisplayWidth) {
 			return ActionResult::DEALT_WITH;
 		}
 	}
@@ -1843,8 +1854,8 @@ ActionResult AutomationView::padAction(int32_t x, int32_t y, int32_t velocity) {
 		return ActionResult::DEALT_WITH;
 	}
 
-	Output* output = clip->output;
-	OutputType outputType = output->type;
+	Output* output = (!onArrangerView && clip) ? clip->output : nullptr;
+	OutputType outputType = output ? output->type : OutputType::NONE;
 
 	// if we're in a midi clip, with a midi cc selected and we press the name shortcut
 	// while holding shift, then enter the rename midi cc UI
@@ -2060,7 +2071,8 @@ bool AutomationView::shortcutPadAction(ModelStackWithAutoParam* modelStackWithPa
 					handleParameterSelection(clip, output, outputType, x, y);
 
 					// if you're in not in note editor, turn led off if it's on
-					if (((InstrumentClip*)clip)->wrapEditing) {
+					if (!onArrangerView && clip && clip->type == ClipType::INSTRUMENT
+					    && ((InstrumentClip*)clip)->wrapEditing) {
 						indicator_leds::setLedState(IndicatorLED::CROSS_SCREEN_EDIT, inNoteEditor());
 					}
 				}
@@ -2506,7 +2518,7 @@ ActionResult AutomationView::horizontalEncoderAction(int32_t offset) {
 	}
 
 	// Shift and x pressed - edit length of audio clip without timestretching
-	else if (getCurrentClip()->type == ClipType::AUDIO && isNoUIModeActive()
+	else if (!onArrangerView && getCurrentClip()->type == ClipType::AUDIO && isNoUIModeActive()
 	         && Buttons::isButtonPressed(deluge::hid::button::X_ENC) && Buttons::isShiftButtonPressed()) {
 		ActionResult result = audioClipView.editClipLengthWithoutTimestretching(offset);
 		return result;
@@ -2736,7 +2748,7 @@ void AutomationView::modEncoderButtonAction(uint8_t whichModEncoder, bool on) {
 	// now we need to setup the model stack with param for the selected parameter in the selected context
 
 	Clip* clip = getCurrentClip();
-	OutputType outputType = clip->output->type;
+	OutputType outputType = (!onArrangerView && clip) ? clip->output->type : OutputType::NONE;
 
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStackWithTimelineCounter* modelStackWithTimelineCounter = nullptr;
@@ -2807,8 +2819,9 @@ void AutomationView::selectEncoderAction(int8_t offset) {
 
 	// change midi CC or param ID
 	Clip* clip = getCurrentClip();
-	Output* output = clip->output;
-	OutputType outputType = output->type;
+	// in arranger automation the current clip is irrelevant and may be null (e.g. after it was deleted)
+	Output* output = (!onArrangerView && clip) ? clip->output : nullptr;
+	OutputType outputType = output ? output->type : OutputType::NONE;
 
 	// if you've selected a mod encoder (e.g. by pressing modEncoderButton) and you're in Automation
 	// Overview the currentUIMode will change to Selecting Midi CC. In this case, turning select encoder
@@ -2859,7 +2872,7 @@ void AutomationView::selectEncoderAction(int8_t offset) {
 			selectNonGlobalParam(offset, clip);
 		}
 		// don't have patch cable blinking logic figured out yet
-		if (clip->lastSelectedParamKind == params::Kind::PATCH_CABLE) {
+		if (!onArrangerView && clip->lastSelectedParamKind == params::Kind::PATCH_CABLE) {
 			clip->lastSelectedParamShortcutX = kNoSelection;
 			clip->lastSelectedParamShortcutY = kNoSelection;
 		}
@@ -3381,7 +3394,7 @@ void AutomationView::setAutomationKnobIndicatorLevels(ModelStackWithAutoParam* m
 // if you're in a kit clip with affect entire disabled and a row selected, it returns kit row length
 int32_t AutomationView::getEffectiveLength(ModelStackWithTimelineCounter* modelStack) {
 	Clip* clip = getCurrentClip();
-	OutputType outputType = clip->output->type;
+	OutputType outputType = (!onArrangerView && clip) ? clip->output->type : OutputType::NONE;
 
 	int32_t effectiveLength = 0;
 

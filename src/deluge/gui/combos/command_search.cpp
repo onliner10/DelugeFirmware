@@ -182,7 +182,9 @@ Sources sourcesHere() {
 		sources.params = true;
 	}
 	else if (root == &automationView) {
-		if (getCurrentClip() != nullptr && getCurrentClip()->type == ClipType::INSTRUMENT) {
+		// Arranger automation has no clip of its own: the current clip is just whichever was last entered
+		if (!automationView.onArrangerView && getCurrentClip() != nullptr
+		    && getCurrentClip()->type == ClipType::INSTRUMENT) {
 			sources.shortcuts[1] = InstrumentClipMinder::shortcuts();
 		}
 		sources.gestures[2] = c::timelineGestures();

@@ -724,6 +724,12 @@ bool StemExport::startCurrentStemExport(StemExportType stemExportType, Output* o
 	// idleSampleStartsTask()): wait for that, for a few seconds at most, so the stem doesn't begin silent
 	yieldWithTimeout([]() { return !session.anyActiveClipWithoutSamples(); }, 5);
 
+	// the export may have been cancelled while we waited: don't start recording (the caller sees the UI mode is gone
+	// and stops)
+	if (!isUIModeActive(UI_MODE_STEM_EXPORT)) {
+		return false;
+	}
+
 	// start resampling which ends when end of track / clip is reached and audio is silent
 	startOutputRecordingUntilLoopEndAndSilence();
 

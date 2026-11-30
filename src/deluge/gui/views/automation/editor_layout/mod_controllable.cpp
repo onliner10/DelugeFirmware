@@ -1066,8 +1066,8 @@ void AutomationEditorLayoutModControllable::handleAutomationSinglePadPress(Model
                                                                            int32_t yDisplay, int32_t effectiveLength,
                                                                            int32_t xScroll, int32_t xZoom) {
 
-	Output* output = clip->output;
-	OutputType outputType = output->type;
+	// in arranger automation the current clip is irrelevant (and may be null)
+	OutputType outputType = (!getOnArrangerView() && clip) ? clip->output->type : OutputType::NONE;
 
 	// this means you are editing a parameter's value
 	handleAutomationParameterChange(modelStackWithParam, clip, outputType, xDisplay, yDisplay, effectiveLength, xScroll,
@@ -1223,7 +1223,7 @@ void AutomationEditorLayoutModControllable::handleAutomationMultiPadPress(
 		// otherwise if it's a regular long press, calculate values from the y position of the pads
 		// pressed
 		else {
-			OutputType outputType = clip->output->type;
+			OutputType outputType = (!getOnArrangerView() && clip) ? clip->output->type : OutputType::NONE;
 			firstPadValue =
 			    calculateAutomationKnobPosForPadPress(modelStackWithParam, outputType, firstPadY) + kKnobPosOffset;
 			secondPadValue =

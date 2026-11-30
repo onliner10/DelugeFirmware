@@ -412,10 +412,13 @@ bool SoundEditor::editingKitAffectEntire() const {
 }
 
 bool SoundEditor::shouldEditKitAffectEntire() {
-	auto kit = (getCurrentOutputType() == OutputType::KIT);
-	auto affectEntire = (getCurrentInstrumentClip()->affectEntire);
-	D_PRINTLN("checking kit? %b Affect entire? %b", kit, affectEntire);
-	return kit and affectEntire;
+	// only a kit clip is an InstrumentClip with a meaningful affectEntire; for audio clips (and arranger, where there
+	// may be no current clip) getCurrentInstrumentClip() returns nullptr, so check the clip type first
+	Clip* clip = getCurrentClip();
+	if (clip == nullptr || clip->type != ClipType::INSTRUMENT || clip->output->type != OutputType::KIT) {
+		return false;
+	}
+	return static_cast<InstrumentClip*>(clip)->affectEntire;
 }
 
 bool SoundEditor::editingKitRow() {

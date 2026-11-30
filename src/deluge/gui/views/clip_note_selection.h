@@ -133,8 +133,11 @@ private:
 	int32_t visualToKey(int32_t visualRow, int32_t accidentalOffset) const;
 	void fitRowsToFloatingNotes();
 	Result copyInto(ModelStackWithTimelineCounter* modelStack, Vec<Copied>& into, int32_t& width, int32_t& rowLo);
+	/// blockPastRowEnd: return BLOCKED, changing nothing, if a note would land past the end of its row
 	Result pasteFrom(ModelStackWithTimelineCounter* modelStack, const Vec<Copied>& from, int32_t width, int32_t rowLo,
-	                 bool dropLocks = false);
+	                 bool dropLocks = false, bool blockPastRowEnd = false);
+	/// The length of the row for key, or the clip's if there's no such row yet
+	int32_t rowLengthForKey(ModelStackWithTimelineCounter* modelStack, int32_t key);
 
 	InstrumentClip* clip_ = nullptr;
 	Range range_;

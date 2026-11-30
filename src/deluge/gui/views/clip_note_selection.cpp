@@ -103,6 +103,13 @@ ModelStackWithNoteRow* ClipNoteSelection::rowForKey(ModelStackWithTimelineCounte
 	return clip_->getNoteRowForYNote(key, modelStack);
 }
 
+int32_t ClipNoteSelection::rowLengthForKey(ModelStackWithTimelineCounter* modelStack, int32_t key) {
+	// A row that's not there yet gets created at the clip's length
+	ModelStackWithNoteRow* modelStackWithNoteRow = rowForKey(modelStack, key, false);
+	return modelStackWithNoteRow->getNoteRowAllowNull() ? modelStackWithNoteRow->getLoopLength()
+	                                                    : (int32_t)clip_->loopLength;
+}
+
 // ---- Session ----
 
 void ClipNoteSelection::undoing() {
@@ -317,6 +324,18 @@ ClipNoteSelection::Result ClipNoteSelection::move(ModelStackWithTimelineCounter*
 	if (result != Result::DONE) {
 		return result;
 	}
+	// A row can be shorter than the clip (polymetric): apply() would drop notes moved past its end
+	int32_t lastKey = -1;
+	int32_t rowLength = 0;
+	for (const Floating& floating : floating_) {
+		if (floating.destKey != lastKey) {
+			lastKey = floating.destKey;
+			rowLength = rowLengthForKey(modelStack, lastKey);
+		}
+		if (floating.note.pos + dx_ + ticks >= rowLength) {
+			return Result::BLOCKED;
+		}
+	}
 	dx_ += ticks;
 	range_.start += ticks;
 	range_.end += ticks;
@@ -366,6 +385,17 @@ ClipNoteSelection::Result ClipNoteSelection::transpose(ModelStackWithTimelineCou
 				return Result::BLOCKED;
 			}
 			newKeys.push_back(newKey);
+		}
+		// In a scale, two rows can map to the same one (e.g. an accidental and its in-key row): notes at the same tick
+		// would then merge into one. Refuse that step rather than lose a note
+		Vec<std::pair<int32_t, int32_t>> landing; // key, tick
+		landing.reserve(floating_.size());
+		for (size_t i = 0; i < floating_.size(); i++) {
+			landing.emplace_back(newKeys[i], floating_[i].note.pos);
+		}
+		std::sort(landing.begin(), landing.end());
+		if (std::adjacent_find(landing.begin(), landing.end()) != landing.end()) {
+			return Result::BLOCKED;
 		}
 	} catch (deluge::exception&) {
 		return Result::NO_RAM;
@@ -431,7 +461,12 @@ ClipNoteSelection::Result ClipNoteSelection::duplicate(ModelStackWithTimelineCou
 	Range original = range_;
 	range_.start = newStart;
 	range_.end = newStart + width;
-	result = pasteFrom(modelStack, copied, copiedWidth, rowLo);
+	// Blocked, like going past the clip's end, if a copy would go past the end of a shorter (polymetric) row
+	result = pasteFrom(modelStack, copied, copiedWidth, rowLo, false, true);
+	if (result == Result::BLOCKED) {
+		range_ = original;
+		return result;
+	}
 	rangeBeforeSession_ = original; // Undo takes the selection back to what was duplicated
 	return result;
 }
@@ -492,7 +527,23 @@ ClipNoteSelection::Result ClipNoteSelection::paste(ModelStackWithTimelineCounter
 
 ClipNoteSelection::Result ClipNoteSelection::pasteFrom(ModelStackWithTimelineCounter* modelStack,
                                                        const Vec<Copied>& from, int32_t width, int32_t rowLo,
-                                                       bool dropLocks) {
+                                                       bool dropLocks, bool blockPastRowEnd) {
+	bool keepRows = range_.allRows;
+	// Where a copied note lands: its key (-1 if none) and tick
+	auto destination = [&](const Copied& copied) -> std::pair<int32_t, int32_t> {
+		int32_t visual = keepRows ? copied.visualRow : range_.rowLo + (copied.visualRow - rowLo);
+		return {visualToKey(visual, isKit() ? 0 : copied.accidentalOffset), range_.start + copied.relPos};
+	};
+	if (blockPastRowEnd) {
+		// Before beginSession, so nothing changes
+		for (const Copied& copied : from) {
+			auto [key, pos] = destination(copied);
+			if (key >= 0 && pos >= rowLengthForKey(modelStack, key)) {
+				return Result::BLOCKED;
+			}
+		}
+	}
+
 	Result result = beginSession(modelStack, false);
 	if (result != Result::DONE) {
 		return result;
@@ -500,16 +551,15 @@ ClipNoteSelection::Result ClipNoteSelection::pasteFrom(ModelStackWithTimelineCou
 	sourceEnd_ = std::min<int32_t>(range_.start + width, clip_->loopLength);
 	range_.end = sourceEnd_;
 
-	bool keepRows = range_.allRows;
 	try {
 		for (const Copied& copied : from) {
-			int32_t pos = range_.start + copied.relPos;
-			if (pos >= (int32_t)clip_->loopLength) {
+			auto [key, pos] = destination(copied);
+			if (key < 0 || pos >= (int32_t)clip_->loopLength) {
 				continue;
 			}
-			int32_t visual = keepRows ? copied.visualRow : range_.rowLo + (copied.visualRow - rowLo);
-			int32_t key = visualToKey(visual, isKit() ? 0 : copied.accidentalOffset);
-			if (key < 0) {
+			// Past the end of a shorter (polymetric) row: left out here, as past the clip's end, rather than floated
+			// and then dropped by apply()
+			if (pos >= rowLengthForKey(modelStack, key)) {
 				continue;
 			}
 			Note note = copied.note;

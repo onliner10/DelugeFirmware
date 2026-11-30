@@ -56,6 +56,10 @@ public:
 	/// Saves the range and leaves. Record + Select calls it too, from hid/buttons.cpp.
 	void saveAndExit();
 
+	/// Lets go of the frozen capture (preview, block peaks, frozen flag) without closing, for when the UI stack is
+	/// replaced from under the screen (gui/ui/ui.cpp: changeRootUI / nullifyUIs, e.g. a MIDI "load next song")
+	void abandon();
+
 private:
 	void exit();
 	void fitView();

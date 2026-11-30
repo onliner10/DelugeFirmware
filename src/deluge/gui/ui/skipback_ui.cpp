@@ -17,6 +17,7 @@
 
 #include "gui/ui/skipback_ui.h"
 #include "definitions_cxx.hpp"
+#include "extern.h"
 #include "gui/colour/colour.h"
 #include "hid/button.h"
 #include "hid/buttons.h"
@@ -124,6 +125,9 @@ void SkipbackUI::moveMarker(bool end, int64_t frame) {
 }
 
 ActionResult SkipbackUI::padAction(int32_t x, int32_t y, int32_t velocity) {
+	if (sdRoutineLock) {
+		return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE; // Preview / marker moves touch the frozen capture
+	}
 	if (!velocity) {
 		return ActionResult::DEALT_WITH;
 	}
@@ -207,9 +211,13 @@ ActionResult SkipbackUI::exitUI() {
 }
 
 void SkipbackUI::exit() {
+	abandon();
+	close();
+}
+
+void SkipbackUI::abandon() {
 	sb::stopPreview();
 	sb::unfreeze();
-	close();
 }
 
 void SkipbackUI::saveAndExit() {

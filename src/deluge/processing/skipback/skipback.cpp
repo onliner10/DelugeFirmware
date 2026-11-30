@@ -659,6 +659,12 @@ int32_t makeAudioClip(String const& filePath, int32_t loopLength) {
 
 Output* trackSource = nullptr;
 
+namespace {
+// The chunk count last asked for. When RAM caps the ring below it, rings[kMain].numChunks stays smaller, so comparing
+// against that would free and reallocate - wiping what's kept - on every call, line-in / mic plugging included
+uint32_t requestedChunks = 0;
+} // namespace
+
 void applySetting() {
 	if (frozen) {
 		return; // The screen's using the rings - and isn't letting the menu open anyway
@@ -679,11 +685,13 @@ void applySetting() {
 	uint32_t const seconds =
 	    std::min<uint32_t>(runtimeFeatureSettings.get(RuntimeFeatureSettingType::Skipback), kMaxSeconds);
 	uint32_t const wantChunks = (seconds * kSampleRate + kChunkFrames - 1) / kChunkFrames;
-	if (wantChunks != rings[kMain].numChunks || (seconds == 0) != (noteEvents == nullptr)) {
+	if (wantChunks != requestedChunks || (seconds == 0) != (noteEvents == nullptr)) {
 		freeAll();
+		requestedChunks = 0;
 		if (seconds == 0) {
 			return;
 		}
+		requestedChunks = wantChunks;
 		noteEvents = static_cast<NoteEvent*>(allocInStealableRegion(kNumNoteEvents * sizeof(NoteEvent)));
 		uint32_t const got = rings[kMain].allocate(wantChunks);
 		if (got < wantChunks) {

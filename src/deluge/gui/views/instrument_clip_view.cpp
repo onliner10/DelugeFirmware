@@ -534,6 +534,7 @@ struct InstrumentClipViewShortcuts {
 		}
 		clip->yScroll = 0;                                 // Reset scroll position
 		actionLogger.deleteAllLogs(UndoBarrier::KIT_ROWS); // Can't undo past this
+		instrumentClipView.clearNoteSelection();           // Its rows are kit row indices, which just shifted
 		instrumentClipView.setSelectedDrum(nullptr, true);
 		instrumentClipView.recalculateColours();
 		uiNeedsRendering(&instrumentClipView);
@@ -1031,6 +1032,7 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 					ModelStackWithTimelineCounter* modelStack =
 					    currentSong->setupModelStackWithCurrentClip(modelStackMemory);
 					clip->deleteNoteRow(modelStack, noteRowIndex);
+					clearNoteSelection(); // Its rows are kit row indices, which just shifted
 
 					// Note: I should fix this - if deleting a NoteRow of a MIDI drum that we're auditioning via MIDI,
 					// this will leave a stuck note...
@@ -6419,6 +6421,7 @@ void InstrumentClipView::deleteDrum(SoundDrum* drum) {
 				}
 
 				getCurrentInstrumentClip()->deleteNoteRow(modelStack, noteRowIndex);
+				clearNoteSelection(); // Its rows are kit row indices, which just shifted
 			}
 		}
 	}

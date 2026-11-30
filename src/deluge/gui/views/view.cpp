@@ -367,6 +367,12 @@ doEndMidiLearnPressSession:
 				}
 			}
 		}
+		// Released while a type button is held (e.g. hold Save, press Synth, let go of Save): don't open the save UI,
+		// but still end the hold, or UI_MODE_HOLDING_SAVE_BUTTON would stay on
+		else if (!on && currentUIMode == UI_MODE_HOLDING_SAVE_BUTTON) {
+			currentUIMode = UI_MODE_NONE;
+			indicator_leds::setLedState(IndicatorLED::SAVE, false);
+		}
 	}
 
 	// Load button
@@ -416,6 +422,11 @@ doEndMidiLearnPressSession:
 					indicator_leds::setLedState(IndicatorLED::LOAD, false);
 				}
 			}
+		}
+		// As for Save: a release with a type button held still ends the hold
+		else if (!on && currentUIMode == UI_MODE_HOLDING_LOAD_BUTTON) {
+			currentUIMode = UI_MODE_NONE;
+			indicator_leds::setLedState(IndicatorLED::LOAD, false);
 		}
 	}
 

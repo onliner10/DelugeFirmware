@@ -16,6 +16,7 @@
  */
 
 #include "gui/ui/root_ui.h"
+#include "gui/ui/skipback_ui.h"
 #include "gui/ui_timer_manager.h"
 #include "gui/views/view.h"
 #include "hid/display/display.h"
@@ -105,7 +106,16 @@ bool changeUIAtLevel(UI* newUI, int32_t level) {
 
 // Called when we navigate between "root" UIs, like sessionView, instrumentClipView, automationView,
 // performanceView, etc.
+// The skipback screen holds the frozen capture until it's left through its own exit; dropping it with the rest of the
+// UI stack must still let go of it, or skipback stays frozen (keeping nothing) with its block peaks leaked
+static void abandonSkipbackIfOpen() {
+	if (isUIOpen(&skipbackUI)) {
+		skipbackUI.abandon();
+	}
+}
+
 void changeRootUI(UI* newUI) {
+	abandonSkipbackIfOpen();
 	newUI = newUI->getUI();
 	uiNavigationHierarchy[0] = newUI;
 	numUIsOpen = 1;
@@ -264,6 +274,7 @@ bool isUIOpen(UI* ui) {
 bool doesOLEDNeedRendering = false;
 
 void nullifyUIs() {
+	abandonSkipbackIfOpen();
 	lastUIBeforeNullifying = getCurrentUI();
 	numUIsOpen = 0;
 	doesOLEDNeedRendering = false;
