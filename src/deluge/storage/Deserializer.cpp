@@ -687,7 +687,7 @@ bool getNibble(char ch, int* nibble) {
 
 int XMLDeserializer::readHexBytesUntil(uint8_t* bytes, int32_t maxLen, char endChar) {
 	int read;
-	char thisChar;
+	char thisChar = 0;
 
 	for (read = 0; read < maxLen; read++) {
 		int highNibble, lowNibble;

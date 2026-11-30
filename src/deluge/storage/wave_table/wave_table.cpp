@@ -262,9 +262,17 @@ gotError2:
 	for (int32_t b = 0; b < bands.getNumElements(); b++) {
 		int32_t cycleSizeNoDuplicates = initialBandCycleSizeNoDuplicates >> (b * NUM_OCTAVES_BETWEEN_WAVETABLE_BANDS);
 
-		int32_t bandSizeSamplesWithDuplicates =
-		    numCycles * (cycleSizeNoDuplicates + WAVETABLE_NUM_DUPLICATE_SAMPLES_AT_END_OF_CYCLE);
-		int32_t bandSizeBytesWithDuplicates = bandSizeSamplesWithDuplicates << 1; // All bands contain just 16-bit data.
+		uint64_t bandSizeBytesWithDuplicates64 =
+		    (uint64_t)numCycles * (uint64_t)(cycleSizeNoDuplicates + WAVETABLE_NUM_DUPLICATE_SAMPLES_AT_END_OF_CYCLE)
+		    << 1;
+		// Reject absurd sizes before they overflow 32-bit arithmetic below - they'd never fit in RAM anyway.
+		if (bandSizeBytesWithDuplicates64 > (uint64_t)0x7FFFFFFF - sizeof(WaveTableBandData)) {
+			error = Error::INSUFFICIENT_RAM;
+			bands.deleteAtIndex(b, bands.getNumElements() - b);
+			goto gotError2;
+		}
+		int32_t bandSizeBytesWithDuplicates = (int32_t)bandSizeBytesWithDuplicates64; // All bands contain just 16-bit
+		                                                                              // data.
 		// Ironically we'll even do that if the source file was just 8-bit, but that's really uncommon.
 		void* bandDataMemory = GeneralMemoryAllocator::get().allocStealable<WaveTableBandData>(
 		    bandSizeBytesWithDuplicates + sizeof(WaveTableBandData));
@@ -393,6 +401,10 @@ gotError5:
 						audioFileManager.removeReasonFromCluster(*cluster, "E385");
 					}
 
+					if (clusterIndex < 0 || clusterIndex >= sample->clusters.getNumElements()) {
+						error = Error::FILE_CORRUPTED;
+						goto gotError5;
+					}
 					cluster = sample->clusters.getElement(clusterIndex)
 					              ->getCluster(sample, clusterIndex, CLUSTER_LOAD_IMMEDIATELY, 0, &error);
 					if (!cluster) {

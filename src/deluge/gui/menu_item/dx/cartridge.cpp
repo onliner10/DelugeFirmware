@@ -45,6 +45,7 @@ static bool openFile(std::string_view path, DX7Cartridge* data) {
 	FSIZE_t filesize = fno.fsize;
 	if (filesize < minSize) {
 		display->displayPopup(l10n::get(STRING_FOR_DX_ERROR_FILE_TOO_SMALL));
+		return false;
 	}
 
 	// Open the file
@@ -61,7 +62,7 @@ static bool openFile(std::string_view path, DX7Cartridge* data) {
 		return false;
 	});
 
-	std::span<std::byte> readbuffer = D_TRY_CATCH(file.read({buffer.get(), filesize}), error, {
+	std::span<std::byte> readbuffer = D_TRY_CATCH(file.read({buffer.get(), static_cast<size_t>(readsize)}), error, {
 		return false; //
 	});
 

@@ -17,6 +17,7 @@
 #include "util/containers.h"
 #include "util/pack.h"
 #include <cstring>
+#include <strings.h>
 
 #define MAX_DIR_LINES 25
 
@@ -174,7 +175,7 @@ FRESULT smSysex::closeFIL(FILdata* fp) {
 // Unless the last character in the path is a /, we assume the
 // path given ends with a filename (which we ignore).
 FRESULT smSysex::createPathDirectories(String& path, uint32_t date, uint32_t time) {
-	FRESULT errCode;
+	FRESULT errCode = FRESULT::FR_OK;
 	if (path.getLength() > 256) {
 		return FRESULT::FR_INVALID_PARAMETER;
 	}
@@ -933,6 +934,11 @@ FRESULT smSysex::performFileCopy(const FileOpParams& params) {
 	D_PRINTLN(fromTC);
 	D_PRINTLN(toTC);
 
+	// Copying a file onto itself would truncate it with FA_CREATE_ALWAYS (FAT names are case-insensitive)
+	if (!strcasecmp(fromTC, toTC)) {
+		return FRESULT::FR_EXIST;
+	}
+
 	// Create destination directory if needed
 	bool pathCreateTried = false;
 retry_copy:
@@ -966,7 +972,10 @@ retry_copy:
 					errCode = f_read(&srcFile, copyBuffer, blockBufferMax, &bytesRead);
 					if (errCode == FRESULT::FR_OK && bytesRead > 0) {
 						errCode = f_write(&dstFile, copyBuffer, bytesRead, &bytesWritten);
-						if (errCode != FRESULT::FR_OK || bytesWritten != bytesRead) {
+						if (errCode == FRESULT::FR_OK && bytesWritten != bytesRead) {
+							errCode = FRESULT::FR_DENIED; // Short write - most likely the card is full
+						}
+						if (errCode != FRESULT::FR_OK) {
 							break;
 						}
 					}
@@ -976,7 +985,15 @@ retry_copy:
 				errCode = FRESULT::FR_NOT_ENOUGH_CORE;
 			}
 
-			f_close(&dstFile);
+			FRESULT closeResult = f_close(&dstFile);
+			if (errCode == FRESULT::FR_OK) {
+				errCode = closeResult;
+			}
+
+			// Don't leave a partial / truncated destination file behind
+			if (errCode != FRESULT::FR_OK) {
+				f_unlink(toTC);
+			}
 
 			// Set timestamp if provided and copy was successful
 			if (errCode == FRESULT::FR_OK && params.hasTimestamp()) {
@@ -1032,8 +1049,10 @@ void smSysex::moveFile(MIDICable& cable, JsonDeserializer& reader) {
 		errCode = f_rename(fromTC, toTC);
 	}
 
-	// If rename still fails (e.g., cross-filesystem move), fall back to copy+delete
-	if (errCode != FRESULT::FR_OK) {
+	// If rename still fails because of a cross-volume move, fall back to copy+delete. Don't do this for other errors
+	// (e.g. FR_EXIST, FR_DENIED, FR_NO_FILE): the copy would overwrite an existing destination and then delete the
+	// source, or can't succeed anyway.
+	if (errCode == FRESULT::FR_INVALID_DRIVE) {
 		// Use the shared copy function
 		errCode = performFileCopy(params);
 
@@ -1050,7 +1069,7 @@ void smSysex::moveFile(MIDICable& cable, JsonDeserializer& reader) {
 			}
 		}
 	}
-	else {
+	else if (errCode == FRESULT::FR_OK) {
 		// Rename was successful, set timestamp if provided
 		if (params.hasTimestamp()) {
 			setFileTimestamp(toTC, params.date, params.time);

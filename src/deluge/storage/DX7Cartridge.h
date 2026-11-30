@@ -96,8 +96,10 @@ public:
 		}
 
 		if (pos[0] != std::byte{0xF0}) {
-			// it is not, just copy the first 4096 bytes
-			std::copy_n(pos, 4096, &voiceData[6]);
+			// it is not, just copy the first 4096 bytes (or as many as we have)
+			size_t n = std::min<size_t>(stream.size(), 4096);
+			std::copy_n(pos, n, &voiceData[6]);
+			std::fill_n(&voiceData[6 + n], 4096 - n, std::byte{0});
 			return String::STRING_FOR_DX_ERROR_NO_SYSEX_START;
 		}
 

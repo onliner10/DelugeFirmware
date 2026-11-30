@@ -123,12 +123,17 @@ Error FavouritesManager::loadFavouritesFromFile(Deserializer& reader) {
 						}
 					}
 				}
+				reader.exitTag(tagName); // Also skips the contents of any unknown attribute / child tag
 			}
+			reader.exitTag("favourite");
 			// Leave the slot empty rather than keep a favourite pointing at no (or a truncated) preset
 			if (fileNameLost && position >= 0) {
 				favourites[position].colour = std::nullopt;
 				favourites[position].filename.clear();
 			}
+		}
+		else {
+			reader.exitTag(tagName);
 		}
 	}
 	return Error::NONE;

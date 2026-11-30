@@ -203,9 +203,9 @@ void DX7Cartridge::unpackProgram(std::span<std::uint8_t> unpackPgm, size_t idx) 
 	unpackPgm[139] = clearTopBit(bulk[114]); // lpmd
 	unpackPgm[140] = clearTopBit(bulk[115]); // lamd
 
-	auto [lks, lfw, lpms] = unpackBits<1, 4, 2>(clearTopBit(bulk[116]));
+	auto [lks, lfw, lpms] = unpackBits<1, 3, 3>(clearTopBit(bulk[116])); // sync bit0, wave bits1-3, pms bits4-6
 	unpackPgm[141] = lks;
-	unpackPgm[142] = lfw;
+	unpackPgm[142] = normparm(lfw, 5, 142);
 	unpackPgm[143] = lpms;
 	unpackPgm[144] = clearTopBit(bulk[117]);
 	for (int name_idx = 0; name_idx < 10; name_idx++) {

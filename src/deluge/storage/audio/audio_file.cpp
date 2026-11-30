@@ -77,12 +77,20 @@ Error AudioFile::loadFile(AudioFileReader* reader, bool isAiff, bool makeWaveTab
 			thisChunk.length = swapEndianness32(thisChunk.length);
 		}
 
+		uint32_t bytePosOfThisChunkData = reader->getBytePos();
+
+		// Don't trust the chunk length: clamp it to what's actually left in the file, so the next chunk position
+		// can't wrap around (which could make us jump backwards or loop forever) or point past the end.
+		uint32_t bytesLeftInFile =
+		    (bytePosOfThisChunkData < reader->fileSize) ? (reader->fileSize - bytePosOfThisChunkData) : 0;
+		if (thisChunk.length > bytesLeftInFile) {
+			thisChunk.length = bytesLeftInFile;
+		}
+
 		uint32_t bytesCurrentChunkNotRoundedUp = thisChunk.length;
 		thisChunk.length =
 		    (thisChunk.length + 1) & ~(uint32_t)1; // If chunk size is odd, skip the extra byte of padding at the end
 		                                           // too. Weird RIFF file requirement.
-
-		uint32_t bytePosOfThisChunkData = reader->getBytePos();
 
 		// Move on for next RIFF chunk
 		bytePos = bytePosOfThisChunkData + thisChunk.length;
@@ -291,6 +299,9 @@ doSetupWaveTable:
 					return error;
 				}
 				offset = swapEndianness32(offset);
+				if (bytesCurrentChunkNotRoundedUp < 8 || offset > bytesCurrentChunkNotRoundedUp - 8) {
+					return Error::FILE_CORRUPTED;
+				}
 				audioDataLengthBytes = bytesCurrentChunkNotRoundedUp - offset - 8;
 
 				// If we're here, we found the data! Take note of where it starts
