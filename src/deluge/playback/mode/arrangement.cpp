@@ -589,7 +589,7 @@ Error Arrangement::doUniqueCloneOnClipInstance(ClipInstance* clipInstance, int32
 			delugeDealloc(change_memory);
 		}
 		if (action != nullptr) {
-			actionLogger.deleteAllLogs(
+			actionLogger.invalidateLogs(
 			    UndoBarrier::LOW_MEMORY); // Out of RAM for the undo step - earlier ones would no longer match
 		}
 		clipInstance->clip = newClip;
@@ -754,9 +754,11 @@ void Arrangement::wrapLoop() {
 		if (!currentSong->isOutputActiveInArrangement(output)) {
 			continue;
 		}
-		int32_t i = output->clipInstances.search(loopEnd, LESS);
+		// The instance playing where playback got to: usually that's the loop's end, but the loop can be moved or
+		// shortened behind the playhead while playing
+		int32_t i = output->clipInstances.search(lastProcessedPos, LESS);
 		ClipInstance* clipInstance = output->clipInstances.getElement(i);
-		if (clipInstance && clipInstance->clip && clipInstance->pos + clipInstance->length >= loopEnd) {
+		if (clipInstance && clipInstance->clip && clipInstance->pos + clipInstance->length >= lastProcessedPos) {
 			clipInstance->clip->expectNoFurtherTicks(currentSong);
 			clipInstance->clip->activeIfNoSolo = false;
 		}

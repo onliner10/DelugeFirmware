@@ -60,6 +60,16 @@ public:
 	/// Before an output leaves the song: its instances go from the stored version, and so do the white clips of it
 	/// that only the stored version had
 	void outputLeaving(Song* song, Output* output);
+	/// After the song swapped one output for another, carrying its clips over (Song::replaceInstrument())
+	void outputReplaced(Output* oldOutput, Output* newOutput);
+	/// How many of the stored version's instances use the clip
+	[[nodiscard]] int32_t numUses(Clip const* clip) const;
+	/// Before a session clip leaves the session (Song::removeSessionClip()). Unless `liveKeepsIt` (the live
+	/// arrangement keeps the clip, which becomes a white clip), the first of its instances here keeps it; every other
+	/// one gets a white clone of its own, so no two instances share a white clip. An instance there's no RAM to clone
+	/// for goes, and with `dropAll` they all go. Clones go into song->arrangementOnlyClips: make space there first.
+	/// Returns whether the clip must stay in the song, as a white clip, for the stored version.
+	bool sessionClipLeaving(Song* song, Clip* clip, bool liveKeepsIt, bool dropAll);
 
 	void writeToFile(Serializer& writer, Song* song);
 	void readFromFile(Deserializer& reader);

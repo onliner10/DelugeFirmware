@@ -1930,7 +1930,9 @@ void SessionView::replaceInstrumentClipWithAudioClip(Clip* clip) {
 	}
 
 	// don't convert a track to audio if it has clip instances in arranger or more than one clip in session view
-	if (clip->output->clipHasInstance(clip) || currentSong->getClipWithOutput(clip->output, false, clip)) {
+	// (including instances held by the stored arrangement version)
+	if (clip->output->clipHasInstance(clip) || currentSong->getClipWithOutput(clip->output, false, clip)
+	    || currentSong->arrangementVersion.usesOutput(clip->output)) {
 		display->displayPopup(deluge::l10n::get(
 		    deluge::l10n::String::STRING_FOR_INSTRUMENTS_WITH_CLIPS_CANT_BE_TURNED_INTO_AUDIO_TRACKS));
 		return;

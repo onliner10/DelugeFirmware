@@ -239,6 +239,8 @@ Song::Song() : backedUpParamManagers(sizeof(BackedUpParamManager)) {
 Song::~Song() {
 	arrangementVersion.drop(); // Its clips and outputs go below; nothing may look at them through it
 	deluge::note_locks::liveEdits.disarmAllOf(this); // A held pad's uncommitted lock edits can't outlive their Song
+	arrangement.forgetSong(this); // Its loop and time selection are matched by address, which a later Song may reuse
+	arrangerView.forgetSong(this);
 
 	// Delete existing Clips, if any
 	for (int32_t c = 0; c < sessionClips.getNumElements(); c++) {
@@ -2823,7 +2825,8 @@ traverseClips:
 		}
 	}
 	if (!doingClipsProvidedByOutput && clipArray == &sessionClips) {
-		if (outputClipInstanceListIsCurrentlyInvalid) {
+		// The other arrangement version's white Clips aren't in clipInstances either
+		if (outputClipInstanceListIsCurrentlyInvalid || arrangementVersion.exists()) {
 			clipArray = &arrangementOnlyClips;
 			goto decideNumElements;
 		}
@@ -3664,14 +3667,11 @@ traverseClips:
 			}
 		}
 		else {
-			ClipInstance* clipInstance = oldOutput->clipInstances.getElement(c);
-			if (!clipInstance->clip) {
+			// All of them, not just those in clipInstances: the other arrangement version may use some
+			clip = arrangementOnlyClips.getClipAtIndex(c);
+			if (clip->output != oldOutput) {
 				continue;
 			}
-			if (!clipInstance->clip->isArrangementOnlyClip()) {
-				continue;
-			}
-			clip = clipInstance->clip;
 		}
 
 		if (oldOutput->type != OutputType::AUDIO) {
@@ -3694,12 +3694,13 @@ traverseClips:
 	}
 	if (!doingArrangementClips) {
 		doingArrangementClips = true;
-		numElements = oldOutput->clipInstances.getNumElements();
+		numElements = arrangementOnlyClips.getNumElements();
 		goto traverseClips;
 	}
 
 	// Migrate all ClipInstances from oldInstrument to newInstrument
 	newOutput->clipInstances.swapStateWith(&oldOutput->clipInstances);
+	arrangementVersion.outputReplaced(oldOutput, newOutput);
 
 	outputClipInstanceListIsCurrentlyInvalid = false;
 
@@ -4947,7 +4948,8 @@ void Song::deletingClipInstanceForClip(Output* output, Clip* clip, Action* actio
 		}
 
 		if (!deletionDone) { // If not enough memory to create undo-history...
-			actionLogger.deleteAllLogs(UndoBarrier::LOW_MEMORY);
+			// Not deleteAllLogs(): the caller may still be holding (and adding to) the current Action
+			actionLogger.invalidateLogs(UndoBarrier::LOW_MEMORY);
 			// Delete the actual Clip.
 			// Will not remove Instrument from Song. Will call audio routine! That's why we deleted the ClipInstance
 			// first
@@ -5349,6 +5351,10 @@ void Song::setupClipIndexesForSaving() {
 	}
 	int32_t arrangerOnlyIndex = 0;
 	for (Clip* clip : AllClips::inArrangementOnly(this)) {
+		// Skipped the same as writeToFile() does, so the indexes match the Clips written
+		if (!clip->output->clipHasInstance(clip) && !arrangementVersion.uses(clip)) {
+			continue;
+		}
 		clip->indexForSaving = arrangerOnlyIndex++;
 	}
 }
@@ -5500,6 +5506,10 @@ void Song::replaceOutputLowLevel(Output* newOutput, Output* oldOutput) {
 
 	oldOutput->stopAnyAuditioning(modelStack);
 
+	// Its Clips don't come over (the caller made sure it has none in the live arrangement), so the other arrangement
+	// version can't keep its instances of it, nor the white Clips only that used, whose output is about to go
+	arrangementVersion.outputLeaving(this, oldOutput);
+
 	Output** prevPointer;
 	for (prevPointer = &firstOutput; *prevPointer != oldOutput; prevPointer = &(*prevPointer)->next) {}
 	newOutput->next = oldOutput->next;
@@ -5614,7 +5624,8 @@ void Song::removeSessionClip(Clip* clip, int32_t clipIndex, bool forceClipsAbove
 	// Each instance after the first gets a clone in arrangementOnlyClips, and the Clip itself moves there. Reserve
 	// that space before changing anything: running out halfway would leave instances pointing at a Clip in no array.
 	// If there isn't room, the instances are dropped instead and the Clip is deleted as usual.
-	int32_t numInstances = 0;
+	// The other arrangement version's instances of it count too, each getting a clone as well.
+	int32_t numInstances = arrangementVersion.numUses(clip);
 	for (int32_t i = 0; i < output->clipInstances.getNumElements(); i++) {
 		if (output->clipInstances.getElement(i)->clip == clip) {
 			numInstances++;
@@ -5691,6 +5702,11 @@ lookAtNextOne:
 
 			foundAtLeastOneInstanceInArranger = true;
 		}
+	}
+
+	// If only the other arrangement version has it, the Clip stays for that, as a white Clip like above
+	if (arrangementVersion.sessionClipLeaving(this, clip, foundAtLeastOneInstanceInArranger, dropInstances)) {
+		foundAtLeastOneInstanceInArranger = true;
 	}
 
 	int32_t clipYDisplay = clipIndex - songViewYScroll;

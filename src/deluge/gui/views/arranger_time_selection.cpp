@@ -662,7 +662,7 @@ Clip* ArrangerView::takeTimeEditCopy(Output* output, Action* action) {
 		if (action == nullptr
 		    || !action->recordClipExistenceChange(currentSong, &currentSong->arrangementOnlyClips, copy,
 		                                          ExistenceChangeType::CREATE)) {
-			actionLogger.deleteAllLogs(
+			actionLogger.invalidateLogs(
 			    UndoBarrier::LOW_MEMORY); // No undo record for it: earlier steps would no longer match the song
 		}
 		return copy;
@@ -899,7 +899,7 @@ Clip* ArrangerView::takeBlockCopy(Output* output, int32_t instanceIndex, int32_t
 		if (action == nullptr
 		    || !action->recordClipExistenceChange(currentSong, &currentSong->arrangementOnlyClips, copy,
 		                                          ExistenceChangeType::CREATE)) {
-			actionLogger.deleteAllLogs(UndoBarrier::LOW_MEMORY);
+			actionLogger.invalidateLogs(UndoBarrier::LOW_MEMORY); // Mustn't free the Action we're adding to
 		}
 		return copy;
 	}

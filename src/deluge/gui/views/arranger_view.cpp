@@ -727,6 +727,10 @@ void ArrangerView::deleteOutput() {
 		return;
 	}
 
+	// Undo steps can still point at this track (e.g. a white clip's instance deleted earlier) and would revert onto it
+	// once it's freed. As with deleting a session clip, the history can't reach past this
+	actionLogger.deleteAllLogs(UndoBarrier::DELETE_CLIP);
+
 	output->clipInstances.empty(); // Because none of these have Clips, this is ok
 	output->cutAllSound();
 	currentSong->deleteOrHibernateOutput(output);
@@ -812,6 +816,9 @@ void ArrangerView::setLedStates() {
 void ArrangerView::focusRegained() {
 	currentSong->clearPlayWindows(); // Loop view only lives inside a Clip
 	view.focusRegained();
+	// A UI opened on top (e.g. the sound editor) may have eaten the held pad's release, which would leave a later
+	// plain tap moving the selection
+	timeSelectionGrab.held = false;
 	if (timeSelectionActive) {
 		indicator_leds::setLedState(IndicatorLED::LEARN, true);
 	}
@@ -2903,14 +2910,19 @@ bool ArrangerView::renderRow(ModelStack* modelStack, int32_t yDisplay, int32_t x
 		newStartSquare = std::max(newStartSquare, 0_i32);
 		newEndSquare = std::min(newEndSquare, renderWidth);
 
+		// Wholly off screen: nothing to draw (and nothing must be written past the grid)
+		if (newStartSquare >= newEndSquare) {
+			return true;
+		}
+
 		if (blinkOn) {
 			imageThisRow[newStartSquare] = clipInstance->getColour();
 			int32_t lengthInSquares = newEndSquare - newStartSquare;
 			if (lengthInSquares >= 2) {
-				imageThisRow[newStartSquare + 3] = imageThisRow[newStartSquare].forTail();
+				imageThisRow[newStartSquare + 1] = imageThisRow[newStartSquare].forTail();
 			}
 			for (int32_t x = newStartSquare + 2; x < newEndSquare; x++) {
-				imageThisRow[x] = imageThisRow[newStartSquare + 3];
+				imageThisRow[x] = imageThisRow[newStartSquare + 1];
 			}
 
 			if (!rightOnSquare) {
@@ -3269,7 +3281,8 @@ void ArrangerView::changeOutputToAudio() {
 		return;
 	}
 
-	if (oldOutput->clipInstances.getNumElements()) {
+	// The other arrangement version still has instances on this track; turning it into audio would drop them
+	if (oldOutput->clipInstances.getNumElements() || currentSong->arrangementVersion.usesOutput(oldOutput)) {
 cant:
 		display->displayPopup(deluge::l10n::get(
 		    deluge::l10n::String::STRING_FOR_INSTRUMENTS_WITH_CLIPS_CANT_BE_TURNED_INTO_AUDIO_TRACKS));

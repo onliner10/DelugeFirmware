@@ -230,7 +230,7 @@ void recordArrangerPartsForUndo(Action* action) {
 	}
 	void* memory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceArrangerParts));
 	if (memory == nullptr) {
-		actionLogger.deleteAllLogs(UndoBarrier::LOW_MEMORY); // Earlier steps would no longer match the parts
+		actionLogger.invalidateLogs(UndoBarrier::LOW_MEMORY); // Earlier steps would no longer match the parts
 		return;
 	}
 	action->addConsequence(new (memory) ConsequenceArrangerParts(currentSong->arrangerParts));

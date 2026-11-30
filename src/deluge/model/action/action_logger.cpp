@@ -20,6 +20,7 @@
 #include "gui/l10n/l10n.h"
 #include "gui/ui/keyboard/keyboard_screen.h"
 #include "gui/ui/load/load_pattern_ui.h"
+#include "gui/ui/rename/rename_arranger_part_ui.h"
 #include "gui/ui/ui.h"
 #include "gui/views/arranger_view.h"
 #include "gui/views/audio_clip_view.h"
@@ -82,6 +83,13 @@ void ActionLogger::deleteLastAction() {
 
 	firstAction[BEFORE] = firstAction[BEFORE]->nextAction;
 
+	// If the deleted Action carried an undo barrier set by invalidateLogs(), it marked everything older as
+	// invalid too. Hand it on so the barrier doesn't disappear with it
+	if (toDelete->stale && firstAction[BEFORE]) {
+		firstAction[BEFORE]->stale = true;
+		firstAction[BEFORE]->openForAdditions = false;
+	}
+
 	toDelete->prepareForDestruction(BEFORE, currentSong);
 	toDelete->~Action();
 	delugeDealloc(toDelete);
@@ -98,9 +106,11 @@ Action* ActionLogger::getNewAction(ActionType newActionType, ActionAddition addT
 	// Exception for sound editor note editor UI which can edit notes on the grid
 	// Exception for sound editor note row editor UI which can edit note rows on the grid
 	// Exception for loadPatternUI which does edit note rows on the grid
+	// Exception for renameArrangerPartUI, which names a part of the arrangement (an undo of an earlier edit to the
+	// parts would otherwise bring back the old name)
 	if ((getCurrentUI() != getRootUI())
 	    && (!(getCurrentUI() == &soundEditor && (soundEditor.inNoteEditor() || soundEditor.inNoteRowEditor())))
-	    && (getCurrentUI() != &loadPatternUI)) {
+	    && (getCurrentUI() != &loadPatternUI) && (getCurrentUI() != &renameArrangerPartUI)) {
 		return nullptr;
 	}
 

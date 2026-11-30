@@ -191,6 +191,13 @@ public:
 	// automation, and the bar + time readout on the OLED while the arrangement plays
 	double secondsAtArrangementPos(int32_t pos);
 
+	/// The song is being deleted: a selection kept for it mustn't come back for a later song at the same address
+	void forgetSong(Song const* song) {
+		if (timeSelectionSong == song) {
+			timeSelectionSong = nullptr;
+		}
+	}
+
 private:
 	void updatePositionReadout(bool force);
 	void displayArrangerScrollPos();

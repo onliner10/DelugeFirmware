@@ -155,6 +155,9 @@ bool ArrangementVersion::storeCopyOf(Song* song) {
 
 	present = true;
 	liveIsB = true; // What's being worked on carries on as B; A is stored as it is now
+	// Undo steps from before would change the song under A too (e.g. delete a white clip it now uses), not knowing
+	// it's there
+	actionLogger.deleteAllLogs();
 	return true;
 }
 
@@ -220,6 +223,69 @@ void ArrangementVersion::outputLeaving(Song* song, Output* output) {
 	}
 }
 
+void ArrangementVersion::outputReplaced(Output* oldOutput, Output* newOutput) {
+	if (!present) {
+		return;
+	}
+	for (int32_t i = 0; i < numInstances; i++) {
+		if (instances[i].output == oldOutput) {
+			instances[i].output = newOutput;
+		}
+	}
+}
+
+int32_t ArrangementVersion::numUses(Clip const* clip) const {
+	if (!present || clip == nullptr) {
+		return 0;
+	}
+	int32_t count = 0;
+	for (int32_t i = 0; i < numInstances; i++) {
+		count += (instances[i].clip == clip);
+	}
+	return count;
+}
+
+bool ArrangementVersion::sessionClipLeaving(Song* song, Clip* clip, bool liveKeepsIt, bool dropAll) {
+	if (!present || clip == nullptr) {
+		return false;
+	}
+	bool clipFree = !liveKeepsIt;
+	bool stillUsed = false;
+	int32_t kept = 0;
+	for (int32_t i = 0; i < numInstances; i++) {
+		Instance entry = instances[i];
+		if (entry.clip == clip) {
+			if (dropAll) {
+				continue;
+			}
+			if (clipFree) {
+				clipFree = false;
+				stillUsed = true;
+			}
+			else {
+				// Its own white clone, as Arrangement::doUniqueCloneOnClipInstance() gives the live instances
+				if (!song->arrangementOnlyClips.ensureEnoughSpaceAllocated(1)) {
+					continue;
+				}
+				char modelStackMemory[MODEL_STACK_MAX_SIZE];
+				ModelStackWithTimelineCounter* modelStack =
+				    setupModelStackWithSong(modelStackMemory, song)->addTimelineCounter(clip);
+				if (clip->clone(modelStack, true) != Error::NONE) {
+					continue;
+				}
+				Clip* newClip = static_cast<Clip*>(modelStack->getTimelineCounter());
+				newClip->section = 255;
+				newClip->activeIfNoSolo = false;
+				(void)song->arrangementOnlyClips.insertClipAtIndex(newClip, 0); // Can't fail: space ensured above
+				entry.clip = newClip;
+			}
+		}
+		instances[kept++] = entry;
+	}
+	numInstances = kept;
+	return stillUsed;
+}
+
 bool ArrangementVersion::swapWith(Song* song) {
 	if (!present) {
 		return false;
@@ -282,9 +348,20 @@ bool ArrangementVersion::swapWith(Song* song) {
 	std::swap(song->arrangerParts, parts);
 
 	if (UnpatchedParamSet* params = songParams(song)) {
+		// Playback and undo only look at the params flagged as automated, so the flags must follow the nodes
+		char modelStackMemory[MODEL_STACK_MAX_SIZE];
+		ModelStackWithParamCollection* modelStack =
+		    song->setupModelStackWithSongAsTimelineCounter(modelStackMemory)
+		        ->addParamCollectionSummary(song->paramManager.getUnpatchedParamSetSummary());
 		int32_t n = std::min(numAutomation, params->getNumParams());
 		for (int32_t p = 0; p < n; p++) {
 			params->params[p].nodes.swapStateWith(&automation[p]);
+			if (params->params[p].isAutomated()) {
+				params->paramHasAutomationNow(modelStack->summary, p);
+			}
+			else {
+				params->paramHasNoAutomationNow(modelStack, p);
+			}
 		}
 	}
 

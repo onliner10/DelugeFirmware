@@ -70,6 +70,12 @@ public:
 	[[nodiscard]] bool isLooping() const;
 	void setLoop(int32_t start, int32_t end);
 	void clearLoop() { loopSong = nullptr; }
+	/// The song is being deleted: its loop mustn't come back for a later song at the same address
+	void forgetSong(Song const* song) {
+		if (loopSong == song) {
+			clearLoop();
+		}
+	}
 	[[nodiscard]] bool hasLoop() const;
 	/// Where playback starting from pos should start instead: the loop's start, if pos is outside the loop
 	[[nodiscard]] int32_t clampToLoop(int32_t pos) const;
