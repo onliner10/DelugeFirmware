@@ -87,7 +87,7 @@ constexpr Patcher::Config kPatcherConfigForSound = {
     .globality = GLOBALITY_GLOBAL,
 };
 
-Sound::Sound() : patcher(kPatcherConfigForSound, globalSourceValues, paramFinalValues) {
+Sound::Sound() : patcher(kPatcherConfigForSound, globalSourceValues.span(), paramFinalValues) {
 	unpatchedParamKind_ = params::Kind::UNPATCHED_SOUND;
 
 	oscRetriggerPhase.fill(0xFFFFFFFF);
@@ -2471,30 +2471,26 @@ void Sound::render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSa
 
 	// Do global LFO
 	if (paramManager->getPatchCableSet()->isSourcePatchedToSomething(PatchSource::LFO_GLOBAL_1)) {
-		const auto patchSourceLFOGlobalUnderlying = util::to_underlying(PatchSource::LFO_GLOBAL_1);
-
-		int32_t old = globalSourceValues[patchSourceLFOGlobalUnderlying];
+		int32_t old = globalSourceValues[PatchSource::LFO_GLOBAL_1];
 		// TODO: We don't really need to recompute phase increment unless rate, sync, or
 		// playbackHandler.getTimePerInternalTickInverse() has changed. Rate and sync changes
 		// already cause a resync. Maybe tempo changes do too? If so, this could be part of
 		// the resync logic. Note: same issue exists with LFO2 now that it supports sync.
-		globalSourceValues[patchSourceLFOGlobalUnderlying] = globalLFO1.render(
+		globalSourceValues[PatchSource::LFO_GLOBAL_1] = globalLFO1.render(
 		    output.size(), lfoConfig[LFO1_ID], getGlobalLFOPhaseIncrement(LFO1_ID, params::GLOBAL_LFO_FREQ_1));
-		uint32_t anyChange = (old != globalSourceValues[patchSourceLFOGlobalUnderlying]);
-		sourcesChanged |= anyChange << patchSourceLFOGlobalUnderlying;
+		uint32_t anyChange = (old != globalSourceValues[PatchSource::LFO_GLOBAL_1]);
+		sourcesChanged |= anyChange << util::to_underlying(PatchSource::LFO_GLOBAL_1);
 	}
 	if (paramManager->getPatchCableSet()->isSourcePatchedToSomething(PatchSource::LFO_GLOBAL_2)) {
-		const auto patchSourceLFOGlobalUnderlying = util::to_underlying(PatchSource::LFO_GLOBAL_2);
-
-		int32_t old = globalSourceValues[patchSourceLFOGlobalUnderlying];
+		int32_t old = globalSourceValues[PatchSource::LFO_GLOBAL_2];
 		// TODO: We don't really need to recompute phase increment unless rate, sync, or
 		// playbackHandler.getTimePerInternalTickInverse() has changed. Rate and sync changes
 		// already cause a resync. Maybe tempo changes do too? If so, this could be part of
 		// the resync logic. Note: same issue exists with LFO2 now that it supports sync.
-		globalSourceValues[patchSourceLFOGlobalUnderlying] = globalLFO3.render(
+		globalSourceValues[PatchSource::LFO_GLOBAL_2] = globalLFO3.render(
 		    output.size(), lfoConfig[LFO3_ID], getGlobalLFOPhaseIncrement(LFO3_ID, params::GLOBAL_LFO_FREQ_2));
-		uint32_t anyChange = (old != globalSourceValues[patchSourceLFOGlobalUnderlying]);
-		sourcesChanged |= anyChange << patchSourceLFOGlobalUnderlying;
+		uint32_t anyChange = (old != globalSourceValues[PatchSource::LFO_GLOBAL_2]);
+		sourcesChanged |= anyChange << util::to_underlying(PatchSource::LFO_GLOBAL_2);
 	}
 
 	for (int s = 0; s < kNumSources; s++) {
@@ -2509,13 +2505,11 @@ void Sound::render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSa
 			sidechain.registerHit(sideChainHitPending);
 		}
 
-		const auto patchSourceSidechainUnderlying = util::to_underlying(PatchSource::SIDECHAIN);
-
-		int32_t old = globalSourceValues[patchSourceSidechainUnderlying];
-		globalSourceValues[patchSourceSidechainUnderlying] = sidechain.render(
+		int32_t old = globalSourceValues[PatchSource::SIDECHAIN];
+		globalSourceValues[PatchSource::SIDECHAIN] = sidechain.render(
 		    output.size(), paramManager->getUnpatchedParamSet()->getValue(params::UNPATCHED_SIDECHAIN_SHAPE));
-		uint32_t anyChange = (old != globalSourceValues[patchSourceSidechainUnderlying]);
-		sourcesChanged |= anyChange << patchSourceSidechainUnderlying;
+		uint32_t anyChange = (old != globalSourceValues[PatchSource::SIDECHAIN]);
+		sourcesChanged |= anyChange << util::to_underlying(PatchSource::SIDECHAIN);
 	}
 
 	// Perform the actual patching

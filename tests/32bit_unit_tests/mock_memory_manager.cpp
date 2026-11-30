@@ -54,9 +54,9 @@ public:
 
 	void checkStack(char const* caller) { /* noop in tests */ }
 
-	int32_t getRegion(void* address) {
+	MemoryRegionId getRegion(void* address) {
 		// TODO: we should expose an API to allow mocking this
-		return 0;
+		return MEMORY_REGION_STEALABLE;
 	}
 };
 
@@ -110,7 +110,7 @@ void GeneralMemoryAllocator::checkStack(char const* caller) {
 	return mockAllocator.checkStack(caller);
 }
 
-int32_t GeneralMemoryAllocator::getRegion(void* address) {
+MemoryRegionId GeneralMemoryAllocator::getRegion(void* address) {
 	return mockAllocator.getRegion(address);
 }
 

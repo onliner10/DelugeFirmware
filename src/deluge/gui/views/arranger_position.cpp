@@ -96,7 +96,8 @@ double ArrangerView::secondsAtArrangementPos(int32_t pos) {
 	int32_t spanStart = 0;
 	int32_t numNodes = param->nodes.getNumElements();
 	for (int32_t i = 0; i <= numNodes && spanStart < pos; i++) {
-		int32_t spanEnd = (i < numNodes) ? std::min(param->nodes.getElement(i)->pos, pos) : pos;
+		ParamNode* node = (i < numNodes) ? param->nodes.getElement(i) : nullptr;
+		int32_t spanEnd = node ? std::min(node->pos, pos) : pos;
 		if (spanEnd > spanStart) {
 			seconds += secondsForSpan(spanEnd - spanStart, bpmAt(spanStart, false), bpmAt(spanEnd, true),
 			                          samplesPerTickTimesBPM);

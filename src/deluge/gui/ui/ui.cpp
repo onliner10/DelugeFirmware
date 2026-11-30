@@ -408,10 +408,8 @@ void doAnyPendingOLEDRendering() {
 	OLED::sendMainImage();
 }
 
-bool pendingUIRenderingLock = false;
-
 void doAnyPendingUIRendering() {
-	if (pendingUIRenderingLock) {
+	if (PendingUIRenderingLock::isLocked()) {
 		return; // There's no point going in here multiple times inside each other
 	}
 
@@ -419,11 +417,9 @@ void doAnyPendingUIRendering() {
 		return; // Trialling the *2 to fix flickering when flicking through presets very fast
 	}
 
-	pendingUIRenderingLock = true;
+	PendingUIRenderingLock lock;
 	doAnyPendingGridRendering();
 	doAnyPendingOLEDRendering();
-
-	pendingUIRenderingLock = false;
 }
 
 uint32_t currentUIMode = 0;

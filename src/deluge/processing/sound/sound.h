@@ -36,6 +36,7 @@
 #include "modulation/sidechain/sidechain.h"
 #include "processing/engines/audio_engine.h"
 #include "processing/source.h"
+#include "util/bounded_index.h"
 #include "util/misc.h"
 #include <bitset>
 #include <memory>
@@ -113,7 +114,7 @@ public:
 	// before accessing this array!
 	std::array<int32_t, deluge::modulation::params::kNumParams - deluge::modulation::params::FIRST_GLOBAL>
 	    paramFinalValues{};
-	std::array<int32_t, util::to_underlying(kFirstLocalSource)> globalSourceValues{};
+	util::EnumIndexedArray<int32_t, PatchSource, util::to_underlying(kFirstLocalSource)> globalSourceValues{};
 
 	uint32_t sourcesChanged{}; // Applies from first source up to FIRST_UNCHANGEABLE_SOURCE
 

@@ -20,17 +20,27 @@
 #include "definitions_cxx.hpp"
 #include "memory/memory_region.h"
 #include "memory/stealable.h"
+#include "util/bounded_index.h"
 #include "util/exceptions.h"
 #include <concepts>
 #include <new>
 
-#define MEMORY_REGION_STEALABLE 0
-#define MEMORY_REGION_INTERNAL 1
-#define MEMORY_REGION_EXTERNAL 2
-#define MEMORY_REGION_EXTERNAL_SMALL 3
-#define MEMORY_REGION_INTERNAL_SMALL 4
-#define MEMORY_REGION_EXTERNAL_RESERVE 5
-#define NUM_MEMORY_REGIONS 6
+enum class MemoryRegionId : uint8_t {
+	STEALABLE = 0,
+	INTERNAL = 1,
+	EXTERNAL = 2,
+	EXTERNAL_SMALL = 3,
+	INTERNAL_SMALL = 4,
+	EXTERNAL_RESERVE = 5,
+};
+inline constexpr size_t NUM_MEMORY_REGIONS = 6;
+
+inline constexpr MemoryRegionId MEMORY_REGION_STEALABLE = MemoryRegionId::STEALABLE;
+inline constexpr MemoryRegionId MEMORY_REGION_INTERNAL = MemoryRegionId::INTERNAL;
+inline constexpr MemoryRegionId MEMORY_REGION_EXTERNAL = MemoryRegionId::EXTERNAL;
+inline constexpr MemoryRegionId MEMORY_REGION_EXTERNAL_SMALL = MemoryRegionId::EXTERNAL_SMALL;
+inline constexpr MemoryRegionId MEMORY_REGION_INTERNAL_SMALL = MemoryRegionId::INTERNAL_SMALL;
+inline constexpr MemoryRegionId MEMORY_REGION_EXTERNAL_RESERVE = MemoryRegionId::EXTERNAL_RESERVE;
 constexpr uint32_t RESERVED_EXTERNAL_ALLOCATOR = 0x00200000;       // 2 MiB - at least. See GeneralMemoryAllocator()
 constexpr uint32_t RESERVED_EXTERNAL_SMALL_ALLOCATOR = 0x00020000; // 200k
 constexpr uint32_t RESERVED_INTERNAL_SMALL = 0x00010000;           // 200k
@@ -78,11 +88,11 @@ extern uint32_t oomInjectCount; ///< How many allocations were failed on purpose
 class GeneralMemoryAllocator {
 public:
 	GeneralMemoryAllocator();
-	[[gnu::always_inline]] void* allocMaxSpeed(uint32_t requiredSize, void* thingNotToStealFrom = nullptr) {
+	[[nodiscard, gnu::always_inline]] void* allocMaxSpeed(uint32_t requiredSize, void* thingNotToStealFrom = nullptr) {
 		return alloc(requiredSize, true, false, thingNotToStealFrom);
 	}
 
-	[[gnu::always_inline]] void* allocLowSpeed(uint32_t requiredSize, void* thingNotToStealFrom = nullptr) {
+	[[nodiscard, gnu::always_inline]] void* allocLowSpeed(uint32_t requiredSize, void* thingNotToStealFrom = nullptr) {
 		return alloc(requiredSize, false, false, thingNotToStealFrom);
 	}
 
@@ -90,20 +100,21 @@ public:
 	/// finds there when grabbing neighbouring memory - so only a Stealable may be constructed in it. requiredSize
 	/// covers any payload stored after the object.
 	template <std::derived_from<Stealable> T>
-	[[gnu::always_inline]] void* allocStealable(uint32_t requiredSize = sizeof(T),
-	                                            void* thingNotToStealFrom = nullptr) {
+	[[nodiscard, gnu::always_inline]] void* allocStealable(uint32_t requiredSize = sizeof(T),
+	                                                       void* thingNotToStealFrom = nullptr) {
 		return alloc(requiredSize, false, true, thingNotToStealFrom);
 	}
 
-	void* alloc(uint32_t requiredSize, bool mayUseOnChipRam, bool makeStealable, void* thingNotToStealFrom);
+	[[nodiscard]] void* alloc(uint32_t requiredSize, bool mayUseOnChipRam, bool makeStealable,
+	                          void* thingNotToStealFrom);
 	void dealloc(void* address);
 	/// Non-stealable memory for Strings, operator new and STL containers: the external regions, then the reserve only
 	/// they may use, and only once that's full too the stealable region (which may steal). Returns nullptr only if no
 	/// memory can be found or stolen anywhere.
-	void* allocExternal(uint32_t requiredSize);
+	[[nodiscard]] void* allocExternal(uint32_t requiredSize);
 	/// The external regions only, never the reserve or the stealable region.
-	void* allocExternalRegions(uint32_t requiredSize);
-	void* allocInternal(uint32_t requiredSize);
+	[[nodiscard]] void* allocExternalRegions(uint32_t requiredSize);
+	[[nodiscard]] void* allocInternal(uint32_t requiredSize);
 	void deallocExternal(void* address);
 	uint32_t shortenRight(void* address, uint32_t newSize);
 	uint32_t shortenLeft(void* address, uint32_t amountToShorten, uint32_t numBytesToMoveRightIfSuccessful = 0);
@@ -114,13 +125,13 @@ public:
 	uint32_t getAllocatedSize(void* address);
 	void checkStack(char const* caller);
 	void testShorten(int32_t i);
-	int32_t getRegion(void* address);
+	[[nodiscard]] MemoryRegionId getRegion(void* address);
 	void testMemoryDeallocated(void* address);
 
 	void putStealableInQueue(Stealable* stealable, StealableQueue q);
 	void putStealableInAppropriateQueue(Stealable* stealable);
 
-	MemoryRegion regions[NUM_MEMORY_REGIONS];
+	util::EnumIndexedArray<MemoryRegion, MemoryRegionId, NUM_MEMORY_REGIONS> regions;
 	/// The stealable region's bounds, which unlike regions[MEMORY_REGION_STEALABLE].start / end don't leave room for
 	/// its headers - so they're on 1MB MMU section boundaries. See GeneralMemoryAllocator().
 	uint32_t stealableSectionsStart = 0;
@@ -139,7 +150,7 @@ private:
 };
 
 extern "C" {
-void* delugeAlloc(unsigned int requiredSize, bool mayUseOnChipRam = true);
+[[nodiscard]] void* delugeAlloc(unsigned int requiredSize, bool mayUseOnChipRam = true);
 void delugeDealloc(void* address);
 }
 

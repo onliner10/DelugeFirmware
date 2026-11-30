@@ -8357,13 +8357,14 @@ bool InstrumentClipView::renderMainPads(uint32_t whichRows, RGB image[][kDisplay
 		return true;
 	}
 
-	PadLEDs::renderingLock = true;
-	performActualRender(whichRows, image[0], occupancyMask, currentSong->xScroll[NAVIGATION_CLIP],
-	                    currentSong->xZoom[NAVIGATION_CLIP], kDisplayWidth, kDisplayWidth + kSideBarWidth,
-	                    drawUndefinedArea);
-	render_selected_note_pulse(whichRows, image);
-	renderNoteSelection(whichRows, image);
-	PadLEDs::renderingLock = false;
+	{
+		PadLEDs::RenderingLock lock;
+		performActualRender(whichRows, image[0], occupancyMask, currentSong->xScroll[NAVIGATION_CLIP],
+		                    currentSong->xZoom[NAVIGATION_CLIP], kDisplayWidth, kDisplayWidth + kSideBarWidth,
+		                    drawUndefinedArea);
+		render_selected_note_pulse(whichRows, image);
+		renderNoteSelection(whichRows, image);
+	}
 
 	return true;
 }
@@ -9056,7 +9057,7 @@ void InstrumentClipView::pulseSelectedNote() {
 	}
 
 	// don't pulse when UI is already rendering or you're in an incompatible UI mode
-	if (PadLEDs::renderingLock || isUIModeActive(UI_MODE_HORIZONTAL_SCROLL)
+	if (PadLEDs::RenderingLock::isLocked() || isUIModeActive(UI_MODE_HORIZONTAL_SCROLL)
 	    || isUIModeActive(UI_MODE_INSTRUMENT_CLIP_COLLAPSING) || isUIModeActive(UI_MODE_IMPLODE_ANIMATION)
 	    || isUIModeActive(UI_MODE_EXPLODE_ANIMATION)) {
 		return;

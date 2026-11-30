@@ -670,9 +670,9 @@ void readSettings() {
 	if (savedVersion.type() == FirmwareVersion::Type::COMMUNITY
 	    && savedVersion >= kFirstVersionWithLegacyMidiFollowBlock && savedVersion < kFirstVersionWithMidiFollowXML
 	    && areLegacyMidiFollowSettingsValid(buffer)) {
-		midiEngine.midiFollowChannelType[util::to_underlying(MIDIFollowChannelType::A)].channelOrZone = buffer[126];
-		midiEngine.midiFollowChannelType[util::to_underlying(MIDIFollowChannelType::B)].channelOrZone = buffer[127];
-		midiEngine.midiFollowChannelType[util::to_underlying(MIDIFollowChannelType::C)].channelOrZone = buffer[128];
+		midiEngine.midiFollowChannelType[MIDIFollowChannelType::A].channelOrZone = buffer[126];
+		midiEngine.midiFollowChannelType[MIDIFollowChannelType::B].channelOrZone = buffer[127];
+		midiEngine.midiFollowChannelType[MIDIFollowChannelType::C].channelOrZone = buffer[128];
 		MIDIDeviceManager::readMidiFollowDeviceReferenceFromFlash(MIDIFollowChannelType::A, &buffer[134]);
 		/* buffer[135]  \
 		   buffer[136]   device reference above occupies 4 bytes

@@ -2687,9 +2687,7 @@ bool SessionView::setupScroll(uint32_t oldScroll) {
 	if (currentSong->sessionLayout == SessionLayoutType::SessionLayoutTypeGrid) {
 		return false;
 	}
-	// Ok I'm sorta pretending that this is definitely previously false, though only one caller of this function
-	// actually checks for that. Should be ok-ish though...
-	pendingUIRenderingLock = true;
+	PendingUIRenderingLock lock;
 
 	uint32_t xZoom = currentSong->xZoom[NAVIGATION_CLIP];
 
@@ -2727,8 +2725,6 @@ noTransition:
 			PadLEDs::transitionTakingPlaceOnRow[yDisplay] = false;
 		}
 	}
-
-	pendingUIRenderingLock = false;
 
 	return anyMoved;
 }
@@ -2832,24 +2828,26 @@ bool SessionView::renderMainPads(uint32_t whichRows, RGB image[][kDisplayWidth +
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, currentSong);
 
-	PadLEDs::renderingLock = true;
+	{
+		PadLEDs::RenderingLock lock;
 
-	for (int32_t yDisplay = 0; yDisplay < kDisplayHeight; yDisplay++) {
-		if (whichRows & (1 << yDisplay)) {
-			bool success = renderRow(modelStack, yDisplay, image[yDisplay], occupancyMask[yDisplay], drawUndefinedArea);
-			if (!success) {
-				Clip* clip = getClipOnScreen(yDisplay);
-				if (clip && clip->type == ClipType::AUDIO) {
-					// Audio rows draw available peaks/placeholders even when sample data is still loading.
-					whichRowsNeedRefinement |= (1 << yDisplay);
-				}
-				else {
-					whichRowsCouldntBeRendered |= (1 << yDisplay);
+		for (int32_t yDisplay = 0; yDisplay < kDisplayHeight; yDisplay++) {
+			if (whichRows & (1 << yDisplay)) {
+				bool success =
+				    renderRow(modelStack, yDisplay, image[yDisplay], occupancyMask[yDisplay], drawUndefinedArea);
+				if (!success) {
+					Clip* clip = getClipOnScreen(yDisplay);
+					if (clip && clip->type == ClipType::AUDIO) {
+						// Audio rows draw available peaks/placeholders even when sample data is still loading.
+						whichRowsNeedRefinement |= (1 << yDisplay);
+					}
+					else {
+						whichRowsCouldntBeRendered |= (1 << yDisplay);
+					}
 				}
 			}
 		}
 	}
-	PadLEDs::renderingLock = false;
 
 	if (whichRowsCouldntBeRendered && image == PadLEDs::image) {
 		requestRendering(this, whichRowsCouldntBeRendered, 0);
@@ -3523,7 +3521,7 @@ bool SessionView::gridRenderMainPads(uint32_t whichRows, RGB image[][kDisplayWid
 	// Iterate over all clips and render them where they are
 	auto trackCount = gridTrackCount();
 
-	PadLEDs::renderingLock = true;
+	PadLEDs::RenderingLock lock;
 
 	for (int32_t idxClip = 0; idxClip < currentSong->sessionClips.getNumElements(); ++idxClip) {
 		Clip* clip = currentSong->sessionClips.getClipAtIndex(idxClip);
@@ -3547,8 +3545,6 @@ bool SessionView::gridRenderMainPads(uint32_t whichRows, RGB image[][kDisplayWid
 	}
 
 	gridRenderMoveHighlight(image, trackCount);
-
-	PadLEDs::renderingLock = false;
 
 	return true;
 }

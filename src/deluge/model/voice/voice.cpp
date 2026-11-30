@@ -120,7 +120,8 @@ int32_t Voice::combineExpressionValues(const Sound& sound, int32_t expressionDim
 	return lshiftAndSaturate<1>(combinedValue);
 }
 
-Voice::Voice(Sound& sound) : patcher(kPatcherConfigForVoice, sourceValues, paramFinalValues, &noteLocks), sound{sound} {
+Voice::Voice(Sound& sound)
+    : patcher(kPatcherConfigForVoice, sourceValues.span(), paramFinalValues, &noteLocks), sound{sound} {
 }
 
 // Unusually, modelStack may be supplied as NULL, because when unassigning all voices e.g. on song swap, we won't have
@@ -159,13 +160,13 @@ bool Voice::noteOn(ModelStackWithSoundFlags* modelStack, int32_t newNoteCodeBefo
 	overrideAmplitudeEnvelopeReleaseRate = 0;
 
 	if (newNoteCodeAfterArpeggiation >= 128) {
-		sourceValues[util::to_underlying(PatchSource::NOTE)] = 2147483647;
+		sourceValues[PatchSource::NOTE] = 2147483647;
 	}
 	else if (newNoteCodeAfterArpeggiation <= 0) {
-		sourceValues[util::to_underlying(PatchSource::NOTE)] = -2147483648;
+		sourceValues[PatchSource::NOTE] = -2147483648;
 	}
 	else {
-		sourceValues[util::to_underlying(PatchSource::NOTE)] = ((int32_t)newNoteCodeAfterArpeggiation - 64) * 33554432;
+		sourceValues[PatchSource::NOTE] = ((int32_t)newNoteCodeAfterArpeggiation - 64) * 33554432;
 	}
 
 	ParamManagerForTimeline* paramManager = (ParamManagerForTimeline*)modelStack->paramManager;
@@ -196,20 +197,20 @@ bool Voice::noteOn(ModelStackWithSoundFlags* modelStack, int32_t newNoteCodeBefo
 
 	// Setup and render local LFO
 	lfo2.setLocalInitialPhase(sound.lfoConfig[LFO2_ID]);
-	sourceValues[util::to_underlying(PatchSource::LFO_LOCAL_1)] = lfo2.render(0, sound.lfoConfig[LFO2_ID], 0);
+	sourceValues[PatchSource::LFO_LOCAL_1] = lfo2.render(0, sound.lfoConfig[LFO2_ID], 0);
 	lfo4.setLocalInitialPhase(sound.lfoConfig[LFO4_ID]);
-	sourceValues[util::to_underlying(PatchSource::LFO_LOCAL_2)] = lfo4.render(0, sound.lfoConfig[LFO4_ID], 0);
+	sourceValues[PatchSource::LFO_LOCAL_2] = lfo4.render(0, sound.lfoConfig[LFO4_ID], 0);
 
 	// Setup some sources which won't change for the duration of this note
-	sourceValues[util::to_underlying(PatchSource::VELOCITY)] =
-	    (velocity == 128) ? 2147483647 : ((int32_t)velocity - 64) * 33554432;
+	sourceValues[PatchSource::VELOCITY] = (velocity == 128) ? 2147483647 : ((int32_t)velocity - 64) * 33554432;
 
 	// "Random" source
-	sourceValues[util::to_underlying(PatchSource::RANDOM)] = getNoise();
+	sourceValues[PatchSource::RANDOM] = getNoise();
 
 	for (int32_t m = 0; m < kNumExpressionDimensions; m++) {
 		localExpressionSourceValuesBeforeSmoothing[m] = mpeValues[m] << 16;
-		sourceValues[util::to_underlying(PatchSource::X) + m] = combineExpressionValues(sound, m);
+		sourceValues[static_cast<PatchSource>(util::to_underlying(PatchSource::X) + m)] =
+		    combineExpressionValues(sound, m);
 	}
 
 	if (resetEnvelopes) {
@@ -240,15 +241,14 @@ bool Voice::noteOn(ModelStackWithSoundFlags* modelStack, int32_t newNoteCodeBefo
 	// value also takes into account the "preset value". This probably isn't strictly necessary for sources which we
 	// know will be constantly changing, because that would make patching constantly calculate too. But that's only
 	// really the envelopes, plus the LFOs (just the local one?) if they're not square
-	for (int32_t s = 0; s < util::to_underlying(kFirstLocalSource); s++) {
-		sourceValues[s] = sound.globalSourceValues[s];
-	}
+	std::copy(sound.globalSourceValues.begin(), sound.globalSourceValues.end(), sourceValues.begin());
 	patcher.performInitialPatching(sound, *paramManager);
 
 	// Setup and render envelopes - again. Because they're local params (since mid-late 2017), we really need to render
 	// them *after* initial patching is performed.
 	for (int32_t e = 0; e < kNumEnvelopes; e++) {
-		sourceValues[util::to_underlying(PatchSource::ENVELOPE_0) + e] = envelopes[e].noteOn(e, &sound, this);
+		sourceValues[static_cast<PatchSource>(util::to_underlying(PatchSource::ENVELOPE_0) + e)] =
+		    envelopes[e].noteOn(e, &sound, this);
 	}
 
 	if (resetEnvelopes) {
@@ -387,7 +387,7 @@ void Voice::expressionEventImmediate(const Sound& sound, int32_t voiceLevelValue
 	localExpressionSourceValuesBeforeSmoothing[expressionDimension] = voiceLevelValue;
 	expressionSourcesFinalValueChanged[expressionDimension] = true;
 
-	sourceValues[s] = combineExpressionValues(sound, expressionDimension);
+	sourceValues[static_cast<PatchSource>(s)] = combineExpressionValues(sound, expressionDimension);
 }
 
 void Voice::expressionEventSmooth(int32_t newValue, int32_t s) {
@@ -791,49 +791,49 @@ uint32_t Voice::getLocalLFOPhaseIncrement(LFO_ID lfoId, deluge::modulation::para
 
 	// Do envelopes - if they're patched to something (always do the first one though)
 	for (int32_t e = 0; e < kNumEnvelopes; e++) {
+		auto envSource = static_cast<PatchSource>(util::to_underlying(PatchSource::ENVELOPE_0) + e);
 		if (e == 0
 		    || (paramManager->getPatchCableSet()->sourcesPatchedToAnything[GLOBALITY_LOCAL]
-		        & (1 << (util::to_underlying(PatchSource::ENVELOPE_0) + e)))) {
-			int32_t old = sourceValues[util::to_underlying(PatchSource::ENVELOPE_0) + e];
+		        & (1 << util::to_underlying(envSource)))) {
+			int32_t old = sourceValues[envSource];
 			int32_t release = paramFinalValues[params::LOCAL_ENV_0_RELEASE + e];
 			if (e == 0 && overrideAmplitudeEnvelopeReleaseRate) {
 				release = overrideAmplitudeEnvelopeReleaseRate;
 			}
-			sourceValues[util::to_underlying(PatchSource::ENVELOPE_0) + e] = envelopes[e].render(
-			    numSamples, paramFinalValues[params::LOCAL_ENV_0_ATTACK + e],
-			    paramFinalValues[params::LOCAL_ENV_0_DECAY + e], paramFinalValues[params::LOCAL_ENV_0_SUSTAIN + e],
-			    release, sound.envelopeConfig[e],
-			    sourceValues[util::to_underlying(sound.envelopeConfig[e].follow == deluge::modulation::EnvelopeFollow::Y
+			sourceValues[envSource] =
+			    envelopes[e].render(numSamples, paramFinalValues[params::LOCAL_ENV_0_ATTACK + e],
+			                        paramFinalValues[params::LOCAL_ENV_0_DECAY + e],
+			                        paramFinalValues[params::LOCAL_ENV_0_SUSTAIN + e], release, sound.envelopeConfig[e],
+			                        sourceValues[sound.envelopeConfig[e].follow == deluge::modulation::EnvelopeFollow::Y
 			                                         ? PatchSource::Y
-			                                         : PatchSource::AFTERTOUCH)]);
-			uint32_t anyChange = (old != sourceValues[util::to_underlying(PatchSource::ENVELOPE_0) + e]);
-			sourcesChanged |= anyChange << (util::to_underlying(PatchSource::ENVELOPE_0) + e);
+			                                         : PatchSource::AFTERTOUCH]);
+			uint32_t anyChange = (old != sourceValues[envSource]);
+			sourcesChanged |= anyChange << util::to_underlying(envSource);
 		}
 	}
 
-	bool unassignVoiceAfter =
-	    (envelopes[0].state == EnvelopeStage::OFF)
-	    || (envelopes[0].state > EnvelopeStage::DECAY
-	        && sourceValues[util::to_underlying(PatchSource::ENVELOPE_0)] == std::numeric_limits<int32_t>::min());
+	bool unassignVoiceAfter = (envelopes[0].state == EnvelopeStage::OFF)
+	                          || (envelopes[0].state > EnvelopeStage::DECAY
+	                              && sourceValues[PatchSource::ENVELOPE_0] == std::numeric_limits<int32_t>::min());
 	// Local LFO
 	if (paramManager->getPatchCableSet()->sourcesPatchedToAnything[GLOBALITY_LOCAL]
 	    & (1 << util::to_underlying(PatchSource::LFO_LOCAL_1))) {
-		int32_t old = sourceValues[util::to_underlying(PatchSource::LFO_LOCAL_1)];
+		int32_t old = sourceValues[PatchSource::LFO_LOCAL_1];
 		// TODO: Same as with LFO1, there should be no reason to recompute the phase increment
 		// for every sample.
-		sourceValues[util::to_underlying(PatchSource::LFO_LOCAL_1)] = lfo2.render(
+		sourceValues[PatchSource::LFO_LOCAL_1] = lfo2.render(
 		    numSamples, sound.lfoConfig[LFO2_ID], getLocalLFOPhaseIncrement(LFO2_ID, params::LOCAL_LFO_LOCAL_FREQ_1));
-		uint32_t anyChange = (old != sourceValues[util::to_underlying(PatchSource::LFO_LOCAL_1)]);
+		uint32_t anyChange = (old != sourceValues[PatchSource::LFO_LOCAL_1]);
 		sourcesChanged |= anyChange << util::to_underlying(PatchSource::LFO_LOCAL_1);
 	}
 	if (paramManager->getPatchCableSet()->sourcesPatchedToAnything[GLOBALITY_LOCAL]
 	    & (1 << util::to_underlying(PatchSource::LFO_LOCAL_2))) {
-		int32_t old = sourceValues[util::to_underlying(PatchSource::LFO_LOCAL_2)];
+		int32_t old = sourceValues[PatchSource::LFO_LOCAL_2];
 		// TODO: Same as with LFO1, there should be no reason to recompute the phase increment
 		// for every sample.
-		sourceValues[util::to_underlying(PatchSource::LFO_LOCAL_2)] = lfo4.render(
+		sourceValues[PatchSource::LFO_LOCAL_2] = lfo4.render(
 		    numSamples, sound.lfoConfig[LFO4_ID], getLocalLFOPhaseIncrement(LFO4_ID, params::LOCAL_LFO_LOCAL_FREQ_2));
-		uint32_t anyChange = (old != sourceValues[util::to_underlying(PatchSource::LFO_LOCAL_2)]);
+		uint32_t anyChange = (old != sourceValues[PatchSource::LFO_LOCAL_2]);
 		sourcesChanged |= anyChange << util::to_underlying(PatchSource::LFO_LOCAL_2);
 	}
 
@@ -846,17 +846,18 @@ uint32_t Voice::getLocalLFOPhaseIncrement(LFO_ID lfoId, deluge::modulation::para
 
 		for (int32_t i = 0; i < kNumExpressionDimensions; i++) {
 			if (expressionSourcesCurrentlySmoothing[i]) {
+				auto exprSource = static_cast<PatchSource>(i + util::to_underlying(PatchSource::X));
 
 				int32_t targetValue = combineExpressionValues(sound, i);
 
-				int32_t diff = (targetValue >> 8) - (sourceValues[i + util::to_underlying(PatchSource::X)] >> 8);
+				int32_t diff = (targetValue >> 8) - (sourceValues[exprSource] >> 8);
 
 				if (diff == 0) {
 					expressionSourcesCurrentlySmoothing[i] = false;
 				}
 				else {
 					int32_t amountToAdd = diff * numSamples / 4;
-					sourceValues[i + util::to_underlying(PatchSource::X)] += amountToAdd;
+					sourceValues[exprSource] += amountToAdd;
 				}
 			}
 		}
@@ -868,9 +869,7 @@ uint32_t Voice::getLocalLFOPhaseIncrement(LFO_ID lfoId, deluge::modulation::para
 
 	// Patch all the sources to their parameters
 	if (sourcesChanged) {
-		for (int32_t s = 0; s < util::to_underlying(kFirstLocalSource); s++) {
-			sourceValues[s] = sound.globalSourceValues[s];
-		}
+		std::copy(sound.globalSourceValues.begin(), sound.globalSourceValues.end(), sourceValues.begin());
 		patcher.performPatching(sourcesChanged, sound, *paramManager);
 	}
 
@@ -1045,9 +1044,8 @@ skipAutoRelease: {}
 	// Apply envelope 0 to volume. This takes effect as a cut only; when the envelope is at max height, volume is
 	// unaffected. Important that we use lshiftAndSaturate here - otherwise, number can overflow if combining high
 	// velocity patching with big LFO
-	int32_t overallOscAmplitude = lshiftAndSaturate<2>(
-	    multiply_32x32_rshift32(paramFinalValues[params::LOCAL_VOLUME],
-	                            (sourceValues[util::to_underlying(PatchSource::ENVELOPE_0)] >> 1) + 1073741824));
+	int32_t overallOscAmplitude = lshiftAndSaturate<2>(multiply_32x32_rshift32(
+	    paramFinalValues[params::LOCAL_VOLUME], (sourceValues[PatchSource::ENVELOPE_0] >> 1) + 1073741824));
 
 	// This is the gain which gets applied to compensate for any change in gain that the filter is going to cause
 	int32_t filterGain;
@@ -2263,7 +2261,7 @@ pitchTooHigh:
 							}
 
 							else if (cable->from == PatchSource::AFTERTOUCH) {
-								if (sourceValues[util::to_underlying(PatchSource::AFTERTOUCH)]) {
+								if (sourceValues[PatchSource::AFTERTOUCH]) {
 									goto dontUseCache;
 								}
 							}
@@ -2271,7 +2269,7 @@ pitchTooHigh:
 							// TODO: probably need to check for X and Y modulation sources here too...
 
 							else if (cable->from == PatchSource::SIDECHAIN) {
-								if (sound.globalSourceValues[util::to_underlying(PatchSource::SIDECHAIN)]) {
+								if (sound.globalSourceValues[PatchSource::SIDECHAIN]) {
 									goto dontUseCache;
 								}
 							}

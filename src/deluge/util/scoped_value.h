@@ -52,4 +52,26 @@ ScopedValue(T&) -> ScopedValue<T>;
 template <typename T, typename U>
 ScopedValue(T&, U&&) -> ScopedValue<T>;
 
+/// RAII guard for a static boolean lock flag whose underlying state is private to the guard.
+/// Because the flag cannot be written directly, every acquisition is guaranteed to restore the
+/// previous state on scope exit — including nested acquisitions and early error returns.
+/// Zero overhead: compiles to a single 1-byte static bool in .bss and a load/store on entry/exit.
+template <typename Tag>
+class [[nodiscard]] ScopedFlagLock {
+public:
+	ScopedFlagLock() noexcept : previous_(std::exchange(locked_, true)) {}
+	~ScopedFlagLock() noexcept { locked_ = previous_; }
+
+	ScopedFlagLock(ScopedFlagLock const&) = delete;
+	ScopedFlagLock& operator=(ScopedFlagLock const&) = delete;
+	ScopedFlagLock(ScopedFlagLock&&) = delete;
+	ScopedFlagLock& operator=(ScopedFlagLock&&) = delete;
+
+	[[nodiscard]] static bool isLocked() noexcept { return locked_; }
+
+private:
+	inline static bool locked_ = false;
+	bool previous_;
+};
+
 } // namespace util

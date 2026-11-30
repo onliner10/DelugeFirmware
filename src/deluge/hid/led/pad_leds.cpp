@@ -112,8 +112,6 @@ RGB clipMuteSquareColour;
 RGB clipSectionSquareColour;
 bool morphKeyboardSidebar;
 
-bool renderingLock;
-
 uint32_t transitionLength;
 uint32_t transitionStartTime;
 
@@ -128,10 +126,10 @@ void init() {
 }
 
 bool shouldNotRenderDuringTimerRoutine() {
-	return (renderingLock || currentUIMode == UI_MODE_EXPLODE_ANIMATION || currentUIMode == UI_MODE_IMPLODE_ANIMATION
-	        || currentUIMode == UI_MODE_ANIMATION_FADE || currentUIMode == UI_MODE_HORIZONTAL_ZOOM
-	        || currentUIMode == UI_MODE_HORIZONTAL_SCROLL || currentUIMode == UI_MODE_INSTRUMENT_CLIP_EXPANDING
-	        || currentUIMode == UI_MODE_INSTRUMENT_CLIP_COLLAPSING
+	return (RenderingLock::isLocked() || currentUIMode == UI_MODE_EXPLODE_ANIMATION
+	        || currentUIMode == UI_MODE_IMPLODE_ANIMATION || currentUIMode == UI_MODE_ANIMATION_FADE
+	        || currentUIMode == UI_MODE_HORIZONTAL_ZOOM || currentUIMode == UI_MODE_HORIZONTAL_SCROLL
+	        || currentUIMode == UI_MODE_INSTRUMENT_CLIP_EXPANDING || currentUIMode == UI_MODE_INSTRUMENT_CLIP_COLLAPSING
 	        || currentUIMode == UI_MODE_NOTEROWS_EXPANDING_OR_COLLAPSING);
 }
 

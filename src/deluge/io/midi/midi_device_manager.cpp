@@ -430,7 +430,7 @@ void writeDeviceReferenceToFlash(GlobalMIDICommand whichCommand, uint8_t* memory
 // into MIDIFollow.XML. Only used by the one-time migration in FlashStorage::readSettings() - we never write these
 // bytes again.
 void readMidiFollowDeviceReferenceFromFlash(MIDIFollowChannelType whichType, uint8_t const* memory) {
-	midiEngine.midiFollowChannelType[util::to_underlying(whichType)].cable = readCableFromFlash(memory);
+	midiEngine.midiFollowChannelType[whichType].cable = readCableFromFlash(memory);
 }
 
 void writeDevicesToFile() {

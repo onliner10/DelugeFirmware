@@ -29,8 +29,7 @@ public:
 	using Integer::Integer;
 
 	FollowChannel(l10n::String newName, l10n::String title, MIDIFollowChannelType type)
-	    : Integer(newName, title), channelType(type),
-	      midiInput(midiEngine.midiFollowChannelType[util::to_underlying(type)]) {}
+	    : Integer(newName, title), channelType(type), midiInput(midiEngine.midiFollowChannelType[type]) {}
 
 	void readCurrentValue() override { this->setValue(midiInput.channelOrZone); }
 	void writeCurrentValue() override { midiInput.channelOrZone = this->getValue(); }
@@ -178,7 +177,7 @@ public:
 	using FollowChannel::FollowChannel;
 
 	FollowChannelTrack(l10n::String newName, l10n::String title, MIDIFollowChannelType type, int32_t trackIndex)
-	    : FollowChannel(newName, title, type), midiInput(midiEngine.midiFollowChannelType[util::to_underlying(type)]),
+	    : FollowChannel(newName, title, type), midiInput(midiEngine.midiFollowChannelType[type]),
 	      FormattedTitle(newName, trackIndex) {}
 
 	[[nodiscard]] std::string_view getName() const override { return FormattedTitle::title(); }

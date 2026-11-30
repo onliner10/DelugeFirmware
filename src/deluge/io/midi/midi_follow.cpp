@@ -1136,7 +1136,7 @@ bool MidiFollow::addChannelTypeForFeedback(FeedbackChannelTypes& feedbackChannel
 		return false;
 	}
 
-	LearnedMIDI& midiInput = midiEngine.midiFollowChannelType[channelTypeIndex];
+	LearnedMIDI& midiInput = midiEngine.midiFollowChannelType[feedbackChannelType];
 	// A channel type with no learned MIDI channel cannot receive feedback.
 	if (midiInput.channelOrZone == MIDI_CHANNEL_NONE) {
 		return false;
@@ -1144,7 +1144,7 @@ bool MidiFollow::addChannelTypeForFeedback(FeedbackChannelTypes& feedbackChannel
 
 	// Combined feedback modes can resolve to the same MIDI channel through Track and A/B/C; send once.
 	for (size_t i = 0; i < numChannelTypes; i++) {
-		LearnedMIDI& existingMidiInput = midiEngine.midiFollowChannelType[util::to_underlying(feedbackChannelTypes[i])];
+		LearnedMIDI& existingMidiInput = midiEngine.midiFollowChannelType[feedbackChannelTypes[i]];
 		if (existingMidiInput.channelOrZone == midiInput.channelOrZone) {
 			return false;
 		}
@@ -1333,7 +1333,7 @@ void MidiFollow::sendCCForMidiFollowFeedback(MIDIFollowChannelType feedbackChann
 	if (!cc) {
 		return;
 	}
-	LearnedMIDI& midiInput = midiEngine.midiFollowChannelType[util::to_underlying(feedbackChannelType)];
+	LearnedMIDI& midiInput = midiEngine.midiFollowChannelType[feedbackChannelType];
 
 	int32_t channel = midiInput.channelOrZone;
 	if (midiInput.isForMPEZone()) {
@@ -1550,8 +1550,8 @@ void MidiFollow::aftertouchReceivedForSpecificTrack(MIDICable& cable, int32_t ch
 /// used with regular midi follow channels A/B/C
 MIDIMatchType MidiFollow::checkMidiFollowMatch(MIDICable& cable, uint8_t channel) {
 	MIDIMatchType m = MIDIMatchType::NO_MATCH;
-	for (auto i = 0; i < kNumMIDIFollowChannelTypes; i++) {
-		m = midiEngine.midiFollowChannelType[i].checkMatch(&cable, channel);
+	for (auto type : {MIDIFollowChannelType::A, MIDIFollowChannelType::B, MIDIFollowChannelType::C}) {
+		m = midiEngine.midiFollowChannelType[type].checkMatch(&cable, channel);
 		if (m != MIDIMatchType::NO_MATCH) {
 			return m;
 		}
@@ -1565,11 +1565,13 @@ MIDIMatchType MidiFollow::checkMidiFollowMatch(MIDICable& cable, uint8_t channel
 MIDIMatchType MidiFollow::checkMidiFollowMatchForSpecificTrack(MIDICable& cable, uint8_t channel,
                                                                int32_t specific_track_index) {
 	MIDIMatchType m = MIDIMatchType::NO_MATCH;
-	auto i = kNumMIDIFollowChannelTypes + specific_track_index;
-	if (i < kNumMIDIFollowChannelTypesIncludingTracks) {
-		m = midiEngine.midiFollowChannelType[i].checkMatch(&cable, channel);
-		if (m != MIDIMatchType::NO_MATCH) {
-			return m;
+	if (specific_track_index >= 0) {
+		auto i = kNumMIDIFollowChannelTypes + specific_track_index;
+		if (i < kNumMIDIFollowChannelTypesIncludingTracks) {
+			m = midiEngine.midiFollowChannelType[static_cast<MIDIFollowChannelType>(i)].checkMatch(&cable, channel);
+			if (m != MIDIMatchType::NO_MATCH) {
+				return m;
+			}
 		}
 	}
 	return m;
@@ -1718,10 +1720,9 @@ void MidiFollow::writeSpecificChannelSettingsToFile(Serializer& writer, MIDIFoll
 	writer.writeOpeningTagBeginning(tag_name);
 	writer.writeOpeningTagEnd();
 
-	writer.writeTag(MIDI_DEFAULTS_SETTINGS_CHANNEL_TAG,
-	                midiEngine.midiFollowChannelType[util::to_underlying(type)].channelOrZone + 1);
+	writer.writeTag(MIDI_DEFAULTS_SETTINGS_CHANNEL_TAG, midiEngine.midiFollowChannelType[type].channelOrZone + 1);
 
-	MIDICable* cable = midiEngine.midiFollowChannelType[util::to_underlying(type)].cable;
+	MIDICable* cable = midiEngine.midiFollowChannelType[type].cable;
 
 	if (cable != nullptr) {
 		// write reference inside <device> tag
@@ -1925,13 +1926,12 @@ void MidiFollow::readSpecificChannelSettingsFromFile(Deserializer& reader, MIDIF
 		if (!strcmp(tag_name, MIDI_DEFAULTS_SETTINGS_CHANNEL_TAG)) {
 			int32_t value = reader.readTagOrAttributeValueInt();
 			if (value >= 0 && value < NUM_CHANNELS) {
-				midiEngine.midiFollowChannelType[util::to_underlying(type)].channelOrZone = value - 1;
+				midiEngine.midiFollowChannelType[type].channelOrZone = value - 1;
 			}
 		}
 		// step into <device> tag
 		else if (!strcmp(tag_name, MIDI_DEFAULTS_SETTINGS_DEVICE_TAG)) {
-			midiEngine.midiFollowChannelType[util::to_underlying(type)].cable =
-			    MIDIDeviceManager::readDeviceReferenceFromFile(reader);
+			midiEngine.midiFollowChannelType[type].cable = MIDIDeviceManager::readDeviceReferenceFromFile(reader);
 		}
 		// exit so we can step into next tag
 		reader.exitTag();
