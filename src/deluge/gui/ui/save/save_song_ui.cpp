@@ -282,10 +282,33 @@ gotError:
 					return false;
 				}
 
-				char const* destFilePath;
+				char const* destFilePath = nullptr;
 				char const* normalFilePath; // Just briefly stores a thing below
 
 				bool needToPretendLoadedAlternate = false;
+
+				// filePath gets a random suffix below before the copy. If the copy fails, put it back, so the Song
+				// still points to a file that exists and a retry starts from scratch
+				bool renamedFilePath = false;
+				String originalFilePath;
+
+				// Cleans up after a failure once the source file is open. If the destination was created, deletes it,
+				// so a retry doesn't take a part-copied file for a complete one (FILE_ALREADY_EXISTS below).
+				auto copyFailed = [&](FatFS::File* destFile) {
+					activeDeserializer->closeWriter();
+					if (destFile) {
+						(void)destFile->close();
+						// Whether or not that worked, stop the destructor writing the deleted file's entry back
+						destFile->inner().obj.fs = nullptr;
+						f_unlink(destFilePath);
+					}
+					if (renamedFilePath) {
+						audioFile->filePath.set(&originalFilePath);
+					}
+					display->removeLoadingAnimation();
+					display->displayError(error);
+					return false;
+				};
 
 				// Sort out destination file path
 				if (collectingSamples) {
@@ -296,7 +319,8 @@ gotError:
 					normalFilePath = audioFile->filePath.get();
 					if (!memcasecmp(normalFilePath, "SAMPLES/RECORD/REC", 18)
 					    || !memcasecmp(normalFilePath, "SAMPLES/RESAMPLE/REC", 20)
-					    || !memcasecmp(normalFilePath, "SAMPLES/CLIPS/REC", 17)) {
+					    || !memcasecmp(normalFilePath, "SAMPLES/CLIPS/REC", 17)
+					    || !memcasecmp(normalFilePath, "SAMPLES/SKIPBACK/REC", 20)) {
 						char const* slashAddr = strrchr(normalFilePath, '/');
 						int32_t slashPos = (uintptr_t)slashAddr - (uintptr_t)normalFilePath;
 
@@ -328,12 +352,11 @@ gotError:
 
 							// Append that random string. Without it, the collected file would later be taken for any
 							// other recording with the same number (e.g. on another card), so don't save without it
+							originalFilePath.set(&audioFile->filePath);
+							renamedFilePath = true;
 							error = audioFile->filePath.concatenateAtPos(buffer, fileNamePos + 8);
 							if (error != Error::NONE) {
-								activeDeserializer->closeWriter();
-								display->removeLoadingAnimation();
-								display->displayError(error);
-								return false;
+								return copyFailed(nullptr);
 							}
 
 							// And because the AudioFile in memory is now associated with a file name which only exists
@@ -352,10 +375,7 @@ gotError:
 						error = audioFileManager.setupAlternateAudioFilePath(newSongAlternatePath, dirPathLengthNew,
 						                                                     audioFile->filePath);
 						if (error != Error::NONE) {
-							activeDeserializer->closeWriter();
-							display->removeLoadingAnimation();
-							display->displayError(error);
-							return false;
+							return copyFailed(nullptr);
 						}
 					}
 
@@ -365,15 +385,8 @@ gotError:
 						char const* fileName = getFileNameFromEndOfPath(audioFile->filePath.get());
 						error = newSongAlternatePath.concatenateAtPos(fileName, dirPathLengthNew);
 						if (error != Error::NONE) {
-							activeDeserializer->closeWriter();
-							display->removeLoadingAnimation();
-							display->displayError(error);
-							return false;
+							return copyFailed(nullptr);
 						}
-					}
-
-					if (needToPretendLoadedAlternate) {
-						audioFile->loadedFromAlternatePath.set(&newSongAlternatePath);
 					}
 
 					destFilePath = newSongAlternatePath.get();
@@ -391,10 +404,7 @@ gotError:
 					}
 					else {
 						error = created.error();
-						activeDeserializer->closeWriter();
-						display->removeLoadingAnimation();
-						display->displayError(error);
-						return false;
+						return copyFailed(nullptr);
 					}
 				}
 
@@ -409,10 +419,7 @@ gotError:
 						if (result) {
 							D_PRINTLN("read fail");
 							error = Error::UNSPECIFIED;
-							activeDeserializer->closeWriter();
-							display->removeLoadingAnimation();
-							display->displayError(error);
-							return false;
+							return copyFailed(&created.value());
 						}
 						if (!bytesRead) {
 							break; // Stop, on rare case where file ended right at end of last cluster
@@ -423,19 +430,28 @@ gotError:
 						if (!written || written.value() != bytesRead) {
 							D_PRINTLN("write fail %d", result);
 							error = Error::UNSPECIFIED;
-							activeDeserializer->closeWriter();
-							display->removeLoadingAnimation();
-							display->displayError(error);
-							return false;
+							return copyFailed(&created.value());
 						}
 
 						if (bytesRead < Cluster::size) {
 							break; // Stop - file clearly ended part-way through cluster
 						}
 					}
+
+					// Closing writes out the last of it and the file's size - check that worked, too
+					if (!created.value().close()) {
+						D_PRINTLN("close fail");
+						error = Error::WRITE_FAIL;
+						return copyFailed(&created.value());
+					}
 				}
 
 				activeDeserializer->closeWriter(); // Close source file
+
+				// Only now that the file's there is the AudioFile marked as living in the new alternate location
+				if (needToPretendLoadedAlternate) {
+					audioFile->loadedFromAlternatePath.set(&newSongAlternatePath);
+				}
 
 				// Write has succeeded. We can mark it as existing in its normal main location (e.g. in the SAMPLES
 				// folder). Unless we were collection media, in which case it won't be there - it'll be in the new
@@ -559,6 +575,7 @@ cardError:
 	char const* message = anyErrorMovingTempFiles
 	                          ? (deluge::l10n::get(deluge::l10n::String::STRING_FOR_ERROR_MOVING_TEMP_FILES))
 	                          : (deluge::l10n::get(deluge::l10n::String::STRING_FOR_SONG_SAVED));
+	display->consoleText(message);
 	// Update all of these
 	currentSong->name.set(&enteredText);
 	currentSong->dirPath.set(&currentDir);

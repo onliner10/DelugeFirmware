@@ -105,6 +105,7 @@ std::expected<FatFS::File, Error> StorageManager::createFile(char const* filePat
 	}
 
 	bool triedCreatingFolder = false;
+	int32_t numFolderCreationPasses = 0;
 
 	BYTE mode = FA_WRITE;
 	if (mayOverwrite) {
@@ -117,8 +118,6 @@ std::expected<FatFS::File, Error> StorageManager::createFile(char const* filePat
 tryAgain:
 	auto opened = FatFS::File::open(filePath, mode);
 	if (!opened) {
-
-processError:
 		// If folder doesn't exist, try creating it - once only
 		if (opened.error() == FatFS::Error::NO_PATH) {
 			if (triedCreatingFolder) {
@@ -153,11 +152,22 @@ cutFolderPathAndTryCreating:
 			}
 			// If that folder couldn't be created because its parent folder didn't exist...
 			else if (made_dir.error() == FatFS::Error::NO_PATH) {
+				// Each pass creates at least one more folder, so this ends - but bound it anyway, in case the card
+				// keeps claiming success without the folder appearing
+				if (++numFolderCreationPasses > 64) {
+					return std::unexpected(Error::FOLDER_DOESNT_EXIST);
+				}
 				triedCreatingFolder = false;      // Let it do multiple tries again
 				goto cutFolderPathAndTryCreating; // Go and try creating the parent folder
 			}
 			else {
-				goto processError;
+				// Any other failure making the folder is final. (Going back to check the file's error would see the
+				// file's NO_PATH again and, with triedCreatingFolder reset above, loop forever.)
+				error = fatfsErrorToDelugeError(made_dir.error());
+				if (error == Error::SD_CARD) {
+					error = Error::WRITE_FAIL;
+				}
+				return std::unexpected(error);
 			}
 		}
 
@@ -208,6 +218,64 @@ Error StorageManager::createJsonFile(char const* filePath, JsonSerializer& write
 	writer.writeFIL = created.value().inner();
 	writer.reset();
 	return Error::NONE;
+}
+
+Error StorageManager::createXMLFileForSafeOverwrite(char const* pathName, XMLSerializer& writer, bool mayOverwrite,
+                                                    String* pathDuringWrite) {
+	Error error = pathDuringWrite->set(pathName);
+	if (error != Error::NONE) {
+		return error;
+	}
+
+	// If overwriting an existing file, write to a temp file in the same folder first, as SaveSongUI does
+	if (mayOverwrite && fileExists(pathName)) {
+		char const* slash = strrchr(pathName, '/');
+		int32_t folderLength = slash ? (slash - pathName + 1) : 0;
+		char const* dot = strrchr(pathName + folderLength, '.');
+		char const* extension = dot ? dot : "";
+
+		for (int32_t tempFileNumber = 0;; tempFileNumber++) {
+			if (tempFileNumber >= 10000) {
+				return Error::UNSPECIFIED;
+			}
+			error = pathDuringWrite->set(pathName, folderLength);
+			if (error == Error::NONE) {
+				error = pathDuringWrite->concatenate("TEMP");
+			}
+			if (error == Error::NONE) {
+				error = pathDuringWrite->concatenateInt(tempFileNumber, 4);
+			}
+			if (error == Error::NONE) {
+				error = pathDuringWrite->concatenate(extension);
+			}
+			if (error != Error::NONE) {
+				return error;
+			}
+			if (!fileExists(pathDuringWrite->get())) {
+				break;
+			}
+		}
+	}
+
+	return createXMLFile(pathDuringWrite->get(), writer, false, false);
+}
+
+Error StorageManager::finishSafeOverwrite(Error writeError, char const* pathDuringWrite, char const* pathName) {
+	bool wroteTempFile = strcmp(pathDuringWrite, pathName) != 0;
+	if (!wroteTempFile) {
+		return writeError;
+	}
+	if (writeError != Error::NONE) {
+		f_unlink(pathDuringWrite); // The old file is still there, untouched
+		return writeError;
+	}
+
+	// The new file is complete, so swap it in
+	FRESULT result = f_unlink(pathName);
+	if (result == FR_OK) {
+		result = f_rename(pathDuringWrite, pathName);
+	}
+	return (result == FR_OK) ? Error::NONE : fresultToDelugeErrorCode(result);
 }
 
 bool StorageManager::fileExists(char const* pathName) {

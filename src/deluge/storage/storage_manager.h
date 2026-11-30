@@ -393,6 +393,15 @@ std::expected<FatFS::File, Error> createFile(char const* filePath, bool mayOverw
 Error createXMLFile(char const* pathName, XMLSerializer& writer, bool mayOverwrite = false, bool displayErrors = true);
 Error createJsonFile(char const* pathName, JsonSerializer& writer, bool mayOverwrite = false,
                      bool displayErrors = true);
+/// Like createXMLFile() without displaying errors, but never truncates an existing file: if pathName exists (and
+/// mayOverwrite), the new one is written to a temporary file in the same folder instead, so a failed write leaves the
+/// old one intact. The path actually being written goes in pathDuringWrite - pass that to closeFileAfterWriting(), then
+/// call finishSafeOverwrite().
+Error createXMLFileForSafeOverwrite(char const* pathName, XMLSerializer& writer, bool mayOverwrite,
+                                    String* pathDuringWrite);
+/// After createXMLFileForSafeOverwrite() and closing the file, whose result is writeError: if that succeeded, puts the
+/// file written in place of pathName; if not, deletes a temporary file. Returns the error to report.
+Error finishSafeOverwrite(Error writeError, char const* pathDuringWrite, char const* pathName);
 Error openXMLFile(FilePointer* filePointer, XMLDeserializer& reader, char const* firstTagName,
                   char const* altTagName = "", bool ignoreIncorrectFirmware = false);
 Error openJsonFile(FilePointer* filePointer, JsonDeserializer& reader, char const* firstTagName,

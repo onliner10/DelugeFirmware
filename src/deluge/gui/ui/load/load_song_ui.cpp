@@ -340,14 +340,23 @@ void LoadSongUI::performLoad() {
 		return;
 	}
 
+	Error error;
+
+	// Open the file before touching the current song: if it can't be opened (missing, not a song, corrupt header), bail
+	// out here and leave the current song - and any unsaved work in it - untouched. openDelugeFile() has already
+	// closed the file on failure.
+	error = StorageManager::openDelugeFile(currentFileItem, "song");
+	if (error != Error::NONE) {
+		display->displayError(error);
+		performingLoad = false;
+		return;
+	}
+
 	actionLogger.deleteAllLogs();
 
 	if (arrangement.hasPlaybackActive()) {
 		playbackHandler.switchToSession();
 	}
-	Error error;
-
-	error = StorageManager::openDelugeFile(currentFileItem, "song");
 
 	currentUIMode = UI_MODE_LOADING_SONG_ESSENTIAL_SAMPLES;
 	indicator_leds::setLedState(IndicatorLED::LOAD, false);

@@ -149,7 +149,14 @@ public:
 		else {
 			obj = alloc_.allocate(1);
 		}
-		pointer_type acquired{new (obj) T(std::forward<Args>(args)...), &recycle};
+		T* constructed;
+		try {
+			constructed = new (obj) T(std::forward<Args>(args)...);
+		} catch (...) {
+			put(obj); // A throwing constructor (e.g. BAD_ALLOC) mustn't lose the slot
+			throw;
+		}
+		pointer_type acquired{constructed, &recycle};
 		live_++; // Only once constructed: a throwing constructor hands nothing out
 		return acquired;
 	}

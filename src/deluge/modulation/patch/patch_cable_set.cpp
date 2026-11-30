@@ -523,8 +523,10 @@ void PatchCableSet::deletePatchCable(ModelStackWithParamCollection const* modelS
 	patchCables[c].makeUnusable();
 	setupPatching(modelStack);
 
-	// The to-be-deleted cable now exists in the "unusable" section of the list of cables. Find it
-	for (int32_t c = numUsablePatchCables; c < numPatchCables - 1; c++) {
+	// The to-be-deleted cable now exists in the "unusable" section of the list of cables. Find it - searching them all,
+	// because if setupPatching() ran out of RAM it returned early, leaving it where it was and numUsablePatchCables
+	// stale
+	for (int32_t c = 0; c < numPatchCables - 1; c++) {
 		if (patchCables[c].destinationParamDescriptor.isNull()) {
 			memcpy(&patchCables[c], &patchCables[numPatchCables - 1], sizeof(PatchCable));
 			// The moved cable's automation now belongs to slot c - don't let the old slot free it too
@@ -533,6 +535,9 @@ void PatchCableSet::deletePatchCable(ModelStackWithParamCollection const* modelS
 		}
 	}
 	numPatchCables--;
+	if (numUsablePatchCables > numPatchCables) {
+		numUsablePatchCables = numPatchCables; // Stale, if setupPatching() failed
+	}
 }
 
 bool PatchCableSet::patchCableIsUsable(uint8_t c, ModelStackWithThreeMainThings const* modelStack) {
@@ -879,8 +884,16 @@ void PatchCableSet::readPatchCablesFromFile(Deserializer& reader, int32_t readAu
 
 	char const* tagName;
 	reader.match('[');
-	while (reader.match('{') && *(tagName = reader.readNextTagOrAttributeName())
-	       && reserveCables(numPatchCables + 1)) { // box and name.
+	while (reader.match('{') && *(tagName = reader.readNextTagOrAttributeName())) { // box and name.
+		// Out of RAM for another cable: skip this one, but still leave its tag, so the rest of the file reads right
+		if (!reserveCables(numPatchCables + 1)) {
+			if (numPatchCables + 1 <= kMaxNumPatchCables) {
+				reader.noteError(Error::INSUFFICIENT_RAM); // Past the cable limit it's just dropped, as it always was
+			}
+			reader.exitTag(nullptr, true);
+			reader.match('}');
+			continue;
+		}
 		if (!strcmp(tagName, "patchCable")) {
 			reader.match('{'); // inner object value.
 			int32_t numCablesAtStartOfThing = numPatchCables;
@@ -915,8 +928,15 @@ void PatchCableSet::readPatchCablesFromFile(Deserializer& reader, int32_t readAu
 				}
 				else if (!strcmp(tagName, "depthControlledBy")) {
 					reader.match('[');
-					while (reader.match('{') && *(tagName = reader.readNextTagOrAttributeName())
-					       && reserveCables(numPatchCables + 2)) {
+					while (reader.match('{') && *(tagName = reader.readNextTagOrAttributeName())) {
+						// Out of RAM for another cable: skip this one (as for an unknown tag), leaving its tag
+						if (!reserveCables(numPatchCables + 2)) {
+							if (numPatchCables + 2 <= kMaxNumPatchCables) {
+								reader.noteError(Error::INSUFFICIENT_RAM); // Past the cable limit: just dropped
+							}
+							reader.exitTag();
+							continue;
+						}
 						if (!strcmp(tagName, "patchCable")) {
 							reader.match('{');
 							PatchSource rangeSource = PatchSource::NONE;
@@ -949,7 +969,9 @@ void PatchCableSet::readPatchCablesFromFile(Deserializer& reader, int32_t readAu
 
 								// And write this range-adjusting cable's details
 								patchCables[numPatchCables].from = rangeSource;
-								patchCables[numPatchCables].param.cloneFrom(&tempRangeParam, true);
+								if (patchCables[numPatchCables].param.cloneFrom(&tempRangeParam, true) != Error::NONE) {
+									reader.noteError(Error::INSUFFICIENT_RAM); // Its automation got cut short
+								}
 								patchCables[numPatchCables].polarity = rangePolarity;
 								numPatchCables++;
 							}
@@ -998,7 +1020,9 @@ doneWithThisRangeCable:
 				// And write this cable's details
 				patchCables[numPatchCables].from = source;
 				patchCables[numPatchCables].destinationParamDescriptor = destinationParamDescriptor;
-				patchCables[numPatchCables].param.cloneFrom(&tempParam, true);
+				if (patchCables[numPatchCables].param.cloneFrom(&tempParam, true) != Error::NONE) {
+					reader.noteError(Error::INSUFFICIENT_RAM); // Its automation got cut short
+				}
 				patchCables[numPatchCables].polarity = polarity;
 				numPatchCables++;
 			}

@@ -57,7 +57,7 @@ Error AudioFile::loadFile(AudioFileReader* reader, bool isAiff, bool makeWaveTab
 	// This stuff for AIFF files only
 	int16_t sustainLoopBeginMarkerId = -1;
 	int16_t sustainLoopEndMarkerId = -1;
-	uint16_t numMarkers;
+	uint16_t numMarkers = 0; // How many of markerIDs / markerPositions have been read in full
 	int16_t markerIDs[MAX_NUM_MARKERS];
 	uint32_t markerPositions[MAX_NUM_MARKERS];
 
@@ -149,9 +149,7 @@ doSetupWaveTable:
 				case 32:
 					byteDepth = bits >> 3;
 					break;
-				case 256 ... 65535:
-					__builtin_unreachable();
-				default:
+				default: // Including any nonsense in a corrupt file
 					return Error::FILE_UNSUPPORTED;
 				}
 
@@ -355,19 +353,21 @@ doSetupWaveTable:
 
 			// MARK
 			case charsToIntegerConstant('M', 'A', 'R', 'K'): {
-				error = reader->readBytes((char*)&numMarkers, 2);
+				uint16_t numMarkersInFile;
+				error = reader->readBytes((char*)&numMarkersInFile, 2);
 				if (error != Error::NONE) {
 					break;
 				}
-				numMarkers = swapEndianness2x16(numMarkers);
+				numMarkersInFile = swapEndianness2x16(numMarkersInFile);
 
-				D_PRINTLN("numMarkers:  %d", numMarkers);
+				D_PRINTLN("numMarkers:  %d", numMarkersInFile);
 
-				if (numMarkers > MAX_NUM_MARKERS) {
-					numMarkers = MAX_NUM_MARKERS;
+				if (numMarkersInFile > MAX_NUM_MARKERS) {
+					numMarkersInFile = MAX_NUM_MARKERS;
 				}
 
-				for (int32_t m = 0; m < numMarkers; m++) {
+				numMarkers = 0; // Only count markers once fully read, in case the file ends part-way
+				for (int32_t m = 0; m < numMarkersInFile; m++) {
 					uint16_t markerId;
 					error = reader->readBytes((char*)&markerId, 2);
 					if (error != Error::NONE) {
@@ -384,6 +384,7 @@ doSetupWaveTable:
 						goto finishedWhileLoop;
 					}
 					markerPositions[m] = swapEndianness32(markerPos);
+					numMarkers = m + 1;
 
 					D_PRINTLN("markerPos:  %d", markerPositions[m]);
 
@@ -413,7 +414,7 @@ doSetupWaveTable:
 					int8_t fineTune = data[1];
 					if ((midiNote || fineTune) && midiNote < 128) {
 						((Sample*)this)->midiNoteFromFile = (float)midiNote - (float)fineTune * 0.01;
-						D_PRINTLN("unshifted note:  %s", ((Sample*)this)->midiNoteFromFile);
+						D_PRINTLN("unshifted note x100:  %d", (int32_t)(((Sample*)this)->midiNoteFromFile * 100));
 					}
 
 					// for (int32_t l = 0; l < 2; l++) {
@@ -459,7 +460,7 @@ finishedWhileLoop:
 
 			// Sort out the sustain loop
 			if (sustainLoopEndMarkerId != -1) {
-				for (int32_t m = 0; m < numMarkers; m++) {
+				for (int32_t m = 0; m < numMarkers && m < MAX_NUM_MARKERS; m++) {
 
 					if (markerIDs[m] == sustainLoopBeginMarkerId) {
 						((Sample*)this)->fileLoopStartSamples = markerPositions[m];

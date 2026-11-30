@@ -63,7 +63,9 @@ public:
 	void setPlayPos(uint32_t pos, ModelStackWithAutoParam const* modelStack, bool reversed);
 	bool grabValueFromPos(uint32_t pos, ModelStackWithAutoParam const* modelStack);
 	void generateRepeats(uint32_t oldLength, uint32_t newLength, bool shouldPingpong);
-	void cloneFrom(AutoParam* otherParam, bool copyAutomation);
+	/// Returns INSUFFICIENT_RAM if the automation couldn't be copied - this is then left with none, but still takes
+	/// the other's current value
+	Error cloneFrom(AutoParam* otherParam, bool copyAutomation);
 	Error beenCloned(bool copyAutomation, int32_t reverseDirectionWithLength);
 	void copyOverridingFrom(AutoParam* otherParam);
 	void trimToLength(uint32_t newLength, Action* action, ModelStackWithAutoParam const* modelStack);

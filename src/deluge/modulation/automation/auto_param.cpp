@@ -63,9 +63,12 @@ void AutoParam::init() {
 	nodes.init();
 }
 
-void AutoParam::cloneFrom(AutoParam* otherParam, bool copyAutomation) {
+Error AutoParam::cloneFrom(AutoParam* otherParam, bool copyAutomation) {
+	Error error = Error::NONE;
 	if (copyAutomation) {
-		nodes.cloneFrom(&otherParam->nodes);
+		if (!nodes.cloneFrom(&otherParam->nodes)) { // Leaves no automation, rather than a part-made copy
+			error = Error::INSUFFICIENT_RAM;
+		}
 	}
 	else {
 		nodes.init();
@@ -73,6 +76,7 @@ void AutoParam::cloneFrom(AutoParam* otherParam, bool copyAutomation) {
 	currentValue = otherParam->currentValue;
 	resetInterpolationIncrement();
 	renewedOverridingAtTime = 0;
+	return error;
 }
 
 void AutoParam::copyOverridingFrom(AutoParam* otherParam) {

@@ -86,7 +86,8 @@ void smSysex::noteFileIdUse(FILdata* fp) {
 // Returns the entry in the FILdata array for the given fid
 FILdata* smSysex::entryForFID(uint32_t fid) {
 	for (int i = 0; i < MAX_OPEN_FILES; ++i) {
-		if (openFiles[i].fileID == fid) {
+		// A closed entry keeps its old fileID, and its FIL mustn't be used
+		if (openFiles[i].fileOpen && openFiles[i].fileID == fid) {
 			return openFiles + i;
 		}
 	}
@@ -557,13 +558,17 @@ void smSysex::readBlock(MIDICable& cable, JsonDeserializer& reader) {
 		errCode = FRESULT::FR_NOT_ENABLED;
 	}
 	UINT actuallyRead = 0;
-	uint8_t* srcAddr = (uint8_t*)addr;
+	// Only ever send what was read from the file into our buffer - never memory at the host-supplied address
+	uint8_t* srcAddr = nullptr;
 	if (errCode == FRESULT::FR_OK) {
-		if (!readBlockBuffer && fp) {
+		if (!readBlockBuffer) {
 			readBlockBuffer = (uint8_t*)GeneralMemoryAllocator::get().allocLowSpeed(blockBufferMax);
 		}
 
-		if (readBlockBuffer && fp) {
+		if (!readBlockBuffer) {
+			errCode = FRESULT::FR_NOT_ENOUGH_CORE;
+		}
+		else {
 			noteFileIdUse(fp);
 			// If file position requested is not what we expect, seek to requested.
 			if (fp->fPosition != addr) {
@@ -571,18 +576,21 @@ void smSysex::readBlock(MIDICable& cable, JsonDeserializer& reader) {
 			}
 			if (errCode == FRESULT::FR_OK) {
 				errCode = f_read(&fp->file, readBlockBuffer, size, &actuallyRead);
-				size = actuallyRead;
-				srcAddr = readBlockBuffer;
-				fp->fPosition = addr + actuallyRead;
+				if (errCode == FRESULT::FR_OK) {
+					srcAddr = readBlockBuffer;
+					fp->fPosition = addr + actuallyRead;
+				}
+				else {
+					fp->fPosition = 0xFFFFFFFF; // Unknown now - seek next time
+				}
 			}
 			else {
 				D_PRINTLN("lseek issue: %d", errCode);
+				fp->fPosition = 0xFFFFFFFF;
 			}
 		}
 	}
-	else {
-		size = 0;
-	}
+	size = srcAddr ? actuallyRead : 0;
 	startReply(jWriter, reader);
 	jWriter.writeOpeningTag("^read", false, true);
 	jWriter.writeAttribute("fid", fid);
@@ -787,7 +795,10 @@ uint32_t smSysex::decodeDataFromReader(JsonDeserializer& reader, uint8_t* dest, 
 	char zip = 0;
 	if (!reader.readChar(&zip) || zip) // skip separator, fail if not there.
 		return 0;
-	uint32_t encodedSize = reader.bytesRemainingInBuffer() - 1; // don't count that 0xF7.
+	uint32_t remaining = reader.bytesRemainingInBuffer();
+	if (remaining < 1) // Must at least hold the 0xF7 - don't let the size below wrap round
+		return 0;
+	uint32_t encodedSize = remaining - 1; // don't count that 0xF7.
 	uint32_t amount = unpack_7bit_to_8bit(dest, destMax, (uint8_t*)reader.GetCurrentAddressInBuffer(), encodedSize);
 	return amount;
 }

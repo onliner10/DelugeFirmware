@@ -1459,7 +1459,7 @@ doReadFiles:
 	AudioEngine::logAction("confirmPresetOrNextUnlaunchedOne");
 
 	if (error == Error::FOLDER_DOESNT_EXIST) {
-		justGetAnyPreset();
+		return justGetAnyPreset();
 	}
 	else if (error != Error::NONE) {
 		return std::unexpected{error};

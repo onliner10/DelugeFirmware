@@ -30,6 +30,8 @@ int32_t pack_8bit_to_7bit(uint8_t* dst, int32_t dst_size, uint8_t* src, int32_t 
 
 // ** JFF: function behavior change: now returns decoded amount.
 int32_t unpack_7bit_to_8bit(uint8_t* dst, int32_t dst_size, uint8_t* src, int32_t src_len) {
+	if (src_len <= 0 || dst_size < 0)
+		return 0;
 	int32_t packets = (src_len + 7) / 8;
 	int32_t missing = (8 * packets - src_len);
 	if (missing == 7) { // this would be weird

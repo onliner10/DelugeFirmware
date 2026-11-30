@@ -74,6 +74,10 @@ public:
 		}
 	}
 
+	// The getters return what was last set, not what the current model reports: a model that doesn't use a setting
+	// (Freeverb has no HPF/LPF) reports 0 for it, which would get saved and then applied on switching to a model that
+	// does. setModel() hands each new model these values.
+
 	void setPanLevels(const int32_t amplitude_left, const int32_t amplitude_right) {
 		base_->setPanLevels(amplitude_left, amplitude_right);
 	}
@@ -83,33 +87,33 @@ public:
 		base_->setRoomSize(value);
 	}
 
-	[[nodiscard]] float getRoomSize() const override { return base_->getRoomSize(); };
+	[[nodiscard]] float getRoomSize() const override { return room_size_; };
 
 	void setDamping(float value) override {
 		damping_ = value;
 		base_->setDamping(value);
 	}
 
-	[[nodiscard]] float getDamping() const override { return base_->getDamping(); }
+	[[nodiscard]] float getDamping() const override { return damping_; }
 
 	void setWidth(float value) override {
 		width_ = value;
 		base_->setWidth(value);
 	}
 
-	[[nodiscard]] float getWidth() const override { return base_->getWidth(); };
+	[[nodiscard]] float getWidth() const override { return width_; };
 
 	void setHPF(float f) override {
 		hpf_ = f;
 		base_->setHPF(f);
 	}
-	[[nodiscard]] float getHPF() const override { return base_->getHPF(); }
+	[[nodiscard]] float getHPF() const override { return hpf_; }
 
 	void setLPF(float f) override {
 		lpf_ = f;
 		base_->setLPF(f);
 	}
-	[[nodiscard]] float getLPF() const override { return base_->getLPF(); }
+	[[nodiscard]] float getLPF() const override { return lpf_; }
 
 	template <typename T>
 	constexpr T& reverb_as() {

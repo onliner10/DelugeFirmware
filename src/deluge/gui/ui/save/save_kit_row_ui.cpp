@@ -119,7 +119,10 @@ fail:
 		return false;
 	}
 
-	error = StorageManager::createXMLFile(filePath.get(), smSerializer, mayOverwrite, false);
+	// Overwriting writes a temp file first, so a failed write can't destroy the existing file
+	String filePathDuringWrite;
+	error =
+	    StorageManager::createXMLFileForSafeOverwrite(filePath.get(), smSerializer, mayOverwrite, &filePathDuringWrite);
 
 	if (error == Error::FILE_ALREADY_EXISTS) {
 		gui::context_menu::overwriteFile.currentSaveUI = this;
@@ -149,8 +152,9 @@ fail:
 
 	char const* endString = "\n</sound>\n";
 
-	error = GetSerializer().closeFileAfterWriting(filePath.get(), "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n",
-	                                              endString);
+	error = GetSerializer().closeFileAfterWriting(filePathDuringWrite.get(),
+	                                              "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n", endString);
+	error = StorageManager::finishSafeOverwrite(error, filePathDuringWrite.get(), filePath.get());
 	display->removeWorkingAnimation();
 	if (error != Error::NONE) {
 		goto fail;

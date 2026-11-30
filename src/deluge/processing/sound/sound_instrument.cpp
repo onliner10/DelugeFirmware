@@ -206,12 +206,18 @@ yesTickParamManagerForClip:
 	}
 }
 
+namespace {
+Error setupSongAudioFileDir(Song* song);
+} // namespace
+
 Error SoundInstrument::loadAllAudioFiles(bool mayActuallyReadFiles) {
 
 	bool doingAlternatePath =
 	    mayActuallyReadFiles && (audioFileManager.alternateLoadDirStatus == AlternateLoadDirStatus::NONE_SET);
 	if (doingAlternatePath) {
-		Error error = setupDefaultAudioFileDir();
+		// Samples left out while loading the Song may live only in its own folder, so look there, as
+		// loadLazyAudioFile() does - not in the preset's
+		Error error = (lazyFromSong && currentSong) ? setupSongAudioFileDir(currentSong) : setupDefaultAudioFileDir();
 		if (error != Error::NONE) {
 			return error;
 		}
