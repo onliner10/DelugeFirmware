@@ -24,6 +24,7 @@
 #include "model/clip/instrument_clip.h"
 #include "model/drum/drum.h"
 #include "model/instrument/kit.h"
+#include "model/instrument/midi_instrument.h"
 #include "model/lifetime.h"
 #include "model/note/note_row.h"
 #include "model/output.h"
@@ -173,6 +174,10 @@ void Song::forgetOutputReferences(Output& output) {
 			other->overlayTarget.clear();
 		}
 	}
+	// A hibernated output stays allocated, but the loops here and in clipLeaving() only visit the outputs in the song.
+	// Its own target would be left pointing at an output or clip that's deleted while it sleeps, and used again when
+	// it's woken up.
+	output.overlayTarget.clear();
 	lifetime::notifyUi({.type = LifetimeEventType::OUTPUT_LEAVING, .output = &output});
 }
 
@@ -473,6 +478,14 @@ void Song::checkInvariants(char const* where) {
 			fail("E486", "audio track recording from an output not in the song");
 		}
 		checkOverlayTarget(output->overlayTarget, output);
+	}
+	for (Output* output = firstHibernatingInstrument; output != nullptr; output = output->next) {
+		if (!output->overlayTarget.empty()) {
+			fail("E486", "hibernating instrument kept an overlay target");
+		}
+	}
+	if (hibernatingMIDIInstrument != nullptr && !hibernatingMIDIInstrument->overlayTarget.empty()) {
+		fail("E486", "hibernating MIDI instrument kept an overlay target");
 	}
 
 	// And the UI's, while it's showing this song
