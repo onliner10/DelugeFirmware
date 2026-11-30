@@ -109,6 +109,23 @@ def in_scope(text, pos):
     return True
 
 
+# --- lifetime ---------------------------------------------------------------------------------------------------
+LIFETIME_TYPES = (
+    "Clip|InstrumentClip|AudioClip|Output|Instrument|MelodicInstrument|NonAudioInstrument|MIDIInstrument|"
+    "CVInstrument|SoundInstrument|Kit|AudioOutput|Drum|SoundDrum|NonAudioDrum|MIDIDrum|GateDrum|Sound"
+)
+LIFETIME_DESTRUCTOR_CALL = re.compile(
+    rf"(?:->|\.|::)\s*~(?:{LIFETIME_TYPES})\s*\(\s*\)\s*;"
+)
+LIFETIME_DESTROY_FILE = "model/song/song_lifetime.cpp"
+ESCAPE_HATCH = re.compile(r"\bLifetimeKey::escapeHatch\s*\(")
+ESCAPE_HATCH_ALLOWED = {
+    # file: number of uses. Clips from several makers (gridCloneClip(), gridCreateClipInTrack(), createNewClip())
+    # that would all need to return Unattached<Clip>
+    "gui/views/session_view.cpp": 2,
+}
+escape_hatch_uses = {}
+
 # --- table-size -------------------------------------------------------------------------------------------------
 TABLE_DECL = re.compile(
     r"(?:std::array\s*<(?P<atype>.+),\s*(?P<asize>[A-Za-z_][\w:]*)\s*>\s*(?P<aname>\w+)\s*=?\s*\{)"
@@ -236,6 +253,19 @@ for path in files:
     ranges = function_ranges(code_lines)
 
     for i, line in enumerate(code_lines):
+        if (
+            LIFETIME_DESTRUCTOR_CALL.search(line)
+            and rel != LIFETIME_DESTROY_FILE
+            and not allowed(lines, i, "lifetime-destructor")
+        ):
+            errors.append(
+                f"{path}:{i + 1}: explicit destructor call on a Clip, Output or Drum. Own it with "
+                "lifetime::Unattached<T> (makeUnattached()) until the song has it, or let it go through "
+                "Song::retireClip() / retireOutput() / replaceOutput() or Kit::retireDrum()."
+            )
+        if ESCAPE_HATCH.search(line) and rel != "model/lifetime.h":
+            escape_hatch_uses[rel] = escape_hatch_uses.get(rel, 0) + 1
+
         if "__builtin_unreachable" in line and not allowed(lines, i, "unreachable"):
             start, end = enclosing(ranges, i)
             body = "\n".join(code_lines[start : end + 1])
@@ -293,6 +323,19 @@ for path in files:
             f"initializer: a missing entry would silently be zero. Add `static_assert(...)` naming `{name}` that "
             f"pins its element count, or drop the explicit size (`T {name}[] = {{...}}` / std::to_array), or "
             f"`// lint-allow: table-size <why>`."
+        )
+
+for rel, count in sorted(escape_hatch_uses.items()):
+    if count > ESCAPE_HATCH_ALLOWED.get(rel, 0):
+        errors.append(
+            f"{root / rel}: {count} uses of LifetimeKey::escapeHatch(), {ESCAPE_HATCH_ALLOWED.get(rel, 0)} allowed. "
+            "Own the object with lifetime::Unattached<T> instead (see model/lifetime.h)."
+        )
+for rel, count in sorted(ESCAPE_HATCH_ALLOWED.items()):
+    if escape_hatch_uses.get(rel, 0) < count:
+        errors.append(
+            f"{root / rel}: fewer uses of LifetimeKey::escapeHatch() than check_banned_patterns.py allows "
+            f"({escape_hatch_uses.get(rel, 0)} < {count}): lower ESCAPE_HATCH_ALLOWED there."
         )
 
 if errors:
