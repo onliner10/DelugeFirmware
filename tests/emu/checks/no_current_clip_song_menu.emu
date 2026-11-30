@@ -1,0 +1,30 @@
+# sd: empty
+# Phase 5 (nullable current clip): with the song's only clip deleted there is no current clip. Walk the song's
+# menu in arranger view (its params, MIDI learn on the gold knobs, the CLIP button that opens arranger
+# automation) and the song FX menu in song view, where code used to read the current clip or its output without
+# looking (getLastSelectedParamArrayPosition, SoundEditor's MIDI learn of a knob). Coverage, not a proven repro:
+# these steps don't reach those two exact lines through the horizontal menus.
+press SONG; wait 1
+down 0,7; wait 0.3; press SAVE; wait 0.3; up 0,7; wait 0.5
+expect pad 0,7 off
+# arranger: song menu > FILTERS > LPF, then the automation button and MIDI learn
+press SONG; wait 1
+press SELECT; wait 0.8
+turn SELECT 1; wait 0.3; turn SELECT 1; wait 0.5
+expect oled 'FILTERS'
+press SELECT; wait 0.8
+press SELECT; wait 0.8
+down LEARN; wait 0.3; turn MOD_ENCODER_0 3; wait 0.3; turn MOD_ENCODER_1 3; wait 0.3; up LEARN; wait 0.5
+press CLIP; wait 1
+press BACK; wait 0.5
+press BACK; wait 0.5
+press BACK; wait 0.5
+press BACK; wait 0.5
+# song view: song FX menu, MIDI learn on the gold knobs
+press SONG; wait 1
+press SELECT; wait 0.8
+press SELECT; wait 0.8
+down LEARN; wait 0.3; turn MOD_ENCODER_0 3; wait 0.3; turn MOD_ENCODER_1 3; wait 0.3; up LEARN; wait 0.5
+press BACK; wait 0.5
+press BACK; wait 0.5
+expect nolog 'FREEZE|HardFault|E[0-9]{3}|MAYB'
