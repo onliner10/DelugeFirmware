@@ -128,8 +128,9 @@ public:
 	util::EnumIndexedArray<LearnedMIDI, GlobalMIDICommand, kNumGlobalMIDICommands> globalMIDICommands;
 
 	bool midiThru;
-	LearnedMIDI midiFollowChannelType[kNumMIDIFollowChannelTypesIncludingTracks]; // A, B, C, Track 1-16
-	MIDIFollowFeedbackChannelType midiFollowFeedbackChannelType;                  // NONE, A, B, C, Track, Track + A/B/C
+	util::EnumIndexedArray<LearnedMIDI, MIDIFollowChannelType, kNumMIDIFollowChannelTypesIncludingTracks>
+	    midiFollowChannelType;                                   // A, B, C, Track 1-16
+	MIDIFollowFeedbackChannelType midiFollowFeedbackChannelType; // NONE, A, B, C, Track, Track + A/B/C
 	uint8_t midiFollowKitRootNote;
 	bool midiFollowDisplayParam;
 	MIDIFollowFeedbackAutomationMode midiFollowFeedbackAutomation;

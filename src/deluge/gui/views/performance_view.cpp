@@ -371,7 +371,7 @@ bool PerformanceView::renderMainPads(uint32_t whichRows, RGB image[][kDisplayWid
 		return true;
 	}
 
-	PadLEDs::renderingLock = true;
+	PadLEDs::RenderingLock lock;
 
 	// We assume the whole screen is occupied
 	memset(occupancyMask, 64, sizeof(uint8_t) * kDisplayHeight * (kDisplayWidth + kSideBarWidth));
@@ -382,8 +382,6 @@ bool PerformanceView::renderMainPads(uint32_t whichRows, RGB image[][kDisplayWid
 
 		renderRow(&image[0][0] + (yDisplay * imageWidth), yDisplay);
 	}
-
-	PadLEDs::renderingLock = false;
 
 	return true;
 }

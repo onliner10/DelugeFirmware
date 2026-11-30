@@ -207,6 +207,11 @@ TEST(TypeSafetyTests, EnumIndexedArrayIndexesByExactEnum) {
 	CHECK_EQUAL(10, values[TestEnumA::A0]);
 	CHECK_EQUAL(-1, values[TestEnumA::A1]);
 	CHECK_EQUAL(30, values[TestEnumA::A2]);
+
+	std::span<int, 3> view = values.span();
+	CHECK_EQUAL(10, view[0]);
+	CHECK_EQUAL(-1, view[1]);
+	CHECK_EQUAL(30, view[2]);
 }
 
 TEST(TypeSafetyTests, ScopedValueRestoresOnNormalAndEarlyExit) {
@@ -230,4 +235,42 @@ TEST(TypeSafetyTests, ScopedValueRestoresOnNormalAndEarlyExit) {
 	CHECK_EQUAL(42, value);
 	earlyReturn(false);
 	CHECK_EQUAL(42, value);
+}
+
+namespace {
+struct TestFlagLockTagA {};
+struct TestFlagLockTagB {};
+using TestFlagLockA = util::ScopedFlagLock<TestFlagLockTagA>;
+using TestFlagLockB = util::ScopedFlagLock<TestFlagLockTagB>;
+
+static_assert(!std::copy_constructible<TestFlagLockA>);
+static_assert(!std::move_constructible<TestFlagLockA>);
+static_assert(!std::is_copy_assignable_v<TestFlagLockA>);
+static_assert(!std::is_move_assignable_v<TestFlagLockA>);
+static_assert(sizeof(TestFlagLockA) == 1);
+} // namespace
+
+TEST(TypeSafetyTests, ScopedFlagLockIsNestedSafeAndTagIsolated) {
+	CHECK_FALSE(TestFlagLockA::isLocked());
+	CHECK_FALSE(TestFlagLockB::isLocked());
+
+	{
+		TestFlagLockA outer;
+		CHECK_TRUE(TestFlagLockA::isLocked());
+		CHECK_FALSE(TestFlagLockB::isLocked());
+
+		{
+			TestFlagLockA inner;
+			TestFlagLockB other;
+			CHECK_TRUE(TestFlagLockA::isLocked());
+			CHECK_TRUE(TestFlagLockB::isLocked());
+		}
+
+		// Leaving inner A scope MUST keep outer A locked (nesting-safe), while B unlocks.
+		CHECK_TRUE(TestFlagLockA::isLocked());
+		CHECK_FALSE(TestFlagLockB::isLocked());
+	}
+
+	CHECK_FALSE(TestFlagLockA::isLocked());
+	CHECK_FALSE(TestFlagLockB::isLocked());
 }

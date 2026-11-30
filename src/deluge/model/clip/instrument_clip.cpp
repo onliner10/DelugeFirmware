@@ -748,8 +748,7 @@ void InstrumentClip::processCurrentPos(ModelStackWithTimelineCounter* modelStack
 		noteRowsNumTicksBehindClip = 0;
 
 		// Count up how many of each probability there are
-		uint8_t probabilityCount[kNumProbabilityValues];
-		memset(probabilityCount, 0, sizeof(probabilityCount));
+		util::IndexedArray<uint8_t, ProbabilityIndex> probabilityCount{};
 
 		// Check whether special case where all probability adds up to 100%
 		int32_t probabilitySum = 0;
@@ -769,12 +768,16 @@ void InstrumentClip::processCurrentPos(ModelStackWithTimelineCounter* modelStack
 				continue;
 			}
 
+			auto probIdx = ProbabilityIndex::tryFrom(pendingNoteOnList.pendingNoteOns[i].probability);
+			if (!probIdx || probIdx->raw() == 0) {
+				continue;
+			}
+
 			// Add to probability total sum - only if we hadn't already found a pending note-on with this probability
 			// value
-			// if (probabilityCount[pendingNoteOnList.pendingNoteOns[i].probability - 1] == 0)
-			probabilitySum += pendingNoteOnList.pendingNoteOns[i].probability;
+			probabilitySum += probIdx->raw();
 
-			probabilityCount[pendingNoteOnList.pendingNoteOns[i].probability - 1]++;
+			probabilityCount[*probIdx]++;
 		}
 
 		doingSumTo100 = (probabilitySum == kNumProbabilityValues);
@@ -793,22 +796,25 @@ void InstrumentClip::processCurrentPos(ModelStackWithTimelineCounter* modelStack
 					continue;
 				}
 
-				int32_t probability = pendingNoteOnList.pendingNoteOns[i].probability;
+				auto probIdx = ProbabilityIndex::tryFrom(pendingNoteOnList.pendingNoteOns[i].probability);
+				if (!probIdx || probIdx->raw() == 0) {
+					continue;
+				}
 
-				probabilitySumSecondPass += probability;
+				probabilitySumSecondPass += probIdx->raw();
 
-				lastProbabiltyPos[probability] = lastProcessedPos;
+				lastProbabiltyPos[*probIdx] = lastProcessedPos;
 
 				if (!foundWinner && probabilitySumSecondPass > probabilityValueForSummers) {
 					winningI = i;
-					lastProbabilities[probability] = true;
+					lastProbabilities[*probIdx] = true;
 
 					foundWinner = true;
 				}
 
 				else {
 					// Mark down this "loser"
-					lastProbabilities[probability] = false;
+					lastProbabilities[*probIdx] = false;
 				}
 			}
 		}
@@ -828,17 +834,24 @@ skipDoingSumTo100:
 			// Otherwise...
 			else [[unlikely]] {
 				int32_t probability = pendingNoteOnList.pendingNoteOns[i].probability & 127;
+				auto probIdx = ProbabilityIndex::tryFrom(probability);
 
+				if (!probIdx) {
+					conditionPassed = true;
+				}
+				else if (probIdx->raw() == 0) {
+					conditionPassed = false;
+				}
 				// If based on a previous probability...
-				if (pendingNoteOnList.pendingNoteOns[i].probability & 128) {
+				else if (pendingNoteOnList.pendingNoteOns[i].probability & 128) {
 
 					// Check that that previous probability value is still valid. It normally should be, unless the
 					// user has changed the probability of that "previous" note
-					if (lastProbabiltyPos[probability] == -1 || lastProbabiltyPos[probability] == lastProcessedPos) {
+					if (lastProbabiltyPos[*probIdx] == -1 || lastProbabiltyPos[*probIdx] == lastProcessedPos) {
 						goto doNewProbability;
 					}
 
-					conditionPassed = lastProbabilities[probability];
+					conditionPassed = lastProbabilities[*probIdx];
 				}
 
 				// Or if not based on a previous probability...
@@ -854,8 +867,8 @@ skipDoingSumTo100:
 doNewProbability:
 						// If the outcome of this probability has already been decided (by another note with same
 						// probability)
-						if (probabilityCount[probability - 1] >= 254) {
-							conditionPassed = probabilityCount[probability - 1] == 255;
+						if (probabilityCount[*probIdx] >= 254) {
+							conditionPassed = probabilityCount[*probIdx] == 255;
 						}
 
 						// Otherwise, decide it now
@@ -863,14 +876,16 @@ doNewProbability:
 							int32_t probabilityValue = ((uint32_t)getRandom255() * kNumProbabilityValues) >> 8;
 							conditionPassed = (probabilityValue < probability);
 
-							lastProbabilities[kNumProbabilityValues - probability] = !conditionPassed;
-							lastProbabiltyPos[kNumProbabilityValues - probability] = lastProcessedPos;
+							if (auto complementIdx = ProbabilityIndex::tryFrom(kNumProbabilityValues - probability)) {
+								lastProbabilities[*complementIdx] = !conditionPassed;
+								lastProbabiltyPos[*complementIdx] = lastProcessedPos;
+							}
 
-							lastProbabilities[probability] = conditionPassed;
-							lastProbabiltyPos[probability] = lastProcessedPos;
+							lastProbabilities[*probIdx] = conditionPassed;
+							lastProbabiltyPos[*probIdx] = lastProcessedPos;
 
 							// Store the outcome, for any neighbouring notes
-							probabilityCount[probability - 1] = conditionPassed ? 255 : 254;
+							probabilityCount[*probIdx] = conditionPassed ? 255 : 254;
 						}
 					}
 				}

@@ -150,7 +150,8 @@ void TimelineView::displayZoomLevel(bool justPopup) {
 	display->displayPopup(text.data(), justPopup ? 3 : 0, true);
 }
 
-bool horizontalEncoderActionLock = false;
+struct HorizontalEncoderActionLockTag {};
+using HorizontalEncoderActionLock = util::ScopedFlagLock<HorizontalEncoderActionLockTag>;
 
 ActionResult TimelineView::horizontalEncoderAction(int32_t offset) {
 
@@ -160,15 +161,15 @@ ActionResult TimelineView::horizontalEncoderAction(int32_t offset) {
 
 	// These next two, I had here before adding the actual SD lock check / remind-later above. Maybe they're not still
 	// necessary? If either was true, wouldn't sdRoutineLock be true also for us to have gotten here?
-	if (pendingUIRenderingLock) {
+	if (PendingUIRenderingLock::isLocked()) {
 		return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE; // Would possibly prefer to have this case cause it to
 		                                                     // still come back later and do it, but oh well
 	}
-	if (horizontalEncoderActionLock) {
+	if (HorizontalEncoderActionLock::isLocked()) {
 		return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE; // Really wouldn't want to get in here multiple times,
 		                                                     // while pre-rendering the waveforms for the new navigation
 	}
-	horizontalEncoderActionLock = true;
+	HorizontalEncoderActionLock lock;
 
 	int32_t navSysId = getNavSysId();
 
@@ -194,7 +195,7 @@ ActionResult TimelineView::horizontalEncoderAction(int32_t offset) {
 
 				// Prevent further zooming in the delayed direction (see below)
 				if (isWithinZoomDelay && (delayHorizontalZoomMagnitude == zoomMagnitude)) {
-					goto getOut;
+					return ActionResult::DEALT_WITH;
 				}
 
 				delayHorizontalZoomUntil = 0;
@@ -209,7 +210,7 @@ ActionResult TimelineView::horizontalEncoderAction(int32_t offset) {
 			// Constrain to zoom limits
 			if ((zoomMagnitude == -1 && oldXZoom <= 3)
 			    || (zoomMagnitude == 1 && oldXZoom >= std::min<uint32_t>(clipLengthMaxZoom * 16, kMaxZoom))) {
-				goto getOut;
+				return ActionResult::DEALT_WITH;
 			}
 
 			currentSong->xZoom[navSysId] = newZoom;
@@ -244,8 +245,6 @@ ActionResult TimelineView::horizontalEncoderAction(int32_t offset) {
 		}
 	}
 
-getOut:
-	horizontalEncoderActionLock = false;
 	return ActionResult::DEALT_WITH;
 }
 

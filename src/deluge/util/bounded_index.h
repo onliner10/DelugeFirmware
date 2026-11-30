@@ -22,6 +22,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <type_traits>
 #include <utility>
 
@@ -165,6 +166,10 @@ public:
 	[[nodiscard]] constexpr auto begin() const noexcept { return data_.begin(); }
 	[[nodiscard]] constexpr auto end() const noexcept { return data_.end(); }
 	[[nodiscard]] constexpr std::size_t size() const noexcept { return kSize; }
+	[[nodiscard]] constexpr T* data() noexcept { return data_.data(); }
+	[[nodiscard]] constexpr T const* data() const noexcept { return data_.data(); }
+	[[nodiscard]] constexpr std::span<T, kSize> span() noexcept { return data_; }
+	[[nodiscard]] constexpr std::span<T const, kSize> span() const noexcept { return data_; }
 
 	constexpr void fill(T const& value) { data_.fill(value); }
 
@@ -203,6 +208,8 @@ public:
 	[[nodiscard]] constexpr std::size_t size() const noexcept { return kSize; }
 	[[nodiscard]] constexpr T* data() noexcept { return data_.data(); }
 	[[nodiscard]] constexpr T const* data() const noexcept { return data_.data(); }
+	[[nodiscard]] constexpr std::span<T, kSize> span() noexcept { return data_; }
+	[[nodiscard]] constexpr std::span<T const, kSize> span() const noexcept { return data_; }
 
 	constexpr void fill(T const& value) { data_.fill(value); }
 

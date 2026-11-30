@@ -19,6 +19,7 @@
 
 #include "definitions_cxx.hpp"
 #include "drivers/pic/pic.h"
+#include "util/scoped_value.h"
 #include <cstdint>
 
 #define FLASH_CURSOR_FAST 0
@@ -46,7 +47,8 @@ extern int32_t explodeAnimationXWidthBig;
 
 extern int8_t explodeAnimationDirection;
 extern UI* explodeAnimationTargetUI;
-extern bool renderingLock;
+struct RenderingLockTag {};
+using RenderingLock = util::ScopedFlagLock<RenderingLockTag>;
 extern uint8_t flashCursor;
 
 extern int16_t animatedRowGoingTo[];

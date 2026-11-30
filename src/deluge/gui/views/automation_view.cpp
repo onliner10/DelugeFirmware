@@ -746,7 +746,7 @@ bool AutomationView::renderMainPads(uint32_t whichRows, RGB image[][kDisplayWidt
 		return true;
 	}
 
-	PadLEDs::renderingLock = true;
+	PadLEDs::RenderingLock lock;
 
 	if (!onArrangerView && currentInstrumentClip()) {
 		instrumentClipView.recalculateColours();
@@ -757,8 +757,6 @@ bool AutomationView::renderMainPads(uint32_t whichRows, RGB image[][kDisplayWidt
 
 	performActualRender(image, occupancyMask, currentSong->xScroll[navSysId], currentSong->xZoom[navSysId],
 	                    kDisplayWidth, kDisplayWidth + kSideBarWidth, drawUndefinedArea);
-
-	PadLEDs::renderingLock = false;
 
 	return true;
 }

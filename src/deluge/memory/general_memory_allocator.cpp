@@ -21,6 +21,7 @@
 #include "io/debug/log.h"
 #include "memory/stealable.h"
 #include "processing/engines/audio_engine.h"
+#include "util/scoped_value.h"
 
 // these are never used directly, they're just reserving raw memory for use in the allocator  and clang tidy is unhappy
 // NOLINTBEGIN
@@ -187,9 +188,10 @@ void* GeneralMemoryAllocator::allocExternal(uint32_t requiredSize) {
 		return address;
 	}
 
-	lock = true;
-	address = regions[MEMORY_REGION_EXTERNAL_RESERVE].alloc(requiredSize, false, nullptr);
-	lock = false;
+	{
+		util::ScopedValue lockGuard{lock, true};
+		address = regions[MEMORY_REGION_EXTERNAL_RESERVE].alloc(requiredSize, false, nullptr);
+	}
 	if (address != nullptr) {
 		return address;
 	}
@@ -204,7 +206,7 @@ void* GeneralMemoryAllocator::allocExternalRegions(uint32_t requiredSize) {
 		                // could extend the stack an unspecified amount
 	}
 
-	lock = true;
+	util::ScopedValue lockGuard{lock, true};
 	void* address = nullptr;
 	if (requiredSize < kExternalSwitchSize) {
 		address = regions[MEMORY_REGION_EXTERNAL_SMALL].alloc(requiredSize, false, NULL);
@@ -213,7 +215,6 @@ void* GeneralMemoryAllocator::allocExternalRegions(uint32_t requiredSize) {
 	if (address == nullptr) {
 		address = regions[MEMORY_REGION_EXTERNAL].alloc(requiredSize, false, NULL);
 	}
-	lock = false;
 	if (!address) {
 		// FREEZE_WITH_ERROR("M998");
 		return nullptr;
@@ -228,7 +229,7 @@ void* GeneralMemoryAllocator::allocInternal(uint32_t requiredSize) {
 		                // could extend the stack an unspecified amount
 	}
 
-	lock = true;
+	util::ScopedValue lockGuard{lock, true};
 	void* address = nullptr;
 	if (requiredSize < kInternalSwitchSize) {
 		address = regions[MEMORY_REGION_INTERNAL_SMALL].alloc(requiredSize, false, NULL);
@@ -237,7 +238,6 @@ void* GeneralMemoryAllocator::allocInternal(uint32_t requiredSize) {
 	if (address == nullptr) {
 		address = regions[MEMORY_REGION_INTERNAL].alloc(requiredSize, false, NULL);
 	}
-	lock = false;
 	if (address == nullptr) {
 		// FREEZE_WITH_ERROR("M998");
 	}
@@ -261,7 +261,7 @@ static void poisonFreedBlock(void* address) {
 #endif
 
 void GeneralMemoryAllocator::deallocExternal(void* address) {
-	int32_t region = getRegion(address); // Freezes for an address that isn't ours, before we write there
+	MemoryRegionId region = getRegion(address); // Freezes for an address that isn't ours, before we write there
 #if DELUGE_EMULATOR_HARDENING
 	poisonFreedBlock(address);
 #endif
@@ -319,10 +319,8 @@ void* GeneralMemoryAllocator::alloc(uint32_t requiredSize, bool mayUseOnChipRam,
 	}
 #endif
 
-	lock = true;
-	address = regions[MEMORY_REGION_STEALABLE].alloc(requiredSize, makeStealable, thingNotToStealFrom);
-	lock = false;
-	return address;
+	util::ScopedValue lockGuard{lock, true};
+	return regions[MEMORY_REGION_STEALABLE].alloc(requiredSize, makeStealable, thingNotToStealFrom);
 }
 
 uint32_t GeneralMemoryAllocator::getAllocatedSize(void* address) {
@@ -330,7 +328,7 @@ uint32_t GeneralMemoryAllocator::getAllocatedSize(void* address) {
 	return (*header & SPACE_SIZE_MASK);
 }
 
-int32_t GeneralMemoryAllocator::getRegion(void* address) {
+MemoryRegionId GeneralMemoryAllocator::getRegion(void* address) {
 	uint32_t value = (uint32_t)address;
 	if (value >= regions[MEMORY_REGION_INTERNAL].start && value < regions[MEMORY_REGION_INTERNAL].end) {
 		return MEMORY_REGION_INTERNAL;
@@ -355,7 +353,7 @@ int32_t GeneralMemoryAllocator::getRegion(void* address) {
 	}
 
 	FREEZE_WITH_ERROR("E339");
-	return 0;
+	return MEMORY_REGION_STEALABLE;
 }
 
 // Returns new size
@@ -380,10 +378,9 @@ void GeneralMemoryAllocator::extend(void* address, uint32_t minAmountToExtend, u
 		return;
 	}
 
-	lock = true;
+	util::ScopedValue lockGuard{lock, true};
 	regions[getRegion(address)].extend(address, minAmountToExtend, idealAmountToExtend, getAmountExtendedLeft,
 	                                   getAmountExtendedRight, thingNotToStealFrom);
-	lock = false;
 }
 
 uint32_t GeneralMemoryAllocator::extendRightAsMuchAsEasilyPossible(void* address) {
@@ -394,7 +391,7 @@ void GeneralMemoryAllocator::dealloc(void* address) {
 	if (address == nullptr) [[unlikely]] {
 		return;
 	}
-	int32_t region = getRegion(address); // Freezes for an address that isn't ours, before we write there
+	MemoryRegionId region = getRegion(address); // Freezes for an address that isn't ours, before we write there
 #if DELUGE_EMULATOR_HARDENING
 	poisonFreedBlock(address);
 #endif

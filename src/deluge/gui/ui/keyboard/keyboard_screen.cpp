@@ -903,14 +903,12 @@ bool KeyboardScreen::renderMainPads(uint32_t whichRows, RGB image[][kDisplayWidt
 		return true;
 	}
 
-	PadLEDs::renderingLock = true;
+	PadLEDs::RenderingLock lock;
 
 	// We assume the whole screen is occupied
 	memset(occupancyMask, 64, sizeof(uint8_t) * kDisplayHeight * (kDisplayWidth + kSideBarWidth));
 
 	layout_list[clip().keyboardState.currentLayout]->renderPads(image);
-
-	PadLEDs::renderingLock = false;
 
 	return true;
 }

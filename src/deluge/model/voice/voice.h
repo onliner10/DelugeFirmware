@@ -26,6 +26,7 @@
 #include "modulation/lfo.h"
 #include "modulation/params/param.h"
 #include "modulation/patch/patcher.h"
+#include "util/bounded_index.h"
 #include <bitset>
 #include <compare>
 #include <memory>
@@ -55,7 +56,7 @@ public:
 
 	// At the start of this list are local copies of the "global" ones. It's cheaper to copy them here than to pick and
 	// choose where the Patcher looks for them
-	std::array<int32_t, kNumPatchSources> sourceValues;
+	util::EnumIndexedArray<int32_t, PatchSource, kNumPatchSources> sourceValues;
 
 	std::bitset<kNumExpressionDimensions> expressionSourcesCurrentlySmoothing;
 	std::bitset<kNumExpressionDimensions> expressionSourcesFinalValueChanged;

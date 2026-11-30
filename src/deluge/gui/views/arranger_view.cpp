@@ -3168,27 +3168,28 @@ bool ArrangerView::renderMainPads(uint32_t whichRows, RGB image[][kDisplayWidth 
 		return true;
 	}
 
-	PadLEDs::renderingLock = true;
+	uint32_t whichRowsCouldntBeRendered;
+	{
+		PadLEDs::RenderingLock lock;
 
-	uint32_t whichRowsCouldntBeRendered =
-	    doActualRender(currentSong->xScroll[NAVIGATION_ARRANGEMENT], currentSong->xZoom[NAVIGATION_ARRANGEMENT],
-	                   whichRows, &image[0][0], occupancyMask, kDisplayWidth, kDisplayWidth + kSideBarWidth);
+		whichRowsCouldntBeRendered =
+		    doActualRender(currentSong->xScroll[NAVIGATION_ARRANGEMENT], currentSong->xZoom[NAVIGATION_ARRANGEMENT],
+		                   whichRows, &image[0][0], occupancyMask, kDisplayWidth, kDisplayWidth + kSideBarWidth);
 
-	renderParts(whichRows, image);
-	renderTimeSelection(whichRows, image);
+		renderParts(whichRows, image);
+		renderTimeSelection(whichRows, image);
 
-	// Add negative region indicator when dragging clip instances left to the start
-	if (isUIModeActive(UI_MODE_HOLDING_ARRANGEMENT_ROW) && currentSong->xScroll[NAVIGATION_ARRANGEMENT] < 0) {
+		// Add negative region indicator when dragging clip instances left to the start
+		if (isUIModeActive(UI_MODE_HOLDING_ARRANGEMENT_ROW) && currentSong->xScroll[NAVIGATION_ARRANGEMENT] < 0) {
 
-		// Light up all columns that represent negative time positions with standard dim grey
-		for (int32_t yDisplay = 0; yDisplay < kDisplayHeight; yDisplay++) {
-			for (int32_t xDisplay = 0; xDisplay < getSquareFromPos(0); xDisplay++) {
-				image[yDisplay][xDisplay] = colours::grey;
+			// Light up all columns that represent negative time positions with standard dim grey
+			for (int32_t yDisplay = 0; yDisplay < kDisplayHeight; yDisplay++) {
+				for (int32_t xDisplay = 0; xDisplay < getSquareFromPos(0); xDisplay++) {
+					image[yDisplay][xDisplay] = colours::grey;
+				}
 			}
 		}
 	}
-
-	PadLEDs::renderingLock = false;
 
 	if (whichRowsCouldntBeRendered && image == PadLEDs::image) {
 		uiNeedsRendering(this, whichRowsCouldntBeRendered, 0);
@@ -4288,7 +4289,7 @@ void ArrangerView::autoScrollOnPlaybackEnd() {
 		if (scrollDifference) {
 
 			// If allowed to do a nice scrolling animation...
-			if (currentUIMode == UI_MODE_NONE && getCurrentUI() == this && !PadLEDs::renderingLock) {
+			if (currentUIMode == UI_MODE_NONE && getCurrentUI() == this && !PadLEDs::RenderingLock::isLocked()) {
 				bool worthDoingAnimation = initiateXScroll(newScrollPos);
 				if (!worthDoingAnimation) {
 					goto sharpJump;

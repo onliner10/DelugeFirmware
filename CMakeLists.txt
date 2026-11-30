@@ -241,7 +241,7 @@ list(APPEND DELUGE_COMMON_COMPILE_OPTIONS
 
     # Warnings
     -Warray-bounds=1
-    -Wnull-dereference
+    -Werror=null-dereference
     -Wparentheses
     -Wsequence-point
     -Werror=switch
@@ -251,21 +251,28 @@ list(APPEND DELUGE_COMMON_COMPILE_OPTIONS
     -Wformat
     -Werror=format # printf-style formats, D_PRINTLN included (io/debug/log.h). int32_t is long here: %ld
     -Werror=format-security
+    -Werror=format-overflow
     -Werror=type-limits
     -Wno-format-zero-length # D_PRINTLN("") prints a blank line
     -Werror=uninitialized
     -Werror=maybe-uninitialized # Depends on optimisation: check Debug and Release. Initialise rather than suppress.
     -Werror=implicit-fallthrough # Write [[fallthrough]]; where it's meant
     -Werror=return-type
+    -Werror=return-local-addr
+    -Werror=nonnull
     -Werror=array-bounds
     -Werror=stringop-overflow
+    -Werror=stringop-truncation
     -Werror=dangling-pointer
     -Werror=use-after-free
     $<$<COMPILE_LANGUAGE:CXX>:-Werror=mismatched-new-delete>
+    $<$<COMPILE_LANGUAGE:CXX>:-Werror=delete-non-virtual-dtor>
     -Werror=free-nonheap-object
     -Werror=memset-elt-size
     -Werror=sizeof-pointer-memaccess
     -Werror=sizeof-array-div
+    -Werror=sizeof-pointer-div
+    -Werror=enum-compare
     -Werror=address
     -Werror=duplicated-cond
     -Werror=logical-op

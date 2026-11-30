@@ -23,6 +23,7 @@
 #include "model/action/action_ref.h"
 #include "model/note/note_row_vector.h"
 #include "modulation/arpeggiator.h"
+#include "util/bounded_index.h"
 
 class Song;
 
@@ -278,8 +279,10 @@ private:
 	void prepareToEnterKitMode(Song* song);
 	Error readMIDIParamsFromFile(Deserializer& reader, int32_t readAutomationUpToPos);
 
-	bool lastProbabilities[kNumProbabilityValues]{};
-	int32_t lastProbabiltyPos[kNumProbabilityValues]{};
+	struct ProbabilityIndexTag {};
+	using ProbabilityIndex = util::BoundedIndex<ProbabilityIndexTag, kNumProbabilityValues>;
+	util::IndexedArray<bool, ProbabilityIndex> lastProbabilities{};
+	util::IndexedArray<int32_t, ProbabilityIndex> lastProbabiltyPos{};
 	bool currentlyRecordingLinearly;
 
 private:

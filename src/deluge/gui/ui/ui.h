@@ -21,6 +21,7 @@
 #include "gui/colour/colour.h"
 #include "hid/button.h"
 #include "hid/display/oled_canvas/canvas.h"
+#include "util/scoped_value.h"
 
 class ClipMinder;
 class MIDICable;
@@ -28,7 +29,8 @@ class RootUI;
 class TimelineView;
 
 extern uint32_t currentUIMode;
-extern bool pendingUIRenderingLock;
+struct PendingUIRenderingLockTag {};
+using PendingUIRenderingLock = util::ScopedFlagLock<PendingUIRenderingLockTag>;
 
 // Exclusive UI modes - only one of these can be active at a time.
 #define UI_MODE_NONE 0

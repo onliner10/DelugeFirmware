@@ -1960,7 +1960,7 @@ bool View::potentiallyRenderVUMeter(RGB image[][kDisplayWidth + kSideBarWidth]) 
 	// 2) we've pressed a clip while vu meter was active
 	// then let's continue to render VU meter
 	if (displayVUMeter && (getModKnobMode() == 0 || (isClipContext() && renderedVUMeter))) {
-		PadLEDs::renderingLock = true;
+		PadLEDs::RenderingLock lock;
 
 		// get max Y display that would be rendered based on AudioEngine::approxRMSLevel
 		int32_t maxYDisplayForVUMeterL = getMaxYDisplayForVUMeter(AudioEngine::approxRMSLevel.l);
@@ -1995,8 +1995,6 @@ bool View::potentiallyRenderVUMeter(RGB image[][kDisplayWidth + kSideBarWidth]) 
 			// (e.g. if you switch mod buttons or turn off affect entire)
 			renderedVUMeter = true;
 		}
-
-		PadLEDs::renderingLock = false;
 
 		// return true so that you don't render the usual sidebar
 		return true;
