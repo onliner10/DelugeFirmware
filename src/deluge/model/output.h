@@ -20,6 +20,7 @@
 #include "definitions_cxx.hpp"
 #include "hid/button.h"
 #include "model/clip/clip_instance_vector.h"
+#include "model/lifetime.h"
 #include "model/sample/sample_recorder.h"
 #include "modulation/params/param.h"
 #include "util/d_string.h"
@@ -97,6 +98,8 @@ public:
 	             // On OLED Deluge I thiiink SYNT000 would be "SYNT000"?
 	             // Definitely does not contain the ".XML" on the end.
 	Output* next;
+	/// Tells this Output apart from one that later has the same address (see ArrangementVersion)
+	lifetime::Serial serial;
 	const OutputType type;
 	bool mutedInArrangementMode;
 	bool mutedInArrangementModeBeforeStemExport; // Used by stem export to restore previous state

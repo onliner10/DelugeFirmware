@@ -37,6 +37,7 @@ Error ConsequenceOutputExistence::revert(TimeType time, ModelStack* modelStack) 
 
 	else { // Re-delete
 
+		modelStack->song->outputLeaving(*output); // Only the undo history keeps it now
 		outputIndex = modelStack->song->removeOutputFromMainList(output);
 		if (ALPHA_OR_BETA_VERSION && outputIndex == -1) {
 			FREEZE_WITH_ERROR("E263");

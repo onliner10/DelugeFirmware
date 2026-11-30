@@ -334,7 +334,7 @@ void Song::deleteAllOutputs(Output** prevPointer) {
 		*prevPointer = toDelete->next;
 
 		// toDelete is already unlinked, so this only visits outputs that are still alive
-		clearRecordingFromReferencesTo(toDelete);
+		forgetOutputReferences(*toDelete);
 
 		void* toDealloc = dynamic_cast<void*>(toDelete);
 		toDelete->~Output();
@@ -3357,7 +3357,12 @@ void Song::setTempoFromParams(int32_t magnitude, int8_t whichValue, bool shouldL
 
 void Song::deleteClipObject(Clip* clip, bool songBeingDestroyedToo, InstrumentRemoval instrumentRemovalInstruction) {
 
-	if (!songBeingDestroyedToo) {
+	if (songBeingDestroyedToo) {
+		lifetime::notifyUi({.type = lifetime::LifetimeEventType::CLIP_LEAVING, .clip = clip});
+	}
+	else {
+		clipLeaving(*clip);
+
 		// Callers must remove any ClipInstances referencing this Clip first, or the arrangement is left pointing at
 		// freed memory - and pickAnActiveClipIfPossible() would pick this Clip back up mid-destruction (E411/E412).
 		if (clip->output && clip->output->clipHasInstance(clip)) {
@@ -3521,7 +3526,7 @@ void Song::deleteOutputThatIsInMainList(
     bool stopAnyAuditioningFirst // Usually true, but if deleting while loading a Song due to invalid data, we don't
                                  // want this, and it'd cause an error.
 ) {
-	arrangementVersion.outputLeaving(this, output);
+	outputLeaving(*output);
 
 	removeOutputFromMainList(output, stopAnyAuditioningFirst);
 
@@ -3700,7 +3705,7 @@ traverseClips:
 
 	// Migrate all ClipInstances from oldInstrument to newInstrument
 	newOutput->clipInstances.swapStateWith(&oldOutput->clipInstances);
-	arrangementVersion.outputReplaced(oldOutput, newOutput);
+	outputReplaced(*oldOutput, *newOutput);
 
 	outputClipInstanceListIsCurrentlyInvalid = false;
 
@@ -3722,8 +3727,6 @@ traverseClips:
 	newOutput->setUSBBus(oldOutput->getUSBBus());
 	oldOutput->setUSBBus(0);
 
-	retargetRecordingFromReferences(oldOutput, newOutput);
-
 	// Properly do away with the oldInstrument
 	deleteOrAddToHibernationListOutput(oldOutput);
 
@@ -3744,14 +3747,14 @@ void Song::deleteOrAddToHibernationListOutput(Output* output) {
 	else {
 		// Hibernated instruments stay allocated but leave the active output list, so audio tracks must stop targeting
 		// them (they'd be saved as the wrong track).
-		clearRecordingFromReferencesTo(output);
+		forgetOutputReferences(*output);
 		addInstrumentToHibernationList((Instrument*)output);
 	}
 }
 
 // NOTE: for Instruments currently in the main list
+// Both ways call outputLeaving()
 void Song::deleteOrHibernateOutput(Output* output) {
-	arrangementVersion.outputLeaving(this, output);
 	// If edited (which won't include any CV Instruments), just hibernate it. Only allowed for audio Instruments
 	if (output->type != OutputType::CV && output->type != OutputType::AUDIO) {
 		Instrument* instrument = (Instrument*)output;
@@ -3791,13 +3794,7 @@ void Song::retargetRecordingFromReferences(Output* oldOutput, Output* newOutput)
 }
 
 void Song::deleteOutput(Output* output) {
-	clearRecordingFromReferencesTo(output);
-	for (int y = 0; y < 8; y++) {
-		auto& m = sessionMacros[y];
-		if (m.kind == OUTPUT_CYCLE && m.output == output) {
-			m.kind = NO_MACRO;
-		}
-	}
+	forgetOutputReferences(*output);
 
 	output->deleteBackedUpParamManagers(this);
 	Browser::forgetOutput(output);
@@ -3808,8 +3805,9 @@ void Song::deleteOutput(Output* output) {
 
 void Song::moveInstrumentToHibernationList(Instrument* instrument) {
 
-	// Hibernated instruments stay allocated but leave the active output list, so audio tracks must stop targeting them.
-	clearRecordingFromReferencesTo(instrument);
+	// Hibernated instruments stay allocated but leave the active output list, so audio tracks must stop targeting them,
+	// and the other arrangement version can't keep its instances of it
+	outputLeaving(*instrument);
 
 	removeOutputFromMainList(instrument);
 
@@ -4691,6 +4689,7 @@ void Song::setHibernatingMIDIInstrument(MIDIInstrument* newInstrument) {
 
 void Song::deleteHibernatingMIDIInstrument() {
 	if (hibernatingMIDIInstrument) {
+		forgetOutputReferences(*hibernatingMIDIInstrument);
 		void* toDealloc = dynamic_cast<void*>(hibernatingMIDIInstrument);
 		hibernatingMIDIInstrument->~MIDIInstrument();
 		delugeDealloc(toDealloc);
@@ -5533,7 +5532,7 @@ void Song::replaceOutputLowLevel(Output* newOutput, Output* oldOutput) {
 	newOutput->setUSBBus(oldOutput->getUSBBus());
 	oldOutput->setUSBBus(0);
 
-	retargetRecordingFromReferences(oldOutput, newOutput);
+	outputReplaced(*oldOutput, *newOutput); // Its instances in the other version went above, so only references move
 
 	// Properly do away with the oldInstrument
 	deleteOrAddToHibernationListOutput(oldOutput);

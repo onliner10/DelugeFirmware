@@ -95,7 +95,18 @@ gotError:
 	return true;
 }
 
+void SaveKitRowUI::forgetDrum(Drum const* drum) {
+	if (soundDrumToSave != nullptr && static_cast<Drum const*>(soundDrumToSave) == drum) {
+		soundDrumToSave = nullptr;
+		paramManagerToSave = nullptr;
+	}
+}
+
 bool SaveKitRowUI::performSave(bool mayOverwrite) {
+	if (soundDrumToSave == nullptr) { // The drum went while we were open
+		display->displayError(Error::UNSPECIFIED);
+		return false;
+	}
 	if (display->have7SEG()) {
 		display->displayLoadingAnimation();
 	}

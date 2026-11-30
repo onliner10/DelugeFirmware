@@ -298,12 +298,7 @@ public:
 
 	bool getAnyClipsSoloing() const;
 	Clip* getCurrentClip();
-	void setCurrentClip(Clip* clip) {
-		if (currentClip != nullptr) {
-			previousClip = currentClip;
-		}
-		currentClip = clip;
-	}
+	void setCurrentClip(Clip* clip) { currentClip = clip; }
 	uint32_t getInputTickScale();
 	Clip* getSyncScalingClip();
 	void setInputTickScaleClip(Clip* clip);
@@ -512,7 +507,22 @@ private:
 	NoteSet userScaleNotes;
 	bool fillModeActive;
 	Clip* currentClip = nullptr;
-	Clip* previousClip = nullptr; // for future use, maybe finding an instrument clip or something
+
+	// Lifetime hooks: everything in the song that keeps a raw pointer to a Clip or Output is told here, and the UI
+	// through lifetime::notifyUi(). Each only forgets pointers to what's going, so being told twice does no harm.
+	friend class ConsequenceClipExistence;
+	friend class ConsequenceOutputExistence;
+	/// Before clip leaves the song: deleted, or kept only by the undo history
+	void clipLeaving(Clip& clip);
+	/// Before output leaves the list of outputs: deleted, hibernated, or kept only by the undo history. Its instances
+	/// go from the other arrangement version, with the white clips of it only that one had.
+	void outputLeaving(Output& output);
+	/// After newOutput took oldOutput's place in the list of outputs, with its clips (replaceInstrument(),
+	/// replaceOutputLowLevel()). oldOutput is deleted or hibernated next.
+	void outputReplaced(Output& oldOutput, Output& newOutput);
+	/// Forgets every pointer to output, which isn't in the list of outputs (any more), before it's deleted or
+	/// hibernated. Part of outputLeaving().
+	void forgetOutputReferences(Output& output);
 	void inputTickScalePotentiallyJustChanged(uint32_t oldScale);
 	Error readClipsFromFile(Deserializer& reader, ClipArray* clipArray);
 	void addInstrumentToHibernationList(Instrument* instrument);

@@ -19,6 +19,8 @@
 
 #include "definitions_cxx.hpp"
 #include "model/consequence/consequence.h"
+#include "model/lifetime.h"
+#include "model/output.h"
 #include "model/song/arranger_parts.h"
 #include <cstdint>
 
@@ -33,9 +35,11 @@ class LazyParamNodeVector;
 /// every clip instance is, the parts, and the song-level automation. Clips themselves are shared - editing a clip's
 /// content shows in both versions; only how they're arranged differs.
 ///
-/// Holds Clip and Output pointers it doesn't own. Entries whose output or clip has left the song are dropped (by
-/// pointer comparison only) whenever the version is swapped in or saved, and the white clips it uses are kept in the
-/// song while it does (Song::deletingClipInstanceForClip() asks uses()).
+/// Holds Clip and Output pointers it doesn't own, each with the serial of the object it pointed at, so a later object
+/// at the same address is never taken for it. The song tells it when an output or clip leaves (Song::outputLeaving(),
+/// Song::clipLeaving()) and its entries for that go; entries whose clip has since moved to another output are dropped
+/// whenever the version is swapped in or saved. The white clips it uses are kept in the song while it does
+/// (Song::deletingClipInstanceForClip() asks uses()).
 class ArrangementVersion {
 public:
 	ArrangementVersion() = default;
@@ -62,6 +66,8 @@ public:
 	void outputLeaving(Song* song, Output* output);
 	/// After the song swapped one output for another, carrying its clips over (Song::replaceInstrument())
 	void outputReplaced(Output* oldOutput, Output* newOutput);
+	/// Before a clip leaves the song (deleted, or kept only by the undo history): its instances go
+	void clipLeaving(Clip const* clip);
 	/// How many of the stored version's instances use the clip
 	[[nodiscard]] int32_t numUses(Clip const* clip) const;
 	/// Before a session clip leaves the session (Song::removeSessionClip()). Unless `liveKeepsIt` (the live
@@ -81,9 +87,15 @@ private:
 	struct Instance {
 		Output* output; // While loading: the output's index
 		Clip* clip;     // While loading: the clip code, as in Output::clipInstances
+		uint32_t outputSerial;
+		uint32_t clipSerial; // 0 when there's no clip
 		int32_t pos;
 		int32_t length;
+
+		[[nodiscard]] bool isFor(Output const* o) const { return output == o && outputSerial == o->serial.value(); }
+		[[nodiscard]] bool hasClip(Clip const* c) const;
 	};
+	static Instance makeInstance(Output* output, Clip* clip, int32_t pos, int32_t length);
 
 	void clear();
 	void dropStaleEntries(Song* song);

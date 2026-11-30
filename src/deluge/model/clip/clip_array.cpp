@@ -26,7 +26,7 @@ Clip* ClipArray::getClipAtIndex(int32_t index) {
 	return (Clip*)getPointerAtIndex(index);
 }
 
-int32_t ClipArray::getIndexForClip(Clip* clip) {
+int32_t ClipArray::getIndexForClip(Clip const* clip) {
 	// For each Clip
 	for (int32_t c = 0; c < numElements; c++) {
 		Clip* thisClip = getClipAtIndex(c);

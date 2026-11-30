@@ -31,6 +31,9 @@ std::span<char const*> LaunchStyleMenu::getOptions() {
 
 bool LaunchStyleMenu::setupAndCheckAvailability() {
 	currentUIMode = UI_MODE_NONE;
+	if (clip == nullptr) {
+		return false;
+	}
 	this->currentOption = static_cast<int32_t>(clip->launchStyle);
 
 	if (display->haveOLED()) {
@@ -42,7 +45,9 @@ bool LaunchStyleMenu::setupAndCheckAvailability() {
 
 void LaunchStyleMenu::selectEncoderAction(int8_t offset) {
 	ContextMenu::selectEncoderAction(offset);
-	clip->launchStyle = static_cast<LaunchStyle>(this->currentOption);
+	if (clip != nullptr) { // Gone if it left the song while we were open (see lifetime::notifyUi())
+		clip->launchStyle = static_cast<LaunchStyle>(this->currentOption);
+	}
 }
 
 } // namespace deluge::gui::context_menu::clip_settings

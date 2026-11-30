@@ -28,10 +28,13 @@
 PLACE_SDRAM_BSS RenameOutputUI renameOutputUI{"Track name"};
 
 std::string_view RenameOutputUI::getCurrentName() const {
-	return output->name.get();
+	return (output != nullptr) ? output->name.get() : "";
 }
 
 bool RenameOutputUI::trySetName(std::string_view name) {
+	if (output == nullptr) {
+		return true; // The output left the song while we were open (see lifetime::notifyUi()): nothing to name
+	}
 	// Duplicate names not allowed for audio outputs.
 	void* other = currentSong->getAudioOutputFromName(name);
 	if (other != nullptr && other != output) {

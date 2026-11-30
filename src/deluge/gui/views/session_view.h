@@ -334,9 +334,20 @@ private:
 
 	bool gridSelectedClipPulsing = false;   // are we doing any pulsing
 	Clip* selectedClipForPulsing = nullptr; // selected clip we are pulsing
-	RGB gridSelectedClipRenderedColour;     // last pulse colour we rendered
-	bool blendDirection = false;            // direction we're blending towards
-	int32_t progress = 0;                   // pulse blend slider position
+
+public:
+	/// The clip is leaving the song (see lifetime::notifyUi())
+	void forgetClip(Clip const* clip) {
+		if (selectedClipForPulsing == clip) {
+			selectedClipForPulsing = nullptr;
+		}
+	}
+	[[nodiscard]] Clip* clipForPulsing() const { return selectedClipForPulsing; }
+
+private:
+	RGB gridSelectedClipRenderedColour; // last pulse colour we rendered
+	bool blendDirection = false;        // direction we're blending towards
+	int32_t progress = 0;               // pulse blend slider position
 
 	static constexpr int32_t kMinProgress = 1;                           // min position to reach in blend slider
 	static constexpr int32_t kMaxProgressFull = (65535 / 100) * 60;      // max position to reach for unmuted clip

@@ -43,6 +43,9 @@ public:
 	// ui
 	UIType getUIType() override { return UIType::SAVE_KIT_ROW; }
 
+	/// The drum is leaving its kit (see lifetime::notifyUi())
+	void forgetDrum(Drum const* drum);
+
 protected:
 	SoundDrum* soundDrumToSave;
 	ParamManagerForTimeline* paramManagerToSave;

@@ -9255,6 +9255,12 @@ bool InstrumentClipView::noteSelectionUsable() {
 	return true;
 }
 
+void InstrumentClipView::forgetClip(Clip const* clip) {
+	if (noteSelection.clip() != nullptr && static_cast<Clip const*>(noteSelection.clip()) == clip) {
+		noteSelection.forget();
+	}
+}
+
 void InstrumentClipView::clearNoteSelection() {
 	bool wasActive = noteSelection.isActive();
 	noteSelection.clear();

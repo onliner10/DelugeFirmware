@@ -466,6 +466,9 @@ private:
 public:
 	/// For command search: whether the note selection gestures apply now
 	bool hasNoteSelection() { return noteSelectionUsable(); }
+	/// The clip is leaving the song (see lifetime::notifyUi()): a selection on it goes
+	void forgetClip(Clip const* clip);
+	[[nodiscard]] InstrumentClip* noteSelectionClip() const { return noteSelection.clip(); }
 
 private:
 	void clearNoteSelection();

@@ -100,11 +100,10 @@ Error ConsequenceClipExistence::revert(TimeType time, ModelStack* modelStack) {
 
 	else { // (Re-)delete
 
-		// Make sure the currentClip isn't left pointing to this Clip. Most of the time, ActionLogger::revertAction()
-		// reverts currentClip so we don't have to worry about it - but not if action->currentClip is NULL!
-		if (modelStackWithTimelineCounter->song->getCurrentClip() == clip) {
-			modelStackWithTimelineCounter->song->setCurrentClip(nullptr);
-		}
+		// Nothing may keep pointing at it while only the undo history has it - the currentClip included. Most of the
+		// time, ActionLogger::revertAction() reverts currentClip so we don't have to worry about it - but not if
+		// action->currentClip is NULL!
+		modelStackWithTimelineCounter->song->clipLeaving(*clip);
 
 		clip->stopAllNotesPlaying(
 		    modelStackWithTimelineCounter->song); // Stops any MIDI-controlled auditioning / stuck notes

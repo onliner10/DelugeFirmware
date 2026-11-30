@@ -42,6 +42,7 @@ UnpatchedParamSet* songParams(Song* song) {
 	return (summary != nullptr) ? static_cast<UnpatchedParamSet*>(summary->paramCollection) : nullptr;
 }
 
+// Compares pointers only: one that left the song may have been freed
 bool outputInSong(Song* song, Output const* output) {
 	for (Output* o = song->firstOutput; o != nullptr; o = o->next) {
 		if (o == output) {
@@ -82,6 +83,14 @@ void writeHexAttributeStart(Serializer& writer, char const* name) {
 
 } // namespace
 
+bool ArrangementVersion::Instance::hasClip(Clip const* c) const {
+	return clip == c && c != nullptr && clipSerial == c->serial.value();
+}
+
+ArrangementVersion::Instance ArrangementVersion::makeInstance(Output* output, Clip* clip, int32_t pos, int32_t length) {
+	return {output, clip, output->serial.value(), (clip != nullptr) ? clip->serial.value() : 0, pos, length};
+}
+
 void ArrangementVersion::clear() {
 	if (instances != nullptr) {
 		delugeDealloc(instances);
@@ -119,7 +128,7 @@ bool ArrangementVersion::takeLiveInstances(Song* song, Instance** instancesOut, 
 	for (Output* output = song->firstOutput; output != nullptr; output = output->next) {
 		for (int32_t i = 0; i < output->clipInstances.getNumElements(); i++) {
 			ClipInstance* clipInstance = output->clipInstances.getElement(i);
-			copy[n++] = {output, clipInstance->clip, clipInstance->pos, clipInstance->length};
+			copy[n++] = makeInstance(output, clipInstance->clip, clipInstance->pos, clipInstance->length);
 		}
 	}
 	*instancesOut = copy;
@@ -165,10 +174,12 @@ void ArrangementVersion::dropStaleEntries(Song* song) {
 	int32_t kept = 0;
 	for (int32_t i = 0; i < numInstances; i++) {
 		Instance const& entry = instances[i];
-		if (!outputInSong(song, entry.output)) {
+		// Pointers first: only something still in the song may be looked at
+		if (!outputInSong(song, entry.output) || !entry.isFor(entry.output)) {
 			continue;
 		}
-		if (entry.clip != nullptr && (!clipInSong(song, entry.clip) || entry.clip->output != entry.output)) {
+		if (entry.clip != nullptr
+		    && (!clipInSong(song, entry.clip) || !entry.hasClip(entry.clip) || entry.clip->output != entry.output)) {
 			continue;
 		}
 		instances[kept++] = entry;
@@ -181,7 +192,7 @@ bool ArrangementVersion::uses(Clip const* clip) const {
 		return false;
 	}
 	for (int32_t i = 0; i < numInstances; i++) {
-		if (instances[i].clip == clip) {
+		if (instances[i].hasClip(clip)) {
 			return true;
 		}
 	}
@@ -189,11 +200,11 @@ bool ArrangementVersion::uses(Clip const* clip) const {
 }
 
 bool ArrangementVersion::usesOutput(Output const* output) const {
-	if (!present) {
+	if (!present || output == nullptr) {
 		return false;
 	}
 	for (int32_t i = 0; i < numInstances; i++) {
-		if (instances[i].output == output) {
+		if (instances[i].isFor(output)) {
 			return true;
 		}
 	}
@@ -206,7 +217,7 @@ void ArrangementVersion::outputLeaving(Song* song, Output* output) {
 	}
 	int32_t kept = 0;
 	for (int32_t i = 0; i < numInstances; i++) {
-		if (instances[i].output != output) {
+		if (!instances[i].isFor(output)) {
 			instances[kept++] = instances[i];
 		}
 	}
@@ -228,10 +239,24 @@ void ArrangementVersion::outputReplaced(Output* oldOutput, Output* newOutput) {
 		return;
 	}
 	for (int32_t i = 0; i < numInstances; i++) {
-		if (instances[i].output == oldOutput) {
+		if (instances[i].isFor(oldOutput)) {
 			instances[i].output = newOutput;
+			instances[i].outputSerial = newOutput->serial.value();
 		}
 	}
+}
+
+void ArrangementVersion::clipLeaving(Clip const* clip) {
+	if (!present || clip == nullptr) {
+		return;
+	}
+	int32_t kept = 0;
+	for (int32_t i = 0; i < numInstances; i++) {
+		if (!instances[i].hasClip(clip)) {
+			instances[kept++] = instances[i];
+		}
+	}
+	numInstances = kept;
 }
 
 int32_t ArrangementVersion::numUses(Clip const* clip) const {
@@ -240,7 +265,7 @@ int32_t ArrangementVersion::numUses(Clip const* clip) const {
 	}
 	int32_t count = 0;
 	for (int32_t i = 0; i < numInstances; i++) {
-		count += (instances[i].clip == clip);
+		count += instances[i].hasClip(clip) ? 1 : 0;
 	}
 	return count;
 }
@@ -254,7 +279,7 @@ bool ArrangementVersion::sessionClipLeaving(Song* song, Clip* clip, bool liveKee
 	int32_t kept = 0;
 	for (int32_t i = 0; i < numInstances; i++) {
 		Instance entry = instances[i];
-		if (entry.clip == clip) {
+		if (entry.hasClip(clip)) {
 			if (dropAll) {
 				continue;
 			}
@@ -278,6 +303,7 @@ bool ArrangementVersion::sessionClipLeaving(Song* song, Clip* clip, bool liveKee
 				newClip->activeIfNoSolo = false;
 				(void)song->arrangementOnlyClips.insertClipAtIndex(newClip, 0); // Can't fail: space ensured above
 				entry.clip = newClip;
+				entry.clipSerial = newClip->serial.value();
 			}
 		}
 		instances[kept++] = entry;
@@ -518,8 +544,13 @@ void ArrangementVersion::readFromFile(Deserializer& reader) {
 			instances = grown;
 			capacity = newCapacity;
 		}
+		// Serials are filled in by resolveAfterLoading()
 		instances[numInstances++] = {reinterpret_cast<Output*>(static_cast<intptr_t>(outputIndex)),
-		                             reinterpret_cast<Clip*>(static_cast<uintptr_t>(clipCode)), pos, length};
+		                             reinterpret_cast<Clip*>(static_cast<uintptr_t>(clipCode)),
+		                             0,
+		                             0,
+		                             pos,
+		                             length};
 	};
 
 	char const* tagName;
@@ -648,7 +679,7 @@ void ArrangementVersion::resolveAfterLoading(Song* song) {
 			}
 			entry.clip->gotInstanceYet = true; // A white clip only this version uses mustn't be deleted as unused
 		}
-		instances[kept++] = entry;
+		instances[kept++] = makeInstance(entry.output, entry.clip, entry.pos, entry.length);
 	}
 	numInstances = kept;
 

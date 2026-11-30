@@ -22,7 +22,7 @@
 #include "gui/views/audio_clip_view.h"
 #include "gui/waveform/waveform_render_data.h"
 #include "io/midi/learned_midi.h"
-#include "model/clip/clip.h"
+#include "model/lifetime.h"
 #include "model/sample/sample_controls.h"
 #include "model/sample/sample_holder_for_clip.h"
 #include "model/sample/sample_playback_guide.h"
@@ -169,6 +169,8 @@ public:
 	void expectEvent() override;
 
 	Output* output;
+	/// Tells this Clip apart from one that later has the same address (see ArrangementVersion)
+	lifetime::Serial serial;
 
 	// Song::renderAudio() reads these three for every Output, every render: keep them together, in one cache line
 	Clip* beingRecordedFromClip;

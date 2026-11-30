@@ -68,6 +68,15 @@ public:
 	void setRows(int32_t rowLo, int32_t rowHi);
 	/// Forgets the selection. The clip keeps whatever edits were made.
 	void clear();
+	/// Forgets the selection and its session without touching the clip or the undo history: the clip is leaving the
+	/// song
+	void forget() {
+		action_ = nullptr;
+		snapshots_.clear();
+		floating_.clear();
+		dx_ = 0;
+		clip_ = nullptr;
+	}
 	/// Keeps the selection but closes the undo step: the next edit starts a new one
 	void endSession();
 	/// Undo is about to take back the session's edits: puts the selection back where they started, and ends it

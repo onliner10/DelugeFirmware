@@ -27,5 +27,5 @@ public:
 	ClipArray() = default;
 	Error insertClipAtIndex(Clip* clip, int32_t index);
 	Clip* getClipAtIndex(int32_t index);
-	int32_t getIndexForClip(Clip* clip);
+	int32_t getIndexForClip(Clip const* clip);
 };

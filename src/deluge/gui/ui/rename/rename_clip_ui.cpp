@@ -28,10 +28,13 @@
 PLACE_SDRAM_BSS RenameClipUI renameClipUI{"Clip Name"};
 
 std::string_view RenameClipUI::getCurrentName() const {
-	return clip->name.get();
+	return (clip != nullptr) ? clip->name.get() : "";
 }
 
 bool RenameClipUI::trySetName(std::string_view name) {
+	if (clip == nullptr) {
+		return true; // The clip left the song while we were open (see lifetime::notifyUi()): nothing to name
+	}
 	// Don't allow duplicate names on clips of a single output.
 	Clip* other = clip->output->getClipFromName(name);
 	if (other != nullptr && other != clip) {

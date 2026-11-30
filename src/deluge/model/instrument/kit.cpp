@@ -34,6 +34,7 @@
 #include "model/drum/gate_drum.h"
 #include "model/drum/midi_drum.h"
 #include "model/drum/non_audio_drum.h"
+#include "model/lifetime.h"
 #include "model/note/note_lock_playback.h"
 #include "model/note/note_row.h"
 #include "model/song/song.h"
@@ -464,6 +465,7 @@ void Kit::removeDrumFromLinkedList(Drum* drum) {
 }
 
 void Kit::drumRemoved(Drum* drum) {
+	lifetime::notifyUi({.type = lifetime::LifetimeEventType::DRUM_LEAVING, .drum = drum});
 	if (selectedDrum == drum) {
 		selectedDrum = nullptr;
 	}

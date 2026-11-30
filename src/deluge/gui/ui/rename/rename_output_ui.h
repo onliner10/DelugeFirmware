@@ -26,7 +26,7 @@ class RenameOutputUI final : public RenameUI {
 public:
 	using RenameUI::RenameUI;
 	// Assigned before openUI() is called -- not necessarily the current output!
-	Output* output;
+	Output* output = nullptr;
 
 protected:
 	bool trySetName(std::string_view name) override;

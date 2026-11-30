@@ -37,7 +37,7 @@ char const* ClipSettingsMenu::getTitle() {
 
 std::span<char const*> ClipSettingsMenu::getOptions() {
 	using enum l10n::String;
-	if (clip->type == ClipType::AUDIO) {
+	if (clip == nullptr || clip->type == ClipType::AUDIO) {
 		static const char* optionsls[] = {
 		    l10n::get(STRING_FOR_CLIP_MODE),
 		    l10n::get(STRING_FOR_CLIP_NAME),
@@ -64,6 +64,9 @@ void ClipSettingsMenu::selectEncoderAction(int8_t offset) {
 }
 
 bool ClipSettingsMenu::acceptCurrentOption() {
+	if (clip == nullptr) {
+		return false; // The clip left the song while we were open (see lifetime::notifyUi())
+	}
 	if (clip->type == ClipType::INSTRUMENT && this->currentOption == 0) {
 		sessionView.replaceInstrumentClipWithAudioClip(clip);
 		return false; // exit UI
