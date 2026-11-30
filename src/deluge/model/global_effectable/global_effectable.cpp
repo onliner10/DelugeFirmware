@@ -222,7 +222,7 @@ char const* GlobalEffectable::getModFXParamDisplayName() {
 bool GlobalEffectable::modEncoderButtonAction(uint8_t whichModEncoder, bool on,
                                               ModelStackWithThreeMainThings* modelStack) {
 	using enum l10n::String;
-	int32_t modKnobMode = *getModKnobMode();
+	int32_t modKnobMode = getModKnobMode().value_or(0);
 
 	// Stutter section
 	if (modKnobMode == 6 && whichModEncoder == 1) {
@@ -465,7 +465,7 @@ bool GlobalEffectable::modEncoderButtonAction(uint8_t whichModEncoder, bool on,
 
 int32_t GlobalEffectable::getKnobPosForNonExistentParam(int32_t whichModEncoder, ModelStackWithAutoParam* modelStack) {
 	int current = 0;
-	if (*getModKnobMode() == 4) {
+	if (getModKnobMode().value_or(0) == 4) {
 
 		// this is only reachable in comp editing mode, otherwise it's an existent param
 		if (whichModEncoder == 1) { // sidechain (threshold)
@@ -507,7 +507,7 @@ int32_t GlobalEffectable::getKnobPosForNonExistentParam(int32_t whichModEncoder,
 
 ActionResult GlobalEffectable::modEncoderActionForNonExistentParam(int32_t offset, int32_t whichModEncoder,
                                                                    ModelStackWithAutoParam* modelStack) {
-	if (*getModKnobMode() == 4) {
+	if (getModKnobMode().value_or(0) == 4) {
 		DEF_STACK_STRING_BUF(parameterName, 40);
 		DEF_STACK_STRING_BUF(parameterValue, 40);
 		int current;
@@ -620,7 +620,7 @@ ActionResult GlobalEffectable::modEncoderActionForNonExistentParam(int32_t offse
 // Always check this doesn't return NULL!
 int32_t GlobalEffectable::getParameterFromKnob(int32_t whichModEncoder) {
 
-	int32_t modKnobMode = *getModKnobMode();
+	int32_t modKnobMode = getModKnobMode().value_or(0);
 
 	if (modKnobMode == 0) {
 		if (whichModEncoder != 0) {

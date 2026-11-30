@@ -1713,7 +1713,7 @@ void View::modButtonAction(uint8_t whichButton, bool on) {
 				// view
 				if (!rootUIIsClipMinderScreen()) {
 					// are we pressing the same button that is currently selected
-					if (*activeModControllableModelStack.modControllable->getModKnobMode() == whichButton) {
+					if (activeModControllableModelStack.modControllable->getModKnobMode() == whichButton) {
 						// you just pressed the volume mod button and it was already selected previously
 						// toggle displaying VU Meter on / off
 						if (whichButton == 0) {
@@ -1728,7 +1728,7 @@ void View::modButtonAction(uint8_t whichButton, bool on) {
 
 				// change the button selection before calling mod button action so that mod button action
 				// knows the mod button parameter context
-				*activeModControllableModelStack.modControllable->getModKnobMode() = whichButton;
+				activeModControllableModelStack.modControllable->setModKnobMode(whichButton);
 
 				activeModControllableModelStack.modControllable->modButtonAction(
 				    whichButton, true, (ParamManagerForTimeline*)activeModControllableModelStack.paramManager);
@@ -1860,7 +1860,7 @@ void View::setModLedStates() {
 	}
 
 	// Sort out actual "mod" LEDs
-	int32_t modKnobMode = getModKnobMode();
+	std::optional<uint8_t> modKnobMode = getModKnobMode();
 
 	for (int32_t i = 0; i < kNumModButtons; i++) {
 		bool on = (i == modKnobMode);
@@ -1880,15 +1880,11 @@ void View::setModLedStates() {
 	}
 }
 
-int32_t View::getModKnobMode() {
-	int32_t modKnobMode = -1;
-	if (activeModControllableModelStack.modControllable) {
-		uint8_t* modKnobModePointer = activeModControllableModelStack.modControllable->getModKnobMode();
-		if (modKnobModePointer) {
-			modKnobMode = *modKnobModePointer;
-		}
+std::optional<uint8_t> View::getModKnobMode() {
+	if (activeModControllableModelStack.modControllable == nullptr) {
+		return std::nullopt;
 	}
-	return modKnobMode;
+	return activeModControllableModelStack.modControllable->getModKnobMode();
 }
 
 void View::startParamAutomationTimers() {
@@ -1963,10 +1959,7 @@ bool View::potentiallyRenderVUMeter(RGB image[][kDisplayWidth + kSideBarWidth]) 
 	// or
 	// 2) we've pressed a clip while vu meter was active
 	// then let's continue to render VU meter
-	if (displayVUMeter
-	    && ((activeModControllableModelStack.modControllable
-	         && *activeModControllableModelStack.modControllable->getModKnobMode() == 0)
-	        || (isClipContext() && renderedVUMeter))) {
+	if (displayVUMeter && (getModKnobMode() == 0 || (isClipContext() && renderedVUMeter))) {
 		PadLEDs::renderingLock = true;
 
 		// get max Y display that would be rendered based on AudioEngine::approxRMSLevel

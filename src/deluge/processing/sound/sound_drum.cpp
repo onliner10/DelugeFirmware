@@ -182,7 +182,7 @@ void SoundDrum::setSkippingRendering(bool newSkipping) {
 	Sound::setSkippingRendering(newSkipping);
 }
 
-uint8_t* SoundDrum::getModKnobMode() {
+uint8_t* SoundDrum::modKnobModeStorage() {
 	return &kit->modKnobMode;
 }
 

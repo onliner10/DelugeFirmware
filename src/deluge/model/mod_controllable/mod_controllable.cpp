@@ -43,7 +43,3 @@ ModelStackWithAutoParam* ModControllable::getParamFromMIDIKnob(MIDIKnob& knob,
 	setTheAutoParamToNull(modelStack);
 	return (ModelStackWithAutoParam*)modelStack;
 }
-
-uint8_t* ModControllable::getModKnobMode() {
-	return nullptr;
-}

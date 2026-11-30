@@ -1655,26 +1655,18 @@ void PerformanceView::modEncoderAction(int32_t whichModEncoder, int32_t offset) 
 void PerformanceView::modEncoderButtonAction(uint8_t whichModEncoder, bool on) {
 	// release stutter if it's already active before beginning stutter again
 	if (on) {
-		int32_t modKnobMode = -1;
-		if (view.activeModControllableModelStack.modControllable) {
-			uint8_t* modKnobModePointer = view.activeModControllableModelStack.modControllable->getModKnobMode();
-			if (modKnobModePointer) {
-				modKnobMode = *modKnobModePointer;
+		// Stutter section
+		if (view.getModKnobMode() == 6 && whichModEncoder == 1) {
+			char modelStackMemory[MODEL_STACK_MAX_SIZE];
+			ModelStackWithThreeMainThings* modelStack =
+			    currentSong->setupModelStackWithSongAsTimelineCounter(modelStackMemory);
 
-				// Stutter section
-				if ((modKnobMode == 6) && (whichModEncoder == 1)) {
-					char modelStackMemory[MODEL_STACK_MAX_SIZE];
-					ModelStackWithThreeMainThings* modelStack =
-					    currentSong->setupModelStackWithSongAsTimelineCounter(modelStackMemory);
+			releaseStutter(modelStack);
 
-					releaseStutter(modelStack);
+			uiNeedsRendering(this, 0xFFFFFFFF, 0); // refresh main pads only
 
-					uiNeedsRendering(this, 0xFFFFFFFF, 0); // refresh main pads only
-
-					if (onFXDisplay) {
-						renderViewDisplay();
-					}
-				}
+			if (onFXDisplay) {
+				renderViewDisplay();
 			}
 		}
 	}

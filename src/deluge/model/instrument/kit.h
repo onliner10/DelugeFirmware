@@ -130,7 +130,6 @@ public:
 	void getThingWithMostReverb(Sound** soundWithMostReverb, ParamManager** paramManagerWithMostReverb,
 	                            GlobalEffectableForClip** globalEffectableWithMostReverb,
 	                            int32_t* highestReverbAmountFound) override;
-	uint8_t* getModKnobMode() override { return &modKnobMode; }
 	Output* toOutput() override { return this; }
 
 	bool isNoteRowStillAuditioningAsLinearRecordingEnded(NoteRow* noteRow) override;
@@ -195,6 +194,7 @@ private:
 	void renderNonAudioArpPostOutput(std::span<StereoSample> output);
 
 private:
+	uint8_t* modKnobModeStorage() override { return &modKnobMode; }
 	// Deleted only through lifetime::destroy() (see model/lifetime.h)
 	~Kit() override;
 };

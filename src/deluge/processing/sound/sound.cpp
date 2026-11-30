@@ -4675,7 +4675,7 @@ bool Sound::envelopeHasSustainEver(int32_t e, ParamManagerForTimeline* paramMana
 void Sound::modButtonAction(uint8_t whichModButton, bool on, ParamManagerForTimeline* paramManager) {
 	endStutter(paramManager);
 
-	int32_t modKnobMode = *getModKnobMode();
+	int32_t modKnobMode = getModKnobMode().value_or(0);
 
 	ModKnob* ourModKnobTop = &modKnobs[modKnobMode][1];
 	ModKnob* ourModKnobBottom = &modKnobs[modKnobMode][0];
@@ -4741,7 +4741,7 @@ ModelStackWithAutoParam* Sound::getParamFromModEncoderDeeper(int32_t whichModEnc
 
 	ParamManagerForTimeline* paramManager = (ParamManagerForTimeline*)modelStack->paramManager;
 
-	int32_t modKnobMode = *getModKnobMode();
+	int32_t modKnobMode = getModKnobMode().value_or(0);
 	ModKnob* knob = &modKnobs[modKnobMode][whichModEncoder];
 
 	if (knob->paramDescriptor.isJustAParam()) {
@@ -4773,7 +4773,7 @@ ModelStackWithAutoParam* Sound::getParamFromModEncoderDeeper(int32_t whichModEnc
 
 bool Sound::modEncoderButtonAction(uint8_t whichModEncoder, bool on, ModelStackWithThreeMainThings* modelStack) {
 
-	int32_t modKnobMode = *getModKnobMode();
+	int32_t modKnobMode = getModKnobMode().value_or(0);
 
 	ModKnob* ourModKnob = &modKnobs[modKnobMode][whichModEncoder];
 

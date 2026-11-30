@@ -88,7 +88,6 @@ public:
 	void modButtonAction(uint8_t whichModButton, bool on, ParamManagerForTimeline* paramManager) override;
 	ModelStackWithAutoParam* getParamFromModEncoder(int32_t whichModEncoder, ModelStackWithThreeMainThings* modelStack,
 	                                                bool allowCreation = true) override;
-	uint8_t* getModKnobMode() override { return &modKnobMode; }
 
 	int32_t getKnobPosForNonExistentParam(int32_t whichModEncoder, ModelStackWithAutoParam* modelStack) override;
 	ModelStackWithAutoParam* getParamToControlFromInputMIDIChannel(int32_t cc,
@@ -165,6 +164,7 @@ private:
 	deluge::fast_map<uint8_t, std::string> labels;
 
 private:
+	uint8_t* modKnobModeStorage() override { return &modKnobMode; }
 	// Deleted only through lifetime::destroy() (see model/lifetime.h)
 	~MIDIInstrument() override = default;
 };
