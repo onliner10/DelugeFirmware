@@ -66,18 +66,18 @@ public:
 	/// UI events)
 	void checkNoScopesOpen(char const* where) const;
 
-	// TEMPORARY: public until the next commit
+private:
+	// Only ActionScope gets Actions, and only resetHistory() deletes the history: nothing outside can hold an Action*
+	// that these free or move
+	friend class ActionScope;
+	friend class ActionRef;
+
 	// warning - super not thread safe
 	Action* getNewAction(ActionType newActionType,
 	                     ActionAddition addToExistingIfPossible = ActionAddition::NOT_ALLOWED);
 	/// `reason` is what undo shows when it reaches the start of the history
 	void deleteAllLogs(UndoBarrier reason = UndoBarrier::NONE);
 	void updateAction(Action* newAction);
-	Action* firstAction[2];
-
-private:
-	friend class ActionScope;
-	friend class ActionRef;
 
 	/// Deletes every Action that invalidateLogs() marked, and everything older, in both lists
 	void deleteStaleLogs();
@@ -93,6 +93,7 @@ private:
 	void displayReverted(TimeType time);
 	void displayNothingToRevert(TimeType time);
 
+	Action* firstAction[2];
 	UndoBarrier barrier = UndoBarrier::NONE;
 	ActionId lastActionId = 0;
 	int32_t openScopes = 0;
