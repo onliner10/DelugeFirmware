@@ -2453,6 +2453,7 @@ skipInstance:
 
 	AudioEngine::routineWithClusterLoading();
 
+	checkInvariants("loading");
 	return Error::NONE;
 }
 

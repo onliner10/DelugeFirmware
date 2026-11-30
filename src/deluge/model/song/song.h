@@ -296,6 +296,15 @@ public:
 
 	std::array<SessionMacro, 8> sessionMacros{};
 
+#if DELUGE_CHECK_INVARIANTS
+	/// Checks that the song's raw pointers to Clips and Outputs (and the UI's, for the current song) all point at
+	/// things in it, freezing with an error if not. Debug and emulator builds only: call where the song should be whole
+	/// again (not from the audio routine), with where for the log
+	void checkInvariants(char const* where);
+#else
+	void checkInvariants(char const* /*where*/) {}
+#endif
+
 	bool getAnyClipsSoloing() const;
 	Clip* getCurrentClip();
 	void setCurrentClip(Clip* clip) { currentClip = clip; }

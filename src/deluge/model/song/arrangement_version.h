@@ -68,6 +68,19 @@ public:
 	void outputReplaced(Output* oldOutput, Output* newOutput);
 	/// Before a clip leaves the song (deleted, or kept only by the undo history): its instances go
 	void clipLeaving(Clip const* clip);
+#if DELUGE_CHECK_INVARIANTS
+	/// Every entry's output and clip are in the song. On failure, returns what's wrong
+	[[nodiscard]] char const* checkEntriesLive(Song* song) const;
+	/// Calls f(clip) for each instance's clip (nullptr for instances without one)
+	template <typename F>
+	void forEachClip(F f) const {
+		if (present) {
+			for (int32_t i = 0; i < numInstances; i++) {
+				f(instances[i].clip);
+			}
+		}
+	}
+#endif
 	/// How many of the stored version's instances use the clip
 	[[nodiscard]] int32_t numUses(Clip const* clip) const;
 	/// Before a session clip leaves the session (Song::removeSessionClip()). Unless `liveKeepsIt` (the live

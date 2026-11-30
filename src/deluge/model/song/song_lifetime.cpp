@@ -15,8 +15,10 @@
  * If not, see <https://www.gnu.org/licenses/>.
  */
 
-// The song's lifetime hooks: Song::clipLeaving() and friends
+// The song's lifetime hooks (Song::clipLeaving() and friends), and Song::checkInvariants()
 
+#include "io/debug/log.h"
+#include "memory/general_memory_allocator.h"
 #include "model/clip/clip.h"
 #include "model/clip/clip_instance.h"
 #include "model/clip/instrument_clip.h"
@@ -27,6 +29,7 @@
 #include "model/output.h"
 #include "model/song/song.h"
 #include "processing/audio_output.h"
+#include <algorithm>
 #include <cstdint>
 
 using lifetime::LifetimeEventType;
@@ -77,3 +80,271 @@ void Song::outputReplaced(Output& oldOutput, Output& newOutput) {
 	}
 	lifetime::notifyUi({.type = LifetimeEventType::OUTPUT_REPLACED, .output = &oldOutput, .replacement = &newOutput});
 }
+
+#if DELUGE_CHECK_INVARIANTS
+
+namespace {
+
+/// A set of pointers, for checking membership in O(log n) without touching the objects. Empty (and ok() false) if
+/// there wasn't the RAM for it
+class PointerSet {
+public:
+	explicit PointerSet(int32_t capacity) : capacity_(capacity) {
+		if (capacity > 0) {
+			data_ = static_cast<uintptr_t*>(
+			    GeneralMemoryAllocator::get().allocLowSpeed(sizeof(uintptr_t) * static_cast<uint32_t>(capacity)));
+		}
+	}
+	~PointerSet() {
+		if (data_ != nullptr) {
+			delugeDealloc(data_);
+		}
+	}
+	PointerSet(PointerSet const&) = delete;
+	PointerSet& operator=(PointerSet const&) = delete;
+
+	[[nodiscard]] bool ok() const { return capacity_ == 0 || data_ != nullptr; }
+	void add(void const* p) {
+		if (data_ != nullptr && size_ < capacity_) {
+			data_[size_++] = reinterpret_cast<uintptr_t>(p);
+		}
+	}
+	/// After adding everything. Returns whether anything was added twice
+	bool sortAndFindDuplicate() {
+		if (data_ == nullptr) {
+			return false;
+		}
+		std::sort(data_, data_ + size_);
+		return std::adjacent_find(data_, data_ + size_) != data_ + size_;
+	}
+	[[nodiscard]] bool contains(void const* p) const {
+		return data_ != nullptr && std::binary_search(data_, data_ + size_, reinterpret_cast<uintptr_t>(p));
+	}
+
+private:
+	uintptr_t* data_ = nullptr;
+	int32_t capacity_;
+	int32_t size_ = 0;
+};
+
+struct Broken {
+	char const* code;
+	char const* what;
+};
+
+constexpr int32_t kMaxListLength = 100000; // Longer than this, a linked list must have a loop
+
+} // namespace
+
+void Song::checkInvariants(char const* where) {
+	Broken broken{nullptr, nullptr};
+	auto fail = [&](char const* code, char const* what) {
+		if (broken.code == nullptr) {
+			broken = {code, what};
+		}
+	};
+
+	// 8: the lists of outputs are lists, and a hibernating instrument isn't also in the song
+	int32_t numOutputs = 0;
+	for (Output* output = firstOutput; output != nullptr && numOutputs <= kMaxListLength; output = output->next) {
+		numOutputs++;
+	}
+	int32_t numHibernating = 0;
+	for (Output* output = firstHibernatingInstrument; output != nullptr && numHibernating <= kMaxListLength;
+	     output = output->next) {
+		numHibernating++;
+	}
+	if (numOutputs > kMaxListLength || numHibernating > kMaxListLength) {
+		fail("E488", "list of outputs has a loop");
+		D_PRINTLN("Song invariant broken (after %s): %s", where, broken.what);
+		FREEZE_WITH_ERROR("E488");
+		return;
+	}
+	PointerSet outputs(numOutputs);
+	for (Output* output = firstOutput; output != nullptr; output = output->next) {
+		outputs.add(output);
+	}
+	int32_t numClips = sessionClips.getNumElements() + arrangementOnlyClips.getNumElements();
+	PointerSet clips(numClips);
+	for (int32_t c = 0; c < sessionClips.getNumElements(); c++) {
+		clips.add(sessionClips.getClipAtIndex(c));
+	}
+	for (int32_t c = 0; c < arrangementOnlyClips.getNumElements(); c++) {
+		clips.add(arrangementOnlyClips.getClipAtIndex(c));
+	}
+	if (!outputs.ok() || !clips.ok()) {
+		return; // No RAM to check with
+	}
+	if (outputs.sortAndFindDuplicate()) {
+		fail("E488", "output in the list of outputs twice");
+	}
+	for (Output* output = firstHibernatingInstrument; output != nullptr; output = output->next) {
+		if (outputs.contains(output)) {
+			fail("E488", "hibernating instrument also in the song");
+		}
+	}
+	if (hibernatingMIDIInstrument != nullptr && outputs.contains(hibernatingMIDIInstrument)) {
+		fail("E488", "hibernating MIDI instrument also in the song");
+	}
+
+	// 1: each clip is in the song once, and its output is in the song (so not hibernating)
+	if (clips.sortAndFindDuplicate()) {
+		fail("E480", "clip in the song twice");
+	}
+	auto checkClipOutputs = [&](ClipArray& array) {
+		for (int32_t c = 0; c < array.getNumElements(); c++) {
+			Clip* clip = array.getClipAtIndex(c);
+			if (clip->output == nullptr || !outputs.contains(clip->output)) {
+				fail("E480", "clip's output not in the song");
+			}
+		}
+	};
+	checkClipOutputs(sessionClips);
+	checkClipOutputs(arrangementOnlyClips);
+
+	// 2: each clip instance's clip is in the song and of that output; no white clip has two instances in one version
+	int32_t numLiveInstances = 0;
+	for (Output* output = firstOutput; output != nullptr; output = output->next) {
+		numLiveInstances += output->clipInstances.getNumElements();
+	}
+	if (!outputClipInstanceListIsCurrentlyInvalid) {
+		PointerSet liveWhiteClips(numLiveInstances);
+		for (Output* output = firstOutput; output != nullptr; output = output->next) {
+			for (int32_t i = 0; i < output->clipInstances.getNumElements(); i++) {
+				Clip* clip = output->clipInstances.getElement(i)->clip;
+				if (clip == nullptr) {
+					continue;
+				}
+				if (!clips.contains(clip)) {
+					fail("E481", "clip instance's clip not in the song");
+					continue;
+				}
+				if (clip->output != output) {
+					fail("E481", "clip instance's clip belongs to another output");
+				}
+				if (clip->isArrangementOnlyClip()) {
+					liveWhiteClips.add(clip);
+				}
+			}
+		}
+		if (liveWhiteClips.sortAndFindDuplicate()) {
+			fail("E481", "white clip used by two instances");
+		}
+	}
+
+	// 3: the other arrangement version only has outputs and clips in the song
+	if (char const* what = arrangementVersion.checkEntriesLive(this)) {
+		fail("E482", what);
+	}
+	else if (arrangementVersion.exists()) {
+		int32_t numVersionInstances = 0;
+		arrangementVersion.forEachClip([&](Clip* /*clip*/) { numVersionInstances++; });
+		PointerSet versionWhiteClips(numVersionInstances);
+		arrangementVersion.forEachClip([&](Clip* clip) {
+			if (clip != nullptr && clip->isArrangementOnlyClip()) {
+				versionWhiteClips.add(clip);
+			}
+		});
+		if (versionWhiteClips.sortAndFindDuplicate()) {
+			fail("E482", "white clip used by two instances of the other arrangement version");
+		}
+	}
+
+	// 4: each output's active clip is one of its clips in the song
+	for (Output* output = firstOutput; output != nullptr; output = output->next) {
+		Clip* activeClip = output->getActiveClip();
+		if (activeClip != nullptr && (!clips.contains(activeClip) || activeClip->output != output)) {
+			fail("E483", "output's active clip not one of its clips in the song");
+		}
+	}
+
+	// 5: the song's clip pointers
+	if (currentClip != nullptr && !clips.contains(currentClip)) {
+		fail("E484", "current clip not in the song");
+	}
+	if (syncScalingClip != nullptr && !clips.contains(syncScalingClip)) {
+		fail("E484", "sync scaling clip not in the song");
+	}
+
+	// 6: kits' drum pointers are to their own drums
+	for (Output* output = firstOutput; output != nullptr; output = output->next) {
+		if (output->type != OutputType::KIT) {
+			continue;
+		}
+		Kit* kit = static_cast<Kit*>(output);
+		int32_t numDrums = 0;
+		for (Drum* drum = kit->firstDrum; drum != nullptr && numDrums <= kMaxListLength; drum = drum->next) {
+			numDrums++;
+		}
+		if (numDrums > kMaxListLength) {
+			fail("E485", "kit's list of drums has a loop");
+			break;
+		}
+		PointerSet drums(numDrums);
+		for (Drum* drum = kit->firstDrum; drum != nullptr; drum = drum->next) {
+			drums.add(drum);
+		}
+		if (!drums.ok()) {
+			continue;
+		}
+		if (drums.sortAndFindDuplicate()) {
+			fail("E485", "drum in a kit twice");
+		}
+		if (kit->selectedDrum != nullptr && !drums.contains(kit->selectedDrum)) {
+			fail("E485", "kit's selected drum not in it");
+		}
+		for (int32_t d = 0; d < kit->drumsWithRenderingActive.getNumElements(); d++) {
+			auto* drum = reinterpret_cast<Drum*>(static_cast<intptr_t>(kit->drumsWithRenderingActive.getKeyAtIndex(d)));
+			if (!drums.contains(drum)) {
+				fail("E485", "kit rendering a drum not in it");
+			}
+		}
+		auto checkNoteRows = [&](ClipArray& array) {
+			for (int32_t c = 0; c < array.getNumElements(); c++) {
+				Clip* clip = array.getClipAtIndex(c);
+				if (clip->output != kit || clip->type != ClipType::INSTRUMENT) {
+					continue;
+				}
+				auto* instrumentClip = static_cast<InstrumentClip*>(clip);
+				for (int32_t i = 0; i < instrumentClip->noteRows.getNumElements(); i++) {
+					Drum* drum = instrumentClip->noteRows.getElement(i)->drum;
+					if (drum != nullptr && !drums.contains(drum)) {
+						fail("E485", "kit clip's row has a drum not in the kit");
+					}
+				}
+			}
+		};
+		checkNoteRows(sessionClips);
+		checkNoteRows(arrangementOnlyClips);
+	}
+
+	// 7: other pointers the song keeps
+	for (SessionMacro const& m : sessionMacros) {
+		if (m.kind == CLIP_LAUNCH && !clips.contains(m.clip)) {
+			fail("E486", "session macro's clip not in the song");
+		}
+		if (m.kind == OUTPUT_CYCLE && !outputs.contains(m.output)) {
+			fail("E486", "session macro's output not in the song");
+		}
+	}
+	for (Output* output = firstOutput; output != nullptr; output = output->next) {
+		Output* recordingFrom = output->getOutputRecordingFrom();
+		if (recordingFrom != nullptr && !outputs.contains(recordingFrom)) {
+			fail("E486", "audio track recording from an output not in the song");
+		}
+	}
+
+	// And the UI's, while it's showing this song
+	if (broken.code == nullptr && this == currentSong) {
+		if (char const* what = lifetime::checkUiPointers(*this)) {
+			fail("E487", what);
+		}
+	}
+
+	if (broken.code != nullptr) {
+		D_PRINTLN("Song invariant broken (after %s): %s", where, broken.what);
+		FREEZE_WITH_ERROR(broken.code);
+	}
+}
+
+#endif

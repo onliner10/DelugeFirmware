@@ -252,6 +252,11 @@ bool isShortPress(uint32_t pressTime) {
 	return ((int32_t)(AudioEngine::audioSampleTimer - pressTime) < FlashStorage::holdTime);
 }
 
+#if DELUGE_CHECK_INVARIANTS
+// How deep in readButtonsAndPads() we are: a pad or button action can itself end up reading more of them
+static int32_t readButtonsAndPadsDepth = 0;
+#endif
+
 bool readButtonsAndPads() {
 
 	if (!usbInitializationPeriodComplete && (int32_t)(AudioEngine::audioSampleTimer - timeUSBInitializationEnds) >= 0) {
@@ -287,6 +292,9 @@ bool readButtonsAndPads() {
 			nextPadPressIsOn = USE_DEFAULT_VELOCITY;
 
 			ActionResult result;
+#if DELUGE_CHECK_INVARIANTS
+			readButtonsAndPadsDepth++;
+#endif
 			if (Pad::isPad(util::to_underlying(value))) {
 				auto p = Pad(util::to_underlying(value));
 				/* while this function takes an int32_t for velocity, 255 indicates to the downstream audition pad
@@ -301,6 +309,9 @@ bool readButtonsAndPads() {
 				auto b = deluge::hid::Button(value);
 				result = Buttons::buttonAction(b, thisPadPressIsOn, sdRoutineLock);
 			}
+#if DELUGE_CHECK_INVARIANTS
+			readButtonsAndPadsDepth--;
+#endif
 
 			if (result == ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE) {
 				nextPadPressIsOn = thisPadPressIsOn;
@@ -309,6 +320,12 @@ bool readButtonsAndPads() {
 				waitingForSDRoutineToEnd = true;
 				return false;
 			}
+#if DELUGE_CHECK_INVARIANTS
+			// Between UI events, the song should be whole. Not while a card routine or another event is part-way
+			if (readButtonsAndPadsDepth == 0 && !sdRoutineLock && currentSong != nullptr) {
+				currentSong->checkInvariants("a pad or button action");
+			}
+#endif
 		}
 		else if (value == PIC::Response::NEXT_PAD_OFF) {
 			nextPadPressIsOn = false;

@@ -167,6 +167,7 @@ bool ArrangementVersion::storeCopyOf(Song* song) {
 	// Undo steps from before would change the song under A too (e.g. delete a white clip it now uses), not knowing
 	// it's there
 	actionLogger.deleteAllLogs();
+	song->checkInvariants("storing an arrangement version");
 	return true;
 }
 
@@ -258,6 +259,24 @@ void ArrangementVersion::clipLeaving(Clip const* clip) {
 	}
 	numInstances = kept;
 }
+
+#if DELUGE_CHECK_INVARIANTS
+char const* ArrangementVersion::checkEntriesLive(Song* song) const {
+	if (!present) {
+		return nullptr;
+	}
+	for (int32_t i = 0; i < numInstances; i++) {
+		Instance const& entry = instances[i];
+		if (!outputInSong(song, entry.output) || !entry.isFor(entry.output)) {
+			return "arrangement version entry for an output not in the song";
+		}
+		if (entry.clip != nullptr && (!clipInSong(song, entry.clip) || !entry.hasClip(entry.clip))) {
+			return "arrangement version entry for a clip not in the song";
+		}
+	}
+	return nullptr;
+}
+#endif
 
 int32_t ArrangementVersion::numUses(Clip const* clip) const {
 	if (!present || clip == nullptr) {
@@ -410,6 +429,7 @@ bool ArrangementVersion::swapWith(Song* song) {
 		}
 		playbackHandler.expectEvent();
 	}
+	song->checkInvariants("swapping arrangement versions");
 	return true;
 }
 
@@ -447,6 +467,7 @@ void ArrangementVersion::forget(Song* song) {
 	clear();
 	// Undo steps from before may swap versions that are no longer there
 	actionLogger.deleteAllLogs();
+	song->checkInvariants("forgetting an arrangement version");
 }
 
 void ArrangementVersion::writeToFile(Serializer& writer, Song* song) {

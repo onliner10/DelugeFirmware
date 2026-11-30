@@ -19,6 +19,13 @@
 
 #include <cstdint>
 
+/// Checks that only cost time (Song::checkInvariants()): in debug and emulator builds, never in release ones
+#if defined(ENABLE_TEXT_OUTPUT) && ENABLE_TEXT_OUTPUT
+#define DELUGE_CHECK_INVARIANTS 1
+#else
+#define DELUGE_CHECK_INVARIANTS 0
+#endif
+
 class Clip;
 class Output;
 class Drum;
@@ -76,5 +83,10 @@ struct LifetimeEvent {
 /// (or ends a press that used one): nothing it does may change the song. Called before the thing is freed, so it may
 /// still be looked at.
 void notifyUi(LifetimeEvent const& event);
+
+#if DELUGE_CHECK_INVARIANTS
+/// The UI's raw pointers into the song all point at things in it. On failure, returns what's wrong
+[[nodiscard]] char const* checkUiPointers(Song& song);
+#endif
 
 } // namespace lifetime

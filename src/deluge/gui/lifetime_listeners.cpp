@@ -133,4 +133,59 @@ void notifyUi(LifetimeEvent const& event) {
 	}
 }
 
+#if DELUGE_CHECK_INVARIANTS
+
+namespace {
+
+bool clipInSong(Song& song, Clip const* clip) {
+	return song.sessionClips.getIndexForClip(clip) >= 0 || song.arrangementOnlyClips.getIndexForClip(clip) >= 0;
+}
+
+bool outputInSong(Song& song, Output const* output) {
+	for (Output* o = song.firstOutput; o != nullptr; o = o->next) {
+		if (o == output) {
+			return true;
+		}
+	}
+	return false;
+}
+
+} // namespace
+
+char const* checkUiPointers(Song& song) {
+	auto clipOk = [&](Clip const* clip) { return clip == nullptr || clipInSong(song, clip); };
+	auto outputOk = [&](Output const* output) { return output == nullptr || outputInSong(song, output); };
+
+	if (!clipOk(sessionView.clipForPulsing())) {
+		return "session view pulsing a clip not in the song";
+	}
+	if (!clipOk(instrumentClipView.noteSelectionClip())) {
+		return "note selection on a clip not in the song";
+	}
+	if (!clipOk(renameClipUI.clip)) {
+		return "clip rename UI on a clip not in the song";
+	}
+	if (!clipOk(clipSettings.clip) || !clipOk(launchStyle.clip)) {
+		return "clip settings menu on a clip not in the song";
+	}
+	if (!outputOk(arrangerView.lastAuditionedOutput)) {
+		return "arranger's last auditioned output not in the song";
+	}
+	if (!outputOk(arrangement.previewOutput)) {
+		return "arranger previewing an output not in the song";
+	}
+	if (!outputOk(renameOutputUI.output)) {
+		return "output rename UI on an output not in the song";
+	}
+	if (view.thingPressedForMidiLearn == MidiLearn::INSTRUMENT_INPUT && !outputOk(view.instrumentPressedForMIDILearn)) {
+		return "MIDI learn on an instrument not in the song";
+	}
+	if (view.thingPressedForMidiLearn == MidiLearn::DRUM_INPUT && !outputOk(view.kitPressedForMIDILearn)) {
+		return "MIDI learn on a kit not in the song";
+	}
+	return nullptr;
+}
+
+#endif
+
 } // namespace lifetime

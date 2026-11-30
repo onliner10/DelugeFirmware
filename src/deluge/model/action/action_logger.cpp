@@ -398,6 +398,7 @@ bool ActionLogger::revert(TimeType time, bool updateVisually, bool doNavigation)
 
 		toRevert->nextAction = firstAction[1 - time];
 		firstAction[1 - time] = toRevert;
+		currentSong->checkInvariants(time == BEFORE ? "undo" : "redo");
 		return true;
 	}
 
