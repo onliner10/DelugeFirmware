@@ -131,34 +131,48 @@ void ArrangerView::updatePositionReadout(bool force) {
 
 	bool playing = arrangement.hasPlaybackActive() && !playbackHandler.ticksLeftInCountIn;
 	ArrangementVersion const& version = currentSong->arrangementVersion;
-	// With two arrangement versions, which one this is shows even when stopped
-	bool show = playing || version.exists();
-	if (!show) {
-		if (positionShown) {
-			canvas.clearAreaExact(0, kTop, kRightLimit, kY + kTextSpacingY);
-			OLED::markChanged();
-			positionShown = false;
-		}
-		return;
-	}
+	int32_t verKey = version.exists() ? version.liveLetter() : 0;
 
 	if (!playing) {
-		int32_t drawn = -100 - version.liveLetter(); // Not a bar: redrawn once playing
-		if (!force && positionShown && positionDrawnBar == drawn) {
+		int32_t xScroll = std::max<int32_t>(currentSong->xScroll[NAVIGATION_ARRANGEMENT], 0);
+		int32_t barLength = std::max<int32_t>(static_cast<int32_t>(currentSong->getBarLength()), 1);
+		int32_t bar = xScroll / barLength + 1;
+		int32_t part = currentSong->arrangerParts.indexAt(xScroll);
+		int32_t drawn = -bar; // Negative distinguishes stopped from playing so transitions always redraw
+		if (!force && positionShown && positionDrawnBar == drawn && positionDrawnPart == part
+		    && positionDrawnVersion == verKey) {
 			return;
 		}
-		char text[16];
-		snprintf(text, sizeof(text), "Arr. %c", version.liveLetter());
+		char text[40];
+		if (version.exists()) {
+			if (part >= 0) {
+				snprintf(text, sizeof(text), "%c %s", version.liveLetter(), currentSong->arrangerParts[part].name);
+			}
+			else if (xScroll > 0) {
+				snprintf(text, sizeof(text), "%c Bar %d", version.liveLetter(), static_cast<int>(bar));
+			}
+			else {
+				snprintf(text, sizeof(text), "Arr. %c", version.liveLetter());
+			}
+		}
+		else if (part >= 0) {
+			snprintf(text, sizeof(text), "%s", currentSong->arrangerParts[part].name);
+		}
+		else {
+			snprintf(text, sizeof(text), "Bar %d", static_cast<int>(bar));
+		}
 		canvas.clearAreaExact(0, kTop, kRightLimit, kY + kTextSpacingY);
 		canvas.drawString(text, 0, kY, kTextSpacingX, kTextSpacingY, 0, kRightLimit);
 		OLED::markChanged();
 		positionShown = true;
 		positionDrawnBar = drawn;
+		positionDrawnPart = part;
+		positionDrawnVersion = verKey;
 		return;
 	}
 
 	int32_t pos = std::max<int32_t>(arrangement.getLivePos(), 0);
-	if (!force && positionShown && pos == positionLastPos && positionDrawnBar >= 0) {
+	if (!force && positionShown && pos == positionLastPos && positionDrawnBar >= 0 && positionDrawnVersion == verKey) {
 		return;
 	}
 	positionLastPos = pos;
@@ -166,8 +180,8 @@ void ArrangerView::updatePositionReadout(bool force) {
 	int32_t bar = pos / (int32_t)currentSong->getBarLength() + 1;
 	int32_t second = (int32_t)secondsAtArrangementPos(pos);
 	int32_t part = currentSong->arrangerParts.indexAt(pos);
-	if (!force && positionShown && bar == positionDrawnBar && second == positionDrawnSecond
-	    && part == positionDrawnPart) {
+	if (!force && positionShown && bar == positionDrawnBar && second == positionDrawnSecond && part == positionDrawnPart
+	    && positionDrawnVersion == verKey) {
 		return;
 	}
 
@@ -199,9 +213,10 @@ void ArrangerView::updatePositionReadout(bool force) {
 	positionDrawnBar = bar;
 	positionDrawnSecond = second;
 	positionDrawnPart = part;
+	positionDrawnVersion = verKey;
 }
 
-// The scroll popup: the bar, beat and sixteenth at the left edge of the screen, and on the OLED the time there too
+// The scroll popup: the bar, beat and sixteenth at the left edge of the screen, and on the OLED the time (and part)
 void ArrangerView::displayArrangerScrollPos() {
 	if (!display->haveOLED()) {
 		displayScrollPos();
@@ -216,8 +231,15 @@ void ArrangerView::displayArrangerScrollPos() {
 
 	char time[12];
 	formatSongTime((int32_t)secondsAtArrangementPos(pos), time, sizeof(time));
-	char text[40];
-	snprintf(text, sizeof(text), "%d : %d : %d\n%s", (int)bar + 1, (int)beat + 1, (int)sixteenth + 1, time);
+	int32_t part = currentSong->arrangerParts.indexAt(pos);
+	char text[64];
+	if (part >= 0) {
+		snprintf(text, sizeof(text), "%d:%d:%d  %s\n%s", (int)bar + 1, (int)beat + 1, (int)sixteenth + 1, time,
+		         currentSong->arrangerParts[part].name);
+	}
+	else {
+		snprintf(text, sizeof(text), "%d : %d : %d\n%s", (int)bar + 1, (int)beat + 1, (int)sixteenth + 1, time);
+	}
 	display->popupTextTemporary(text);
 }
 

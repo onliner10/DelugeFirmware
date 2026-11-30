@@ -1189,8 +1189,8 @@ void ArrangerView::toggleSelectionLoop() {
 	uiNeedsRendering(this, 0xFFFFFFFF, 0);
 }
 
-// The selection (everything else dimmed), a stretch just edited (lit up for a moment) and, while Shift is held, the
-// column where Shift + <> adds or removes time
+// The selection (everything else dimmed), loop boundaries, off-screen direction beacon, a stretch just edited
+// (lit up for a moment) and, while Shift is held, the column where Shift + <> adds or removes time
 void ArrangerView::renderTimeSelection(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth]) {
 	bool flashing = flashUntil != 0;
 	int32_t markerX = -1;
@@ -1206,14 +1206,34 @@ void ArrangerView::renderTimeSelection(uint32_t whichRows, RGB image[][kDisplayW
 		return;
 	}
 
+	bool looping = timeSelectionActive && arrangement.hasLoop();
 	bool inTime[kDisplayWidth];
+	bool isLoopEdge[kDisplayWidth];
 	bool inFlash[kDisplayWidth];
+	bool anyInTime = false;
 	for (int32_t x = 0; x < kDisplayWidth; x++) {
 		int32_t from = getPosFromSquare(x);
 		int32_t to = getPosFromSquare(x + 1);
 		inTime[x] = timeSelectionActive && from < timeSelectionEnd && to > timeSelectionStart;
+		anyInTime = anyInTime || inTime[x];
+		isLoopEdge[x] = looping && inTime[x]
+		                && ((from <= timeSelectionStart && timeSelectionStart < to)
+		                    || (from < timeSelectionEnd && timeSelectionEnd <= to));
 		inFlash[x] = flashing && from < flashEnd && to > flashStart;
 	}
+
+	// If the active selection is scrolled completely off screen, mark the edge towards it
+	int32_t offScreenEdgeX = -1;
+	if (timeSelectionActive && !anyInTime) {
+		int32_t dir = selectionOffScreenDirection();
+		if (dir < 0) {
+			offScreenEdgeX = 0;
+		}
+		else if (dir > 0) {
+			offScreenEdgeX = kDisplayWidth - 1;
+		}
+	}
+
 	for (int32_t yDisplay = 0; yDisplay < kDisplayHeight; yDisplay++) {
 		if (!(whichRows & (1 << yDisplay))) {
 			continue;
@@ -1228,12 +1248,24 @@ void ArrangerView::renderTimeSelection(uint32_t whichRows, RGB image[][kDisplayW
 				colour = empty ? RGB::monochrome(90) : RGB::blend(colour, deluge::gui::colours::white, 24576);
 			}
 			else if (inTime[x]) {
-				if (empty) {
+				if (looping) {
+					if (empty) {
+						colour = isLoopEdge[x] ? RGB{20, 64, 40} : RGB{10, 32, 22};
+					}
+					else if (isLoopEdge[x]) {
+						colour = RGB::blend(colour, RGB{180, 255, 220}, 8192);
+					}
+				}
+				else if (empty) {
 					colour = RGB::monochrome(24); // So the empty part of the selection shows too
 				}
 			}
 			else if (timeSelectionActive) {
 				colour = colour.dim(2);
+				if (x == offScreenEdgeX && (empty || yDisplay == 0 || yDisplay == kDisplayHeight - 1)) {
+					RGB beacon = looping ? RGB{16, 52, 34} : RGB::monochrome(40);
+					colour = empty ? beacon : RGB::blend(colour, beacon, 32768);
+				}
 			}
 		}
 	}
@@ -1300,6 +1332,24 @@ void ArrangerView::formatTimeRange(int32_t start, int32_t end, char* buffer, int
 	}
 }
 
+void ArrangerView::popupInstanceLength(ClipInstance const* clipInstance) {
+	if (clipInstance == nullptr) {
+		return;
+	}
+	char lenText[24];
+	formatTimeLength(clipInstance->length, lenText, sizeof(lenText));
+	if (display->haveOLED()) {
+		char rangeText[24];
+		formatTimeRange(clipInstance->pos, clipInstance->pos + clipInstance->length, rangeText, sizeof(rangeText));
+		char buffer[56];
+		snprintf(buffer, sizeof(buffer), "%s (%s)", lenText, rangeText);
+		display->popupTextTemporary(buffer);
+	}
+	else {
+		display->displayPopup(lenText);
+	}
+}
+
 void ArrangerView::popupTimeSelection() {
 	if (display->haveOLED()) {
 		renderDisplay(); // The selection screen shows the range
@@ -1317,10 +1367,75 @@ void ArrangerView::popupTimeSelection() {
 	display->displayPopup(buffer);
 }
 
+int32_t ArrangerView::selectionOffScreenDirection() const {
+	if (!timeSelectionActive) {
+		return 0;
+	}
+	int32_t screenStart = currentSong->xScroll[NAVIGATION_ARRANGEMENT];
+	int32_t screenEnd = screenStart + static_cast<int32_t>(currentSong->xZoom[NAVIGATION_ARRANGEMENT]) * kDisplayWidth;
+	if (timeSelectionEnd <= screenStart) {
+		return -1;
+	}
+	if (timeSelectionStart >= screenEnd) {
+		return 1;
+	}
+	return 0;
+}
+
+bool ArrangerView::canMoveSelectionHere() const {
+	if (!timeSelectionActive) {
+		return false;
+	}
+	int32_t dest = std::max<int32_t>(currentSong->xScroll[NAVIGATION_ARRANGEMENT], 0);
+	return dest < timeSelectionStart || dest > timeSelectionEnd;
+}
+
+bool ArrangerView::canCopySelectionHere() const {
+	if (!timeSelectionActive) {
+		return false;
+	}
+	int32_t dest = std::max<int32_t>(currentSong->xScroll[NAVIGATION_ARRANGEMENT], 0);
+	return dest != timeSelectionStart;
+}
+
+bool ArrangerView::arrangementHasContent() const {
+	if (currentSong->arrangerParts.size() > 0) {
+		return true;
+	}
+	for (Output* output = currentSong->firstOutput; output != nullptr; output = output->next) {
+		if (output->clipInstances.getNumElements() > 0) {
+			return true;
+		}
+	}
+	return false;
+}
+
+void ArrangerView::renderLearnHintOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
+	deluge::hid::display::OLED::clearMainImage();
+
+	int32_t yPos = OLED_MAIN_TOPMOST_PIXEL + 1;
+	canvas.drawStringCentred("Arranger", yPos, kTextTitleSpacingX, kTextTitleSizeY);
+
+	yPos += kTextTitleSizeY + 3;
+	bool hasParts = currentSong->arrangerParts.size() > 0;
+	bool hasVer = currentSong->arrangementVersion.exists();
+	char const* lines[3] = {
+	    "Pads: select time",
+	    hasParts ? "Turn Sel: jump part" : "2 pads: select range",
+	    hasVer ? "Song: switch A/B" : "Song: new version B",
+	};
+	for (char const* line : lines) {
+		canvas.drawString(line, 0, yPos, kTextSpacingX, kTextSpacingY);
+		yPos += kTextSpacingY;
+	}
+
+	deluge::hid::display::OLED::markChanged();
+}
+
 void ArrangerView::renderTimeSelectionOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
 	deluge::hid::display::OLED::clearMainImage();
 
-	char range[40];
+	char range[48];
 	if (char const* partName = selectedPartName()) {
 		snprintf(range, sizeof(range), "%s", partName);
 	}
@@ -1330,6 +1445,11 @@ void ArrangerView::renderTimeSelectionOLED(deluge::hid::display::oled_canvas::Ca
 	if (arrangement.hasLoop()) {
 		size_t used = strlen(range);
 		snprintf(range + used, sizeof(range) - used, " loop");
+	}
+	int32_t offScreen = selectionOffScreenDirection();
+	if (offScreen != 0) {
+		size_t used = strlen(range);
+		snprintf(range + used, sizeof(range) - used, offScreen < 0 ? " <-" : " ->");
 	}
 	int32_t yPos = OLED_MAIN_TOPMOST_PIXEL + 1;
 	if (canvas.getStringWidthInPixels(range, kTextTitleSizeY) <= OLED_MAIN_WIDTH_PIXELS) {
@@ -1341,7 +1461,15 @@ void ArrangerView::renderTimeSelectionOLED(deluge::hid::display::oled_canvas::Ca
 
 	yPos += kTextTitleSizeY + 3;
 	char const* lines[4];
-	if (timeSelectionGrab.held) {
+	if (currentUIMode == UI_MODE_MIDI_LEARN) {
+		bool hasParts = currentSong->arrangerParts.size() > 0;
+		bool hasVer = currentSong->arrangementVersion.exists();
+		lines[0] = "Pads: adjust range";
+		lines[1] = hasParts ? "Turn Sel: parts" : "Press Sel: name part";
+		lines[2] = hasVer ? "Song: switch A/B" : "Song: new version B";
+		lines[3] = nullptr;
+	}
+	else if (timeSelectionGrab.held) {
 		lines[0] = "Pad: move it before";
 		lines[1] = "Shift+pad: copy there";
 		lines[2] = arrangement.hasLoop() ? "Unloop: Play" : "Loop: Play";
@@ -1350,7 +1478,7 @@ void ArrangerView::renderTimeSelectionOLED(deluge::hid::display::oled_canvas::Ca
 	else {
 		// Three lines fit under the title: where the actions are, and the way out
 		lines[0] = "Select: actions";
-		lines[1] = "Hold pad: move/copy";
+		lines[1] = (offScreen != 0) ? "Select: jump or move" : "Hold pad: move/copy";
 		lines[2] = selectionIsNewest() ? "Back: deselect" : "Back: undo";
 		lines[3] = nullptr;
 	}
@@ -1376,16 +1504,36 @@ void ArrangerView::renderShiftMarkerOLED(deluge::hid::display::oled_canvas::Canv
 	deluge::hid::display::OLED::clearMainImage();
 
 	int32_t pos = shiftMarkerPos();
+	int32_t screenStart = currentSong->xScroll[NAVIGATION_ARRANGEMENT];
+	int32_t screenEnd = screenStart + static_cast<int32_t>(currentSong->xZoom[NAVIGATION_ARRANGEMENT]) * kDisplayWidth;
+	int32_t offScreen = (pos < screenStart) ? -1 : ((pos >= screenEnd) ? 1 : 0);
+
 	char title[32];
 	formatTimeRange(pos, pos + currentSong->xZoom[NAVIGATION_ARRANGEMENT], title, sizeof(title));
-	char at[40];
-	snprintf(at, sizeof(at), "At %s", title);
+	char at[48];
+	if (offScreen != 0) {
+		snprintf(at, sizeof(at), "At %s (%s)", title, offScreen < 0 ? "<-" : "->");
+	}
+	else {
+		snprintf(at, sizeof(at), "At %s", title);
+	}
 	int32_t yPos = OLED_MAIN_TOPMOST_PIXEL + 1;
-	canvas.drawStringCentred(at, yPos, kTextTitleSpacingX, kTextTitleSizeY);
+	if (canvas.getStringWidthInPixels(at, kTextTitleSizeY) <= OLED_MAIN_WIDTH_PIXELS) {
+		canvas.drawStringCentred(at, yPos, kTextTitleSpacingX, kTextTitleSizeY);
+	}
+	else {
+		canvas.drawStringCentred(at, yPos + 1, kTextSpacingX, kTextSpacingY);
+	}
 
 	yPos += kTextTitleSizeY + 3;
-	char const* lines[3] = {"<> right: add column", "<> left: remove it",
-	                        timeSelectionActive ? "Save: cut selection" : "(the lit column)"};
+	char const* line3 = "(the lit column)";
+	if (offScreen != 0) {
+		line3 = timeSelectionActive ? "Save: cut (off-scr)" : "(off-screen!)";
+	}
+	else if (timeSelectionActive) {
+		line3 = "Save: cut selection";
+	}
+	char const* lines[3] = {"<> right: add column", "<> left: remove it", line3};
 	for (char const* line : lines) {
 		canvas.drawString(line, 0, yPos, kTextSpacingX, kTextSpacingY);
 		yPos += kTextSpacingY;
@@ -1447,37 +1595,127 @@ void ArrangerView::formatSelectionTitle(char* buffer, int32_t bufferSize) {
 	}
 }
 
-// An action picked from the Select menu (which has closed by now)
-void ArrangerView::doSelectionAction(SelectionAction selectionAction) {
+void ArrangerView::playFromSelection() {
 	if (!timeSelectionActive) {
 		return;
 	}
+	if (playbackHandler.recording != RecordingMode::OFF || playbackHandler.isExternalClockActive()) {
+		showRefusal(display->haveOLED() ? "Can't play from here" : "CANT");
+		return;
+	}
+	if (playbackHandler.playbackState) {
+		playbackHandler.endPlayback();
+	}
+	playbackHandler.setupPlaybackUsingInternalClock();
+}
+
+void ArrangerView::jumpToTimeSelection() {
+	if (!timeSelectionActive) {
+		return;
+	}
+	int32_t squareWidth = static_cast<int32_t>(currentSong->xZoom[NAVIGATION_ARRANGEMENT]);
+	int32_t newScroll = (timeSelectionStart / squareWidth) * squareWidth;
+	if (newScroll != currentSong->xScroll[NAVIGATION_ARRANGEMENT]) {
+		if (!initiateXScroll(newScroll)) {
+			currentSong->xScroll[NAVIGATION_ARRANGEMENT] = newScroll;
+			uiNeedsRendering(this, 0xFFFFFFFF, 0);
+		}
+	}
+	renderDisplay();
+}
+
+void ArrangerView::jumpToArrangementStart() {
+	if (currentSong->xScroll[NAVIGATION_ARRANGEMENT] == 0) {
+		return;
+	}
+	if (!initiateXScroll(0)) {
+		currentSong->xScroll[NAVIGATION_ARRANGEMENT] = 0;
+		uiNeedsRendering(this, 0xFFFFFFFF, 0);
+	}
+	renderDisplay();
+}
+
+void ArrangerView::selectCurrentScreen() {
+	int32_t start = std::max<int32_t>(currentSong->xScroll[NAVIGATION_ARRANGEMENT], 0);
+	int32_t end = start + static_cast<int32_t>(currentSong->xZoom[NAVIGATION_ARRANGEMENT]) * kDisplayWidth;
+	if (end <= start) {
+		return;
+	}
+	timeSelectionStart = start;
+	timeSelectionEnd = end;
+	timeSelectionActive = true;
+	timeSelectionSong = currentSong;
+	timeSelectionGesture.hasAnchor = false;
+	if (arrangement.hasLoop()) {
+		arrangement.setLoop(timeSelectionStart, timeSelectionEnd);
+	}
+	indicator_leds::setLedState(IndicatorLED::LEARN, true);
+	markSelectionNewest();
+	popupTimeSelection();
+	uiNeedsRendering(this, 0xFFFFFFFF, 0);
+}
+
+// An action picked from the Select menu (which has closed by now)
+void ArrangerView::doSelectionAction(SelectionAction selectionAction) {
 	switch (selectionAction) {
+	case SelectionAction::SELECT_SCREEN:
+		selectCurrentScreen();
+		break;
+	case SelectionAction::PLAY_FROM_HERE:
+		playFromSelection();
+		break;
 	case SelectionAction::CUT:
-		editSelectedTime(TimeEdit::CUT);
+		if (timeSelectionActive) {
+			editSelectedTime(TimeEdit::CUT);
+		}
 		break;
 	case SelectionAction::CLEAR:
-		editSelectedTime(TimeEdit::CLEAR);
+		if (timeSelectionActive) {
+			editSelectedTime(TimeEdit::CLEAR);
+		}
 		break;
 	case SelectionAction::INSERT_GAP:
-		editSelectedTime(TimeEdit::INSERT);
+		if (timeSelectionActive) {
+			editSelectedTime(TimeEdit::INSERT);
+		}
 		break;
 	case SelectionAction::DUPLICATE:
-		moveSelectedTime(timeSelectionEnd, true);
+		if (timeSelectionActive) {
+			moveSelectedTime(timeSelectionEnd, true);
+		}
 		break;
 	case SelectionAction::LOOP:
-		toggleSelectionLoop();
+		if (timeSelectionActive) {
+			toggleSelectionLoop();
+		}
+		break;
+	case SelectionAction::MOVE_HERE:
+		if (timeSelectionActive && canMoveSelectionHere()) {
+			moveSelectedTime(std::max<int32_t>(currentSong->xScroll[NAVIGATION_ARRANGEMENT], 0), false);
+		}
+		break;
+	case SelectionAction::COPY_HERE:
+		if (timeSelectionActive && canCopySelectionHere()) {
+			moveSelectedTime(std::max<int32_t>(currentSong->xScroll[NAVIGATION_ARRANGEMENT], 0), true);
+		}
+		break;
+	case SelectionAction::JUMP_TO_SELECTION:
+		jumpToTimeSelection();
 		break;
 	case SelectionAction::NAME_PART:
-		renameArrangerPartUI.start = timeSelectionStart;
-		renameArrangerPartUI.end = timeSelectionEnd;
-		openUI(&renameArrangerPartUI);
+		if (timeSelectionActive) {
+			renameArrangerPartUI.start = timeSelectionStart;
+			renameArrangerPartUI.end = timeSelectionEnd;
+			openUI(&renameArrangerPartUI);
+		}
 		break;
-	case SelectionAction::NEXT_PART:
-		stepPart(1);
+	case SelectionAction::PARTS_LIST:
+		if (deluge::gui::context_menu::arrangerPartsMenu.setupAndCheckAvailability()) {
+			openUI(&deluge::gui::context_menu::arrangerPartsMenu);
+		}
 		break;
-	case SelectionAction::PREVIOUS_PART:
-		stepPart(-1);
+	case SelectionAction::JUMP_TO_START:
+		jumpToArrangementStart();
 		break;
 	case SelectionAction::SWITCH_VERSION:
 		switchVersion();
@@ -1485,9 +1723,71 @@ void ArrangerView::doSelectionAction(SelectionAction selectionAction) {
 	case SelectionAction::DELETE_VERSION:
 		deleteOtherVersion();
 		break;
+	case SelectionAction::CLEAR_ARRANGEMENT:
+		requestClearArrangement();
+		break;
 	case SelectionAction::DESELECT:
 		clearTimeSelection();
 		display->displayPopup(display->haveOLED() ? "Selection ended" : "DONE");
 		break;
 	}
+}
+
+// Splits a single clip instance on one track at splitPos, creating a turned white copy for the second half when the
+// split lands mid-loop or on an arrangement-only (white) clip so playback sounds identical.
+bool ArrangerView::splitClipInstanceAt(Output* output, int32_t instancePos, int32_t splitPos) {
+	if (arrangement.hasPlaybackActive() || playbackHandler.recording != RecordingMode::OFF) {
+		indicator_leds::indicateAlertOnLed(IndicatorLED::PLAY);
+		showRefusal(display->haveOLED() ? "Stop playback first" : "STOP");
+		return false;
+	}
+	if (output == nullptr) {
+		return false;
+	}
+	int32_t i = output->clipInstances.search(instancePos, GREATER_OR_EQUAL);
+	ClipInstance* clipInstance = output->clipInstances.getElement(i);
+	if (clipInstance == nullptr || clipInstance->pos != instancePos) {
+		return false;
+	}
+	int32_t instanceEnd = instancePos + clipInstance->length;
+	if (splitPos <= instancePos || splitPos >= instanceEnd) {
+		showRefusal(display->haveOLED() ? "Zoom in to split" : "ZOOM");
+		return false;
+	}
+	Clip* clip = clipInstance->clip;
+	if (clip != nullptr && clip->getCurrentlyRecordingLinearly()) {
+		showRefusal(display->haveOLED() ? "Stop recording first" : "REC");
+		return false;
+	}
+	if (!output->clipInstances.ensureEnoughSpaceAllocated(1)) {
+		display->displayError(Error::INSUFFICIENT_RAM);
+		return false;
+	}
+
+	int32_t firstLength = splitPos - instancePos;
+	int32_t secondLength = instanceEnd - splitPos;
+	numTimeEditCopies = 0;
+	if (clip != nullptr) {
+		int32_t turn = (clip->loopLength > 0) ? (firstLength % clip->loopLength) : 0;
+		if (turn != 0 || clip->isArrangementOnlyClip()) {
+			if (!makeTurnedCopy(output, clip, turn, secondLength, -1, -1)) {
+				return false;
+			}
+		}
+	}
+
+	Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
+	lastInteractedClipInstance = nullptr;
+	view.setActiveModControllableTimelineCounter(currentSong);
+
+	clipInstance->change(action, output, instancePos, firstLength, clip);
+	Clip* secondClip = takeTimeEditCopy(output, action);
+	insertClipInstancePiece(output, splitPos, secondLength, (secondClip != nullptr) ? secondClip : clip, action);
+	discardTimeEditCopies();
+	actionLogger.closeAction(ActionType::CLIP_INSTANCE_EDIT);
+
+	display->displayPopup(display->haveOLED() ? "Clip split" : "SPLT");
+	flashTime(splitPos, splitPos + static_cast<int32_t>(currentSong->xZoom[NAVIGATION_ARRANGEMENT]));
+	uiNeedsRendering(this, 0xFFFFFFFF, 0);
+	return true;
 }

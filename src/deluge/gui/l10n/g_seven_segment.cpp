@@ -634,6 +634,7 @@ PLACE_SDRAM_DATA Language seven_segment{
         {STRING_FOR_LOOP_VIEW_OFF, "OFF"},
         {STRING_FOR_LOOP_VIEW_FORWARD_ONLY, "FWD"},
         {STRING_FOR_LOOP_VIEW_SESSION_ONLY, "SESS"},
+        {STRING_FOR_ARRANGER_MENU, "ARRG"},
     },
     &built_in::english,
 };
