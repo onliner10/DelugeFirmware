@@ -178,7 +178,7 @@ void VelocityFold::render(InstrumentClip* clip, RGB image[][kDisplayWidth + kSid
 }
 
 /// scale every note starting on step x in every note row so the highest one becomes targetVelocity
-void VelocityFold::setStepVelocity(InstrumentClip* clip, Action* action, int32_t x, int32_t targetVelocity) {
+void VelocityFold::setStepVelocity(InstrumentClip* clip, ActionRef action, int32_t x, int32_t targetVelocity) {
 	int32_t startPos = getStepStartPos(x);
 	setRelativeVelocityInRows(action, startPos, getStepStartPos(x + 1), targetVelocity,
 	                          [&](auto&& fn) { forEachNoteRowReaching(clip, startPos, fn); });
@@ -236,7 +236,8 @@ void VelocityFold::padAction(InstrumentClip* clip, int32_t x, int32_t y, int32_t
 	*newPress = {true, x, y, getStepStartPos(x), getStepStartPos(x + 1)};
 	numPadPresses++;
 
-	Action* action = actionLogger.getNewAction(ActionType::NOTE_EDIT, ActionAddition::ALLOWED);
+	ActionScope actionScope(ActionType::NOTE_EDIT, ActionAddition::ALLOWED);
+	ActionRef action = actionScope.ref();
 	if (!action) {
 		return;
 	}
@@ -262,7 +263,8 @@ void VelocityFold::padAction(InstrumentClip* clip, int32_t x, int32_t y, int32_t
 }
 
 void VelocityFold::adjustHeldVelocity(InstrumentClip* clip, int32_t offset) {
-	Action* action = actionLogger.getNewAction(ActionType::NOTE_EDIT, ActionAddition::ALLOWED);
+	ActionScope actionScope(ActionType::NOTE_EDIT, ActionAddition::ALLOWED);
+	ActionRef action = actionScope.ref();
 	if (!action) {
 		return;
 	}

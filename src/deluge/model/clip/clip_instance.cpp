@@ -38,15 +38,9 @@ RGB ClipInstance::getColour() {
 	return currentSong->sections[clip->section].getColour();
 }
 
-void ClipInstance::change(Action* action, Output* output, int32_t newPos, int32_t newLength, Clip* newClip) {
+void ClipInstance::change(ActionRef action, Output* output, int32_t newPos, int32_t newLength, Clip* newClip) {
 	if (action) {
-		void* consMemory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceClipInstanceChange));
-
-		if (consMemory) {
-			ConsequenceClipInstanceChange* newConsequence =
-			    new (consMemory) ConsequenceClipInstanceChange(output, this, newPos, newLength, newClip);
-			action->addConsequence(newConsequence);
-		}
+		action.addNew<ConsequenceClipInstanceChange>(output, this, newPos, newLength, newClip);
 	}
 
 	pos = newPos;

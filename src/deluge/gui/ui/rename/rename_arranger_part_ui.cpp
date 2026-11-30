@@ -45,7 +45,8 @@ bool RenameArrangerPartUI::trySetName(std::string_view name) {
 		return false;
 	}
 
-	Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
+	ActionScope actionScope(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
+	ActionRef action = actionScope.ref();
 	recordArrangerPartsForUndo(action);
 	if (name.empty()) {
 		parts.remove(i);

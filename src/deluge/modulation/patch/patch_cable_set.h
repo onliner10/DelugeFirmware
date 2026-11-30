@@ -17,6 +17,7 @@
 
 #pragma once
 #include "definitions_cxx.hpp"
+#include "model/action/action_ref.h"
 #include "modulation/params/param_collection.h"
 #include "modulation/patch/patch_cable.h"
 
@@ -103,7 +104,7 @@ public:
 	void appendParamCollection(ModelStackWithParamCollection* modelStack,
 	                           ModelStackWithParamCollection* otherModelStack, int32_t oldLength,
 	                           int32_t reverseThisRepeatWithLength, bool pingpongingGenerally) override;
-	void trimToLength(uint32_t newLength, ModelStackWithParamCollection* modelStack, Action* action,
+	void trimToLength(uint32_t newLength, ModelStackWithParamCollection* modelStack, ActionRef action,
 	                  bool maySetupPatching) override;
 	void shiftHorizontally(ModelStackWithParamCollection* modelStack, int32_t amount, int32_t effectiveLength) override;
 	void processCurrentPos(ModelStackWithParamCollection* modelStack, int32_t ticksSkipped, bool reversed,
@@ -113,8 +114,8 @@ public:
 
 	void writePatchCablesToFile(Serializer& writer, bool writeAutomation);
 	void readPatchCablesFromFile(Deserializer& reader, int32_t readAutomationUpToPos);
-	void deleteAllAutomation(Action* action, ModelStackWithParamCollection* modelStack) override;
-	void nudgeNonInterpolatingNodesAtPos(int32_t pos, int32_t offset, int32_t lengthBeforeLoop, Action* action,
+	void deleteAllAutomation(ActionRef action, ModelStackWithParamCollection* modelStack) override;
+	void nudgeNonInterpolatingNodesAtPos(int32_t pos, int32_t offset, int32_t lengthBeforeLoop, ActionRef action,
 	                                     ModelStackWithParamCollection* modelStack) override;
 
 	void remotelySwapParamState(AutoParamState* state, ModelStackWithParamId* modelStack) override;

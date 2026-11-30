@@ -42,7 +42,7 @@ MIDIParamCollection::~MIDIParamCollection() {
 	deleteAllParams(NULL, false);
 }
 
-void MIDIParamCollection::deleteAllParams(Action* action, bool deleteStorageToo) {
+void MIDIParamCollection::deleteAllParams(ActionRef action, bool deleteStorageToo) {
 	for (int32_t i = 0; i < params.getNumElements(); i++) {
 		MIDIParam* midiParam = params.getElement(i);
 
@@ -132,7 +132,7 @@ void MIDIParamCollection::appendParamCollection(ModelStackWithParamCollection* m
 	ticksTilNextEvent = 0;
 }
 
-void MIDIParamCollection::trimToLength(uint32_t newLength, ModelStackWithParamCollection* modelStack, Action* action,
+void MIDIParamCollection::trimToLength(uint32_t newLength, ModelStackWithParamCollection* modelStack, ActionRef action,
                                        bool maySetupPatching) {
 	for (int32_t i = 0; i < params.getNumElements(); i++) {
 		MIDIParam* midiParam = params.getElement(i);
@@ -192,7 +192,7 @@ void MIDIParamCollection::remotelySwapParamState(AutoParamState* state, ModelSta
 	param->swapState(state, modelStackWithParam);
 }
 
-void MIDIParamCollection::deleteAllAutomation(Action* action, ModelStackWithParamCollection* modelStack) {
+void MIDIParamCollection::deleteAllAutomation(ActionRef action, ModelStackWithParamCollection* modelStack) {
 
 	for (int32_t i = 0; i < params.getNumElements(); i++) {
 		MIDIParam* midiParam = params.getElement(i);
@@ -274,7 +274,7 @@ void MIDIParamCollection::grabValuesFromPos(uint32_t pos, ModelStackWithParamCol
 }
 
 void MIDIParamCollection::nudgeNonInterpolatingNodesAtPos(int32_t pos, int32_t offset, int32_t lengthBeforeLoop,
-                                                          Action* action, ModelStackWithParamCollection* modelStack) {
+                                                          ActionRef action, ModelStackWithParamCollection* modelStack) {
 
 	for (int32_t i = 0; i < params.getNumElements(); i++) {
 		MIDIParam* midiParam = params.getElement(i);

@@ -18,6 +18,7 @@
 #pragma once
 
 #include "definitions_cxx.hpp"
+#include "model/action/action_ref.h"
 #include "modulation/automation/auto_param.h"
 #include "modulation/params/param.h"
 #include "modulation/params/param_collection.h"
@@ -62,9 +63,9 @@ public:
 	Error beenCloned(bool copyAutomation, int32_t reverseDirectionWithLength) override;
 	void cloneFrom(ParamCollection* otherParamSet, bool copyAutomation);
 	void copyOverridingFrom(ParamSet* otherParamSet);
-	void trimToLength(uint32_t newLength, ModelStackWithParamCollection* modelStack, Action* action,
+	void trimToLength(uint32_t newLength, ModelStackWithParamCollection* modelStack, ActionRef action,
 	                  bool maySetupPatching) final;
-	void nudgeNonInterpolatingNodesAtPos(int32_t pos, int32_t offset, int32_t lengthBeforeLoop, Action* action,
+	void nudgeNonInterpolatingNodesAtPos(int32_t pos, int32_t offset, int32_t lengthBeforeLoop, ActionRef action,
 	                                     ModelStackWithParamCollection* modelStack) final;
 	void paramHasAutomationNow(ParamCollectionSummary* summary, int32_t p);
 	void paramHasNoAutomationNow(ModelStackWithParamCollection const* modelStack, int32_t p);
@@ -72,11 +73,11 @@ public:
 	void shiftParamValues(int32_t p, int32_t offset);
 	void shiftParamVolumeByDB(int32_t p, float offset);
 	void shiftHorizontally(ModelStackWithParamCollection* modelStack, int32_t amount, int32_t effectiveLength) final;
-	void deleteAllAutomation(Action* action, ModelStackWithParamCollection* modelStack) override;
+	void deleteAllAutomation(ActionRef action, ModelStackWithParamCollection* modelStack) override;
 	void deleteAutomationForParamBasicForSetup(ModelStackWithParamCollection* modelStack, int32_t p);
 	void insertTime(ModelStackWithParamCollection* modelStack, int32_t pos, int32_t lengthToInsert);
 	void deleteTime(ModelStackWithParamCollection* modelStack, int32_t startPos, int32_t lengthToDelete);
-	void backUpAllAutomatedParamsToAction(Action* action, ModelStackWithParamCollection* modelStack);
+	void backUpAllAutomatedParamsToAction(ActionRef action, ModelStackWithParamCollection* modelStack);
 	void notifyPingpongOccurred(ModelStackWithParamCollection* modelStack) final;
 
 	// For undoing / redoing
@@ -91,7 +92,7 @@ public:
 	uint8_t topUintToRepParams;
 
 private:
-	void backUpParamToAction(int32_t p, Action* action, ModelStackWithParamCollection* modelStack);
+	void backUpParamToAction(int32_t p, ActionRef action, ModelStackWithParamCollection* modelStack);
 	void checkWhetherParamHasInterpolationNow(ModelStackWithParamCollection const* modelStack, int32_t p);
 };
 
@@ -140,10 +141,10 @@ public:
 	bool writeToFile(Serializer& writer, bool mustWriteOpeningTagEndFirst = false);
 	void readFromFile(Deserializer& reader, ParamCollectionSummary* summary, int32_t readAutomationUpToPos);
 	void moveRegionHorizontally(ModelStackWithParamCollection* modelStack, int32_t pos, int32_t length, int32_t offset,
-	                            int32_t lengthBeforeLoop, Action* action);
+	                            int32_t lengthBeforeLoop, ActionRef action);
 	void clearValues(ModelStackWithParamCollection const* modelStack);
 	void cancelAllOverriding();
-	void deleteAllAutomation(Action* action, ModelStackWithParamCollection* modelStack) override;
+	void deleteAllAutomation(ActionRef action, ModelStackWithParamCollection* modelStack) override;
 	deluge::modulation::params::Kind getParamKind() override { return deluge::modulation::params::Kind::EXPRESSION; }
 
 	// bendRanges being stored here in ExpressionParamSet still seems like the best option. I was thinking storing them

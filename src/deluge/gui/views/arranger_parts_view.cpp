@@ -208,7 +208,7 @@ char const* ArrangerView::selectedPartName() {
 
 // Parts follow a move or copy of the selected time like clip instances do: each piece of a part goes where its time
 // goes, and pieces of one part that end up next to each other join up again. Without apply, only checks they fit.
-bool ArrangerView::remapParts(TimePiece const* pieces, int32_t numPieces, bool apply, Action* action) {
+bool ArrangerView::remapParts(TimePiece const* pieces, int32_t numPieces, bool apply, ActionRef action) {
 	ArrangerParts const& parts = currentSong->arrangerParts;
 	if (parts.size() == 0) {
 		return true;
@@ -303,7 +303,8 @@ void ArrangerView::switchVersion() {
 		return;
 	}
 
-	Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
+	ActionScope actionScope(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
+	ActionRef action = actionScope.ref();
 	// Nothing may keep pointing into the instance arrays about to change
 	lastInteractedClipInstance = nullptr;
 	view.setActiveModControllableTimelineCounter(currentSong);
@@ -311,12 +312,7 @@ void ArrangerView::switchVersion() {
 		display->displayError(Error::INSUFFICIENT_RAM);
 		return;
 	}
-	void* memory =
-	    (action != nullptr) ? GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceArrangementSwap)) : nullptr;
-	if (memory != nullptr) {
-		action->addConsequence(new (memory) ConsequenceArrangementSwap());
-	}
-	else {
+	if (action.addNew<ConsequenceArrangementSwap>() == nullptr) {
 		actionLogger.resetHistory(UndoBarrier::LOW_MEMORY); // Earlier steps were for the other version
 	}
 	actionLogger.closeAction(ActionType::CLIP_INSTANCE_EDIT);

@@ -453,7 +453,8 @@ dontDeactivateMarker:
 			}
 
 			// Clear Clip
-			::Action* action = actionLogger.getNewAction(ActionType::CLIP_CLEAR, ActionAddition::NOT_ALLOWED);
+			ActionScope actionScope(ActionType::CLIP_CLEAR, ActionAddition::NOT_ALLOWED);
+			ActionRef action = actionScope.ref();
 
 			char modelStackMemory[MODEL_STACK_MAX_SIZE];
 			ModelStackWithTimelineCounter* modelStack =
@@ -668,11 +669,12 @@ void AudioClipView::changeUnderlyingSampleLength(AudioClip& clip, const Sample* 
 	uint64_t oldValue = *valueToChange;
 	*valueToChange = newEndPosSamples;
 
-	Action* action = actionLogger.getNewAction(actionType, ActionAddition::NOT_ALLOWED);
+	ActionScope actionScope(actionType, ActionAddition::NOT_ALLOWED);
+	ActionRef action = actionScope.ref();
 	currentSong->setClipLength(&clip, newLength, action);
 	if (action) {
-		if (action->firstConsequence && action->firstConsequence->type == Consequence::CLIP_LENGTH) {
-			ConsequenceClipLength* consequence = (ConsequenceClipLength*)action->firstConsequence;
+		if (Consequence* newest = action.newestConsequence(); newest && newest->type == Consequence::CLIP_LENGTH) {
+			auto* consequence = static_cast<ConsequenceClipLength*>(newest);
 			consequence->pointerToMarkerValue = valueToChange;
 			consequence->markerValueToRevertTo = oldValue;
 		}
@@ -701,11 +703,12 @@ void AudioClipView::changeUnderlyingSampleStart(AudioClip& clip, const Sample* s
 
 		ActionType actionType =
 		    (newLengthTicks < oldLength) ? ActionType::CLIP_LENGTH_DECREASE : ActionType::CLIP_LENGTH_INCREASE;
-		Action* action = actionLogger.getNewAction(actionType, ActionAddition::NOT_ALLOWED);
+		ActionScope actionScope(actionType, ActionAddition::NOT_ALLOWED);
+		ActionRef action = actionScope.ref();
 		currentSong->setClipLength(&clip, newLengthTicks, action);
 		if (action) {
-			if (action->firstConsequence && action->firstConsequence->type == Consequence::CLIP_LENGTH) {
-				ConsequenceClipLength* consequence = (ConsequenceClipLength*)action->firstConsequence;
+			if (Consequence* newest = action.newestConsequence(); newest && newest->type == Consequence::CLIP_LENGTH) {
+				auto* consequence = static_cast<ConsequenceClipLength*>(newest);
 				consequence->pointerToMarkerValue = &clip.sampleHolder.endPos;
 				consequence->markerValueToRevertTo = oldValue;
 			}
@@ -722,11 +725,12 @@ void AudioClipView::changeUnderlyingSampleStart(AudioClip& clip, const Sample* s
 
 		ActionType actionType =
 		    (newLengthTicks < oldLength) ? ActionType::CLIP_LENGTH_DECREASE : ActionType::CLIP_LENGTH_INCREASE;
-		Action* action = actionLogger.getNewAction(actionType, ActionAddition::NOT_ALLOWED);
+		ActionScope actionScope(actionType, ActionAddition::NOT_ALLOWED);
+		ActionRef action = actionScope.ref();
 		currentSong->setClipLength(&clip, newLengthTicks, action);
 		if (action) {
-			if (action->firstConsequence && action->firstConsequence->type == Consequence::CLIP_LENGTH) {
-				ConsequenceClipLength* consequence = (ConsequenceClipLength*)action->firstConsequence;
+			if (Consequence* newest = action.newestConsequence(); newest && newest->type == Consequence::CLIP_LENGTH) {
+				auto* consequence = static_cast<ConsequenceClipLength*>(newest);
 				consequence->pointerToMarkerValue = &clip.sampleHolder.startPos;
 				consequence->markerValueToRevertTo = oldValue;
 			}
@@ -789,12 +793,12 @@ void AudioClipView::adjustLoopLength(int32_t newLength) {
 	int32_t oldLength = getCurrentClip()->loopLength;
 
 	if (oldLength != newLength) {
-		Action* action = nullptr;
+		ActionScope actionScope = ActionScope::empty();
 
 		if (newLength > oldLength) {
 			// If we're still within limits
 			if (newLength <= (uint32_t)kMaxSequenceLength) {
-				action = lengthenClip(newLength);
+				actionScope = lengthenClip(newLength);
 doReRender:
 				// use getRootUI() in case this is called from audio clip automation view
 				uiNeedsRendering(getRootUI(), 0xFFFFFFFF, 0);
@@ -802,7 +806,7 @@ doReRender:
 		}
 		else if (newLength < oldLength) {
 			if (newLength > 0) {
-				action = shortenClip(newLength);
+				actionScope = shortenClip(newLength);
 				// Scroll / zoom as needed
 				if (!scrollLeftIfTooFarRight(newLength)) {
 					if (!zoomToMax(true)) {
@@ -813,9 +817,7 @@ doReRender:
 		}
 
 		displayNumberOfBarsAndBeats(newLength, currentSong->xZoom[NAVIGATION_CLIP], false, "LONG");
-		if (action) {
-			action->xScrollClip[AFTER] = currentSong->xScroll[NAVIGATION_CLIP];
-		}
+		actionScope.ref().setClipScrollAfterFromSong();
 	}
 }
 
@@ -851,8 +853,8 @@ ActionResult AudioClipView::editClipLengthWithoutTimestretching(int32_t offset) 
 	int32_t oldLength = getCurrentClip()->loopLength;
 	uint64_t oldLengthSamples = getCurrentAudioClip()->sampleHolder.getDurationInSamples(true);
 
-	Action* action = nullptr;
-	uint32_t newLength = changeClipLength(offset, oldLength, action);
+	ActionScope actionScope = ActionScope::empty();
+	uint32_t newLength = changeClipLength(offset, oldLength, actionScope);
 
 	AudioClip& audioClip = *getCurrentAudioClip();
 	SamplePlaybackGuide guide = audioClip.guide;
@@ -865,9 +867,7 @@ ActionResult AudioClipView::editClipLengthWithoutTimestretching(int32_t offset) 
 	}
 
 	displayNumberOfBarsAndBeats(newLength, currentSong->xZoom[NAVIGATION_CLIP], false, "LONG");
-	if (action) {
-		action->xScrollClip[AFTER] = currentSong->xScroll[NAVIGATION_CLIP];
-	}
+	actionScope.ref().setClipScrollAfterFromSong();
 	return ActionResult::DEALT_WITH;
 }
 

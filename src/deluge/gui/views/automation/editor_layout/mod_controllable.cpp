@@ -834,10 +834,11 @@ void AutomationEditorLayoutModControllable::pasteAutomation(ModelStackWithAutoPa
 	float scaleFactor = (float)pastedAutomationWidth / getCopiedParamAutomation()->width;
 
 	if (modelStackWithParam && modelStackWithParam->autoParam) {
-		Action* action = actionLogger.getNewAction(ActionType::AUTOMATION_PASTE);
+		ActionScope actionScope(ActionType::AUTOMATION_PASTE);
+		ActionRef action = actionScope.ref();
 
 		if (action) {
-			action->recordParamChangeIfNotAlreadySnapshotted(modelStackWithParam, false);
+			action.recordParamChange(modelStackWithParam, false);
 		}
 
 		bool isPatchCable = (modelStackWithParam->paramCollection

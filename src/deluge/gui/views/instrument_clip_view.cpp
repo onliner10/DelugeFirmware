@@ -1676,10 +1676,11 @@ void InstrumentClipView::pasteAutomation(int32_t whichModEncoder, int32_t navSys
 		return;
 	}
 
-	Action* action = actionLogger.getNewAction(ActionType::AUTOMATION_PASTE, ActionAddition::NOT_ALLOWED);
+	ActionScope actionScope(ActionType::AUTOMATION_PASTE, ActionAddition::NOT_ALLOWED);
+	ActionRef action = actionScope.ref();
 
 	if (action) {
-		action->recordParamChangeIfNotAlreadySnapshotted(modelStackWithAutoParam, false);
+		action.recordParamChange(modelStackWithAutoParam, false);
 	}
 
 	bool isPatchCable = (modelStackWithAutoParam->paramCollection
@@ -1708,7 +1709,8 @@ void InstrumentClipView::patternPreview() {
 
 void InstrumentClipView::patternClear() {
 	// Clear the Clip bevore starting
-	Action* action = actionLogger.getNewAction(ActionType::PATTERN_PASTE, ActionAddition::ALLOWED);
+	ActionScope actionScope(ActionType::PATTERN_PASTE, ActionAddition::ALLOWED);
+	ActionRef action = actionScope.ref();
 
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
@@ -1746,12 +1748,12 @@ ramError:
 		scaleFactor = 1;
 		if (pastedScreenWidth > copiedScreenWidth) {
 			if (copiedScreenWidth <= (uint32_t)kMaxSequenceLength) {
-				lengthenClip(copiedScreenWidth);
+				ActionScope resized = lengthenClip(copiedScreenWidth);
 			}
 		}
 		else if (pastedScreenWidth < copiedScreenWidth) {
 			if (copiedScreenWidth > 0) {
-				shortenClip(copiedScreenWidth);
+				ActionScope resized = shortenClip(copiedScreenWidth);
 			}
 		}
 		// Zoom to Windowsize for pasting
@@ -1760,15 +1762,10 @@ ramError:
 		pastedScreenWidth = endPos - startPos;
 	}
 
-	Action* action;
-
 	// If pasting from File, preview changes should be grouped to one Action
-	if (pasteFromFile) {
-		action = actionLogger.getNewAction(ActionType::PATTERN_PASTE, ActionAddition::ALLOWED);
-	}
-	else {
-		action = actionLogger.getNewAction(ActionType::NOTES_PASTE, ActionAddition::NOT_ALLOWED);
-	}
+	ActionScope actionScope = pasteFromFile ? ActionScope(ActionType::PATTERN_PASTE, ActionAddition::ALLOWED)
+	                                        : ActionScope(ActionType::NOTES_PASTE, ActionAddition::NOT_ALLOWED);
+	ActionRef action = actionScope.ref();
 
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
@@ -2075,18 +2072,14 @@ void InstrumentClipView::doubleClipLengthAction() {
 		return;
 	}
 
-	Action* action = actionLogger.getNewAction(ActionType::CLIP_MULTIPLY, ActionAddition::NOT_ALLOWED);
+	ActionScope actionScope(ActionType::CLIP_MULTIPLY, ActionAddition::NOT_ALLOWED);
+	ActionRef action = actionScope.ref();
 
 	// Add the ConsequenceClipMultiply to the Action. This must happen before calling doubleClipLength(), which may add
 	// note changes and deletions, because when redoing, those have to happen after (and they'll have no effect at all,
 	// but who cares)
 	if (action) {
-		void* consMemory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceInstrumentClipMultiply));
-
-		if (consMemory) {
-			ConsequenceInstrumentClipMultiply* newConsequence = new (consMemory) ConsequenceInstrumentClipMultiply();
-			action->addConsequence(newConsequence);
-		}
+		action.addNew<ConsequenceInstrumentClipMultiply>();
 	}
 
 	// Double the length, and duplicate the Clip content too
@@ -2094,10 +2087,7 @@ void InstrumentClipView::doubleClipLengthAction() {
 
 	zoomToMax(false);
 
-	if (action) {
-		action->xZoomClip[AFTER] = currentSong->xZoom[NAVIGATION_CLIP];
-		action->xScrollClip[AFTER] = currentSong->xScroll[NAVIGATION_CLIP];
-	}
+	action.setClipScrollAfterFromSong(true);
 
 	displayZoomLevel();
 
@@ -2869,7 +2859,8 @@ void InstrumentClipView::editPadAction(bool state, uint8_t yDisplay, uint8_t xDi
 						newLength = squareWidth; // Protection - otherwise we could end up with a 0-length note!
 					}
 
-					Action* action = actionLogger.getNewAction(ActionType::NOTE_EDIT, ActionAddition::ALLOWED);
+					ActionScope actionScope(ActionType::NOTE_EDIT, ActionAddition::ALLOWED);
+					ActionRef action = actionScope.ref();
 
 					int32_t areaStart, areaWidth;
 					bool actuallyExtendNoteAtStartOfArea = (newLength > oldLength);
@@ -2929,7 +2920,8 @@ void InstrumentClipView::editPadAction(bool state, uint8_t yDisplay, uint8_t xDi
 
 				uint32_t whichRowsToReRender = (1 << yDisplay);
 
-				Action* action = actionLogger.getNewAction(ActionType::NOTE_EDIT, ActionAddition::ALLOWED);
+				ActionScope actionScope(ActionType::NOTE_EDIT, ActionAddition::ALLOWED);
+				ActionRef action = actionScope.ref();
 
 				uint32_t desiredNoteLength = squareWidth;
 				if (sound) {
@@ -3155,7 +3147,8 @@ void InstrumentClipView::editPadAction(bool state, uint8_t yDisplay, uint8_t xDi
 				ModelStackWithNoteRow* modelStackWithNoteRow =
 				    accidentalRows.noteRowForPress(editPadPresses[i], modelStack);
 
-				Action* action = actionLogger.getNewAction(ActionType::NOTE_EDIT, ActionAddition::ALLOWED);
+				ActionScope actionScope(ActionType::NOTE_EDIT, ActionAddition::ALLOWED);
+				ActionRef action = actionScope.ref();
 
 				NoteRow* noteRow = modelStackWithNoteRow->getNoteRow();
 
@@ -3267,16 +3260,17 @@ void InstrumentClipView::adjustVelocity(int32_t velocityChange, bool display_val
 	bool inAutomationView = currentUI == &automationView;
 	bool inSoundEditor = currentUI == &soundEditor;
 
-	Action* action = nullptr; // No undo step unless one is made below
+	ActionScope actionScope = ActionScope::empty(); // No undo step unless one is made below
 	// Sean: we're only going to adjust velocity when there's a pop-up or we're in automation velocity editing view
 	// or we're in the sound editor note editor
 	// no need to get an action otherwise
 	if (display->hasPopup() || inAutomationView || inSoundEditor) {
-		action = actionLogger.getNewAction(ActionType::NOTE_EDIT, ActionAddition::ALLOWED);
-		if (!action) {
+		actionScope = ActionScope(ActionType::NOTE_EDIT, ActionAddition::ALLOWED);
+		if (!actionScope) {
 			return; // Necessary why?
 		}
 	}
+	ActionRef action = actionScope.ref();
 
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
@@ -3600,7 +3594,8 @@ void InstrumentClipView::adjustNoteParameterValue(int32_t withOffset, int32_t wi
 
 				// If editing, continue edit
 				if (hasPopup || inNoteEditor) {
-					Action* action = actionLogger.getNewAction(ActionType::NOTE_EDIT, ActionAddition::ALLOWED);
+					ActionScope actionScope(ActionType::NOTE_EDIT, ActionAddition::ALLOWED);
+					ActionRef action = actionScope.ref();
 					if (!action) {
 						return;
 					}
@@ -3837,7 +3832,8 @@ multiplePresses:
 
 		// If editing, continue edit
 		if (hasPopup || inNoteEditor) {
-			Action* action = actionLogger.getNewAction(ActionType::NOTE_EDIT, ActionAddition::ALLOWED);
+			ActionScope actionScope(ActionType::NOTE_EDIT, ActionAddition::ALLOWED);
+			ActionRef action = actionScope.ref();
 			if (!action) {
 				return;
 			}
@@ -4746,19 +4742,16 @@ int32_t InstrumentClipView::setNoteRowParameterValue(int32_t withOffset, int32_t
 	if (hasPopup || inNoteRowEditor) {
 		ActionAddition actionAddition =
 		    inNoteRowEditor ? ActionAddition::ALLOWED : ActionAddition::ALLOWED_ONLY_IF_NO_TIME_PASSED;
-		Action* action = actionLogger.getNewAction(ActionType::NOTE_EDIT, actionAddition);
+		ActionScope actionScope(ActionType::NOTE_EDIT, actionAddition);
+		ActionRef action = actionScope.ref();
 		if (!action) {
 			return -1;
 		}
 
-		// Snapshot for undoability. Don't steal data.
-		if (action->recordNoteArrayChangeIfNotAlreadySnapshotted((InstrumentClip*)modelStack->getTimelineCounter(),
-		                                                         modelStackWithNoteRow->noteRowId, &noteRow->notes,
-		                                                         false)
-		    != Error::NONE) {
-			// The edit itself needs no RAM, so it goes ahead, but it can't be undone. Frees action - not used below
-			actionLogger.resetHistory(UndoBarrier::LOW_MEMORY);
-		}
+		// Snapshot for undoability. Don't steal data. The edit itself needs no RAM, so it goes ahead even if this
+		// can't be recorded
+		action.recordNoteArrayChange((InstrumentClip*)modelStack->getTimelineCounter(),
+		                             modelStackWithNoteRow->noteRowId, &noteRow->notes, false);
 
 		// Covers probabily, iterance, and fill (set based on offset)
 		if (withOffset != 0) {
@@ -5203,7 +5196,8 @@ void InstrumentClipView::scrollVertical_potentiallySwitchOffAuditionedNotes(bool
 
 void InstrumentClipView::scrollVertical_grabNotesPressed(ModelStackWithTimelineCounter* modelStack,
                                                          InstrumentClip* clip) {
-	Action* action = actionLogger.getNewAction(ActionType::NOTE_EDIT, ActionAddition::ALLOWED);
+	ActionScope actionScope(ActionType::NOTE_EDIT, ActionAddition::ALLOWED);
+	ActionRef action = actionScope.ref();
 
 	for (int32_t i = 0; i < kEditPadPressBufferSize; i++) {
 		if (editPadPresses[i].isActive) {
@@ -5367,10 +5361,11 @@ void InstrumentClipView::scrollVertical_potentiallySwitchOnAuditionedNotes(
 
 void InstrumentClipView::scrollVertical_placeNotesPressed(ModelStackWithTimelineCounter* modelStack,
                                                           InstrumentClip* clip, bool isKit, bool keepYNoteOverride) {
-	Action* action = actionLogger.getNewAction(ActionType::NOTE_EDIT, ActionAddition::ALLOWED);
-	// getNewAction() returns null e.g. while recording to the arrangement, or if out of memory
+	ActionScope actionScope(ActionType::NOTE_EDIT, ActionAddition::ALLOWED);
+	ActionRef action = actionScope.ref();
+	// No Action e.g. while recording to the arrangement, or if out of memory
 	if (action) {
-		action->updateYScrollClipViewAfter(clip);
+		action.updateYScrollClipViewAfter(clip);
 	}
 
 	for (int32_t i = 0; i < kEditPadPressBufferSize; i++) {
@@ -7246,7 +7241,8 @@ void InstrumentClipView::commandTransposeScreen(int32_t offset, bool inOctave) {
 	// allocate enough to probably not need to expand if there's lots of notes
 	notesToMove.reserve(100);
 	// First pass: collect all notes from visible rows within screen bounds
-	Action* action = actionLogger.getNewAction(ActionType::NOTE_EDIT, ActionAddition::ALLOWED);
+	ActionScope actionScope(ActionType::NOTE_EDIT, ActionAddition::ALLOWED);
+	ActionRef action = actionScope.ref();
 
 	for (int32_t index = 0; index < num_note_rows; index++) {
 		NoteRow* noteRow = clip->noteRows.getElement(index);
@@ -7651,17 +7647,18 @@ void InstrumentClipView::commandQuantizeNotes(int8_t offset, NudgeMode nudgeMode
 
 	// If the previous action was a note nudge, it was probably a previous quantization iteration. Replace it with
 	// this quantization operation by first reverting it and then re-quantizing.
-	Action* lastAction = actionLogger.firstAction[BEFORE];
+	Action const* lastAction = actionLogger.newestAction();
 	if (lastAction && lastAction->type == ActionType::NOTE_NUDGE && lastAction->openForAdditions) {
 		actionLogger.undoJustOneConsequencePerNoteRow(modelStack->toWithSong());
 	}
 
 	// Get the action in to which we should back up the current state
-	Action* action = actionLogger.getNewAction(ActionType::NOTE_NUDGE, ActionAddition::ALLOWED);
+	ActionScope actionScope(ActionType::NOTE_NUDGE, ActionAddition::ALLOWED);
+	ActionRef action = actionScope.ref();
 	if (action) {
 		// XXX(sapphire): the old QUANTIZE_ALL code used quantizeAmount here instead, but I don't think anything
 		// reads this so it's probably fine?
-		action->offset = offset;
+		action.setOffset(offset);
 	}
 
 	bool quantizeAll{false};
@@ -7723,14 +7720,9 @@ void InstrumentClipView::commandQuantizeNotes(int8_t offset, NudgeMode nudgeMode
 			continue;
 		}
 
-		if (action != nullptr
-		    && action->recordNoteArrayChangeDefinitely(currentClip, modelStackWithNoteRow->noteRowId,
-		                                               &thisNoteRow->notes, false)
-		           != Error::NONE) {
-			// Quantizing needs no RAM, so it goes ahead, but it can't be undone
-			actionLogger.resetHistory(UndoBarrier::LOW_MEMORY); // Frees action
-			action = nullptr;
-		}
+		// Quantizing needs no RAM, so it goes ahead even if it can't be recorded
+		action.recordNoteArrayChangeDefinitely(currentClip, modelStackWithNoteRow->noteRowId, &thisNoteRow->notes,
+		                                       false);
 
 		// Always returns Error::NONE: it only moves, trims and deletes the existing notes, never allocates
 		(void)thisNoteRow->quantize(modelStackWithNoteRow, squareSize, quantizeAmount);
@@ -7791,7 +7783,7 @@ void InstrumentClipView::editNoteRepeat(int32_t offset) {
 		editPadPresses[i].isBlurredSquare = true; // It's (probably) blurred now - better remember that.
 
 		// See if we can do a "secret UNDO".
-		Action* lastAction = actionLogger.firstAction[BEFORE];
+		Action const* lastAction = actionLogger.newestAction();
 		if (offset && lastAction && lastAction->type == ActionType::NOTE_REPEAT_EDIT && lastAction->openForAdditions
 		    && lastAction->offset == -offset) {
 			actionLogger.undoJustOneConsequencePerNoteRow(
@@ -7800,7 +7792,8 @@ void InstrumentClipView::editNoteRepeat(int32_t offset) {
 		}
 
 		else {
-			Action* action = actionLogger.getNewAction(ActionType::NOTE_REPEAT_EDIT, ActionAddition::ALLOWED);
+			ActionScope actionScope(ActionType::NOTE_REPEAT_EDIT, ActionAddition::ALLOWED);
+			ActionRef action = actionScope.ref();
 
 			Error error = modelStackWithNoteRow->getNoteRow()->editNoteRepeatAcrossAllScreens(
 			    squareStart, squareWidth, modelStackWithNoteRow, action, currentClip->getWrapEditLevel(), newNumNotes);
@@ -7811,7 +7804,7 @@ void InstrumentClipView::editNoteRepeat(int32_t offset) {
 				return;
 			}
 			if (action) {
-				action->offset = offset;
+				action.setOffset(offset);
 			}
 			D_PRINTLN("did actual note repeat edit");
 		}
@@ -7874,16 +7867,15 @@ void InstrumentClipView::nudgeNotes(int32_t offset) {
 
 	ModelStackWithTimelineCounter* modelStackWithTimelineCounter;
 
-	Action* action = nullptr;
+	ActionScope actionScope = ActionScope::empty();
 
 	if (offset) {
 		// Pending lock edits go into the notes before they move (their locks move with them)
 		noteLocks.commitAll();
-		action = actionLogger.getNewAction(ActionType::NOTE_NUDGE, ActionAddition::ALLOWED);
-		if (action) {
-			action->offset = offset;
-		}
+		actionScope = ActionScope(ActionType::NOTE_NUDGE, ActionAddition::ALLOWED);
+		actionScope.ref().setOffset(offset);
 	}
+	ActionRef action = actionScope.ref();
 
 	modelStackWithTimelineCounter = modelStack->addTimelineCounter(currentClip);
 
@@ -8585,7 +8577,7 @@ justDisplayOldNumNotes:
 			}
 
 			// Do a "partial undo" if we can
-			Action* lastAction = actionLogger.firstAction[BEFORE];
+			Action const* lastAction = actionLogger.newestAction();
 			// No need to check that lastAction was for the same Clip or anything - the Action gets "closed"
 			// manually when we stop auditioning.
 			if (lastAction && lastAction->type == ActionType::EUCLIDEAN_NUM_EVENTS_EDIT && lastAction->openForAdditions
@@ -8613,10 +8605,10 @@ justDisplayOldNumNotes:
 					}
 
 					// Record Action
-					Action* action =
-					    actionLogger.getNewAction(ActionType::EUCLIDEAN_NUM_EVENTS_EDIT, ActionAddition::ALLOWED);
+					ActionScope actionScope(ActionType::EUCLIDEAN_NUM_EVENTS_EDIT, ActionAddition::ALLOWED);
+					ActionRef action = actionScope.ref();
 					if (action) {
-						action->offset = offset;
+						action.setOffset(offset);
 					}
 
 					// Create the Notes
@@ -8655,13 +8647,9 @@ justDisplayOldNumNotes:
 					// Record change, stealing the old note data
 					// We "definitely" store the change, because unusually, we may want to revert individual
 					// Consequences in the Action one by one
-					if (action
-					    && action->recordNoteArrayChangeDefinitely(clip, modelStack->noteRowId, &noteRow->notes, true)
-					           != Error::NONE) {
-						// The new notes are already allocated, so the edit goes ahead, but it can't be undone - and a
-						// later "partial undo" mustn't revert an older step instead. Frees action - not used below
-						actionLogger.resetHistory(UndoBarrier::LOW_MEMORY);
-					}
+					// The new notes are already allocated, so the edit goes ahead even if it can't be recorded (then
+					// lost() makes sure a later "partial undo" doesn't revert an older step instead)
+					action.recordNoteArrayChangeDefinitely(clip, modelStack->noteRowId, &noteRow->notes, true);
 
 					// Swap the new temporary note data into the permanent place
 					noteRow->notes.swapStateWith(&newNotes);
@@ -8743,42 +8731,23 @@ void InstrumentClipView::rotateNoteRowHorizontally(ModelStackWithNoteRow* modelS
 		}
 
 		// If possible, just modify a previous Action to add this new shift amount to it.
-		Action* action = actionLogger.firstAction[BEFORE];
-		if (action && action->type == ActionType::NOTEROW_HORIZONTAL_SHIFT && action->openForAdditions
-		    && action->currentClip == clip) {
+		ActionScope actionScope = ActionScope::continueNewest(ActionType::NOTEROW_HORIZONTAL_SHIFT);
+		auto* previous = static_cast<ConsequenceNoteRowHorizontalShift*>(actionScope.ref().newestConsequence());
+		// If there's no Consequence in the Action, that's probably because the Action was created but there wasn't
+		// enough RAM to create the Consequence. Anyway, just go add a consequence to it now.
+		bool continuing = actionScope && actionScope.ref().currentClip() == clip
+		                  && (previous == nullptr || previous->noteRowId == modelStack->noteRowId);
 
-			// If there's no Consequence in the Action, that's probably because we deleted it a previous time with
-			// the code just below. Or possibly because the Action was created but there wasn't enough RAM to create
-			// the Consequence. Anyway, just go add a consequence now.
-			if (!action->firstConsequence) {
-				goto addConsequenceToAction;
-			}
-
-			ConsequenceNoteRowHorizontalShift* consequence =
-			    (ConsequenceNoteRowHorizontalShift*)action->firstConsequence;
-			if (consequence->noteRowId != modelStack->noteRowId) {
-				goto getNewAction;
-			}
-
-			consequence->amount += shiftAmount;
+		if (continuing && previous != nullptr) {
+			previous->amount += shiftAmount;
 		}
-
-		// Or if no previous Action, go create a new one now.
 		else {
-getNewAction:
-			action = actionLogger.getNewAction(ActionType::NOTEROW_HORIZONTAL_SHIFT, ActionAddition::NOT_ALLOWED);
-			if (action) {
-addConsequenceToAction:
-				void* consMemory =
-				    GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceNoteRowHorizontalShift));
-
-				if (consMemory) {
-					ConsequenceNoteRowHorizontalShift* newConsequence =
-					    new (consMemory) ConsequenceNoteRowHorizontalShift(modelStack->noteRowId, shiftAmount,
-					                                                       shiftAutomation, shiftSequenceAndMPE);
-					action->addConsequence(newConsequence);
-				}
+			// Or if no previous Action, go create a new one now.
+			if (!continuing) {
+				actionScope = ActionScope(ActionType::NOTEROW_HORIZONTAL_SHIFT, ActionAddition::NOT_ALLOWED);
 			}
+			actionScope.ref().addNew<ConsequenceNoteRowHorizontalShift>(modelStack->noteRowId, shiftAmount,
+			                                                            shiftAutomation, shiftSequenceAndMPE);
 		}
 	}
 
@@ -8831,12 +8800,13 @@ void InstrumentClipView::editNoteRowLength(ModelStackWithNoteRow* modelStack, in
 	bool didSecretUndo = false;
 
 	// See if we can do a secret undo
-	Action* prevAction = actionLogger.firstAction[BEFORE];
+	Action const* prevAction = actionLogger.newestAction();
 	if (prevAction && prevAction->openForAdditions && prevAction->type == ActionType::NOTEROW_LENGTH_EDIT
 	    && prevAction->currentClip == clip) {
 
+		// No Consequence if there was no RAM for it last time
 		ConsequenceNoteRowLength* prevCons = (ConsequenceNoteRowLength*)prevAction->firstConsequence;
-		if (prevCons->noteRowId != modelStack->noteRowId) {
+		if (prevCons == nullptr || prevCons->noteRowId != modelStack->noteRowId) {
 			goto editLengthWithNewAction;
 		}
 
@@ -8868,14 +8838,16 @@ possiblyDoResumePlaybackOnNoteRow:
 		// But we'll still pass the prevAction in, so that anything which wasn't snapshotted yet (because no Notes
 		// happened to get trimmed last time) can get snapshotted now.
 		else {
-			noteRow->setLength(modelStack, newLength, prevAction, oldPos,
+			ActionScope prevScope = ActionScope::continueNewest(ActionType::NOTEROW_LENGTH_EDIT); // prevAction
+			noteRow->setLength(modelStack, newLength, prevScope.ref(), oldPos,
 			                   hadIndependentPlayPosBefore); // Might call resumePlayback() too.
 		}
 	}
 
 	else {
 editLengthWithNewAction:
-		Action* action = actionLogger.getNewAction(ActionType::NOTEROW_LENGTH_EDIT, ActionAddition::NOT_ALLOWED);
+		ActionScope actionScope(ActionType::NOTEROW_LENGTH_EDIT, ActionAddition::NOT_ALLOWED);
+		ActionRef action = actionScope.ref();
 		if (!action) {
 ramError:
 			display->displayError(Error::INSUFFICIENT_RAM);
@@ -8895,7 +8867,7 @@ ramError:
 
 		ConsequenceNoteRowLength* newConsequence =
 		    new (consMemory) ConsequenceNoteRowLength(modelStack->noteRowId, newLength);
-		action->addConsequence(newConsequence);
+		action.add(newConsequence); // Can't fail: action was checked above
 
 		// The ConsequenceNoteRowLength does the actual work for us for this function
 		newConsequence->performChange(modelStack, action, oldPos, hadIndependentPlayPosBefore);

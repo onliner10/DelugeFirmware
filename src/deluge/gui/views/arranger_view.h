@@ -20,6 +20,7 @@
 #include "definitions_cxx.hpp"
 #include "gui/colour/colour.h"
 #include "gui/views/timeline_view.h"
+#include "model/action/action_ref.h"
 #include <optional>
 
 class ClipInstance;
@@ -63,9 +64,9 @@ public:
 	               uint8_t thisOccupancyMask[], int32_t renderWidth);
 	void editPadAction(int32_t x, int32_t y, bool on);
 	ActionResult horizontalEncoderAction(int32_t offset) override;
-	void shiftAutomationHorizontally(int32_t offset, int32_t scroll_amount, Action* action);
-	void shiftAutomationHorizontally(int32_t pos, int32_t offset, int32_t scroll_amount, Action* action);
-	void shiftClipsHorizontally(int32_t offset, int32_t scroll_amount, Action* action);
+	void shiftAutomationHorizontally(int32_t offset, int32_t scroll_amount, ActionRef action);
+	void shiftAutomationHorizontally(int32_t pos, int32_t offset, int32_t scroll_amount, ActionRef action);
+	void shiftClipsHorizontally(int32_t offset, int32_t scroll_amount, ActionRef action);
 	uint32_t getMaxLength() override;
 	uint32_t getMaxZoom() override;
 	void graphicsRoutine() override;
@@ -236,7 +237,7 @@ private:
 	void openPartNameEditor();
 	void renderParts(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth]);
 	char const* selectedPartName();
-	bool remapParts(TimePiece const* pieces, int32_t numPieces, bool apply, Action* action);
+	bool remapParts(TimePiece const* pieces, int32_t numPieces, bool apply, ActionRef action);
 	bool versionSongButton(deluge::gui::combos::ButtonInput const& in);
 	void stepPart(int32_t offset);
 	void switchVersion();
@@ -247,10 +248,10 @@ private:
 	int32_t makeTimePieces(bool copy, int32_t dest, TimePiece* pieces);
 	bool planBlockEdit(TimePiece const* pieces, int32_t numPieces, int32_t* maxPieces);
 	void applyBlockEdit(Output* output, TimePiece const* pieces, int32_t numPieces, InstancePiece* scratch,
-	                    Action* action);
-	bool remapSongAutomation(TimePiece const* pieces, int32_t numPieces, Action* action, bool apply, ParamNode* scratch,
-	                         int32_t* maxNodes);
-	Clip* takeBlockCopy(Output* output, int32_t instanceIndex, int32_t pieceIndex, Action* action);
+	                    ActionRef action);
+	bool remapSongAutomation(TimePiece const* pieces, int32_t numPieces, ActionRef action, bool apply,
+	                         ParamNode* scratch, int32_t* maxNodes);
+	Clip* takeBlockCopy(Output* output, int32_t instanceIndex, int32_t pieceIndex, ActionRef action);
 	bool makeTurnedCopy(Output* output, Clip* clip, int32_t turn, int32_t pieceLength, int32_t instanceIndex,
 	                    int32_t pieceIndex);
 	void formatTimeLength(int32_t length, char* buffer, int32_t bufferSize);
@@ -259,18 +260,18 @@ private:
 	bool editSelectedTime(TimeEdit edit);
 	bool planTimeEdit(TimeEdit edit);
 	void discardTimeEditCopies();
-	Clip* takeTimeEditCopy(Output* output, Action* action);
-	void applyTimeEdit(TimeEdit edit, Output* output, Action* action);
-	void insertClipInstancePiece(Output* output, int32_t pos, int32_t length, Clip* clip, Action* action);
+	Clip* takeTimeEditCopy(Output* output, ActionRef action);
+	void applyTimeEdit(TimeEdit edit, Output* output, ActionRef action);
+	void insertClipInstancePiece(Output* output, int32_t pos, int32_t length, Clip* clip, ActionRef action);
 	void renderTimeSelection(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth]);
 	void renderTimeSelectionOLED(deluge::hid::display::oled_canvas::Canvas& canvas);
 	void popupTimeSelection();
 	void formatTimeRange(int32_t start, int32_t end, char* buffer, int32_t bufferSize);
 
 	bool timeSelectionActive = false;
-	Action* timeSelectionMark = nullptr; // The newest undo step when the selection was made: Back ends it until another
-	bool shiftMarkerShown = false;       // Shift held: the column where <> adds or removes time lights up
-	int32_t flashStart = 0;              // A stretch just edited lights up for a moment
+	ActionId timeSelectionMark = 0; // The newest undo step when the selection was made: Back ends it until another
+	bool shiftMarkerShown = false;  // Shift held: the column where <> adds or removes time lights up
+	int32_t flashStart = 0;         // A stretch just edited lights up for a moment
 	int32_t flashEnd = 0;
 	uint32_t flashUntil = 0;
 	Song* timeSelectionSong = nullptr; // The selection lasts while the arranger is left and come back to, in this song
@@ -324,7 +325,7 @@ private:
 	void outputActivated(Output* output);
 	void outputDeactivated(Output* output);
 	void transitionToClipView(ClipInstance* clipInstance);
-	void deleteClipInstance(Output* output, int32_t clipInstanceIndex, ClipInstance* clipInstance, Action* action,
+	void deleteClipInstance(Output* output, int32_t clipInstanceIndex, ClipInstance* clipInstance, ActionRef action,
 	                        bool clearingWholeArrangement = false);
 	void clearArrangement();
 	void interactWithClipInstance(Output* output, int32_t yDisplay, ClipInstance* clipInstance);

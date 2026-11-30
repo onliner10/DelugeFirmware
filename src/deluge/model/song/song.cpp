@@ -1011,7 +1011,7 @@ void Song::loadNextSong() {
 
 // If action is NULL, that means this is being called as part of an undo, so don't do any extra stuff.
 // Currently mayReSyncClip is only set to false in a call that happens when we've just finished recording that Clip.
-void Song::setClipLength(Clip* clip, uint32_t newLength, Action* action, bool mayReSyncClip) {
+void Song::setClipLength(Clip* clip, uint32_t newLength, ActionRef action, bool mayReSyncClip) {
 	uint32_t oldLength = clip->loopLength;
 
 	if (clip == syncScalingClip) {
@@ -1024,8 +1024,8 @@ void Song::setClipLength(Clip* clip, uint32_t newLength, Action* action, bool ma
 	}
 
 	if (action) {
-		action->recordClipLengthChange(clip,
-		                               oldLength); // Records just the simple fact that clip->length has changed
+		action.recordClipLengthChange(clip,
+		                              oldLength); // Records just the simple fact that clip->length has changed
 	}
 
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
@@ -1054,7 +1054,7 @@ void Song::setClipLength(Clip* clip, uint32_t newLength, Action* action, bool ma
 	}
 }
 
-void Song::doubleClipLength(InstrumentClip* clip, Action* action) {
+void Song::doubleClipLength(InstrumentClip* clip, ActionRef action) {
 
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStackWithTimelineCounter* modelStack =
@@ -3323,7 +3323,8 @@ void Song::clearTempoAutomation() {
 	    setupModelStackWithSongAsTimelineCounter(modelStackMemory);
 	auto tempoParam = getModelStackWithParam(modelStackWithThreeMainThings, params::UnpatchedGlobal::UNPATCHED_TEMPO);
 	int32_t pos = -1; // means use the live position
-	Action* action = actionLogger.getNewAction(ActionType::AUTOMATION_DELETE, ActionAddition::ALLOWED);
+	ActionScope actionScope(ActionType::AUTOMATION_DELETE, ActionAddition::ALLOWED);
+	ActionRef action = actionScope.ref();
 	tempoParam->autoParam->deleteAutomation(action, tempoParam);
 	display->displayPopup(l10n::get(l10n::String::STRING_FOR_AUTOMATION_CLEARED));
 }
@@ -4879,7 +4880,7 @@ void Song::resumeClipsClonedForArrangementRecording() {
 	}
 }
 
-void Song::clearArrangementBeyondPos(int32_t pos, Action* action) {
+void Song::clearArrangementBeyondPos(int32_t pos, ActionRef action) {
 
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStackWithThreeMainThings* modelStack = setupModelStackWithSongAsTimelineCounter(modelStackMemory);
@@ -4896,7 +4897,7 @@ void Song::clearArrangementBeyondPos(int32_t pos, Action* action) {
 		for (int32_t j = thisOutput->clipInstances.getNumElements() - 1; j >= i; j--) {
 			ClipInstance* clipInstance = thisOutput->clipInstances.getElement(j);
 			if (action) {
-				action->recordClipInstanceExistenceChange(thisOutput, clipInstance, ExistenceChangeType::DELETE);
+				action.recordClipInstanceExistenceChange(thisOutput, clipInstance, ExistenceChangeType::DELETE);
 			}
 			Clip* clip = clipInstance->clip;
 			thisOutput->clipInstances.deleteAtIndex(j);
@@ -4921,7 +4922,7 @@ void Song::clearArrangementBeyondPos(int32_t pos, Action* action) {
 // Will call audio routine!!
 // Note: in most cases (when action supplied), will try to pick a new activeClip even if told not to. But this
 // should be ok
-void Song::deletingClipInstanceForClip(Output* output, Clip* clip, Action* action, bool shouldPickNewActiveClip) {
+void Song::deletingClipInstanceForClip(Output* output, Clip* clip, ActionRef action, bool shouldPickNewActiveClip) {
 
 	// If clipInstance had a Clip, and it's a (white) arrangement-only Clip, then the whole Clip needs deleting - unless
 	// the other arrangement version still has it
@@ -4933,13 +4934,13 @@ void Song::deletingClipInstanceForClip(Output* output, Clip* clip, Action* actio
 
 		if (action) {
 			deletionDone =
-			    action->recordClipExistenceChange(this, &arrangementOnlyClips, clip, ExistenceChangeType::DELETE);
+			    action.recordClipExistenceChange(this, &arrangementOnlyClips, clip, ExistenceChangeType::DELETE);
 			// That call will call pickAnActiveClipIfPossible() whether we like it or not...
 		}
 
 		if (!deletionDone) { // If not enough memory to create undo-history...
-			// Not deleteAllLogs(): the caller may still be holding (and adding to) the current Action
-			actionLogger.invalidateLogs(UndoBarrier::LOW_MEMORY);
+			// Earlier undo steps would no longer match the song
+			action.lost();
 			// Delete the actual Clip.
 			// Will not remove Instrument from Song. Will call audio routine! That's why we deleted the ClipInstance
 			// first

@@ -131,6 +131,10 @@ public:
 		return consequence;
 	}
 
+	/// Adds a Consequence made beforehand (in memory from allocLowSpeed()), for an edit that only goes ahead if it can
+	/// be recorded. Takes it over: without an Action, it is deleted and this returns false
+	bool add(Consequence* consequence);
+
 	// --- Reading and small updates of the Action itself ---
 
 	[[nodiscard]] bool containsParamChange(ParamCollection* paramCollection, int32_t paramId) const;
@@ -152,6 +156,11 @@ public:
 	/// Stops undo putting back each clip's view state (for an edit that changes the number of clips)
 	void dropClipStates();
 
+	/// The one out-of-RAM policy, for an edit that goes ahead without its undo record: nothing older can be undone onto
+	/// it any more, so the history is invalidated (not freed: scopes may hold Actions), and this ref stops recording.
+	/// The record*() calls do this themselves; call it when the edit ran out of RAM before it got that far.
+	void lost();
+
 	/// Escape hatch: the raw Action, for the few places that build their own Consequences on it. Each use is counted
 	/// by scripts/check_undo_api.py. nullptr without an Action
 	[[nodiscard]] Action* rawForConsequence(ConsequenceTag) const;
@@ -163,8 +172,6 @@ private:
 	explicit ActionRef(Action* action) : action_(action) {}
 
 	[[nodiscard]] bool live() const;
-	/// The one out-of-RAM policy: invalidate the history (the edit goes ahead unrecorded) and stop recording
-	void lost();
 	void* allocateConsequence(size_t size);
 	void adopt(Consequence* consequence);
 

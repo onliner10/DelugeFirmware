@@ -20,6 +20,7 @@
 #include "definitions_cxx.hpp"
 #include "gui/views/audio_clip_view.h"
 #include "gui/waveform/waveform_render_data.h"
+#include "model/action/action_ref.h"
 #include "model/clip/clip.h"
 #include "model/sample/sample_controls.h"
 #include "model/sample/sample_holder_for_clip.h"
@@ -77,7 +78,7 @@ public:
 	RGB getColour();
 	bool currentlyScrollableAndZoomable() override;
 	void getScrollAndZoomInSamples(int32_t xScroll, int32_t xZoom, int64_t* xScrollSamples, int64_t* xZoomSamples);
-	void clear(Action* action, ModelStackWithTimelineCounter* modelStack, bool clearAutomation,
+	void clear(ActionRef action, ModelStackWithTimelineCounter* modelStack, bool clearAutomation,
 	           bool clearSequenceAndMPE) override;
 	bool getCurrentlyRecordingLinearly() override;
 	void abortRecording() override;
@@ -141,7 +142,7 @@ private:
 	void detachAudioClipFromOutput(Song* song, bool shouldRetainLinksToOutput, bool shouldTakeParamManagerWith = false);
 	LoopType getLoopingType(ModelStackWithTimelineCounter const* modelStack);
 	void prefetchClustersAhead(Sample* sample);
-	void clearSample(Action* action);
+	void clearSample(ActionRef action);
 	/// Priority for loading our Clusters - see ClusterPriority::forAudioClip()
 	[[nodiscard]] int32_t getClusterPriority() const;
 

@@ -224,16 +224,8 @@ void ArrangerParts::readFromFile(Deserializer& reader) {
 	sortAndDropEmpty();
 }
 
-void recordArrangerPartsForUndo(Action* action) {
-	if (action == nullptr) {
-		return;
-	}
-	void* memory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceArrangerParts));
-	if (memory == nullptr) {
-		actionLogger.invalidateLogs(UndoBarrier::LOW_MEMORY); // Earlier steps would no longer match the parts
-		return;
-	}
-	action->addConsequence(new (memory) ConsequenceArrangerParts(currentSong->arrangerParts));
+void recordArrangerPartsForUndo(ActionRef action) {
+	action.addNew<ConsequenceArrangerParts>(currentSong->arrangerParts);
 }
 
 Error ConsequenceArrangerParts::revert(TimeType time, ModelStack* modelStack) {

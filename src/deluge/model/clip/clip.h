@@ -22,6 +22,7 @@
 #include "gui/views/audio_clip_view.h"
 #include "gui/waveform/waveform_render_data.h"
 #include "io/midi/learned_midi.h"
+#include "model/action/action_ref.h"
 #include "model/lifetime.h"
 #include "model/sample/sample_controls.h"
 #include "model/sample/sample_holder_for_clip.h"
@@ -92,10 +93,11 @@ public:
 	virtual void increaseLengthWithRepeats(ModelStackWithTimelineCounter* modelStack, int32_t newLength,
 	                                       IndependentNoteRowLengthIncrease independentNoteRowInstruction,
 	                                       bool completelyRenderOutIterationDependence = false,
-	                                       Action* action = nullptr) {
+	                                       ActionRef action = nullptr) {
 	} // This is not implemented for AudioClips - because in the cases where we call this, we don't want it to happen
 	  // for AudioClips
-	virtual void lengthChanged(ModelStackWithTimelineCounter* modelStack, int32_t oldLength, Action* action = nullptr);
+	virtual void lengthChanged(ModelStackWithTimelineCounter* modelStack, int32_t oldLength,
+	                           ActionRef action = nullptr);
 	virtual void getSuggestedParamManager(Clip* newClip, ParamManagerForTimeline** suggestedParamManager, Sound* sound);
 	virtual ParamManagerForTimeline* getCurrentParamManager() { return nullptr; }
 
@@ -131,7 +133,7 @@ public:
 	void setupOverdubInPlace(OverDubType type);
 	virtual bool getCurrentlyRecordingLinearly() = 0;
 	virtual bool currentlyScrollableAndZoomable() = 0;
-	virtual void clear(Action* action, ModelStackWithTimelineCounter* modelStack, bool clearAutomation,
+	virtual void clear(ActionRef action, ModelStackWithTimelineCounter* modelStack, bool clearAutomation,
 	                   bool clearSequenceAndMPE);
 
 	void writeToFile(Serializer& writer, Song* song);

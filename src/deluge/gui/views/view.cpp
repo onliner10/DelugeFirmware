@@ -1547,7 +1547,8 @@ void View::modEncoderButtonAction_deleteAutomation(uint8_t whichModEncoder) {
 	                                                                            &activeModControllableModelStack);
 
 	if (modelStackWithParam && modelStackWithParam->autoParam) {
-		Action* action = actionLogger.getNewAction(ActionType::AUTOMATION_DELETE, ActionAddition::NOT_ALLOWED);
+		ActionScope actionScope(ActionType::AUTOMATION_DELETE, ActionAddition::NOT_ALLOWED);
+		ActionRef action = actionScope.ref();
 		modelStackWithParam->autoParam->deleteAutomation(action, modelStackWithParam);
 		display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_AUTOMATION_DELETED));
 	}

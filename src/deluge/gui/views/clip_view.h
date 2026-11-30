@@ -17,6 +17,8 @@
 
 #pragma once
 
+#include "model/action/action_ref.h"
+
 #include "gui/views/clip_navigation_timeline_view.h"
 #include "hid/button.h"
 
@@ -40,9 +42,10 @@ protected:
 	int32_t getTickSquare();
 	virtual ModControllableAudio* getModControllableAudioOrNone() { return nullptr; }
 
-	Action* lengthenClip(int32_t newLength);
-	Action* shortenClip(int32_t newLength);
-	uint32_t changeClipLength(int32_t offset, uint32_t oldLength, Action*& action);
+	/// The scope holds the Action the change was recorded into, for the caller to add to
+	ActionScope lengthenClip(int32_t newLength);
+	ActionScope shortenClip(int32_t newLength);
+	uint32_t changeClipLength(int32_t offset, uint32_t oldLength, ActionScope& actionScope);
 
 	void maybeStartShortcutOverview(deluge::gui::combos::ButtonInput const& in);
 	void stopShortcutOverview();

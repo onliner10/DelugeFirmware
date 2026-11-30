@@ -18,6 +18,7 @@
 #pragma once
 
 #include "definitions_cxx.hpp"
+#include "model/action/action_ref.h"
 #include "util/d_string.h"
 #include <cstdint>
 
@@ -275,7 +276,7 @@ private:
 	void sendOutPositionViaMIDI(int32_t pos, bool outputClocksWereSwitchedOff = false);
 	// void scheduleNextTimerTick();
 	bool startIgnoringMidiClockInputIfNecessary();
-	uint32_t setTempoFromAudioClipLength(uint64_t loopLengthSamples, Action* action);
+	uint32_t setTempoFromAudioClipLength(uint64_t loopLengthSamples, ActionRef action);
 	bool offerNoteToLearnedThings(MIDICable& cable, bool on, int32_t channel, int32_t note);
 	bool tryGlobalMIDICommands(MIDICable& cable, int32_t channel, int32_t note);
 	bool tryGlobalMIDICommandsOff(MIDICable& cable, int32_t channel, int32_t note);

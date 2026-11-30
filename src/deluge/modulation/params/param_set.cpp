@@ -258,7 +258,7 @@ void ParamSet::appendParamCollection(ModelStackWithParamCollection* modelStack,
 	ticksTilNextEvent = 0;
 }
 
-void ParamSet::trimToLength(uint32_t newLength, ModelStackWithParamCollection* modelStack, Action* action,
+void ParamSet::trimToLength(uint32_t newLength, ModelStackWithParamCollection* modelStack, ActionRef action,
                             bool maySetupPatching) {
 
 	FOR_EACH_FLAGGED_PARAM(modelStack->summary->whichParamsAreAutomated);
@@ -300,7 +300,7 @@ void ParamSet::remotelySwapParamState(AutoParamState* state, ModelStackWithParam
 	int32_t oldValue = params[modelStack->paramId].getCurrentValue();
 }
 
-void ParamSet::deleteAllAutomation(Action* action, ModelStackWithParamCollection* modelStack) {
+void ParamSet::deleteAllAutomation(ActionRef action, ModelStackWithParamCollection* modelStack) {
 
 	FOR_EACH_FLAGGED_PARAM(modelStack->summary->whichParamsAreAutomated);
 
@@ -340,7 +340,7 @@ void ParamSet::deleteTime(ModelStackWithParamCollection* modelStack, int32_t sta
 	FOR_EACH_PARAM_END
 }
 
-void ParamSet::nudgeNonInterpolatingNodesAtPos(int32_t pos, int32_t offset, int32_t lengthBeforeLoop, Action* action,
+void ParamSet::nudgeNonInterpolatingNodesAtPos(int32_t pos, int32_t offset, int32_t lengthBeforeLoop, ActionRef action,
                                                ModelStackWithParamCollection* modelStack) {
 
 	FOR_EACH_FLAGGED_PARAM(modelStack->summary->whichParamsAreAutomated);
@@ -357,7 +357,7 @@ void ParamSet::nudgeNonInterpolatingNodesAtPos(int32_t pos, int32_t offset, int3
 	FOR_EACH_PARAM_END
 }
 
-void ParamSet::backUpAllAutomatedParamsToAction(Action* action, ModelStackWithParamCollection* modelStack) {
+void ParamSet::backUpAllAutomatedParamsToAction(ActionRef action, ModelStackWithParamCollection* modelStack) {
 
 	FOR_EACH_FLAGGED_PARAM(modelStack->summary->whichParamsAreAutomated);
 
@@ -366,10 +366,10 @@ void ParamSet::backUpAllAutomatedParamsToAction(Action* action, ModelStackWithPa
 	FOR_EACH_PARAM_END
 }
 
-void ParamSet::backUpParamToAction(int32_t p, Action* action, ModelStackWithParamCollection* modelStack) {
+void ParamSet::backUpParamToAction(int32_t p, ActionRef action, ModelStackWithParamCollection* modelStack) {
 	AutoParam* param = &params[p];
 	ModelStackWithAutoParam* modelStackWithAutoParam = modelStack->addAutoParam(p, param);
-	action->recordParamChangeIfNotAlreadySnapshotted(modelStackWithAutoParam, false);
+	action.recordParamChange(modelStackWithAutoParam, false);
 }
 
 ModelStackWithAutoParam* ParamSet::getAutoParamFromId(ModelStackWithParamId* modelStack, bool allowCreation) {
@@ -710,7 +710,7 @@ finishedTag:
 }
 
 void ExpressionParamSet::moveRegionHorizontally(ModelStackWithParamCollection* modelStack, int32_t pos, int32_t length,
-                                                int32_t offset, int32_t lengthBeforeLoop, Action* action) {
+                                                int32_t offset, int32_t lengthBeforeLoop, ActionRef action) {
 
 	// Because this is just for ExpressionParamSet, which only has 3 params, let's just do it for all of them rather
 	// than our other optimization.
@@ -736,7 +736,7 @@ void ExpressionParamSet::cancelAllOverriding() {
 	}
 }
 
-void ExpressionParamSet::deleteAllAutomation(Action* action, ModelStackWithParamCollection* modelStack) {
+void ExpressionParamSet::deleteAllAutomation(ActionRef action, ModelStackWithParamCollection* modelStack) {
 	ParamSet::deleteAllAutomation(action, modelStack);
 
 	clearValues(modelStack);

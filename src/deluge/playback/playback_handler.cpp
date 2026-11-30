@@ -2718,7 +2718,8 @@ void PlaybackHandler::grabTempoFromClip(Clip* clip) {
 	}
 
 	uint64_t loopLengthSamples = ((AudioClip*)clip)->sampleHolder.getLengthInSamplesAtSystemSampleRate(true);
-	Action* action = actionLogger.getNewAction(ActionType::TEMPO_CHANGE);
+	ActionScope actionScope(ActionType::TEMPO_CHANGE);
+	ActionRef action = actionScope.ref();
 
 	// setTempoFromAudioClipLength(loopLengthSamples, action);
 
@@ -2732,19 +2733,13 @@ void PlaybackHandler::grabTempoFromClip(Clip* clip) {
 	// other stuff
 	if (action) {
 
-		void* consMemory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceTempoChange));
-
-		if (consMemory) {
-			ConsequenceTempoChange* newConsequence =
-			    new (consMemory) ConsequenceTempoChange(timePerBigBefore, currentSong->timePerTimerTickBig);
-			action->addConsequence(newConsequence);
-		}
+		action.addNew<ConsequenceTempoChange>(timePerBigBefore, currentSong->timePerTimerTickBig);
 	}
 
 	commandDisplayTempo();
 }
 
-uint32_t PlaybackHandler::setTempoFromAudioClipLength(uint64_t loopLengthSamples, Action* action) {
+uint32_t PlaybackHandler::setTempoFromAudioClipLength(uint64_t loopLengthSamples, ActionRef action) {
 
 	uint32_t ticksLong = 3;
 
@@ -2767,13 +2762,7 @@ uint32_t PlaybackHandler::setTempoFromAudioClipLength(uint64_t loopLengthSamples
 	// other stuff
 	if (action) {
 
-		void* consMemory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceTempoChange));
-
-		if (consMemory) {
-			ConsequenceTempoChange* newConsequence =
-			    new (consMemory) ConsequenceTempoChange(timePerBigBefore, currentSong->timePerTimerTickBig);
-			action->addConsequence(newConsequence);
-		}
+		action.addNew<ConsequenceTempoChange>(timePerBigBefore, currentSong->timePerTimerTickBig);
 	}
 
 	commandDisplayTempo();
@@ -2787,12 +2776,13 @@ void PlaybackHandler::finishTempolessRecording(bool shouldStartPlaybackAgain, in
 	bool foundAnyYet = false;
 	uint32_t ticksLong = 3;
 
-	Action* action = nullptr;
+	ActionScope actionScope = ActionScope::empty(); // Got with the first clip found
 
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, currentSong);
 
 	for (int32_t c = 0; c < currentSong->sessionClips.getNumElements(); c++) {
+		ActionRef action = actionScope.ref();
 		Clip* clip = currentSong->sessionClips.getClipAtIndex(c);
 
 		if (clip->getCurrentlyRecordingLinearly()) {
@@ -2812,7 +2802,8 @@ void PlaybackHandler::finishTempolessRecording(bool shouldStartPlaybackAgain, in
 				}
 				foundAnyYet = true;
 				uint64_t loopLengthSamples = sampleHolder->getDurationInSamples(true);
-				action = actionLogger.getNewAction(ActionType::RECORD, ActionAddition::ALLOWED);
+				actionScope = ActionScope(ActionType::RECORD, ActionAddition::ALLOWED);
+				action = actionScope.ref();
 
 				ticksLong = setTempoFromAudioClipLength(loopLengthSamples, action);
 			}
@@ -2824,11 +2815,11 @@ void PlaybackHandler::finishTempolessRecording(bool shouldStartPlaybackAgain, in
 				clip->loopLength = ticksLong;
 
 				if (action) {
-					action->recordClipLengthChange(clip, oldLength);
+					action.recordClipLengthChange(clip, oldLength);
 				}
 				else {
 					// Can't log it, so older undo steps mustn't revert onto the new length
-					actionLogger.invalidateLogs(UndoBarrier::LOW_MEMORY);
+					action.lost();
 				}
 			}
 
@@ -2857,14 +2848,7 @@ void PlaybackHandler::finishTempolessRecording(bool shouldStartPlaybackAgain, in
 
 		// And remember that this tempoless-record Action included beginning playback, so undoing / redoing it later
 		// will stop and start playback respectively
-		if (action) {
-			void* consMemory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceBeginPlayback));
-
-			if (consMemory) {
-				ConsequenceBeginPlayback* newConsequence = new (consMemory) ConsequenceBeginPlayback();
-				action->addConsequence(newConsequence);
-			}
-		}
+		actionScope.ref().addNew<ConsequenceBeginPlayback>();
 
 		setupPlaybackUsingInternalClock(0,
 		                                false); // Send 0 for buttonPressLatency - cos we know that another

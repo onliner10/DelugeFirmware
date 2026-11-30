@@ -18,6 +18,7 @@
 #pragma once
 #include "definitions_cxx.hpp"
 #include "model/action/action.h"
+#include "model/action/action_ref.h"
 #include "modulation/params/param_node_vector.h"
 #include "storage/storage_manager.h"
 #include <cstdint>
@@ -68,8 +69,8 @@ public:
 	Error cloneFrom(AutoParam* otherParam, bool copyAutomation);
 	Error beenCloned(bool copyAutomation, int32_t reverseDirectionWithLength);
 	void copyOverridingFrom(AutoParam* otherParam);
-	void trimToLength(uint32_t newLength, Action* action, ModelStackWithAutoParam const* modelStack);
-	void deleteAutomation(Action* action, ModelStackWithAutoParam const* modelStack, bool shouldNotify = true);
+	void trimToLength(uint32_t newLength, ActionRef action, ModelStackWithAutoParam const* modelStack);
+	void deleteAutomation(ActionRef action, ModelStackWithAutoParam const* modelStack, bool shouldNotify = true);
 	void deleteAutomationBasicForSetup();
 	void writeToFile(Serializer& writer, bool writeAutomation, int32_t* valueForOverride = nullptr);
 	Error readFromFile(Deserializer& reader, int32_t readAutomationUpToPos);
@@ -89,14 +90,14 @@ public:
 	void insertTime(int32_t pos, int32_t lengthToInsert);
 	void appendParam(AutoParam* otherParam, int32_t oldLength, int32_t reverseThisRepeatWithLength,
 	                 bool pingpongingGenerally);
-	void nudgeNonInterpolatingNodesAtPos(int32_t pos, int32_t offset, int32_t lengthBeforeLoop, Action* action,
+	void nudgeNonInterpolatingNodesAtPos(int32_t pos, int32_t offset, int32_t lengthBeforeLoop, ActionRef action,
 	                                     ModelStackWithAutoParam const* modelStack);
 	void stealNodes(ModelStackWithAutoParam const* modelStack, int32_t pos, int32_t regionLength, int32_t loopLength,
-	                Action* action, StolenParamNodes* stolenNodeRecord = nullptr);
+	                ActionRef action, StolenParamNodes* stolenNodeRecord = nullptr);
 	void insertStolenNodes(ModelStackWithAutoParam const* modelStack, int32_t pos, int32_t regionLength,
-	                       int32_t loopLength, Action* action, StolenParamNodes* stolenNodeRecord);
+	                       int32_t loopLength, ActionRef action, StolenParamNodes* stolenNodeRecord);
 	void moveRegionHorizontally(ModelStackWithAutoParam const* modelStack, int32_t pos, int32_t length, int32_t offset,
-	                            int32_t lengthBeforeLoop, Action* action);
+	                            int32_t lengthBeforeLoop, ActionRef action);
 	void deleteNodesWithinRegion(ModelStackWithAutoParam const* modelStack, int32_t pos, int32_t length);
 	/// @brief Make sure the value of this AutoParam will be \p value at time \p pos.
 	///

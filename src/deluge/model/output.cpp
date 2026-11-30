@@ -492,10 +492,11 @@ Error Output::possiblyBeginArrangementRecording(Song* song, int32_t newPos) {
 	// another ClipInstance in. Oh and also, this sets the ClipInstance's Clip to the new Clip we created, above
 	clipInstance->length = 1;
 
-	Action* action = actionLogger.getNewAction(ActionType::RECORD, ActionAddition::ALLOWED);
+	ActionScope actionScope(ActionType::RECORD, ActionAddition::ALLOWED);
+	ActionRef action = actionScope.ref();
 	if (action) {
-		action->recordClipExistenceChange(song, &song->arrangementOnlyClips, newClip, ExistenceChangeType::CREATE);
-		action->recordClipInstanceExistenceChange(this, clipInstance, ExistenceChangeType::CREATE);
+		action.recordClipExistenceChange(song, &song->arrangementOnlyClips, newClip, ExistenceChangeType::CREATE);
+		action.recordClipInstanceExistenceChange(this, clipInstance, ExistenceChangeType::CREATE);
 	}
 
 	ModelStackWithTimelineCounter* modelStackWithTimelineCounter = modelStack->addTimelineCounter(clipInstance->clip);
@@ -610,7 +611,8 @@ skipThat: {}
 		                                                  quantizedEndPos - clipInstance->pos, alternativeLongerLength);
 
 		// Set the ClipInstance's length to match the Clip's new length
-		Action* action = actionLogger.getNewAction(ActionType::RECORD, ActionAddition::ALLOWED);
+		ActionScope actionScope(ActionType::RECORD, ActionAddition::ALLOWED);
+		ActionRef action = actionScope.ref();
 		clipInstance->change(action, this, clipInstance->pos, activeClip->loopLength, activeClip);
 
 		recordingInArrangement = false;

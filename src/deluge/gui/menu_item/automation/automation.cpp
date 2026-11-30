@@ -40,7 +40,8 @@ MenuItem* Automation::selectButtonPress() {
 		char modelStackMemory[MODEL_STACK_MAX_SIZE];
 		ModelStackWithAutoParam* modelStack = getModelStackWithParam(modelStackMemory);
 		if (modelStack && modelStack->autoParam) {
-			Action* action = actionLogger.getNewAction(ActionType::AUTOMATION_DELETE, ActionAddition::NOT_ALLOWED);
+			ActionScope actionScope(ActionType::AUTOMATION_DELETE, ActionAddition::NOT_ALLOWED);
+			ActionRef action = actionScope.ref();
 
 			modelStack->autoParam->deleteAutomation(action, modelStack);
 

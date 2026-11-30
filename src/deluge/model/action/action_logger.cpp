@@ -1234,8 +1234,10 @@ ActionScope::ActionScope(Opened) : open_(true) {
 	actionLogger.scopeOpened();
 }
 
-ActionScope::ActionScope(ActionType type, ActionAddition addition) : ActionScope(Opened{}) {
-	action_ = actionLogger.getNewAction(type, addition);
+ActionScope::ActionScope(ActionType type, ActionAddition addition)
+    // Got before this scope counts as open: only enclosing scopes stop getNewAction() tidying away an empty Action
+    : action_(actionLogger.getNewAction(type, addition)), open_(true) {
+	actionLogger.scopeOpened();
 }
 
 ActionScope ActionScope::continueNewest(ActionType type) {
@@ -1317,6 +1319,16 @@ void* ActionRef::allocateConsequence(size_t size) {
 
 void ActionRef::adopt(Consequence* consequence) {
 	action_->addConsequence(consequence);
+}
+
+bool ActionRef::add(Consequence* consequence) {
+	if (!live()) {
+		consequence->~Consequence();
+		delugeDealloc(consequence);
+		return false;
+	}
+	adopt(consequence);
+	return true;
 }
 
 void ActionRef::recordParamChange(ModelStackWithAutoParam const* modelStack, bool stealData) {

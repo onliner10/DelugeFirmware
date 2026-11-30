@@ -799,12 +799,11 @@ ActionResult PerformanceView::handleButton(deluge::gui::combos::ButtonInput cons
 				// Make sure we weren't already playing...
 				if (!playbackHandler.playbackState) {
 
-					::Action* action = actionLogger.getNewAction(ActionType::ARRANGEMENT_RECORD);
+					ActionScope actionScope(ActionType::ARRANGEMENT_RECORD);
+					ActionRef action = actionScope.ref();
 
 					arrangerView.xScrollWhenPlaybackStarted = currentSong->xScroll[NAVIGATION_ARRANGEMENT];
-					if (action) {
-						action->posToClearArrangementFrom = arrangerView.xScrollWhenPlaybackStarted;
-					}
+					action.setPosToClearArrangementFrom(arrangerView.xScrollWhenPlaybackStarted);
 
 					currentSong->clearArrangementBeyondPos(
 					    arrangerView.xScrollWhenPlaybackStarted,

@@ -21,6 +21,7 @@
 #include "gui/colour/rgb.h"
 #include "gui/menu_item/reverb/model.h"
 #include "io/midi/learned_midi.h"
+#include "model/action/action_ref.h"
 #include "model/clip/clip.h"
 #include "model/clip/clip_array.h"
 #include "model/global_effectable/global_effectable_for_song.h"
@@ -376,8 +377,8 @@ public:
 	inline bool isFillModeActive() { return fillModeActive; }
 	void changeFillMode(bool on);
 	void loadNextSong();
-	void setClipLength(Clip* clip, uint32_t newLength, Action* action, bool mayReSyncClip = true);
-	void doubleClipLength(InstrumentClip* clip, Action* action = nullptr);
+	void setClipLength(Clip* clip, uint32_t newLength, ActionRef action, bool mayReSyncClip = true);
+	void doubleClipLength(InstrumentClip* clip, ActionRef action = nullptr);
 	Clip* getClipWithOutput(Output* output, bool mustBeActive = false, Clip* excludeClip = nullptr);
 	Error readFromFile(Deserializer& reader);
 	void writeToFile();
@@ -441,8 +442,8 @@ public:
 	                                                         char const* errorMessageHibernating);
 	Error placeFirstInstancesOfActiveClips(int32_t pos);
 	void endInstancesOfActiveClips(int32_t pos, bool detachClipsToo = false);
-	void clearArrangementBeyondPos(int32_t pos, Action* action);
-	void deletingClipInstanceForClip(Output* output, Clip* clip, Action* action, bool shouldPickNewActiveClip);
+	void clearArrangementBeyondPos(int32_t pos, ActionRef action);
+	void deletingClipInstanceForClip(Output* output, Clip* clip, ActionRef action, bool shouldPickNewActiveClip);
 	bool arrangementHasAnyClipInstances();
 	void resumeClipsClonedForArrangementRecording();
 	void setParamsInAutomationMode(bool newState);

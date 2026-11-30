@@ -202,13 +202,14 @@ void AudioClip::finishLinearRecording(ModelStackWithTimelineCounter* modelStack,
 	}
 
 	// Have to do this before setting currentlyRecordingLinearly to false, for vertical scroll reasons
-	Action* action = actionLogger.getNewAction(ActionType::RECORD, ActionAddition::ALLOWED);
+	ActionScope actionScope(ActionType::RECORD, ActionAddition::ALLOWED);
+	ActionRef action = actionScope.ref();
 
 	if (!isUnfinishedAutoOverdub) {
 
 		if (action) {
 			// Must happen before sampleHolder.filePath.set()
-			action->recordAudioClipSampleChange(this);
+			action.recordAudioClipSampleChange(this);
 		}
 	}
 
@@ -1404,7 +1405,7 @@ bool AudioClip::currentlyScrollableAndZoomable() {
 	return !shouldLock;
 }
 
-void AudioClip::clear(Action* action, ModelStackWithTimelineCounter* modelStack, bool clearAutomation,
+void AudioClip::clear(ActionRef action, ModelStackWithTimelineCounter* modelStack, bool clearAutomation,
                       bool clearSequenceAndMPE) {
 	Clip::clear(action, modelStack, clearAutomation, clearSequenceAndMPE);
 
@@ -1423,7 +1424,7 @@ void AudioClip::clear(Action* action, ModelStackWithTimelineCounter* modelStack,
 	}
 }
 
-void AudioClip::clearSample(Action* action) {
+void AudioClip::clearSample(ActionRef action) {
 	if (!sampleHolder.audioFile) {
 		return;
 	}
@@ -1434,7 +1435,7 @@ void AudioClip::clearSample(Action* action) {
 
 	if (action) {
 		// Must happen first
-		action->recordAudioClipSampleChange(this);
+		action.recordAudioClipSampleChange(this);
 	}
 
 	sampleHolder.filePath.clear();

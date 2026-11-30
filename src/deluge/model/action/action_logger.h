@@ -66,7 +66,7 @@ public:
 	/// UI events)
 	void checkNoScopesOpen(char const* where) const;
 
-	// TEMPORARY: public until every caller uses ActionScope / resetHistory()
+	// TEMPORARY: public until the next commit
 	// warning - super not thread safe
 	Action* getNewAction(ActionType newActionType,
 	                     ActionAddition addToExistingIfPossible = ActionAddition::NOT_ALLOWED);

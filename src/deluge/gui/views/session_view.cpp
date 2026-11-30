@@ -320,13 +320,11 @@ ActionResult SessionView::handleButton(deluge::gui::combos::ButtonInput const& i
 				// Make sure we weren't already playing...
 				if (!playbackHandler.playbackState) {
 
-					::Action* action =
-					    actionLogger.getNewAction(ActionType::ARRANGEMENT_RECORD, ActionAddition::NOT_ALLOWED);
+					ActionScope actionScope(ActionType::ARRANGEMENT_RECORD, ActionAddition::NOT_ALLOWED);
+					ActionRef action = actionScope.ref();
 
 					arrangerView.xScrollWhenPlaybackStarted = currentSong->xScroll[NAVIGATION_ARRANGEMENT];
-					if (action) {
-						action->posToClearArrangementFrom = arrangerView.xScrollWhenPlaybackStarted;
-					}
+					action.setPosToClearArrangementFrom(arrangerView.xScrollWhenPlaybackStarted);
 
 					currentSong->clearArrangementBeyondPos(
 					    arrangerView.xScrollWhenPlaybackStarted,
@@ -3686,7 +3684,8 @@ Clip* SessionView::gridCreateClipInTrack(Output* targetOutput) {
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStackWithTimelineCounter* modelStack =
 	    setupModelStackWithTimelineCounter(modelStackMemory, currentSong, newClip);
-	Action* action = actionLogger.getNewAction(ActionType::CLIP_CLEAR);
+	ActionScope actionScope(ActionType::CLIP_CLEAR);
+	ActionRef action = actionScope.ref();
 	// clear everything
 	bool clearAutomation = true;
 	bool clearSequenceAndMPE = true;
@@ -4140,14 +4139,10 @@ void SessionView::gridFinishSectionMove(bool confirm) {
 	if (confirm) {
 		void* memory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceSectionReorder));
 		if (memory != nullptr) {
-			Action* action = actionLogger.getNewAction(ActionType::SECTION_REORDER, ActionAddition::NOT_ALLOWED);
-			if (action != nullptr) {
-				gsl::owner<Consequence*> consequence =
-				    new (memory) ConsequenceSectionReorder(start_section, sectionPressed);
-				action->addConsequence(consequence);
+			ActionScope actionScope(ActionType::SECTION_REORDER, ActionAddition::NOT_ALLOWED);
+			if (actionScope.ref().add(new (memory) ConsequenceSectionReorder(start_section, sectionPressed))) {
 				return;
 			}
-			delugeDealloc(memory);
 		}
 		display->displayError(Error::INSUFFICIENT_RAM);
 	}

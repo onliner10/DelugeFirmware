@@ -35,7 +35,7 @@ Error ConsequenceNoteRowLength::revert(TimeType time, ModelStack* modelStack) {
 	return Error::NONE;
 }
 
-void ConsequenceNoteRowLength::performChange(ModelStackWithNoteRow* modelStack, Action* actionToRecordTo,
+void ConsequenceNoteRowLength::performChange(ModelStackWithNoteRow* modelStack, ActionRef actionToRecordTo,
                                              int32_t oldPos, // Sometimes needs overriding
                                              bool hadIndependentPlayPosBefore) {
 	int32_t prevLength = modelStack->getLoopLength();

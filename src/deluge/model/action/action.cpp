@@ -126,7 +126,7 @@ Error Action::revert(TimeType time, ModelStack* modelStack) {
 	// next time
 	if (type == ActionType::ARRANGEMENT_RECORD) {
 		firstConsequence = nullptr;
-		currentSong->clearArrangementBeyondPos(posToClearArrangementFrom, this);
+		currentSong->clearArrangementBeyondPos(posToClearArrangementFrom, ActionRef(this));
 		time = BEFORE;
 	}
 
