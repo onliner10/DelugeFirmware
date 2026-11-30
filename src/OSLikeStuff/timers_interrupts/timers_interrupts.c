@@ -28,46 +28,29 @@ extern "C" {
 _Atomic int32_t critical_section_depth = 0;
 
 void ENTER_CRITICAL_SECTION() {
-	int32_t expected = 0;
-	int32_t desired = 1;
-	// if we go from 0 to 1 then we need to issue the synchronization instructions, otherwise just increment depth
-	// avoids having to clear the full pipeline
-	if (atomic_compare_exchange_strong_explicit(&critical_section_depth, &expected, desired, memory_order_relaxed,
-	                                            memory_order_relaxed)) {
-		// memory creates a memory barrier in GCC to avoid reordering
-		// http://www.ibiblio.org/gferg/ldp/GCC-Inline-Assembly-HOWTO.html#ss5.3
-		__asm volatile("CPSID i" ::: "memory");
-		__asm volatile("DSB");
-		__asm volatile("ISB");
-	}
-	// in this case we're already in a critical section so just increment the count
-	else {
-		atomic_fetch_add_explicit(&critical_section_depth, 1, memory_order_relaxed);
-	}
+	// Disable IRQs BEFORE incrementing critical_section_depth so a preempting IRQ cannot observe depth >= 1
+	// while interrupts are still enabled.
+	__asm volatile("CPSID i" ::: "memory");
+	__asm volatile("DSB" ::: "memory");
+	__asm volatile("ISB" ::: "memory");
+	atomic_fetch_add_explicit(&critical_section_depth, 1, memory_order_relaxed);
 }
 
 void EXIT_CRITICAL_SECTION() {
-
-	int32_t expected = 1;
-	int32_t desired = 0;
-	// if we go from 1 to 0 then exit the critical section. In any other case just decrement the counter
-	if (atomic_compare_exchange_strong_explicit(&critical_section_depth, &expected, desired, memory_order_relaxed,
-	                                            memory_order_relaxed)) {
-		__asm volatile("DSB");
-		__asm volatile("ISB");
-		__asm volatile("CPSIE i" ::: "memory");
-	}
-	// A failed exchange leaves the current depth in expected. If we're not in a critical section at all, this is an
-	// unbalanced exit: don't decrement, or every later ENTER would go -1 -> 0 without disabling interrupts and critical
-	// sections would silently stop working.
-	else if (expected <= 0) {
+	int32_t depth = atomic_load_explicit(&critical_section_depth, memory_order_relaxed);
+	// If we're not in a critical section at all, this is an unbalanced exit: don't decrement, or every later ENTER
+	// would stay <= 0 and critical sections would silently stop working.
+	if (depth <= 0) {
 #if ALPHA_OR_BETA_VERSION
 		FREEZE_WITH_ERROR("CS01");
 #endif
+		return;
 	}
-	// otherwise we're still in a critical section so just decrement the count
-	else {
-		atomic_fetch_sub_explicit(&critical_section_depth, 1, memory_order_relaxed);
+	atomic_store_explicit(&critical_section_depth, depth - 1, memory_order_relaxed);
+	if (depth == 1) {
+		__asm volatile("DSB" ::: "memory");
+		__asm volatile("ISB" ::: "memory");
+		__asm volatile("CPSIE i" ::: "memory");
 	}
 }
 

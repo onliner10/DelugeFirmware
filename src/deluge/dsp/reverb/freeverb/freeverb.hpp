@@ -107,17 +107,17 @@ private:
 		return static_cast<int32_t>((static_cast<int64_t>(a) * b * 2 + 0x80000000) >> 32);
 	}
 
-	int32_t gain;
-	float roomsize;
-	float damp;
-	float wet;
-	float wet1;
+	int32_t gain{0};
+	float roomsize{0.f};
+	float damp{0.f};
+	float wet{0.f};
+	float wet1{0.f};
 	// How much of its own side and of the other side each output gets, in q31. At full width (the default) mix_cross_
 	// is 0 and the sides go out as they are.
-	int32_t mix_self_;
-	int32_t mix_cross_;
-	float dry;
-	float width;
+	int32_t mix_self_{0};
+	int32_t mix_cross_{0};
+	float dry{0.f};
+	float width{0.f};
 
 	// The following are all declared inline
 	// to remove the need for dynamic allocation

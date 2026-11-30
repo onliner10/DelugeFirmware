@@ -247,8 +247,10 @@ void AudioRecorder::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas
 }
 
 bool AudioRecorder::recorderNeedsAttention() {
-	return recorder->status >= RecorderStatus::COMPLETE
-	       || recorder->hadCardError
+	// finishRecording() frees the SampleRecorder via discardRecorder(), which is forbidden while SD card
+	// access is active (E251). Wait until the card routine is idle before waking process() to finalize.
+	bool canFinish = !sdRoutineLock && !currentlyAccessingCard;
+	return (canFinish && (recorder->status >= RecorderStatus::COMPLETE || recorder->hadCardError))
 	       // only wake for clipping once any popup has gone, so sustained clipping doesn't keep waking us
 	       || (recorder->recordingClippedRecently && !display->hasPopup())
 	       || (!updatedRecordingStatus && recorder->numSamplesCaptured > recorder->minThresholdMargin);

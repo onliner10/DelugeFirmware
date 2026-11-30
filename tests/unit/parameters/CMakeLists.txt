@@ -35,6 +35,10 @@ set_tests_properties(ParameterTests PROPERTIES LABELS "parameters" TIMEOUT 30)
 # Drop unrelated firmware entry points; virtual collection methods remain linked.
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
   target_compile_options(ParameterTests PRIVATE -ffunction-sections -fdata-sections)
+  if(DELUGE_ENABLE_SANITIZERS)
+    # ParameterTests stubs out Clip/Song/Sound without linking their key virtual methods/typeinfo.
+    target_compile_options(ParameterTests PRIVATE -fno-sanitize=vptr)
+  endif()
   if(APPLE)
     target_link_options(ParameterTests PRIVATE -Wl,-dead_strip)
   else()

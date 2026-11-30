@@ -763,7 +763,9 @@ bool TimeStretcher::hopEnd(SamplePlaybackGuide* guide, VoiceSample* voiceSample,
 		samplesTilHopEnd = std::min(samplesTilHopEnd, maxHopLength);
 		crossfadeLengthSamples = std::min<int32_t>(samplesTilHopEnd, crossfadeLengthSamples);
 
-		crossfadeIncrement = (uint32_t)kMaxSampleValue / (uint32_t)crossfadeLengthSamples;
+		crossfadeIncrement = (crossfadeLengthSamples > 0)
+		                         ? ((uint32_t)kMaxSampleValue / (uint32_t)crossfadeLengthSamples)
+		                         : (uint32_t)kMaxSampleValue;
 		crossfadeProgress = 0;
 
 		// Make sure we haven't shot past end of waveform. If so, we don't want this new play-head sounding
@@ -845,6 +847,9 @@ skipPercStuff:
 		// for searching in one direction, and we're going to do both directions.
 		int32_t limit = (sample->sampleRate / 45) >> 1;
 		maxSearchSize = std::min(maxSearchSize, limit);
+		if (maxSearchSize <= 0) {
+			goto skipSearch;
+		}
 		//		D_PRINTLN("max search length:  %d", maxSearchSize);
 
 		int32_t numFullDirectionsSearched = 0;

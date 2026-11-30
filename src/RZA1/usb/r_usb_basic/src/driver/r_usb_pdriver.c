@@ -1315,8 +1315,14 @@ void usb_peri_devdefault(usb_utr_t* ptr, uint16_t mode, uint16_t data2)
 
         /* Set Descriptor type.  */
         /* Hi-Speed Mode */
-        g_usb_pstd_driver.p_configtbl[1] = USB_DT_OTHER_SPEED_CONF;
-        g_usb_pstd_driver.p_othertbl[1]  = USB_DT_CONFIGURATION;
+        if (USB_NULL != g_usb_pstd_driver.p_configtbl)
+        {
+            g_usb_pstd_driver.p_configtbl[1] = USB_DT_OTHER_SPEED_CONF;
+        }
+        if (USB_NULL != g_usb_pstd_driver.p_othertbl)
+        {
+            g_usb_pstd_driver.p_othertbl[1] = USB_DT_CONFIGURATION;
+        }
     }
     else
     {
@@ -1324,15 +1330,24 @@ void usb_peri_devdefault(usb_utr_t* ptr, uint16_t mode, uint16_t data2)
 
         /* Set Descriptor type. */
         /* Full-Speed Mode */
-        g_usb_pstd_driver.p_configtbl[1] = USB_DT_CONFIGURATION;
-        g_usb_pstd_driver.p_othertbl[1]  = USB_DT_OTHER_SPEED_CONF;
+        if (USB_NULL != g_usb_pstd_driver.p_configtbl)
+        {
+            g_usb_pstd_driver.p_configtbl[1] = USB_DT_CONFIGURATION;
+        }
+        if (USB_NULL != g_usb_pstd_driver.p_othertbl)
+        {
+            g_usb_pstd_driver.p_othertbl[1] = USB_DT_OTHER_SPEED_CONF;
+        }
     }
 
-    len = (uint16_t)(*(uint8_t*)((uint32_t)ptable + (uint32_t)3));
-    len = (uint16_t)(len << 8);
-    len += (uint16_t)(*(uint8_t*)((uint32_t)ptable + (uint32_t)2));
+    if (USB_NULL != ptable)
+    {
+        len = (uint16_t)(*(uint8_t*)((uint32_t)ptable + (uint32_t)3));
+        len = (uint16_t)(len << 8);
+        len += (uint16_t)(*(uint8_t*)((uint32_t)ptable + (uint32_t)2));
 
-    usb_peri_pipe_info(ptable, mode, len);
+        usb_peri_pipe_info(ptable, mode, len);
+    }
 
 #if (defined(USB_CFG_PCDC_USE) | defined(USB_CFG_PHID_USE))
     ctrl.module = USB_CFG_USE_USBIP;

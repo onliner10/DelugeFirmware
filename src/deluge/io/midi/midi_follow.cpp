@@ -991,13 +991,13 @@ void MidiFollow::midiCCReceivedForSpecificTrack(MIDICable& cable, uint8_t channe
 
 		if (clip != nullptr) {
 			if (ccNumber == MIDI_CC_MUTE) {
-				if (ccValue > 0) {
+				if (ccValue > 0 && !clip->isArrangementOnlyClip() && clip->section < kMaxNumSections) {
 					session.toggleClipStatus(clip, nullptr, Buttons::isShiftButtonPressed(), kMIDIKeyInputLatency);
 				}
 				return;
 			}
 			else if (ccNumber == MIDI_CC_SOLO) {
-				if (ccValue > 0) {
+				if (ccValue > 0 && !clip->isArrangementOnlyClip() && clip->section < kMaxNumSections) {
 					session.soloClipAction(clip, Buttons::isShiftButtonPressed(), kMIDIKeyInputLatency);
 				}
 				return;
@@ -1660,8 +1660,11 @@ bool MidiFollow::isFeedbackEnabled() {
 /// I should check if file exists before creating one
 bool MidiFollow::writeDefaultsToFile() {
 	// MidiFollow.xml
-	Error error = StorageManager::createXMLFile(MIDI_FOLLOW_XML, smSerializer, true);
+	String pathDuringWrite;
+	Error error = StorageManager::createXMLFileForSafeOverwrite(MIDI_FOLLOW_XML, smSerializer, true, &pathDuringWrite);
 	if (error != Error::NONE) {
+		display->removeWorkingAnimation();
+		display->displayError(error);
 		return false;
 	}
 	Serializer& writer = GetSerializer();
@@ -1684,7 +1687,9 @@ bool MidiFollow::writeDefaultsToFile() {
 
 	writer.writeClosingTag(MIDI_DEFAULTS_TAG);
 
-	return writer.closeFileAfterWriting() == Error::NONE;
+	error = writer.closeFileAfterWriting(pathDuringWrite.get());
+	error = StorageManager::finishSafeOverwrite(error, pathDuringWrite.get(), MIDI_FOLLOW_XML);
+	return error == Error::NONE;
 }
 
 /// convert paramID to a paramName to write to XML
@@ -1910,6 +1915,10 @@ void MidiFollow::readDefaultMappingsFromFile(Deserializer& reader) {
 	while (*(tag_name = reader.readNextTagOrAttributeName())) {
 		foundParam = false;
 		int32_t value = reader.readTagOrAttributeValueInt();
+		if (value < 0 || value > kMaxMIDIValue) {
+			reader.exitTag();
+			continue;
+		}
 		// Loop through patched sound params
 		for (uint8_t paramId = 0; paramId < params::GLOBAL_NONE; paramId++) {
 			if (!strcmp(tag_name, params::paramNameForFile(params::Kind::PATCHED, paramId, true))) {

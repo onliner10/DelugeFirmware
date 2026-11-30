@@ -48,8 +48,8 @@ void ScaleModeColumn::renderColumn(RGB image[][kDisplayWidth + kSideBarWidth], i
 bool ScaleModeColumn::handleVerticalEncoder(int8_t pad, int32_t offset) {
 	deluge::gui::combos::used(deluge::gui::combos::gesture::keyboard::ColumnSetting);
 	Scale newScale = scaleModes[pad];
-	bool newScaleNotSelectedYet = true;
-	while (newScaleNotSelectedYet) {
+	bool newScaleSelected = false;
+	for (int32_t attempts = 0; attempts < NUM_ALL_SCALES; ++attempts) {
 		newScale = static_cast<Scale>(mod(newScale + offset, NUM_ALL_SCALES));
 		// This is a bit awkward as we need to keep USER_SCALE from indexing the preset
 		// disabled vector by accident, that would be OOB.
@@ -69,8 +69,12 @@ bool ScaleModeColumn::handleVerticalEncoder(int8_t pad, int32_t offset) {
 			}
 		}
 		if (!scaleFoundInPads) {
-			newScaleNotSelectedYet = false;
+			newScaleSelected = true;
+			break;
 		}
+	}
+	if (!newScaleSelected) {
+		return false;
 	}
 	scaleModes[pad] = newScale;
 	return true;

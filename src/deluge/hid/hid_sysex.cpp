@@ -159,6 +159,15 @@ void HIDSysex::sendOLEDDataDelta(MIDICable& cable, bool force) {
 	const int32_t data_size = 768;
 	const int32_t max_packed_size = 922;
 
+	if (oledDeltaImage == nullptr) {
+		oledDeltaImage = (uint8_t*)GeneralMemoryAllocator::get().allocMaxSpeed(data_size);
+		if (oledDeltaImage == nullptr) {
+			sendOLEDData(cable, false);
+			return;
+		}
+		oledDeltaForce = true;
+	}
+
 	uint8_t* current = deluge::hid::display::OLED::oledCurrentImage[0];
 
 	int32_t first_change = 9000;

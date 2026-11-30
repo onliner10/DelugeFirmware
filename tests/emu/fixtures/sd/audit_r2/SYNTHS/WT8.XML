@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sound firmwareVersion="4.1.4" earliestCompatibleFirmware="4.1.0-alpha" polyphonic="poly" voicePriority="1" mode="subtractive">
+  <osc1 type="wavetable" fileName="SAMPLES/WT8.WAV" transpose="0" cents="0" />
+  <osc2 type="square" transpose="0" cents="0" />
+  <defaultParams oscAVolume="0x7FFFFFFF" oscBVolume="0x80000000" volume="0x4CCCCCA8" />
+</sound>

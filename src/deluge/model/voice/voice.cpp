@@ -1026,7 +1026,8 @@ uint32_t Voice::getLocalLFOPhaseIncrement(LFO_ID lfoId, deluge::modulation::para
 
 			// If we're still here, then *all* sources which needed attention say yes do it now, so do it
 			// Just do this for the amplitude envelope
-			overrideAmplitudeEnvelopeReleaseRate = 8388608 / highestNumSamplesLeft;
+			overrideAmplitudeEnvelopeReleaseRate =
+			    (highestNumSamplesLeft > 0) ? (8388608 / highestNumSamplesLeft) : 8388608;
 			if (envelopes[0].state == EnvelopeStage::ATTACK && envelopes[0].pos == 0) {
 				envelopes[0].lastValue = 1.f;
 			}

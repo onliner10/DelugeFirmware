@@ -90,7 +90,7 @@ void DX7Cartridge::packProgram(uint8_t* src, int idx, char* name, char* opSwitch
 	int eos = 0;
 
 	for (int i = 0; i < 10; i++) {
-		char c = (char)name[i];
+		uint8_t c = (uint8_t)name[i];
 		if (c == 0) {
 			eos = 1;
 		}
@@ -100,7 +100,7 @@ void DX7Cartridge::packProgram(uint8_t* src, int idx, char* name, char* opSwitch
 		}
 		c = c < 32 ? ' ' : c;
 		c = c > 127 ? ' ' : c;
-		bulk[118 + i] = c;
+		bulk[118 + i] = (char)c;
 	}
 }
 
@@ -109,7 +109,7 @@ void DX7Cartridge::packProgram(uint8_t* src, int idx, char* name, char* opSwitch
  * It used to avoid engine crashing upon extreme values
  */
 uint8_t normparm(uint8_t value, uint8_t max, int id) {
-	if (value <= max && value >= 0) {
+	if (value <= max) {
 		return value;
 	}
 
@@ -152,9 +152,49 @@ constexpr T clearTopBit(T b) {
 
 // For details on the DX7 SYSEX specification, please see contrib/sysex-format.txt
 
+void DX7Cartridge::sanitizeUnpackedPatch(std::span<std::uint8_t> patch) {
+	if (patch.size() < 155) {
+		return;
+	}
+	for (size_t op = 0; op < 6; ++op) {
+		std::uint8_t* op_p = &patch[op * 21];
+		for (size_t i = 0; i < 11; ++i) { // EG rates/levels, brk pt, left/right depth
+			op_p[i] = normparm(clearTopBit(op_p[i]), 99, i);
+		}
+		op_p[11] = normparm(clearTopBit(op_p[11]), 3, 11);  // left curve
+		op_p[12] = normparm(clearTopBit(op_p[12]), 3, 12);  // right curve
+		op_p[13] = normparm(clearTopBit(op_p[13]), 7, 13);  // rate scaling
+		op_p[14] = normparm(clearTopBit(op_p[14]), 3, 14);  // ams
+		op_p[15] = normparm(clearTopBit(op_p[15]), 7, 15);  // kvs
+		op_p[16] = normparm(clearTopBit(op_p[16]), 99, 16); // output level
+		op_p[17] = normparm(clearTopBit(op_p[17]), 1, 17);  // osc mode
+		op_p[18] = normparm(clearTopBit(op_p[18]), 31, 18); // freq coarse
+		op_p[19] = normparm(clearTopBit(op_p[19]), 99, 19); // freq fine
+		op_p[20] = normparm(clearTopBit(op_p[20]), 14, 20); // detune
+	}
+	for (size_t i = 0; i < 8; ++i) { // pitch EG rates/levels
+		patch[126 + i] = normparm(clearTopBit(patch[126 + i]), 99, 126 + i);
+	}
+	patch[134] = normparm(clearTopBit(patch[134]), 31, 134); // algorithm (must be < 32)
+	patch[135] = normparm(clearTopBit(patch[135]), 7, 135);  // feedback
+	patch[136] = normparm(clearTopBit(patch[136]), 1, 136);  // osc key sync
+	patch[137] = normparm(clearTopBit(patch[137]), 99, 137); // lfo speed
+	patch[138] = normparm(clearTopBit(patch[138]), 99, 138); // lfo delay
+	patch[139] = normparm(clearTopBit(patch[139]), 99, 139); // lfo pitch mod depth
+	patch[140] = normparm(clearTopBit(patch[140]), 99, 140); // lfo amp mod depth
+	patch[141] = normparm(clearTopBit(patch[141]), 1, 141);  // lfo sync
+	patch[142] = normparm(clearTopBit(patch[142]), 5, 142);  // lfo wave
+	patch[143] = normparm(clearTopBit(patch[143]), 7, 143);  // lfo pms
+	patch[144] = normparm(clearTopBit(patch[144]), 48, 144); // transpose
+	for (size_t name_idx = 0; name_idx < 10; ++name_idx) {
+		patch[145 + name_idx] = clearTopBit(patch[145 + name_idx]);
+	}
+}
+
 void DX7Cartridge::unpackProgram(std::span<std::uint8_t> unpackPgm, size_t idx) {
 	if (!isCartridge()) {
 		std::memcpy(unpackPgm.data(), &voiceData[6], 155);
+		sanitizeUnpackedPatch(unpackPgm);
 		return;
 	}
 
@@ -211,5 +251,5 @@ void DX7Cartridge::unpackProgram(std::span<std::uint8_t> unpackPgm, size_t idx) 
 	for (int name_idx = 0; name_idx < 10; name_idx++) {
 		unpackPgm[145 + name_idx] = clearTopBit(bulk[118 + name_idx]);
 	} // name_idx
-	  //    memcpy(unpackPgm + 144, bulk + 117, 11);  // transpose, name
+	sanitizeUnpackedPatch(unpackPgm);
 }

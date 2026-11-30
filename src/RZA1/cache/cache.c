@@ -294,6 +294,14 @@ void L2CacheMapRegistersAsDevice(void)
     setSectionDescriptors(section, section, TTB_PARA_DEVICE);
 }
 
+void L2CacheMapNullSectionFault(void)
+{
+    /* Unmap 0x00000000..0x000FFFFF (unused CS0/NOR; VBAR points to SRAM and SPI flash is at 0x18000000) with
+     * descriptor bits[1:0] = 0b00 (Translation Fault) so any NULL-pointer read or write immediately traps as a
+     * Data Abort instead of silently returning garbage bytes. */
+    setSectionDescriptors(0, 0, 0);
+}
+
 /* As TTB_PARA_NORMAL_CACHE in ttb_init.S, but with TEX=b100, C=0, B=1: Normal memory that's inner (L1) write-back
  * write-allocate, but outer (L2) non-cacheable. Relies on TEX remap being off (SCTLR.TRE=0), as it is. */
 #define TTB_PARA_NORMAL_INNER_CACHE_ONLY 0x4DE6uL

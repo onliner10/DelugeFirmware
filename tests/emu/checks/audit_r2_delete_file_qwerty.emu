@@ -1,0 +1,14 @@
+# sd: basic
+# Regression for L4: QWERTY typing while SaveSongOrInstrument context menu is open on Delete
+# used to retarget Browser::fileIndexSelected to nullptr (null deref) or another file.
+press SAVE; wait 0.3
+press SAVE; wait 0.6
+press SAVE; wait 0.3
+turn SELECT -1; wait 0.2
+down SELECT_ENC; wait 0.8; up SELECT_ENC; wait 0.2
+turn SELECT 1; wait 0.2
+type Z; wait 0.2
+press SELECT_ENC; wait 0.2
+press SELECT_ENC; wait 0.3
+oled
+expect nolog 'FREEZE|HardFault|data abort'

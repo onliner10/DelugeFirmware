@@ -396,15 +396,24 @@ ActionResult Slicer::buttonAction(deluge::hid::Button b, bool on, bool inCardRou
 			numClips = numManualSlice;
 			doSlice();
 			Kit* kit = getCurrentKit();
-			for (int32_t i = 0; i < numManualSlice; i++) {
-				Drum* drum = kit->getDrumFromIndex(i);
-				SoundDrum* soundDrum = (SoundDrum*)drum;
-				MultisampleRange* range = (MultisampleRange*)soundDrum->sources[0].getOrCreateFirstRange();
-				Sample* sample = (Sample*)range->sampleHolder.audioFile;
-				range->sampleHolder.startPos = manualSlicePoints[i].startPos;
-				range->sampleHolder.endPos = (i == numManualSlice - 1) ? waveformBasicNavigator.sample->lengthInSamples
-				                                                       : this->manualSlicePoints[i + 1].startPos;
-				range->sampleHolder.transpose = manualSlicePoints[i].transpose;
+			if (kit != nullptr) {
+				for (int32_t i = 0; i < numManualSlice; i++) {
+					Drum* drum = kit->getDrumFromIndex(i);
+					if (drum == nullptr || drum->type != DrumType::SOUND) {
+						break;
+					}
+					SoundDrum* soundDrum = static_cast<SoundDrum*>(drum);
+					MultisampleRange* range =
+					    static_cast<MultisampleRange*>(soundDrum->sources[0].getOrCreateFirstRange());
+					if (range == nullptr) {
+						break;
+					}
+					range->sampleHolder.startPos = manualSlicePoints[i].startPos;
+					range->sampleHolder.endPos = (i == numManualSlice - 1)
+					                                 ? waveformBasicNavigator.sample->lengthInSamples
+					                                 : this->manualSlicePoints[i + 1].startPos;
+					range->sampleHolder.transpose = manualSlicePoints[i].transpose;
+				}
 			}
 		}
 	}
@@ -630,8 +639,14 @@ getOut:
 		}
 
 		MultisampleRange* firstRange = (MultisampleRange*)firstDrum->sources[0].getOrCreateFirstRange();
+		if (firstRange == nullptr || firstRange->sampleHolder.audioFile == nullptr) {
+			return;
+		}
 
 		Sample* sample = (Sample*)firstRange->sampleHolder.audioFile;
+		if (sample->sampleRate == 0 || numClips <= 0) {
+			return;
+		}
 
 		uint32_t lengthInSamples = sample->lengthInSamples;
 
@@ -650,10 +665,6 @@ getOut:
 
 		firstDrum->sources[0].sampleControls.reversed = false;
 		firstDrum->sources[0].sampleControls.invertReversed = false;
-
-		if (!firstRange->sampleHolder.audioFile) {
-			FREEZE_WITH_ERROR("i032"); // Trying to narrow down E368 that Kevin F got
-		}
 
 		firstRange->sampleHolder.claimClusterReasons(firstDrum->sources[0].sampleControls.isCurrentlyReversed(),
 		                                             CLUSTER_ENQUEUE);

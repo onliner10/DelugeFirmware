@@ -691,8 +691,12 @@ doLoading:
 			nextPercCacheZone->startPos = percCacheZone->startPos;
 			nextPercCacheZone->samplesAtStartWhichShouldBeReplaced = percCacheZone->samplesAtStartWhichShouldBeReplaced;
 			percCacheZones[reversed].deleteAtIndex(i);
-			// The zones after it (starting with the one we merged into) have moved down one, and the array may have
-			// been shortened, so both pointers are stale. The merged zone is now at i.
+			// The zones after i have moved down one, and the array may have been shortened, so both pointers are stale.
+			// When forward (playDirection == 1), nextPercCacheZone was at i + 1 and is now at i.
+			// When reversed (playDirection == -1), nextPercCacheZone was at i - 1 and stays at i - 1.
+			if (reversed) {
+				i--;
+			}
 			percCacheZone = (SamplePercCacheZone*)percCacheZones[reversed].getElementAddress(i);
 		}
 
@@ -767,6 +771,12 @@ bool Sample::getAveragesForCrossfade(int32_t* totals, int32_t startBytePos, int3
 			return false;
 		}
 		else if (readByte >= (int32_t)(audioDataStartPosBytes + audioDataLengthBytes - halfCrossfadeLengthBytes)) {
+			return false;
+		}
+	}
+	else {
+		if ((int64_t)readByte < (int64_t)audioDataStartPosBytes
+		    || (int64_t)readByte >= (int64_t)audioDataStartPosBytes + (int64_t)audioDataLengthBytes) {
 			return false;
 		}
 	}
@@ -1826,7 +1836,7 @@ void Sample::numReasonsDecreasedToZero(char const* errorCode) {
 					D_PRINTLN(" (unloaded)");
 				}
 				else {
-					D_PRINTLN("");
+					D_PRINTLN(" ");
 				}
 			}
 			else {

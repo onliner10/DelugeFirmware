@@ -163,16 +163,18 @@ public:
 		size_t const pairs = wet.size() / 2;
 		int32_t const* wetData = &wet.data()->l;
 		int32_t* outData = &out.data()->l;
-		// Gains of {frame 0, frame 0, frame 1, frame 1}
-		int32_t const first = ramp.start + increment;
-		int32x4_t gain = vcombine_s32(vdup_n_s32(first), vdup_n_s32(first + increment));
-		int32x4_t const twoSteps = vdupq_n_s32(2 * increment);
-		for (size_t i = 0; i < pairs; i++) {
-			// Gain first: SIMDe's host vqdmulh, which the spec runs, wrongly saturates when its first operand is
-			// INT32_MIN, as a sample can be
-			int32x4_t const scaled = vqdmulhq_s32(gain, vld1q_s32(&wetData[4 * i]));
-			vst1q_s32(&outData[4 * i], vqaddq_s32(vld1q_s32(&outData[4 * i]), scaled));
-			gain = vaddq_s32(gain, twoSteps);
+		if (pairs > 0) {
+			// Gains of {frame 0, frame 0, frame 1, frame 1}
+			int32_t const first = ramp.start + increment;
+			int32x4_t gain = vcombine_s32(vdup_n_s32(first), vdup_n_s32(first + increment));
+			int32x4_t const twoSteps = vdupq_n_s32(2 * increment);
+			for (size_t i = 0; i < pairs; i++) {
+				// Gain first: SIMDe's host vqdmulh, which the spec runs, wrongly saturates when its first operand is
+				// INT32_MIN, as a sample can be
+				int32x4_t const scaled = vqdmulhq_s32(gain, vld1q_s32(&wetData[4 * i]));
+				vst1q_s32(&outData[4 * i], vqaddq_s32(vld1q_s32(&outData[4 * i]), scaled));
+				gain = vaddq_s32(gain, twoSteps);
+			}
 		}
 		if ((wet.size() & 1) != 0) {
 			size_t const last = wet.size() - 1;

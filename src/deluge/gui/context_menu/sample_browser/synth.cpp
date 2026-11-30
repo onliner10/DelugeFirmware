@@ -52,8 +52,9 @@ bool Synth::isCurrentOptionAvailable() {
 		return (soundEditor.currentSound->getSynthMode() != SynthMode::RINGMOD);
 	}
 
-	// Apart from that option, none of the other ones are valid if currently sitting on a folder-name.
-	if (sampleBrowser.getCurrentFileItem()->isFolder) {
+	// Apart from that option, none of the other ones are valid if currently sitting on a folder-name or no file.
+	FileItem* item = sampleBrowser.getCurrentFileItem();
+	if (item == nullptr || item->isFolder) {
 		return false;
 	}
 

@@ -985,6 +985,9 @@ void MidiEngine::checkIncomingUsbMidi() {
 
 				// As peripheral
 				if (aPeripheral) {
+					if (!peripheralCanSend()) {
+						continue;
+					}
 
 					g_usb_midi_recv_utr[ip][0].keyword = USB_CFG_PMIDI_BULK_IN;
 					g_usb_midi_recv_utr[ip][0].tranlen = 64;

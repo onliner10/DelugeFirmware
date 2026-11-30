@@ -457,8 +457,11 @@ void writeDevicesToFile() {
 		return;
 	}
 
-	Error error = StorageManager::createXMLFile(MIDI_DEVICES_XML, smSerializer, true);
+	String pathDuringWrite;
+	Error error = StorageManager::createXMLFileForSafeOverwrite(MIDI_DEVICES_XML, smSerializer, true, &pathDuringWrite);
 	if (error != Error::NONE) {
+		display->removeWorkingAnimation();
+		display->displayError(error);
 		return;
 	}
 
@@ -489,9 +492,10 @@ void writeDevicesToFile() {
 
 	writer.writeClosingTag("midiDevices");
 
-	error = writer.closeFileAfterWriting();
+	error = writer.closeFileAfterWriting(pathDuringWrite.get());
+	error = StorageManager::finishSafeOverwrite(error, pathDuringWrite.get(), MIDI_DEVICES_XML);
 	if (error != Error::NONE) {
-		// The old file is already overwritten. Try again next time rather than lose the settings at the next boot
+		// Try again next time rather than lose the settings at the next boot
 		anyChangesToSave = true;
 		display->displayError(error);
 	}

@@ -407,7 +407,7 @@ noEmptySpace:
 
 				strncpy(&msgBuffer[strlen(msgBuffer)], name, msgBufferLen - strlen(name));
 
-				D_PRINTLN(msgBuffer);
+				D_PRINTLN("%s", msgBuffer);
 
 #if !defined(NDEBUG)
 				display->displayPopup(msgBuffer);

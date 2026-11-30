@@ -1107,6 +1107,7 @@ justEndClipPress:
 				if (on && !currentUIMode) {
 					goto removePendingOverdub;
 				}
+				return ActionResult::DEALT_WITH;
 			}
 
 			// Status pad

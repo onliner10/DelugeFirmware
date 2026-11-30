@@ -29,12 +29,21 @@ FetchContent_Declare(simde
 )
 FetchContent_MakeAvailable(simde)
 
+option(DELUGE_ENABLE_SANITIZERS "Build host tests with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+
 add_compile_options(-Wno-unknown-warning-option)
 #needs to support -m32 since the memory tests assume a 32 bit architecture
 if (UNIX AND NOT APPLE)
     add_compile_options(-m32 -Og -ggdb3)
     add_link_options(-m32)
+    if (DELUGE_ENABLE_SANITIZERS)
+        add_compile_options(-fsanitize=address,undefined -fno-sanitize=alignment -fno-sanitize-recover=all -fno-omit-frame-pointer)
+        add_link_options(-fsanitize=address,undefined)
+    endif ()
     add_subdirectory(32bit_unit_tests)
+elseif (DELUGE_ENABLE_SANITIZERS AND NOT WIN32)
+    add_compile_options(-fsanitize=address,undefined -fno-sanitize=alignment -fno-sanitize-recover=all -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=address,undefined)
 endif ()
 add_subdirectory(oled_handshake)
 add_subdirectory(cv_gate)

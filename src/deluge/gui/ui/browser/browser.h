@@ -193,7 +193,7 @@ protected:
 
 inline void printInstrumentFileList(const char* where) {
 	D_PRINT("\n");
-	D_PRINT(where);
+	D_PRINT("%s", where);
 	D_PRINT(" List: \n");
 	for (uint32_t idx = 0; idx < Browser::fileItems.getNumElements(); ++idx) {
 		FileItem* fileItem = (FileItem*)Browser::fileItems.getElementAddress(idx);

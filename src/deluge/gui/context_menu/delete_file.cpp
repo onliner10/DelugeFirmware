@@ -67,6 +67,9 @@ bool DeleteFile::acceptCurrentOption() {
 	auto* browser = static_cast<Browser*>(ui);
 
 	FileItem* toDelete = browser->getCurrentFileItem();
+	if (toDelete == nullptr) {
+		return false;
+	}
 	bool existed = true;
 	if (toDelete->maybeExistsOnCard) {
 		String filePath;

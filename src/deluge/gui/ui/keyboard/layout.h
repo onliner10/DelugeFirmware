@@ -110,7 +110,7 @@ protected:
 
 		// Get colour offset for kit rows
 		if (getCurrentOutputType() == OutputType::KIT) {
-			if (note >= 0 && note < getCurrentInstrumentClip()->noteRows.getNumElements()) {
+			if (note < getCurrentInstrumentClip()->noteRows.getNumElements()) {
 				NoteRow* noteRow = getCurrentInstrumentClip()->noteRows.getElement(note);
 				if (noteRow) {
 					colourOffset = noteRow->getColourOffset(getCurrentInstrumentClip());

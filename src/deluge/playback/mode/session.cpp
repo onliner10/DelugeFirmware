@@ -175,7 +175,7 @@ void Session::armNextSection(int32_t oldSection, int32_t numRepetitions) {
 	else if (currentSong->sessionLayout == SessionLayoutType::SessionLayoutTypeGrid) {
 		if (oldSection < kMaxNumSections) {
 			int32_t newSection = SECTION_OUT_OF_RANGE;
-			for (int32_t c = oldSection + 1; c <= kMaxNumSections; ++c) {
+			for (int32_t c = oldSection + 1; c < kMaxNumSections; ++c) {
 				if (currentSong->sections[c].num_repetitions != LAUNCH_EXCLUSIVE) {
 					newSection = c;
 					break;
@@ -1454,7 +1454,7 @@ void Session::userWantsToArmClipsToStartOrSolo(uint8_t section, Clip* clip, bool
 		                       // we want in the case of arming-to-solo if Clip already active
 
 		if (clip->launchStyle == LaunchStyle::FILL) {
-			longestStartingClipLength = waitForClip->loopLength;
+			longestStartingClipLength = waitForClip ? waitForClip->loopLength : clip->loopLength;
 		}
 		else {
 			longestStartingClipLength = clip->loopLength;
@@ -1481,7 +1481,7 @@ void Session::userWantsToArmClipsToStartOrSolo(uint8_t section, Clip* clip, bool
 
 		// If section was empty, use longest clip waitForClip length instead
 		if (longestStartingClipLength == 0) {
-			longestStartingClipLength = waitForClip->loopLength;
+			longestStartingClipLength = waitForClip ? waitForClip->loopLength : 0;
 		}
 	}
 

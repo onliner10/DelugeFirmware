@@ -17,6 +17,7 @@
 
 #include "model/clip/clip.h"
 #include "definitions_cxx.hpp"
+#include "gui/context_menu/clip_settings/clip_settings.h"
 #include "gui/ui/root_ui.h"
 #include "gui/ui/ui.h"
 #include "gui/views/automation_view.h"
@@ -91,6 +92,13 @@ Clip::~Clip() {
 	// MIDI follow remembers which clip each held note went to, so it can send the note-off there. Clips are freed
 	// from several places (Song::deleteClipObject(), the undo log, failed creation), so forget the clip here.
 	midiFollow.removeClip(this);
+
+	if (deluge::gui::context_menu::clip_settings::clipSettings.clip == this) {
+		deluge::gui::context_menu::clip_settings::clipSettings.clip = nullptr;
+		if (isUIOpen(&deluge::gui::context_menu::clip_settings::clipSettings)) {
+			closeUI(&deluge::gui::context_menu::clip_settings::clipSettings);
+		}
+	}
 
 	// currentSong is null while the old song is being torn down in deleteOldSongBeforeLoadingNew() (it's nulled before
 	// the delete), so guard against it - getCurrentClip() dereferences currentSong.

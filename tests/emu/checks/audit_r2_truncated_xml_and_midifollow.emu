@@ -1,0 +1,9 @@
+# sd: audit_r2
+# Regression for L1 (truncated XML mid-tag -> unconditional FREEZE_WITH_ERROR("BBBB"))
+# and L3 (out-of-range CC index in SETTINGS/MIDIFollow.XML -> boot Data Abort).
+# Booting with audit_r2 exercises MIDIFollow.XML, and pressing LOAD previews SONGS/TRUNC.XML.
+wait 0.5
+press LOAD; wait 0.5
+oled
+press BACK; wait 0.3
+expect nolog 'FREEZE|BBBB|HardFault|data abort'

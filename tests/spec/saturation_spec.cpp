@@ -342,7 +342,8 @@ void checkCompressorOnce(VoiceTally& tally, uint32_t& seed, size_t num_samples, 
 		sample.l = multiply_32x32_rshift32(sample.l, volume_l) << 4;
 		sample.r = multiply_32x32_rshift32(sample.r, volume_r) << 4;
 	}
-	saturateTanHAntialiased<2>(&actual.data()->l, actual.size() * 2, working.data(), saturation_amount, 0);
+	saturateTanHAntialiased<2>(actual.empty() ? nullptr : &actual.data()->l, actual.size() * 2, working.data(),
+	                           saturation_amount, 0);
 	if (blend) {
 		Frame const* dry_it = dry_buffer.data();
 		for (Frame& sample : actual) {

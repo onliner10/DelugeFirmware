@@ -1787,7 +1787,7 @@ Error NoteRow::quantize(ModelStackWithNoteRow* modelStack, int32_t increment, in
 		// We make a memory-speed tradeoff here and only rotate by 1 note at a time. It would be more CPU-efficient to
 		// have a buffer of rotateAmount notes and cycle the notes through there, but creating such a buffer requires
 		// allocation which makes it not worthwhile in the common case of only rotating by 1 or 2 notes.
-		while (rotateAmount >= 0) {
+		while (rotateAmount > 0) {
 			// Swap the notes to the right, so the note with a negative position ends up at the end.
 			int32_t lastNoteIdx = finalNumElements - 1;
 			for (auto i = 1; i < finalNumElements; ++i) {
@@ -1816,6 +1816,22 @@ Error NoteRow::quantize(ModelStackWithNoteRow* modelStack, int32_t increment, in
 			}
 			notes.getElement(0)->pos -= effectiveLength;
 			rotateAmount--;
+		}
+	}
+
+	// Deduplicate any notes that wrapped onto an existing note's position (e.g. effectiveLength -> 0)
+	if (notes.getNumElements() > 1) {
+		int32_t writeIdx = 1;
+		for (int32_t i = 1; i < notes.getNumElements(); ++i) {
+			if (notes.getElement(i)->pos != notes.getElement(writeIdx - 1)->pos) {
+				if (writeIdx != i) {
+					*notes.getElement(writeIdx) = *notes.getElement(i);
+				}
+				writeIdx++;
+			}
+		}
+		if (writeIdx < notes.getNumElements()) {
+			notes.deleteAtIndex(writeIdx, notes.getNumElements() - writeIdx);
 		}
 	}
 
@@ -3516,7 +3532,8 @@ finishedNormalStuff:
 						}
 					}
 
-					if (!(pos < minPos || length < 0 || pos > kMaxSequenceLength - length)) {
+					if (!(pos < minPos || length > static_cast<uint32_t>(kMaxSequenceLength)
+					      || pos > kMaxSequenceLength - static_cast<int32_t>(length))) {
 
 						minPos = pos + length;
 
