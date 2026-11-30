@@ -37,6 +37,7 @@
 
 #include "definitions_cxx.hpp"
 #include "gui/combos/gesture_list.h"
+#include "gui/context_menu/arranger_time_menu.h"
 #include "gui/ui/rename/rename_arranger_part_ui.h"
 #include "gui/views/arranger_view.h"
 #include "gui/views/view.h"
@@ -196,14 +197,17 @@ void ArrangerView::renderParts(uint32_t whichRows, RGB image[][kDisplayWidth + k
 	}
 }
 
+int32_t ArrangerView::selectedPartIndex() const {
+	if (!timeSelectionActive) {
+		return -1;
+	}
+	return currentSong->arrangerParts.indexOf(timeSelectionStart, timeSelectionEnd);
+}
+
 // The name of the part the selection is, or nullptr
 char const* ArrangerView::selectedPartName() {
-	if (!timeSelectionActive) {
-		return nullptr;
-	}
-	ArrangerParts const& parts = currentSong->arrangerParts;
-	int32_t i = parts.indexOf(timeSelectionStart, timeSelectionEnd);
-	return (i >= 0) ? parts[i].name : nullptr;
+	int32_t i = selectedPartIndex();
+	return (i >= 0) ? currentSong->arrangerParts[i].name : nullptr;
 }
 
 // Parts follow a move or copy of the selected time like clip instances do: each piece of a part goes where its time
@@ -269,6 +273,20 @@ bool ArrangerView::versionSongButton(deluge::gui::combos::ButtonInput const& in)
 }
 
 void ArrangerView::deleteOtherVersion() {
+	ArrangementVersion const& version = currentSong->arrangementVersion;
+	bool oled = display->haveOLED();
+	if (!version.exists()) {
+		display->displayPopup(oled ? "No other version" : "NONE");
+		return;
+	}
+	if (currentUIMode == UI_MODE_MIDI_LEARN) {
+		view.endMIDILearn();
+	}
+	deluge::gui::context_menu::arrangerConfirmMenu.open(
+	    deluge::gui::context_menu::ArrangerConfirmMenu::Action::DELETE_VERSION);
+}
+
+void ArrangerView::confirmDeleteOtherVersion() {
 	ArrangementVersion& version = currentSong->arrangementVersion;
 	bool oled = display->haveOLED();
 	if (!version.exists()) {

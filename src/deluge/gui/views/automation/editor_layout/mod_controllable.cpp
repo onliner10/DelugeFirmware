@@ -962,6 +962,12 @@ void AutomationEditorLayoutModControllable::setAutomationParameterValue(ModelSta
 		squareWidth = getSquareWidth(xDisplay, effectiveLength, xScroll, xZoom);
 	}
 
+	// The square must start inside the clip / arrangement: a region of zero or negative length isn't a region
+	// (AutoParam::homogenizeRegion rejects it with E427).
+	if (squareStart < 0 || static_cast<int32_t>(squareWidth) <= 0) {
+		return;
+	}
+
 	// if you're doing a single pad press, you don't want the values around that single press position
 	// to change they will change if those nodes around the single pad press were created with
 	// interpolation turned on to fix this, re-create those nodes with their current value with
@@ -1115,9 +1121,9 @@ void AutomationEditorLayoutModControllable::handleAutomationParameterChange(
 
 	else if (modelStackWithParam && modelStackWithParam->autoParam) {
 
-		uint32_t squareStart = getPosFromSquare(xDisplay, xScroll, xZoom);
+		int32_t squareStart = getPosFromSquare(xDisplay, xScroll, xZoom);
 
-		if (squareStart < effectiveLength) {
+		if (squareStart >= 0 && squareStart < effectiveLength) {
 			// use default interpolation settings
 			initInterpolation();
 

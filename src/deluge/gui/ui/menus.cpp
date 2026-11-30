@@ -207,6 +207,7 @@
 #include "gui/menu_item/sidechain/sync.h"
 #include "gui/menu_item/sidechain/volume.h"
 #include "gui/menu_item/sidechain/volume_global.h"
+#include "gui/menu_item/song/arranger_actions.h"
 #include "gui/menu_item/song/configure_macros.h"
 #include "gui/menu_item/song/midi_learn.h"
 #include "gui/menu_item/source/patched_param/modulator_feedback.h"
@@ -1869,6 +1870,7 @@ PLACE_SDRAM_BSS Submenu songThresholdRecordingSubmenu{
     },
 };
 
+PLACE_SDRAM_BSS song::ArrangerActions arrangerActionsMenu{STRING_FOR_ARRANGER_MENU};
 PLACE_SDRAM_BSS song::ConfigureMacros configureSongMacrosMenu{STRING_FOR_CONFIGURE_SONG_MACROS};
 PLACE_SDRAM_BSS song::MidiLearn midiLearnMenu{STRING_FOR_MIDI_LEARN};
 
@@ -1876,6 +1878,7 @@ PLACE_SDRAM_BSS song::MidiLearn midiLearnMenu{STRING_FOR_MIDI_LEARN};
 PLACE_SDRAM_BSS menu_item::Submenu soundEditorRootMenuSongView{
     STRING_FOR_SONG,
     {
+        &arrangerActionsMenu,
         &songMasterMenu,
         &globalFiltersMenu,
         &globalFXMenu,

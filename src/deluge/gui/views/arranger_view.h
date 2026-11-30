@@ -141,6 +141,12 @@ public:
 	// Time selection (arranger_time_selection.cpp): Learn + pads select a range of time on every track, which
 	// Shift + Save cuts out, Shift + <> inserts as a gap (right) or cuts (left) and <> + Back clears
 	[[nodiscard]] bool hasTimeSelection() const { return timeSelectionActive; }
+	[[nodiscard]] int32_t getTimeSelectionStart() const { return timeSelectionStart; }
+	[[nodiscard]] int32_t getTimeSelectionEnd() const { return timeSelectionEnd; }
+	[[nodiscard]] int32_t selectionOffScreenDirection() const;
+	[[nodiscard]] bool canMoveSelectionHere() const;
+	[[nodiscard]] bool canCopySelectionHere() const;
+	[[nodiscard]] bool arrangementHasContent() const;
 	void clearTimeSelection();
 
 	// Moving or copying the selected time. The song after the edit is described as pieces of the song before it, in
@@ -169,24 +175,45 @@ public:
 	}
 	void applySelectionState(SelectionState state);
 
-	// The actions the Select menu offers on the selection (gui/context_menu/arranger_time_menu.cpp)
+	// The actions the Select menu offers in the arranger (gui/context_menu/arranger_time_menu.cpp)
 	enum class SelectionAction {
+		PLAY_FROM_HERE,
 		CUT,
 		CLEAR,
 		INSERT_GAP,
 		DUPLICATE,
 		LOOP,
+		MOVE_HERE,
+		COPY_HERE,
+		JUMP_TO_SELECTION,
 		NAME_PART,
-		NEXT_PART,
-		PREVIOUS_PART,
+		SELECT_SCREEN,
+		PARTS_LIST,
+		JUMP_TO_START,
+		DESELECT,
 		SWITCH_VERSION,
 		DELETE_VERSION,
-		DESELECT
+		CLEAR_ARRANGEMENT
 	};
 	void doSelectionAction(SelectionAction selectionAction);
 	[[nodiscard]] bool selectionIsLooping() const;
 	void formatSelectionTitle(char* buffer, int32_t bufferSize);
 	[[nodiscard]] bool selectionIsPart() { return selectedPartName() != nullptr; }
+	void selectPart(int32_t i);
+	[[nodiscard]] int32_t selectedPartIndex() const;
+	void confirmDeleteOtherVersion();
+	void clearArrangementConfirmed();
+	void requestClearArrangement();
+	void formatTimeRange(int32_t start, int32_t end, char* buffer, int32_t bufferSize);
+	void formatTimeLength(int32_t length, char* buffer, int32_t bufferSize);
+
+	// Actions offered when holding a clip instance and pressing Select
+	enum class InstanceAction { OPEN_CLIP, SPLIT_HERE, TOGGLE_UNIQUE, MOVE_TO_SESSION, DELETE_INSTANCE };
+	[[nodiscard]] bool canDoInstanceAction(Output* output, int32_t instancePos, int32_t splitPos,
+	                                       InstanceAction action) const;
+	[[nodiscard]] bool isInstanceClipUnique(Output* output, int32_t instancePos) const;
+	void doInstanceAction(Output* output, int32_t instancePos, int32_t splitPos, int8_t yDisplay,
+	                      InstanceAction action);
 
 	// Song position (arranger_position.cpp): seconds from the start of the song to a position, following tempo
 	// automation, and the bar + time readout on the OLED while the arrangement plays
@@ -212,19 +239,28 @@ private:
 	int32_t positionDrawnBar = -1;
 	int32_t positionDrawnSecond = -1;
 	int32_t positionDrawnPart = -2;
+	int32_t positionDrawnVersion = -1;
 
 	enum class TimeEdit { CUT, INSERT, CLEAR };
 	bool editTime(TimeEdit edit, int32_t start, int32_t end, SelectionState after);
 	void nudgeTimeAtSelection(int32_t direction);
 	void popupTimeEdit(char const* verb, int32_t start, int32_t end);
+	void popupInstanceLength(ClipInstance const* clipInstance);
 	void flashTime(int32_t start, int32_t end);
 	[[nodiscard]] bool selectionIsNewest() const;
 	void markSelectionNewest();
 	[[nodiscard]] int32_t shiftMarkerPos() const;
 	void renderShiftMarkerOLED(deluge::hid::display::oled_canvas::Canvas& canvas);
+	void renderLearnHintOLED(deluge::hid::display::oled_canvas::Canvas& canvas);
+	void renderHeldInstanceOLED(deluge::hid::display::oled_canvas::Canvas& canvas);
+	void renderAuditionOverlayOLED(deluge::hid::display::oled_canvas::Canvas& canvas, Output* output);
 	void timeSelectionGraphicsRoutine();
 	bool timeSelectionBackButton();
 	bool timeSelectionSelectButton();
+	void playFromSelection();
+	void jumpToTimeSelection();
+	void jumpToArrangementStart();
+	void selectCurrentScreen();
 
 	std::optional<ActionResult> timeSelectionPadAction(int32_t x, int32_t y, int32_t velocity);
 	bool timeSelectionPlayButton();
@@ -233,7 +269,6 @@ private:
 	// Parts (arranger_parts_view.cpp): named stretches of the arrangement
 	bool partsSelectEncoder(int8_t offset);
 	bool partsSelectButton();
-	void selectPart(int32_t i);
 	void openPartNameEditor();
 	void renderParts(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth]);
 	char const* selectedPartName();
@@ -254,7 +289,6 @@ private:
 	Clip* takeBlockCopy(Output* output, int32_t instanceIndex, int32_t pieceIndex, ActionRef action);
 	bool makeTurnedCopy(Output* output, Clip* clip, int32_t turn, int32_t pieceLength, int32_t instanceIndex,
 	                    int32_t pieceIndex);
-	void formatTimeLength(int32_t length, char* buffer, int32_t bufferSize);
 	void timeSelectionLearnButton(bool on);
 	void timeSelectionPadPress(int32_t x);
 	bool editSelectedTime(TimeEdit edit);
@@ -266,7 +300,14 @@ private:
 	void renderTimeSelection(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth]);
 	void renderTimeSelectionOLED(deluge::hid::display::oled_canvas::Canvas& canvas);
 	void popupTimeSelection();
-	void formatTimeRange(int32_t start, int32_t end, char* buffer, int32_t bufferSize);
+
+	// Single-instance menu / actions
+	void openHeldClipInstance();
+	void openInstanceMenu();
+	bool splitClipInstanceAt(Output* output, int32_t instancePos, int32_t splitPos);
+	void toggleClipInstanceUnique(Output* output, int32_t instancePos, int8_t yDisplay);
+	void moveClipInstanceToSession(Output* output, int32_t instancePos, int8_t yDisplay);
+	void deleteClipInstanceAt(Output* output, int32_t instancePos);
 
 	bool timeSelectionActive = false;
 	ActionId timeSelectionMark = 0; // The newest undo step when the selection was made: Back ends it until another

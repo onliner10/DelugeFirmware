@@ -15,14 +15,18 @@ Every edit here is one undo step (`BACK`; `SHIFT` + `BACK` redoes it).
 
 ## Selecting time
 
-Hold `LEARN` and press a pad: its column is selected on every track. Press a second pad in the same hold to select
-everything between the two.
+Hold `LEARN` (the OLED shows the available shortcuts) and press a pad: its column is selected on every track. Press a
+second pad in the same hold to select everything between the two. You can also press `SELECT` without a selection and
+pick `Arrangement` → `Select screen` to select everything currently on screen.
 
 - The selection stays when you let go of `LEARN`, and scrolls with the song. Later, `LEARN` + a pad outside it extends
   it to that pad, and `LEARN` + a pad inside it moves the nearer edge there. To select more than fits on the screen,
   scroll or zoom out in between.
-- The OLED shows the selected bars (or the part's name), how to get to its actions and how to get out. On the pads,
-  everything outside it is dimmed and its empty pads light up grey.
+- The OLED shows the selected bars (or the part's name), an arrow (`<-` / `->`) if it is scrolled off screen, how to get
+  to its actions and how to get out. On the pads, everything outside it is dimmed and its empty pads light up grey (or
+  tinted green with highlighted edges while looping). If the selection is scrolled off screen, the left or right edge
+  column lights up to show which way it is.
+- Pressing `PLAY` while a selection is active starts playback from the start of the selection.
 - To end it: `BACK` right after making it (the screen says `Back: deselect`), a tap on `LEARN` alone, or `Deselect`
   in its menu. Going to Song view ends it too; visiting a clip doesn't. Once you've done something since making it,
   `BACK` undoes that instead (the screen says `Back: undo`).
@@ -31,30 +35,50 @@ everything between the two.
 
 ## What to do with it: the Select menu
 
-With a selection, press `SELECT`: a menu of what can be done with it. Turn `SELECT` to pick, press it to do it, `BACK`
-to leave the menu (the selection stays).
+With a selection, press `SELECT`: a menu of what can be done with it. Without a selection, press `SELECT` and pick
+`Arrangement` at the top of the Song menu to reach `Select screen`, `Parts...`, arrangement versions A/B, `Jump to start`
+and `Clear arranger`. Turn `SELECT` to pick, press it to do it, `BACK` to leave the menu (the selection stays).
 
+- `Play from here`: starts playback from the start of the selection.
 - `Cut out`: removes the selected time, and the rest of the song closes up behind it.
 - `Clear`: empties the selection and leaves the gap.
 - `Insert gap`: inserts that much empty time where the selection starts.
 - `Duplicate`: puts a copy right after it, and selects the copy, so pressing it again repeats it again.
 - `Loop` / `Stop looping`: see [Looping](#looping-the-selection).
+- `Move here` / `Copy here`: moves or copies the selected time to the left edge of the current screen, useful for moving
+  a part far across the song without zooming out.
+- `Jump to sel.` (when scrolled off screen): scrolls straight back to the selection.
 - `Name as part` / `Rename part`: see [Parts](#parts).
-- `Next part` / `Previous part` (once there are parts): selects the part after or before it.
+- `Parts...` (once there are parts): opens a list of all named parts so you can jump straight to any of them.
 - `Deselect`.
-- `New version B` / `Use version A` (or B) / `Delete ver. B`: see [Arrangement versions](#arrangement-versions-a-and-b).
+- `New version B` / `Use version A` (or B) / `Delete ver. B` (asks for confirmation): see
+  [Arrangement versions](#arrangement-versions-a-and-b).
 
 Cut out, clear and insert gap end the selection, since what it selected is gone or moved. A popup says what happened
 where ("Cut out bars 3-4"), and the place lights up on the pads for a second. Undo (`BACK`) brings back both the time and
 the selection.
 
-Shortcuts: `SHIFT` + `SAVE` cuts out, hold `◀︎▶︎` + `BACK` clears. While the selection is there, `SELECT` opens this menu
-instead of the Song FX menu.
+Shortcuts: `SHIFT` + `SAVE` cuts out, hold `◀︎▶︎` + `BACK` clears (without a selection, asks for confirmation before
+clearing the whole arrangement). While the selection is there, `SELECT` opens this menu instead of the Song FX menu.
+
+## Single clip instance actions and splitting
+
+Hold any clip instance pad in the arranger to see its clip type, length and shortcuts on the OLED, then press `SELECT`
+for its menu:
+
+- `Open clip`: opens the clip (even if it is only one pad wide; tapping a one-pad-wide instance or holding it and
+  pressing `CLIP` opens it too).
+- `Split here`: splits that single instance on its track at the held pad. If the second half starts mid-loop or the clip
+  is a white clip, it gets a turned white copy so playback stays identical.
+- `Make unique` / `Make section`: same as `SHIFT` + pad.
+- `Move to session`: same as holding the pad and pressing `SONG`.
+- `Delete instance`: deletes the instance (undoable).
 
 ## Adding or removing time a column at a time
 
-Hold `SHIFT`: the column where time goes in or out lights up, and the OLED says where it is. It's the start of the
-selection, or without a selection the left edge of the screen. Then, still holding `SHIFT`, turn `◀︎▶︎`:
+Hold `SHIFT`: the column where time goes in or out lights up, and the OLED says where it is (and warns if it is
+off screen). It's the start of the selection, or without a selection the left edge of the screen. Then, still holding
+`SHIFT`, turn `◀︎▶︎`:
 
 - right: adds an empty column there, once per detent. What's after it, the selection included, moves along.
 - left: removes that column, once per detent. With a selection, that's its first column.
@@ -80,8 +104,8 @@ Hold a pad inside the selection, then:
   Pressing the pad just after the selection repeats it.
 
 The selection follows what you moved or copied, so you can keep going: while you still hold the pad, every further pad
-moves (or with `SHIFT`, copies) it again. For a place off the screen, scroll there first and select from there with
-`LEARN` + pads, or move it a screen at a time.
+moves (or with `SHIFT`, copies) it again. For a place off the screen, scroll there and press `SELECT` → `Move here` /
+`Copy here`, or scroll while holding the pad.
 
 Song automation moves with the time, and so do the [parts](#parts) in it - a copy of a part is another part with the same
 name. Instances cut by the move are cut exactly at the selection's edges, like when cutting. Whole white instances that
@@ -114,11 +138,12 @@ A part is a named stretch of the song: "Intro", "Verse", "Chorus". Parts are sav
 - **Name the selection:** `Name as part` in the selection's `SELECT` menu, or hold `LEARN` and press `SELECT`, then let
   go of `LEARN`. Type a name (it suggests "Part 1",
   "Part 2"...) and press `SELECT`. If the selection already is a part, this renames it. An empty name deletes it.
-- **Jump between parts:** `Next part` / `Previous part` in the selection's menu, or hold `LEARN` and turn `SELECT`. The next or previous part gets selected, and the screen scrolls
-  to it. From there it's a normal selection: cut it, move it, copy it or loop it.
+- **Jump between parts:** `Parts...` in the `SELECT` menu (with or without a selection), or hold `LEARN` and turn
+  `SELECT`. The chosen part gets selected, and the screen scrolls to it. From there it's a normal selection: play it,
+  cut it, move it, copy it or loop it.
 - **See them:** while `LEARN` is held, the empty pads light up in each part's colour.
-- **Where you are:** while playing, the top left of the OLED shows the name of the part playing (instead of the bar),
-  and the selection screen shows the selected part's name.
+- **Where you are:** the top left of the OLED shows the part name (or current bar) both while playing and when stopped,
+  the scroll popup shows the part name as you scroll past it, and the selection screen shows the selected part's name.
 
 Parts follow every edit: cutting time shortens or removes them, inserting time inside one makes it longer, moving and
 copying take them along, and clearing the arrangement clears them.
@@ -130,10 +155,11 @@ Keep the arrangement you have as it is and try something else, then compare.
 - **Learn + `SONG`** (hold `LEARN`, press `SONG`): the first time, the arrangement as it is now is kept as **A**, and you
   carry on working on **B** - at first an exact copy. After that, the same press switches between A and B. It works
   while playing too: the other version takes over from the same position, so you can hear both back to back.
-- **Learn + `SHIFT` + `SONG`:** deletes the version you're not working on.
-- With a selection, the same is in its `SELECT` menu: `New version B`, `Use version A` / `B`, `Delete ver.`.
+- **Learn + `SHIFT` + `SONG`:** asks for confirmation and deletes the version you're not working on.
+- From the `SELECT` menu (both with a selection, and via `Arrangement` without one): `New version B`, `Use version A` /
+  `B`, `Delete ver.` (with confirmation).
 
-The OLED shows `Arr. A` or `Arr. B` at the top left (and the letter in front of the position while playing).
+The OLED shows `Arr. A` or `Arr. B` (or `A` / `B` before the part or bar) at the top left.
 
 A version is where every clip is placed in the arrangement, the parts and the song automation. The clips themselves are
 shared: changing the notes or sound of a clip changes it in both versions - white clips that were there when you made B
@@ -155,4 +181,4 @@ the undo history.
 
 ## Command search
 
-All of these are in the command search (`SHIFT` + `KEYBOARD`), under "time", "part", "loop", "version" and so on.
+All of these are in the command search (`SHIFT` + `KEYBOARD`), under "time", "part", "loop", "split", "version" and so on.

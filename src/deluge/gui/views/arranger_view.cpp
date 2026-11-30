@@ -20,6 +20,7 @@
 #include "dsp/compressor/rms_feedback.h"
 #include "extern.h"
 #include "gui/colour/colour.h"
+#include "gui/context_menu/arranger_time_menu.h"
 #include "gui/context_menu/audio_input_selector.h"
 #include "gui/context_menu/stem_export/cancel_stem_export.h"
 #include "gui/menu_item/colour.h"
@@ -141,6 +142,8 @@ PLACE_SDRAM_RODATA constexpr deluge::gui::combos::Gesture const* kGestures[] = {
     &deluge::gui::combos::gesture::arranger::DeleteVersion,
     &deluge::gui::combos::gesture::arranger::SelectionActions,
     &deluge::gui::combos::gesture::arranger::DeselectTime,
+    &deluge::gui::combos::gesture::arranger::OpenHeldClip,
+    &deluge::gui::combos::gesture::arranger::InstanceActions,
 };
 } // namespace
 
@@ -176,9 +179,16 @@ void ArrangerView::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas)
 	else if (currentUIMode == UI_MODE_HOLDING_ARRANGEMENT_ROW_AUDITION) {
 		Output* output = outputsOnScreen[yPressedEffective];
 		view.displayOutputName(output);
+		renderAuditionOverlayOLED(canvas, output);
+	}
+	else if (currentUIMode == UI_MODE_HOLDING_ARRANGEMENT_ROW) {
+		renderHeldInstanceOLED(canvas);
 	}
 	else if (shiftMarkerShown && currentUIMode == UI_MODE_NONE) {
 		renderShiftMarkerOLED(canvas);
+	}
+	else if (currentUIMode == UI_MODE_MIDI_LEARN && !timeSelectionActive) {
+		renderLearnHintOLED(canvas);
 	}
 	else if (timeSelectionActive && (currentUIMode == UI_MODE_NONE || currentUIMode == UI_MODE_MIDI_LEARN)) {
 		renderTimeSelectionOLED(canvas);
@@ -351,9 +361,15 @@ ActionResult ArrangerView::handleButton(deluge::gui::combos::ButtonInput const& 
 			if (pendingPartName) {
 				openPartNameEditor();
 			}
+			else {
+				renderDisplay();
+			}
 		}
-		else if (currentSong->arrangerParts.size() > 0) {
-			uiNeedsRendering(this, 0xFFFFFFFF, 0); // Show the parts
+		else {
+			if (currentSong->arrangerParts.size() > 0) {
+				uiNeedsRendering(this, 0xFFFFFFFF, 0); // Show the parts
+			}
+			renderDisplay(); // Show Learn hints on OLED
 		}
 		return result;
 	}
@@ -434,13 +450,16 @@ ActionResult ArrangerView::handleButton(deluge::gui::combos::ButtonInput const& 
 		}
 	}
 
-	// Clip button
+	// Clip button: enters automation view, or opens the held clip instance (even if 1 pad wide)
 	else if (in.is(gesture::arranger::ArrangerAutomation)) {
 		if (on) {
 			if (inCardRoutine) {
 				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 			}
-			if (currentUIMode == UI_MODE_NONE) {
+			if (currentUIMode == UI_MODE_HOLDING_ARRANGEMENT_ROW && in.is(gesture::arranger::OpenHeldClip)) {
+				openHeldClipInstance();
+			}
+			else if (currentUIMode == UI_MODE_NONE) {
 				automationView.onArrangerView = true;
 				changeRootUI(&automationView);
 			}
@@ -554,7 +573,13 @@ ActionResult ArrangerView::handleButton(deluge::gui::combos::ButtonInput const& 
 			}
 			changeOutputToAudio();
 		}
-		// open Song FX menu
+		else if (on && currentUIMode == UI_MODE_HOLDING_ARRANGEMENT_ROW && in.is(gesture::arranger::InstanceActions)) {
+			if (inCardRoutine) {
+				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+			}
+			openInstanceMenu();
+		}
+		// open Song / Arranger menu
 		else if (on && currentUIMode == UI_MODE_NONE) {
 			display->setNextTransitionDirection(1);
 			soundEditor.setup();
@@ -646,7 +671,7 @@ doActualSimpleChange:
 				editSelectedTime(TimeEdit::CLEAR);
 			}
 			else {
-				clearArrangement();
+				requestClearArrangement();
 			}
 		}
 	}
@@ -756,6 +781,298 @@ void ArrangerView::clearArrangement() {
 	}
 
 	uiNeedsRendering(this, 0xFFFFFFFF, 0);
+}
+
+void ArrangerView::requestClearArrangement() {
+	if (!arrangementHasContent()) {
+		display->displayPopup(display->haveOLED() ? "Already empty" : "EMPT");
+		return;
+	}
+	if (currentUIMode == UI_MODE_HOLDING_HORIZONTAL_ENCODER_BUTTON) {
+		currentUIMode = UI_MODE_NONE;
+	}
+	context_menu::arrangerConfirmMenu.open(context_menu::ArrangerConfirmMenu::Action::CLEAR_ARRANGEMENT);
+}
+
+void ArrangerView::clearArrangementConfirmed() {
+	clearArrangement();
+	renderDisplay();
+}
+
+void ArrangerView::renderAuditionOverlayOLED(deluge::hid::display::oled_canvas::Canvas& canvas, Output* output) {
+	if (output == nullptr) {
+		return;
+	}
+#if OLED_MAIN_HEIGHT_PIXELS == 64
+	constexpr int32_t kBottomY = OLED_MAIN_TOPMOST_PIXEL + 44;
+#else
+	constexpr int32_t kBottomY = OLED_MAIN_TOPMOST_PIXEL + 31;
+#endif
+	char info[36];
+	if (arrangement.isPreviewing() && arrangement.previewOutput == output) {
+		char range[24];
+		formatTimeRange(arrangement.previewStartPos, arrangement.previewEndPos, range, sizeof(range));
+		snprintf(info, sizeof(info), "Preview: %s", range);
+		if (canvas.getStringWidthInPixels(info, kTextSpacingY) > OLED_MAIN_WIDTH_PIXELS) {
+			snprintf(info, sizeof(info), "Play: %s", range);
+		}
+	}
+	else {
+		snprintf(info, sizeof(info), "%s",
+		         (output->type == OutputType::AUDIO) ? "^v:move  Sel:mode" : "^v:move  Sel:preset");
+	}
+	canvas.drawStringCentred(info, kBottomY, kTextSpacingX, kTextSpacingY);
+	deluge::hid::display::OLED::markChanged();
+}
+
+void ArrangerView::renderHeldInstanceOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
+	if (pressedClipInstanceOutput == nullptr || pressedClipInstanceIndex < 0
+	    || pressedClipInstanceIndex >= pressedClipInstanceOutput->clipInstances.getNumElements()) {
+		sessionView.renderOLED(canvas);
+		return;
+	}
+	ClipInstance* clipInstance = pressedClipInstanceOutput->clipInstances.getElement(pressedClipInstanceIndex);
+	if (clipInstance == nullptr) {
+		sessionView.renderOLED(canvas);
+		return;
+	}
+
+	deluge::hid::display::OLED::clearMainImage();
+	char const* title = pressedClipInstanceOutput->name.isEmpty() ? "Track" : pressedClipInstanceOutput->name.get();
+	int32_t yPos = OLED_MAIN_TOPMOST_PIXEL + 1;
+	if (canvas.getStringWidthInPixels(title, kTextTitleSizeY) <= OLED_MAIN_WIDTH_PIXELS) {
+		canvas.drawStringCentred(title, yPos, kTextTitleSpacingX, kTextTitleSizeY);
+	}
+	else {
+		canvas.drawStringCentred(title, yPos + 1, kTextSpacingX, kTextSpacingY);
+	}
+
+	yPos += kTextTitleSizeY + 3;
+	char lenText[20];
+	formatTimeLength(clipInstance->length, lenText, sizeof(lenText));
+	char line0[36];
+	Clip* clip = clipInstance->clip;
+	if (clip == nullptr) {
+		snprintf(line0, sizeof(line0), "Empty  %s", lenText);
+	}
+	else if (clip->isArrangementOnlyClip()) {
+		snprintf(line0, sizeof(line0), "White  %s", lenText);
+	}
+	else {
+		snprintf(line0, sizeof(line0), "Sec %d  %s", static_cast<int>(clip->section) + 1, lenText);
+	}
+
+	bool singlePad = clipInstance->pos >= getPosFromSquare(xPressed)
+	                 && clipInstance->pos + clipInstance->length <= getPosFromSquare(xPressed + 1);
+	char const* lines[3] = {
+	    line0,
+	    "Select: clip actions",
+	    singlePad ? "Tap / Clip: open" : "Pad: size  <>: move",
+	};
+	for (char const* line : lines) {
+		canvas.drawString(line, 0, yPos, kTextSpacingX, kTextSpacingY);
+		yPos += kTextSpacingY;
+	}
+	deluge::hid::display::OLED::markChanged();
+}
+
+namespace {
+
+ClipInstance* findValidInstance(Output* output, int32_t instancePos, int32_t* outIndex = nullptr) {
+	if (output == nullptr || currentSong == nullptr) {
+		return nullptr;
+	}
+	bool outputExists = false;
+	for (Output* o = currentSong->firstOutput; o != nullptr; o = o->next) {
+		if (o == output) {
+			outputExists = true;
+			break;
+		}
+	}
+	if (!outputExists) {
+		return nullptr;
+	}
+	int32_t i = output->clipInstances.search(instancePos, GREATER_OR_EQUAL);
+	ClipInstance* clipInstance = output->clipInstances.getElement(i);
+	if (clipInstance == nullptr || clipInstance->pos != instancePos) {
+		return nullptr;
+	}
+	if (outIndex != nullptr) {
+		*outIndex = i;
+	}
+	return clipInstance;
+}
+
+} // namespace
+
+void ArrangerView::openHeldClipInstance() {
+	if (pressedClipInstanceOutput == nullptr || pressedClipInstanceIndex < 0
+	    || pressedClipInstanceIndex >= pressedClipInstanceOutput->clipInstances.getNumElements()) {
+		return;
+	}
+	Output* output = pressedClipInstanceOutput;
+	ClipInstance* clipInstance = output->clipInstances.getElement(pressedClipInstanceIndex);
+	if (clipInstance == nullptr) {
+		return;
+	}
+	actionOnDepress = false;
+	if (!clipInstance->clip) {
+		createNewClipForClipInstance(output, clipInstance);
+	}
+	if (clipInstance->clip) {
+		transitionToClipView(clipInstance);
+	}
+}
+
+void ArrangerView::openInstanceMenu() {
+	if (!pressedClipInstanceIsInValidPosition || pressedClipInstanceOutput == nullptr || pressedClipInstanceIndex < 0
+	    || pressedClipInstanceIndex >= pressedClipInstanceOutput->clipInstances.getNumElements()) {
+		return;
+	}
+	Output* output = pressedClipInstanceOutput;
+	ClipInstance* clipInstance = output->clipInstances.getElement(pressedClipInstanceIndex);
+	if (clipInstance == nullptr) {
+		return;
+	}
+	int32_t instancePos = clipInstance->pos;
+	int32_t squareStart = getPosFromSquare(xPressed);
+	int32_t splitPos = (squareStart > instancePos) ? squareStart : getPosFromSquare(xPressed + 1);
+	int8_t y = yPressedEffective;
+	actionOnDepress = false;
+	exitSubModeWithoutAction();
+	context_menu::arrangerInstanceMenu.open(output, instancePos, splitPos, y);
+}
+
+bool ArrangerView::canDoInstanceAction(Output* output, int32_t instancePos, int32_t splitPos,
+                                       InstanceAction action) const {
+	ClipInstance* clipInstance = findValidInstance(output, instancePos);
+	if (clipInstance == nullptr) {
+		return false;
+	}
+	Clip* clip = clipInstance->clip;
+	switch (action) {
+	case InstanceAction::OPEN_CLIP:
+	case InstanceAction::DELETE_INSTANCE:
+		return true;
+	case InstanceAction::SPLIT_HERE:
+		return splitPos > instancePos && splitPos < instancePos + clipInstance->length
+		       && (clip == nullptr || !clip->getCurrentlyRecordingLinearly());
+	case InstanceAction::TOGGLE_UNIQUE:
+		return clip != nullptr && !clip->getCurrentlyRecordingLinearly();
+	case InstanceAction::MOVE_TO_SESSION:
+		return clip != nullptr;
+	}
+	return false;
+}
+
+bool ArrangerView::isInstanceClipUnique(Output* output, int32_t instancePos) const {
+	ClipInstance* clipInstance = findValidInstance(output, instancePos);
+	return clipInstance != nullptr && clipInstance->clip != nullptr && clipInstance->clip->isArrangementOnlyClip();
+}
+
+void ArrangerView::toggleClipInstanceUnique(Output* output, int32_t instancePos, int8_t yDisplay) {
+	ClipInstance* clipInstance = findValidInstance(output, instancePos);
+	if (clipInstance == nullptr || clipInstance->clip == nullptr
+	    || clipInstance->clip->getCurrentlyRecordingLinearly()) {
+		return;
+	}
+	Clip* oldClip = clipInstance->clip;
+	if (oldClip->isArrangementOnlyClip()) {
+		if (makeClipIntoSectionClip(output, oldClip)) {
+			uiNeedsRendering(this);
+			char buffer[40];
+			snprintf(buffer, sizeof(buffer), display->haveOLED() ? "White clip is now section %d" : "SEC%d",
+			         static_cast<int>(oldClip->section) + 1);
+			display->displayPopup(buffer);
+		}
+		return;
+	}
+	Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
+	if (action == nullptr) {
+		// lint-allow: deleteAllLogs action is null here
+		actionLogger.deleteAllLogs(UndoBarrier::LOW_MEMORY);
+	}
+	Error error = arrangement.doUniqueCloneOnClipInstance(clipInstance, clipInstance->length, true, action);
+	if (error != Error::NONE) {
+		display->displayError(error);
+	}
+	else {
+		if (yDisplay >= 0 && yDisplay < kDisplayHeight) {
+			uiNeedsRendering(this, 1 << yDisplay, 0);
+		}
+		else {
+			uiNeedsRendering(this, 0xFFFFFFFF, 0);
+		}
+		display->displayPopup(display->haveOLED() ? "Made unique (white clip)" : "UNIQ");
+	}
+}
+
+void ArrangerView::moveClipInstanceToSession(Output* output, int32_t instancePos, int8_t yDisplay) {
+	int32_t idx = -1;
+	ClipInstance* clipInstance = findValidInstance(output, instancePos, &idx);
+	if (clipInstance == nullptr || clipInstance->clip == nullptr || yDisplay < 0 || yDisplay >= kDisplayHeight
+	    || outputsOnScreen[yDisplay] != output) {
+		return;
+	}
+	yPressedEffective = yDisplay;
+	yPressedActual = yDisplay;
+	pressedClipInstanceOutput = output;
+	pressedClipInstanceIndex = idx;
+	moveClipToSession();
+	// Unlike the hold-pad + Song chord, no pad is held after picking from the menu: don't latch clip-pressed mode
+	if (currentUIMode == UI_MODE_CLIP_PRESSED_IN_SONG_VIEW) {
+		currentUIMode = UI_MODE_NONE;
+	}
+}
+
+void ArrangerView::deleteClipInstanceAt(Output* output, int32_t instancePos) {
+	int32_t idx = -1;
+	ClipInstance* clipInstance = findValidInstance(output, instancePos, &idx);
+	if (clipInstance == nullptr) {
+		return;
+	}
+	lastInteractedClipInstance = nullptr;
+	view.setActiveModControllableTimelineCounter(currentSong);
+	arrangement.rowEdited(output, clipInstance->pos, clipInstance->pos + clipInstance->length, clipInstance->clip,
+	                      nullptr);
+	Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
+	deleteClipInstance(output, idx, clipInstance, action);
+	actionLogger.closeAction(ActionType::CLIP_INSTANCE_EDIT);
+	display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_ARRANGER_CLIP_DELETED));
+	uiNeedsRendering(this, 0xFFFFFFFF, 0);
+	renderDisplay();
+}
+
+void ArrangerView::doInstanceAction(Output* output, int32_t instancePos, int32_t splitPos, int8_t yDisplay,
+                                    InstanceAction action) {
+	switch (action) {
+	case InstanceAction::OPEN_CLIP: {
+		ClipInstance* clipInstance = findValidInstance(output, instancePos);
+		if (clipInstance == nullptr) {
+			return;
+		}
+		yPressedEffective = yDisplay;
+		if (!clipInstance->clip) {
+			createNewClipForClipInstance(output, clipInstance);
+		}
+		if (clipInstance->clip) {
+			transitionToClipView(clipInstance);
+		}
+		break;
+	}
+	case InstanceAction::SPLIT_HERE:
+		splitClipInstanceAt(output, instancePos, splitPos);
+		break;
+	case InstanceAction::TOGGLE_UNIQUE:
+		toggleClipInstanceUnique(output, instancePos, yDisplay);
+		break;
+	case InstanceAction::MOVE_TO_SESSION:
+		moveClipInstanceToSession(output, instancePos, yDisplay);
+		break;
+	case InstanceAction::DELETE_INSTANCE:
+		deleteClipInstanceAt(output, instancePos);
+		break;
+	}
 }
 
 bool ArrangerView::opened() {
@@ -1282,6 +1599,9 @@ doNewPress:
 			view.displayOutputName(output);
 
 			beginAudition(output);
+			if (display->haveOLED() && getCurrentUI() == this) {
+				renderDisplay();
+			}
 
 			if (output->getActiveClip()) {
 				view.setActiveModControllableTimelineCounter(output->getActiveClip());
@@ -1613,6 +1933,9 @@ void ArrangerView::interactWithClipInstance(Output* output, int32_t yDisplay, Cl
 	rememberInteractionWithClipInstance(yDisplay, clipInstance);
 
 	view.displayOutputName(output, true, clip);
+	if (display->haveOLED() && getCurrentUI() == this && currentUIMode == UI_MODE_HOLDING_ARRANGEMENT_ROW) {
+		renderDisplay();
+	}
 
 	// this needs to be called after the current clip is set and after
 	// the interaction with clip instance is remembered in order to ensure that
@@ -1719,8 +2042,11 @@ void ArrangerView::editPadAction(int32_t x, int32_t y, bool on) {
 						ClipInstance* clipInstance =
 						    output->clipInstances.getElement(pressedClipInstanceIndex); // Can't fail, I think?
 
-						// If pressed head, delete
-						if (pressedHead) {
+						// If pressed head of a multi-pad instance, delete. A 1-pad-wide instance has no tail
+						// pad to tap, so tapping it opens the clip (hold + Select -> Delete removes it).
+						bool singlePad = clipInstance->pos >= getPosFromSquare(x)
+						                 && clipInstance->pos + clipInstance->length <= getPosFromSquare(x + 1);
+						if (pressedHead && !singlePad) {
 							deleteClipInstance(output, clipInstance);
 							display->displayPopup(
 							    deluge::l10n::get(deluge::l10n::String::STRING_FOR_ARRANGER_CLIP_DELETED));
@@ -2013,6 +2339,9 @@ void ArrangerView::adjustClipInstanceLength(Output* output, int32_t x, int32_t y
 
 	desiredLength = clipInstance->length; // I don't think this should still be here...
 
+	bool showedNoSpace = false;
+	bool changed = false;
+
 	// Shorten
 	if (clipInstance->length > lengthTilNewSquareStart) {
 		ActionScope actionScope(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::ALLOWED);
@@ -2022,6 +2351,7 @@ void ArrangerView::adjustClipInstanceLength(Output* output, int32_t x, int32_t y
 			                      clipInstance->pos + clipInstance->length, clipInstance->clip, nullptr);
 		}
 		clipInstance->change(action, output, clipInstance->pos, lengthTilNewSquareStart, clipInstance->clip);
+		changed = true;
 	}
 
 	// Lengthen
@@ -2046,6 +2376,7 @@ void ArrangerView::adjustClipInstanceLength(Output* output, int32_t x, int32_t y
 
 		if (newLength < squareEnd - clipInstance->pos) {
 			display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_ARRANGER_NO_SPACE));
+			showedNoSpace = true;
 		}
 
 		// If we are in fact able to lengthen it...
@@ -2057,12 +2388,19 @@ void ArrangerView::adjustClipInstanceLength(Output* output, int32_t x, int32_t y
 			clipInstance->change(action, output, clipInstance->pos, newLength, clipInstance->clip);
 			arrangement.rowEdited(output, clipInstance->pos + oldLength, clipInstance->pos + clipInstance->length,
 			                      nullptr, clipInstance);
+			changed = true;
 		}
 	}
 
 	desiredLength = clipInstance->length;
 
 	uiNeedsRendering(this, 1 << y, 0);
+	if (changed) {
+		renderDisplay();
+		if (!showedNoSpace) {
+			popupInstanceLength(clipInstance);
+		}
+	}
 }
 
 /// called from ArrangerView::editPadAction
@@ -2083,6 +2421,7 @@ void ArrangerView::moveClipInstanceEdgeToSquare(Output* output, int32_t y, int32
 	Clip* clip = clipInstance->clip;
 	int32_t oldPos = clipInstance->pos;
 	int32_t oldEnd = oldPos + clipInstance->length;
+	bool showedNoSpace = false;
 
 	// Pressed pad is inside the instance: shorten, ending on that pad
 	if (squareEnd > oldPos) {
@@ -2110,6 +2449,7 @@ void ArrangerView::moveClipInstanceEdgeToSquare(Output* output, int32_t y, int32
 		if (prevInstance != nullptr && prevInstance->pos + prevInstance->length > newPos) {
 			newPos = prevInstance->pos + prevInstance->length;
 			display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_ARRANGER_NO_SPACE));
+			showedNoSpace = true;
 		}
 		if (newPos >= oldPos) {
 			return;
@@ -2125,6 +2465,10 @@ void ArrangerView::moveClipInstanceEdgeToSquare(Output* output, int32_t y, int32
 	desiredLength = clipInstance->length;
 
 	uiNeedsRendering(this, 1 << y, 0);
+	renderDisplay();
+	if (!showedNoSpace) {
+		popupInstanceLength(clipInstance);
+	}
 }
 
 /// called from ArrangerView::editPadAction
@@ -3590,6 +3934,9 @@ void ArrangerView::shiftClipsHorizontally(int32_t offset, int32_t scroll_amount,
 
 ActionResult ArrangerView::horizontalScrollOneSquare(int32_t direction) {
 	actionOnDepress = false;
+	if (timeSelectionGrab.held) {
+		timeSelectionGrab.used = true;
+	}
 
 	uint32_t xZoom = currentSong->xZoom[NAVIGATION_ARRANGEMENT];
 
@@ -3629,6 +3976,9 @@ ActionResult ArrangerView::horizontalScrollOneSquare(int32_t direction) {
 		}
 
 		uiNeedsRendering(this, 0xFFFFFFFF, 0);
+		if (timeSelectionActive && display->haveOLED() && getCurrentUI() == this) {
+			renderDisplay(); // Keep off-screen selection direction indicator up to date
+		}
 		reassessWhetherDoingAutoScroll();
 	}
 
@@ -3864,14 +4214,22 @@ void ArrangerView::graphicsRoutine() {
 			uint8_t tickSquares[kDisplayHeight];
 			uint8_t colours[kDisplayHeight];
 
+			bool previewing = arrangement.isPreviewing();
 			for (int32_t yDisplay = 0; yDisplay < kDisplayHeight; yDisplay++) {
 				Output* output = outputsOnScreen[yDisplay];
-				tickSquares[yDisplay] =
-				    (currentSong->getAnyOutputsSoloingInArrangement() && (!output || !output->soloingInArrangementMode))
-				        ? 255
-				        : newTickSquare;
-				colours[yDisplay] =
-				    (output && output->recordingInArrangement) ? 2 : (output && output->mutedInArrangementMode ? 1 : 0);
+				if (previewing) {
+					tickSquares[yDisplay] = (output == arrangement.previewOutput) ? newTickSquare : 255;
+					colours[yDisplay] = 0;
+				}
+				else {
+					tickSquares[yDisplay] = (currentSong->getAnyOutputsSoloingInArrangement()
+					                         && (!output || !output->soloingInArrangementMode))
+					                            ? 255
+					                            : newTickSquare;
+					colours[yDisplay] = (output && output->recordingInArrangement)
+					                        ? 2
+					                        : (output && output->mutedInArrangementMode ? 1 : 0);
+				}
 
 				if (arrangement.hasPlaybackActive() && currentUIMode != UI_MODE_EXPLODE_ANIMATION
 				    && currentUIMode != UI_MODE_IMPLODE_ANIMATION) {
