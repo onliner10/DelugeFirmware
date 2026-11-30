@@ -320,13 +320,11 @@ ActionResult SessionView::handleButton(deluge::gui::combos::ButtonInput const& i
 				// Make sure we weren't already playing...
 				if (!playbackHandler.playbackState) {
 
-					::Action* action =
-					    actionLogger.getNewAction(ActionType::ARRANGEMENT_RECORD, ActionAddition::NOT_ALLOWED);
+					ActionScope actionScope(ActionType::ARRANGEMENT_RECORD, ActionAddition::NOT_ALLOWED);
+					ActionRef action = actionScope.ref();
 
 					arrangerView.xScrollWhenPlaybackStarted = currentSong->xScroll[NAVIGATION_ARRANGEMENT];
-					if (action) {
-						action->posToClearArrangementFrom = arrangerView.xScrollWhenPlaybackStarted;
-					}
+					action.setPosToClearArrangementFrom(arrangerView.xScrollWhenPlaybackStarted);
 
 					currentSong->clearArrangementBeyondPos(
 					    arrangerView.xScrollWhenPlaybackStarted,
@@ -364,7 +362,7 @@ ActionResult SessionView::handleButton(deluge::gui::combos::ButtonInput const& i
 				}
 
 				deluge::gui::combos::used(deluge::gui::combos::gesture::session::ClipToArranger);
-				actionLogger.deleteAllLogs(UndoBarrier::REARRANGE);
+				actionLogger.resetHistory(UndoBarrier::REARRANGE);
 
 				Clip* clip = getClipOnScreen(selectedClipYDisplay);
 				Output* output = clip->output;
@@ -588,7 +586,7 @@ moveAfterClipInstance:
 				openUI(&context_menu::clip_settings::clipSettings);
 			}
 			else if (currentUIMode == UI_MODE_CLIP_PRESSED_IN_SONG_VIEW) {
-				actionLogger.deleteAllLogs(UndoBarrier::MENU);
+				actionLogger.resetHistory(UndoBarrier::MENU);
 				performActionOnPadRelease = false;
 
 				Clip* clip = getClipForLayout();
@@ -676,7 +674,7 @@ changeOutputType:
 						}
 
 						deluge::gui::combos::used(deluge::gui::combos::gesture::session::ClipPreset);
-						actionLogger.deleteAllLogs(UndoBarrier::PRESET);
+						actionLogger.resetHistory(UndoBarrier::PRESET);
 
 						currentUIMode = UI_MODE_NONE;
 						selectedClipYDisplay = 255;
@@ -976,7 +974,7 @@ startHoldingDown:
 					}
 
 					deluge::gui::combos::used(deluge::gui::combos::gesture::session::CloneClip);
-					actionLogger.deleteAllLogs(UndoBarrier::NEW_CLIP);
+					actionLogger.resetHistory(UndoBarrier::NEW_CLIP);
 					cloneClip(selectedClipYDisplay, yDisplay);
 					goto justEndClipPress;
 				}
@@ -1242,7 +1240,7 @@ void SessionView::sectionPadAction(uint8_t y, bool on) {
 					return;
 				}
 
-				actionLogger.deleteAllLogs(UndoBarrier::REARRANGE);
+				actionLogger.resetHistory(UndoBarrier::REARRANGE);
 
 				uint8_t oldSection = clip->section;
 
@@ -1619,7 +1617,7 @@ ActionResult SessionView::verticalScrollOneSquare(int32_t direction) {
 		}
 
 		deluge::gui::combos::used(deluge::gui::combos::gesture::session::DragClip);
-		actionLogger.deleteAllLogs(UndoBarrier::REARRANGE);
+		actionLogger.resetHistory(UndoBarrier::REARRANGE);
 
 		int32_t newIndex = oldIndex + direction;
 		currentSong->sessionClips.swapElements(newIndex, oldIndex);
@@ -1828,7 +1826,7 @@ Clip* SessionView::createNewClip(OutputType outputType, int32_t yDisplay) {
 }
 
 Clip* SessionView::createNewAudioClip(int32_t yDisplay) {
-	actionLogger.deleteAllLogs(UndoBarrier::NEW_CLIP);
+	actionLogger.resetHistory(UndoBarrier::NEW_CLIP);
 
 	lifetime::Unattached<AudioClip> ownedClip = lifetime::makeUnattached<AudioClip>();
 	if (!ownedClip) {
@@ -1857,7 +1855,7 @@ Clip* SessionView::createNewAudioClip(int32_t yDisplay) {
 }
 
 Clip* SessionView::createNewInstrumentClip(OutputType outputType, int32_t yDisplay) {
-	actionLogger.deleteAllLogs(UndoBarrier::NEW_CLIP);
+	actionLogger.resetHistory(UndoBarrier::NEW_CLIP);
 
 	lifetime::Unattached<InstrumentClip> ownedClip = lifetime::makeUnattached<InstrumentClip>(currentSong);
 	if (!ownedClip) {
@@ -1992,7 +1990,7 @@ void SessionView::removeClip(Clip* clip, bool clearUndoHistory) {
 
 	// Only now that the Clip really goes: a refused delete leaves the history alone
 	if (clearUndoHistory) {
-		actionLogger.deleteAllLogs(UndoBarrier::DELETE_CLIP);
+		actionLogger.resetHistory(UndoBarrier::DELETE_CLIP);
 	}
 	int32_t clipIndex = currentSong->sessionClips.getIndexForClip(clip);
 
@@ -2498,16 +2496,10 @@ void SessionView::graphicsRoutine() {
 void SessionView::potentiallyUpdateCompressorLEDs() {
 	static int counter = 0;
 	if (currentUIMode == UI_MODE_NONE) {
-		int32_t modKnobMode = -1;
-		bool editingComp = false;
-		if (view.activeModControllableModelStack.modControllable) {
-			uint8_t* modKnobModePointer = view.activeModControllableModelStack.modControllable->getModKnobMode();
-			if (modKnobModePointer) {
-				modKnobMode = *modKnobModePointer;
-				editingComp = view.activeModControllableModelStack.modControllable->isEditingComp();
-			}
-		}
-		if (modKnobMode == 4 && editingComp) { // upper
+		// getModKnobMode() has a value only while a ModControllable is active
+		bool editingComp =
+		    view.getModKnobMode() == 4 && view.activeModControllableModelStack.modControllable->isEditingComp();
+		if (editingComp) { // upper
 			counter = (counter + 1) % 5;
 			if (counter == 0) {
 				uint8_t gr = currentSong->globalEffectable.compressor.gainReduction;
@@ -3702,13 +3694,13 @@ lifetime::Unattached<Clip> SessionView::gridCreateClipInTrack(Output* targetOutp
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStackWithTimelineCounter* modelStack =
 	    setupModelStackWithTimelineCounter(modelStackMemory, currentSong, newClip);
-	Action* action = actionLogger.getNewAction(ActionType::CLIP_CLEAR);
+	ActionScope actionScope(ActionType::CLIP_CLEAR);
+	ActionRef action = actionScope.ref();
 	// clear everything
 	bool clearAutomation = true;
 	bool clearSequenceAndMPE = true;
 	newClip->clear(action, modelStack, clearAutomation, clearSequenceAndMPE);
-	// lint-allow: deleteAllLogs the Action isn't used below
-	actionLogger.deleteAllLogs(UndoBarrier::NEW_CLIP);
+	actionLogger.resetHistory(UndoBarrier::NEW_CLIP);
 
 	// For safety we set it up exactly as we want it
 	setupNewClip(newClip);
@@ -3868,7 +3860,7 @@ void SessionView::copyClipName(Clip* source, Clip* target, Output* targetOutput)
 	}
 	// Start from the original clip name. A number gets appended (replacing any trailing digits) until the name is
 	// unique, and that number isn't bounded by the section count, so leave room for any int32 plus the terminator.
-	DEF_STACK_STRING_BUF(newName, source->name.getLength() + 12);
+	DEF_DYNAMIC_STACK_STRING_BUF(newName, source->name.getLength() + 12); // NOLINT(clang-diagnostic-vla-cxx-extension)
 	newName.append(source->name.get());
 	// If the name already exists on the target output, we'll append a number. We start from 2,
 	// because "BRIDGE" & "BRIDGE2" make more sense than "BRIDGE" & "BRIDGE1".
@@ -3894,7 +3886,7 @@ void SessionView::copyClipName(Clip* source, Clip* target, Output* targetOutput)
 #pragma GCC diagnostic pop
 
 Clip* SessionView::gridCreateClip(uint32_t targetSection, Output* targetOutput, Clip* sourceClip) {
-	actionLogger.deleteAllLogs(UndoBarrier::NEW_CLIP);
+	actionLogger.resetHistory(UndoBarrier::NEW_CLIP);
 
 	lifetime::Unattached<Clip> ownedClip;
 
@@ -4160,14 +4152,10 @@ void SessionView::gridFinishSectionMove(bool confirm) {
 	if (confirm) {
 		void* memory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceSectionReorder));
 		if (memory != nullptr) {
-			Action* action = actionLogger.getNewAction(ActionType::SECTION_REORDER, ActionAddition::NOT_ALLOWED);
-			if (action != nullptr) {
-				gsl::owner<Consequence*> consequence =
-				    new (memory) ConsequenceSectionReorder(start_section, sectionPressed);
-				action->addConsequence(consequence);
+			ActionScope actionScope(ActionType::SECTION_REORDER, ActionAddition::NOT_ALLOWED);
+			if (actionScope.ref().add(new (memory) ConsequenceSectionReorder(start_section, sectionPressed))) {
 				return;
 			}
-			delugeDealloc(memory);
 		}
 		display->displayError(Error::INSUFFICIENT_RAM);
 	}
@@ -4866,7 +4854,7 @@ ActionResult SessionView::gridMoveHeldTrack(int32_t offset) {
 		return ActionResult::DEALT_WITH;
 	}
 	Output* neighbour = gridTrackFromIndex(new_index, count);
-	actionLogger.deleteAllLogs(UndoBarrier::REARRANGE); // As in arranger, output reordering is not undoable.
+	actionLogger.resetHistory(UndoBarrier::REARRANGE); // As in arranger, output reordering is not undoable.
 
 	// Grid columns run opposite to the output list. Move past the target visible
 	// track, skipping outputs without an active clip, which have no grid column.
@@ -5136,7 +5124,7 @@ ActionResult SessionView::gridShiftHeldSections(Output* track, int32_t offset) {
 	if (!moved) {
 		return ActionResult::DEALT_WITH;
 	}
-	actionLogger.deleteAllLogs(UndoBarrier::REARRANGE);
+	actionLogger.resetHistory(UndoBarrier::REARRANGE);
 
 	// The display shows the held clip's section
 	if (gridMoveClip != nullptr) {

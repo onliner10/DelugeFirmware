@@ -538,7 +538,7 @@ void Arrangement::rowEdited(Output* output, int32_t startPos, int32_t endPos, Cl
 // First, be sure the clipInstance has a Clip
 // With an action, the clone and the instance change are recorded so they can be undone
 Error Arrangement::doUniqueCloneOnClipInstance(ClipInstance* clipInstance, int32_t newLength, bool shouldCloneRepeats,
-                                               Action* action) {
+                                               ActionRef action) {
 	if (!currentSong->arrangementOnlyClips.ensureEnoughSpaceAllocated(1)) {
 		return Error::INSUFFICIENT_RAM;
 	}
@@ -571,32 +571,16 @@ Error Arrangement::doUniqueCloneOnClipInstance(ClipInstance* clipInstance, int32
 	rowEdited(oldClip->output, clipInstance->pos, clipInstance->pos + clipInstance->length, clipInstance->clip,
 	          nullptr);
 
-	// Both undo records or neither: an instance left pointing at a clip whose creation gets undone would dangle
-	void* change_memory = (action != nullptr)
-	                          ? GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceClipInstanceChange))
-	                          : nullptr;
-	if (change_memory != nullptr
-	    && action->recordClipExistenceChange(currentSong, &currentSong->arrangementOnlyClips, newClip,
-	                                         ExistenceChangeType::CREATE)) {
-		int32_t length_after = (newLength != -1) ? newLength : clipInstance->length;
-		action->addConsequence(new (change_memory) ConsequenceClipInstanceChange(
-		    oldClip->output, clipInstance, clipInstance->pos, length_after, newClip));
-		clipInstance->clip = newClip;
-		clipInstance->length = length_after;
+	// Both undo records or neither: an instance left pointing at a clip whose creation gets undone would dangle. Out of
+	// RAM for the second, lost() makes the Action one that's only ever deleted, never reverted
+	int32_t length_after = (newLength != -1) ? newLength : clipInstance->length;
+	if (action.recordClipExistenceChange(currentSong, &currentSong->arrangementOnlyClips, newClip,
+	                                     ExistenceChangeType::CREATE)) {
+		action.addNew<ConsequenceClipInstanceChange>(oldClip->output, clipInstance, clipInstance->pos, length_after,
+		                                             newClip);
 	}
-	else {
-		if (change_memory != nullptr) {
-			delugeDealloc(change_memory);
-		}
-		if (action != nullptr) {
-			actionLogger.invalidateLogs(
-			    UndoBarrier::LOW_MEMORY); // Out of RAM for the undo step - earlier ones would no longer match
-		}
-		clipInstance->clip = newClip;
-		if (newLength != -1) {
-			clipInstance->length = newLength;
-		}
-	}
+	clipInstance->clip = newClip;
+	clipInstance->length = length_after;
 
 	rowEdited(oldClip->output, clipInstance->pos, clipInstance->pos + clipInstance->length, nullptr, clipInstance);
 

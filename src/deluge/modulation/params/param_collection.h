@@ -18,6 +18,7 @@
 #pragma once
 #include <cstdint>
 
+#include "model/action/action_ref.h"
 #include "modulation/params/param.h"
 
 class ParamManagerForTimeline;
@@ -57,16 +58,16 @@ public:
 	virtual void appendParamCollection(ModelStackWithParamCollection* modelStack,
 	                                   ModelStackWithParamCollection* otherModelStack, int32_t oldLength,
 	                                   int32_t reverseThisRepeatWithLength, bool pingpongingGenerally) = 0;
-	virtual void trimToLength(uint32_t newLength, ModelStackWithParamCollection* modelStack, Action* action,
+	virtual void trimToLength(uint32_t newLength, ModelStackWithParamCollection* modelStack, ActionRef action,
 	                          bool maySetupPatching) = 0;
 	virtual void shiftHorizontally(ModelStackWithParamCollection* modelStack, int32_t amount,
 	                               int32_t effectiveLength) = 0;
 	virtual void processCurrentPos(ModelStackWithParamCollection* modelStack, int32_t ticksSinceLast, bool reversed,
 	                               bool didPingpong, bool mayInterpolate) = 0;
 	virtual void remotelySwapParamState(AutoParamState* state, ModelStackWithParamId* modelStack) = 0;
-	virtual void deleteAllAutomation(Action* action, ModelStackWithParamCollection* modelStack) = 0;
-	virtual void nudgeNonInterpolatingNodesAtPos(int32_t pos, int32_t offset, int32_t lengthBeforeLoop, Action* action,
-	                                             ModelStackWithParamCollection* modelStack) = 0;
+	virtual void deleteAllAutomation(ActionRef action, ModelStackWithParamCollection* modelStack) = 0;
+	virtual void nudgeNonInterpolatingNodesAtPos(int32_t pos, int32_t offset, int32_t lengthBeforeLoop,
+	                                             ActionRef action, ModelStackWithParamCollection* modelStack) = 0;
 	virtual void
 	notifyParamModifiedInSomeWay(ModelStackWithAutoParam const* modelStack, int32_t oldValue, bool automationChanged,
 	                             bool automatedBefore,

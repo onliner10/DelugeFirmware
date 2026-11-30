@@ -73,7 +73,7 @@ bool LoadPatternUI::opened() {
 		return false;
 	}
 
-	actionLogger.getNewAction(ActionType::PATTERN_PASTE, ActionAddition::ALLOWED);
+	ActionScope(ActionType::PATTERN_PASTE, ActionAddition::ALLOWED).close(); // A step for the preview's edits to join
 	overwriteExisting = true;
 
 	if (getCurrentOutputType() == OutputType::KIT) {
@@ -147,11 +147,11 @@ void LoadPatternUI::selectEncoderAction(int8_t offset) {
 }
 
 void LoadPatternUI::currentFileChanged(int32_t movementDirection) {
-	if (!overwriteExisting && actionLogger.firstAction[BEFORE]
-	    && actionLogger.firstAction[BEFORE]->type == ActionType::PATTERN_PASTE) {
+	if (!overwriteExisting && actionLogger.newestAction()
+	    && actionLogger.newestAction()->type == ActionType::PATTERN_PASTE) {
 		actionLogger.revert(BEFORE);
 		// Create a new Action where the Events can be added
-		actionLogger.getNewAction(ActionType::PATTERN_PASTE, ActionAddition::ALLOWED);
+		ActionScope(ActionType::PATTERN_PASTE, ActionAddition::ALLOWED).close();
 	}
 	if (noScaling) {
 		instrumentClipView.patternClear();
@@ -266,8 +266,7 @@ ActionResult LoadPatternUI::buttonAction(deluge::hid::Button b, bool on, bool in
 			// don't allow navigation backwards if we're in the default folder
 			if (!strcmp(currentDir.get(), defaultDir.c_str())) {
 				// Undo all Changes made during Pattern Preview
-				if (actionLogger.firstAction[BEFORE]
-				    && actionLogger.firstAction[BEFORE]->type == ActionType::PATTERN_PASTE) {
+				if (actionLogger.newestAction() && actionLogger.newestAction()->type == ActionType::PATTERN_PASTE) {
 					actionLogger.closeAction(ActionType::PATTERN_PASTE);
 					actionLogger.revert(BEFORE, false, false);
 				}
@@ -302,11 +301,11 @@ Error LoadPatternUI::performLoad() {
 	}
 
 	if (!previewOnly && !noScaling) {
-		if (actionLogger.firstAction[BEFORE] && actionLogger.firstAction[BEFORE]->type == ActionType::PATTERN_PASTE) {
+		if (actionLogger.newestAction() && actionLogger.newestAction()->type == ActionType::PATTERN_PASTE) {
 			actionLogger.closeAction(ActionType::PATTERN_PASTE);
 			actionLogger.revert(BEFORE, false, false);
 		}
-		actionLogger.getNewAction(ActionType::PATTERN_PASTE, ActionAddition::ALLOWED);
+		ActionScope(ActionType::PATTERN_PASTE, ActionAddition::ALLOWED).close(); // For the pasted pattern to join
 	}
 
 	// loadPatternFile() opens the file through filePointer and never reads fileName, so a name left incomplete by a

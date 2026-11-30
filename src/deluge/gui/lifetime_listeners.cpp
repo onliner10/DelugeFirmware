@@ -21,6 +21,7 @@
 #include "definitions_cxx.hpp"
 #include "gui/context_menu/clip_settings/clip_settings.h"
 #include "gui/context_menu/clip_settings/launch_style.h"
+#include "gui/context_menu/clip_settings/overlay_guide.h"
 #include "gui/ui/rename/rename_clip_ui.h"
 #include "gui/ui/rename/rename_output_ui.h"
 #include "gui/ui/save/save_kit_row_ui.h"
@@ -43,6 +44,7 @@ namespace {
 
 using deluge::gui::context_menu::clip_settings::clipSettings;
 using deluge::gui::context_menu::clip_settings::launchStyle;
+using deluge::gui::context_menu::clip_settings::overlayGuide;
 
 /// Ends a MIDI learn press whose target is going. Only state: the press's release then does nothing
 void endMidiLearnPress() {
@@ -76,6 +78,9 @@ void forgetClip(Clip* clip) {
 	}
 	if (launchStyle.clip == clip) {
 		launchStyle.clip = nullptr;
+	}
+	if (overlayGuide.clip == clip) {
+		overlayGuide.clip = nullptr;
 	}
 	if (view.thingPressedForMidiLearn == MidiLearn::CLIP && view.learnedThing == &clip->muteMIDICommand) {
 		endMidiLearnPress();
@@ -165,7 +170,7 @@ char const* checkUiPointers(Song& song) {
 	if (!clipOk(renameClipUI.clip)) {
 		return "clip rename UI on a clip not in the song";
 	}
-	if (!clipOk(clipSettings.clip) || !clipOk(launchStyle.clip)) {
+	if (!clipOk(clipSettings.clip) || !clipOk(launchStyle.clip) || !clipOk(overlayGuide.clip)) {
 		return "clip settings menu on a clip not in the song";
 	}
 	if (!outputOk(arrangerView.lastAuditionedOutput)) {

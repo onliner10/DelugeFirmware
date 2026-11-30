@@ -21,6 +21,7 @@
 
 #include "gui/views/automation/editor_layout.h"
 #include "hid/display/display.h"
+#include "model/action/action_ref.h"
 #include "model/model_stack.h"
 #include "model/note/note.h"
 #include "model/note/note_row.h"
@@ -50,7 +51,7 @@ void forNotesInRange(NoteRow* noteRow, int32_t startPos, int32_t endPos, F&& fn)
 /// Edits the notes starting in [startPos, endPos) of each note row that forEachRow(fn) passes to
 /// fn(modelStackWithNoteRow).
 template <typename ForEachRow>
-void setRelativeVelocityInRows(Action* action, int32_t startPos, int32_t endPos, int32_t targetVelocity,
+void setRelativeVelocityInRows(ActionRef action, int32_t startPos, int32_t endPos, int32_t targetVelocity,
                                ForEachRow&& forEachRow) {
 	int32_t maxVelocity = 0;
 	forEachRow([&](ModelStackWithNoteRow* modelStackWithNoteRow) {
@@ -81,7 +82,7 @@ void setRelativeVelocityInRows(Action* action, int32_t startPos, int32_t endPos,
 }
 
 /// relative velocity scaling of the notes starting in [startPos, endPos) of one note row
-inline void setRelativeVelocity(Action* action, ModelStackWithNoteRow* modelStackWithNoteRow, int32_t startPos,
+inline void setRelativeVelocity(ActionRef action, ModelStackWithNoteRow* modelStackWithNoteRow, int32_t startPos,
                                 int32_t endPos, int32_t targetVelocity) {
 	setRelativeVelocityInRows(action, startPos, endPos, targetVelocity, [&](auto&& fn) { fn(modelStackWithNoteRow); });
 }

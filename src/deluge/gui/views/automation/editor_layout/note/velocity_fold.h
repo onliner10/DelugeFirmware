@@ -18,6 +18,7 @@
 #pragma once
 
 #include "gui/views/automation/editor_layout/note/velocity_edit.h"
+#include "model/action/action_ref.h"
 
 /// Folded velocity editor, toggled with affect entire in the velocity editor. Every note row in the clip is shown in
 /// one velocity lane, so a pad press edits all notes that start on a step regardless of which row they are in.
@@ -48,7 +49,7 @@ private:
 	};
 
 	void padRelease(int32_t x, int32_t y);
-	void setStepVelocity(InstrumentClip* clip, Action* action, int32_t x, int32_t targetVelocity);
+	void setStepVelocity(InstrumentClip* clip, ActionRef action, int32_t x, int32_t targetVelocity);
 
 	bool foldedNonKit{false};
 	PadPress padPresses[kEditPadPressBufferSize]{};

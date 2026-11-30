@@ -459,32 +459,24 @@ bool Clip::opportunityToBeginSessionLinearRecording(ModelStackWithTimelineCounte
 
 		// Allow addition to existing Action - one might have already been created because
 		// note recorded slightly early just before end of count-in
-		Action* action = actionLogger.getNewAction(ActionType::RECORD, ActionAddition::ALLOWED);
+		ActionScope actionScope(ActionType::RECORD, ActionAddition::ALLOWED);
+		ActionRef action = actionScope.ref();
 
 		if (isPendingOverdub) {
 			*newOutputCreated = cloneOutput(modelStack);
 
-			if (action != nullptr) {
-				action->recordClipExistenceChange(modelStack->song, &modelStack->song->sessionClips, this,
-				                                  ExistenceChangeType::CREATE);
+			if (action) {
+				action.recordClipExistenceChange(modelStack->song, &modelStack->song->sessionClips, this,
+				                                 ExistenceChangeType::CREATE);
 
 				if (*newOutputCreated) {
-					void* consMemory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceOutputExistence));
-					if (consMemory != nullptr) {
-						auto* cons = new (consMemory) ConsequenceOutputExistence(output, ExistenceChangeType::CREATE);
-						action->addConsequence(cons);
-					}
+					action.addNew<ConsequenceOutputExistence>(output, ExistenceChangeType::CREATE);
 				}
 			}
 		}
 		else {
-			if (action != nullptr) {
-				void* consMemory =
-				    GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceClipBeginLinearRecord));
-				if (consMemory != nullptr) {
-					auto* cons = new (consMemory) ConsequenceClipBeginLinearRecord(this);
-					action->addConsequence(cons);
-				}
+			if (action) {
+				action.addNew<ConsequenceClipBeginLinearRecord>(this);
 			}
 		}
 
@@ -497,8 +489,8 @@ bool Clip::opportunityToBeginSessionLinearRecording(ModelStackWithTimelineCounte
 			return false;
 		}
 
-		if (action != nullptr) {
-			actionLogger.updateAction(action); // Needed for vertical scroll reasons
+		if (action) {
+			action.updateAfterState(); // Needed for vertical scroll reasons
 		}
 
 		return true;
@@ -917,9 +909,10 @@ void Clip::posReachedEnd(ModelStackWithTimelineCounter* modelStack) {
 			// consequence - pointer pointing to it!
 			if (true || type != ClipType::AUDIO) {
 				D_PRINTLN("getting new action");
-				Action* action = actionLogger.getNewAction(ActionType::RECORD, ActionAddition::ALLOWED);
+				ActionScope actionScope(ActionType::RECORD, ActionAddition::ALLOWED);
+				ActionRef action = actionScope.ref();
 				if (action) {
-					action->recordClipLengthChange(this, oldLength);
+					action.recordClipLengthChange(this, oldLength);
 				}
 			}
 		}
@@ -927,7 +920,7 @@ void Clip::posReachedEnd(ModelStackWithTimelineCounter* modelStack) {
 }
 
 // Caller must call resumePlayback on this Clip, unless you have a good reason not to.
-void Clip::lengthChanged(ModelStackWithTimelineCounter* modelStack, int32_t oldLength, Action* action) {
+void Clip::lengthChanged(ModelStackWithTimelineCounter* modelStack, int32_t oldLength, ActionRef action) {
 
 	if (loopLength < oldLength) {
 		if (paramManager.containsAnyParamCollectionsIncludingExpression()) {
@@ -1099,7 +1092,7 @@ trimFoundParamManager:
 	return Error::NONE;
 }
 
-void Clip::clear(Action* action, ModelStackWithTimelineCounter* modelStack, bool clearAutomation,
+void Clip::clear(ActionRef action, ModelStackWithTimelineCounter* modelStack, bool clearAutomation,
                  bool clearSequenceAndMPE) {
 	// the following code iterates through all param collections and clears automation and MPE separately
 	// automation only gets cleared if clearAutomation is true

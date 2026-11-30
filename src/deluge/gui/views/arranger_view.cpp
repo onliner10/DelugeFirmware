@@ -303,7 +303,8 @@ Error ArrangerView::moveArrangementOnlyClipToSession(Clip* clip, int32_t session
 		return Error::BUG;
 	}
 
-	Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
+	ActionScope actionScope(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
+	ActionRef action = actionScope.ref();
 
 	Error error = currentSong->sessionClips.insertClipAtIndex(clip, session_index);
 	if (error != Error::NONE) {
@@ -312,23 +313,14 @@ Error ArrangerView::moveArrangementOnlyClipToSession(Clip* clip, int32_t session
 	currentSong->arrangementOnlyClips.deleteAtIndex(arrangement_only_index);
 	clip->section = section;
 
-	void* cons_memory = (action != nullptr)
-	                        ? GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceClipMoveToSession))
-	                        : nullptr;
-	if (cons_memory == nullptr) {
+	if (action.addNew<ConsequenceClipMoveToSession>(clip, arrangement_only_index, session_index) == nullptr) {
 		// Earlier undo steps would no longer match the song
-		// lint-allow: deleteAllLogs returns straight after: the Action isn't used below
-		actionLogger.deleteAllLogs(UndoBarrier::LOW_MEMORY);
+		actionLogger.resetHistory(UndoBarrier::LOW_MEMORY);
 		return Error::NONE;
 	}
-	action->addConsequence(new (cons_memory) ConsequenceClipMoveToSession(clip, arrangement_only_index, session_index));
 
 	// The clip moved within the "all clips" order that the action's per-clip view states are indexed by
-	if (action->clipStates != nullptr) {
-		delugeDealloc(action->clipStates);
-		action->clipStates = nullptr;
-	}
-	action->numClipStates = 0;
+	action.dropClipStates();
 
 	return Error::NONE;
 }
@@ -635,7 +627,7 @@ doChangeOutputType:
 						return ActionResult::DEALT_WITH;
 					}
 
-					actionLogger.deleteAllLogs(UndoBarrier::PRESET);
+					actionLogger.resetHistory(UndoBarrier::PRESET);
 
 					currentUIMode = UI_MODE_NONE;
 					endAudition(output);
@@ -746,7 +738,7 @@ void ArrangerView::deleteOutput() {
 
 	// Undo steps can still point at this track (e.g. a white clip's instance deleted earlier) and would revert onto it
 	// once it's freed. As with deleting a session clip, the history can't reach past this
-	actionLogger.deleteAllLogs(UndoBarrier::DELETE_CLIP);
+	actionLogger.resetHistory(UndoBarrier::DELETE_CLIP);
 
 	output->clipInstances.empty(); // Because none of these have Clips, this is ok
 	output->cutAllSound();
@@ -765,7 +757,8 @@ void ArrangerView::clearArrangement() {
 		playbackHandler.endPlayback();
 	}
 
-	Action* action = actionLogger.getNewAction(ActionType::ARRANGEMENT_CLEAR, ActionAddition::NOT_ALLOWED);
+	ActionScope actionScope(ActionType::ARRANGEMENT_CLEAR, ActionAddition::NOT_ALLOWED);
+	ActionRef action = actionScope.ref();
 	recordArrangerPartsForUndo(action);
 	currentSong->arrangerParts.clear();
 
@@ -994,10 +987,10 @@ void ArrangerView::toggleClipInstanceUnique(Output* output, int32_t instancePos,
 		}
 		return;
 	}
-	Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
-	if (action == nullptr) {
-		// lint-allow: deleteAllLogs action is null here
-		actionLogger.deleteAllLogs(UndoBarrier::LOW_MEMORY);
+	ActionScope actionScope(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
+	ActionRef action = actionScope.ref();
+	if (!action) {
+		actionLogger.resetHistory(UndoBarrier::LOW_MEMORY); // Can't record it, and earlier steps would no longer match
 	}
 	Error error = arrangement.doUniqueCloneOnClipInstance(clipInstance, clipInstance->length, true, action);
 	if (error != Error::NONE) {
@@ -1042,8 +1035,8 @@ void ArrangerView::deleteClipInstanceAt(Output* output, int32_t instancePos) {
 	view.setActiveModControllableTimelineCounter(currentSong);
 	arrangement.rowEdited(output, clipInstance->pos, clipInstance->pos + clipInstance->length, clipInstance->clip,
 	                      nullptr);
-	Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
-	deleteClipInstance(output, idx, clipInstance, action);
+	ActionScope actionScope(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
+	deleteClipInstance(output, idx, clipInstance, actionScope.ref());
 	actionLogger.closeAction(ActionType::CLIP_INSTANCE_EDIT);
 	display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_ARRANGER_CLIP_DELETED));
 	uiNeedsRendering(this, 0xFFFFFFFF, 0);
@@ -1908,10 +1901,10 @@ void ArrangerView::outputDeactivated(Output* output) {
 
 // For now, we're always supplying clearingWholeArrangement as false, even when we are doing that
 void ArrangerView::deleteClipInstance(Output* output, int32_t clipInstanceIndex, ClipInstance* clipInstance,
-                                      Action* action, bool clearingWholeArrangement) {
+                                      ActionRef action, bool clearingWholeArrangement) {
 
 	if (action) {
-		action->recordClipInstanceExistenceChange(output, clipInstance, ExistenceChangeType::DELETE);
+		action.recordClipInstanceExistenceChange(output, clipInstance, ExistenceChangeType::DELETE);
 	}
 	Clip* clip = clipInstance->clip;
 
@@ -2115,10 +2108,10 @@ void ArrangerView::cloneClipInstanceToWhite(Output* output, int32_t x, int32_t y
 		}
 
 		if (oldClip && !oldClip->isArrangementOnlyClip() && !oldClip->getCurrentlyRecordingLinearly()) {
-			Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
-			if (action == nullptr) {
-				// lint-allow: deleteAllLogs action is null here
-				actionLogger.deleteAllLogs(
+			ActionScope actionScope(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
+			ActionRef action = actionScope.ref();
+			if (!action) {
+				actionLogger.resetHistory(
 				    UndoBarrier::LOW_MEMORY); // Can't record it, and earlier steps would no longer match
 			}
 
@@ -2273,9 +2266,10 @@ ClipInstance* ArrangerView::createClipInstance(Output* output, int32_t y, int32_
 		}
 	}
 
-	Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
+	ActionScope actionScope(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
+	ActionRef action = actionScope.ref();
 	if (action) {
-		action->recordClipInstanceExistenceChange(output, clipInstance, ExistenceChangeType::CREATE);
+		action.recordClipInstanceExistenceChange(output, clipInstance, ExistenceChangeType::CREATE);
 	}
 
 	arrangement.rowEdited(output, clipInstance->pos, clipInstance->pos + clipInstance->length, nullptr, clipInstance);
@@ -2350,7 +2344,8 @@ void ArrangerView::adjustClipInstanceLength(Output* output, int32_t x, int32_t y
 
 	// Shorten
 	if (clipInstance->length > lengthTilNewSquareStart) {
-		Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::ALLOWED);
+		ActionScope actionScope(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::ALLOWED);
+		ActionRef action = actionScope.ref();
 		if (clipInstance->clip) {
 			arrangement.rowEdited(output, clipInstance->pos + lengthTilNewSquareStart,
 			                      clipInstance->pos + clipInstance->length, clipInstance->clip, nullptr);
@@ -2387,7 +2382,8 @@ void ArrangerView::adjustClipInstanceLength(Output* output, int32_t x, int32_t y
 		// If we are in fact able to lengthen it...
 		if (newLength > oldLength) {
 
-			Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::ALLOWED);
+			ActionScope actionScope(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::ALLOWED);
+			ActionRef action = actionScope.ref();
 
 			clipInstance->change(action, output, clipInstance->pos, newLength, clipInstance->clip);
 			arrangement.rowEdited(output, clipInstance->pos + oldLength, clipInstance->pos + clipInstance->length,
@@ -2434,7 +2430,8 @@ void ArrangerView::moveClipInstanceEdgeToSquare(Output* output, int32_t y, int32
 			return;
 		}
 
-		Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::ALLOWED);
+		ActionScope actionScope(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::ALLOWED);
+		ActionRef action = actionScope.ref();
 		if (clip) {
 			arrangement.rowEdited(output, oldPos + newLength, oldEnd, clip, nullptr);
 		}
@@ -2458,7 +2455,8 @@ void ArrangerView::moveClipInstanceEdgeToSquare(Output* output, int32_t y, int32
 			return;
 		}
 
-		Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::ALLOWED);
+		ActionScope actionScope(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::ALLOWED);
+		ActionRef action = actionScope.ref();
 		arrangement.rowEdited(output, oldPos, oldEnd, clip, nullptr);
 		clipInstance->change(action, output, newPos, oldEnd - newPos, clip);
 		arrangement.rowEdited(output, newPos, oldEnd, nullptr, clipInstance);
@@ -2514,7 +2512,8 @@ void ArrangerView::copyClipInstanceToSquare(Output* output, int32_t y, int32_t s
 		return;
 	}
 
-	Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
+	ActionScope actionScope(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
+	ActionRef action = actionScope.ref();
 
 	Clip* newClip = sourceClip;
 	if (sourceClip != nullptr && sourceClip->isArrangementOnlyClip()) {
@@ -2536,11 +2535,10 @@ void ArrangerView::copyClipInstanceToSquare(Output* output, int32_t y, int32_t s
 		(void)currentSong->arrangementOnlyClips.insertClipAtIndex(newClip, 0); // Can't fail: space ensured above
 
 		// Undo removes the instance first, then this clip
-		if (action != nullptr
-		    && !action->recordClipExistenceChange(currentSong, &currentSong->arrangementOnlyClips, newClip,
-		                                          ExistenceChangeType::CREATE)) {
-			// lint-allow: deleteAllLogs action is set to null straight after
-			actionLogger.deleteAllLogs(UndoBarrier::LOW_MEMORY);
+		if (action
+		    && !action.recordClipExistenceChange(currentSong, &currentSong->arrangementOnlyClips, newClip,
+		                                         ExistenceChangeType::CREATE)) {
+			actionLogger.resetHistory(UndoBarrier::LOW_MEMORY);
 			action = nullptr;
 		}
 	}
@@ -2559,8 +2557,8 @@ void ArrangerView::copyClipInstanceToSquare(Output* output, int32_t y, int32_t s
 	copy->clip = newClip;
 	copy->length = length;
 
-	if (action != nullptr) {
-		action->recordClipInstanceExistenceChange(output, copy, ExistenceChangeType::CREATE);
+	if (action) {
+		action.recordClipInstanceExistenceChange(output, copy, ExistenceChangeType::CREATE);
 	}
 
 	arrangement.rowEdited(output, copy->pos, copy->pos + copy->length, nullptr, copy);
@@ -2579,7 +2577,8 @@ void ArrangerView::deleteClipInstance(Output* output, ClipInstance* clipInstance
 	arrangement.rowEdited(output, clipInstance->pos, clipInstance->pos + clipInstance->length, clipInstance->clip,
 	                      nullptr);
 
-	Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
+	ActionScope actionScope(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
+	ActionRef action = actionScope.ref();
 	deleteClipInstance(output, pressedClipInstanceIndex, clipInstance, action);
 
 	deluge::hid::display::OLED::clearMainImage();
@@ -2645,10 +2644,11 @@ void ArrangerView::createNewClipForClipInstance(Output* output, ClipInstance* cl
 	// Can't fail: space ensured on entry
 	(void)currentSong->arrangementOnlyClips.insertClipAtIndex(ownedClip.release(), 0);
 
-	Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
+	ActionScope actionScope(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
+	ActionRef action = actionScope.ref();
 	if (action) {
-		action->recordClipExistenceChange(currentSong, &currentSong->arrangementOnlyClips, newClip,
-		                                  ExistenceChangeType::CREATE);
+		action.recordClipExistenceChange(currentSong, &currentSong->arrangementOnlyClips, newClip,
+		                                 ExistenceChangeType::CREATE);
 	}
 
 	clipInstance->change(action, output, clipInstance->pos, clipInstance->length, newClip);
@@ -3071,7 +3071,8 @@ itsInvalid:
 		arrangement.rowEdited(pressedClipInstanceOutput, clipInstance->pos, clipInstance->pos + length, clip, nullptr);
 	}
 
-	Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::ALLOWED);
+	ActionScope actionScope(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::ALLOWED);
+	ActionRef action = actionScope.ref();
 
 	// If order of elements hasn't changed and Output hasn't either...
 	if (newOutputToDragInto == pressedClipInstanceOutput
@@ -3089,8 +3090,8 @@ itsInvalid:
 		}
 
 		if (action) {
-			action->recordClipInstanceExistenceChange(pressedClipInstanceOutput, clipInstance,
-			                                          ExistenceChangeType::DELETE);
+			action.recordClipInstanceExistenceChange(pressedClipInstanceOutput, clipInstance,
+			                                         ExistenceChangeType::DELETE);
 		}
 		// Keep the memory: the room made above must still be there if it's the same Output
 		pressedClipInstanceOutput->clipInstances.deleteAtIndex(pressedClipInstanceIndex, 1, false);
@@ -3100,7 +3101,7 @@ itsInvalid:
 		clipInstance->clip = clip;
 		clipInstance->length = length;
 		if (action) {
-			action->recordClipInstanceExistenceChange(newOutputToDragInto, clipInstance, ExistenceChangeType::CREATE);
+			action.recordClipInstanceExistenceChange(newOutputToDragInto, clipInstance, ExistenceChangeType::CREATE);
 		}
 
 		// And if changing output...
@@ -3519,7 +3520,8 @@ void ArrangerView::selectEncoderAction(int8_t offset) {
 			newLength = kMaxSequenceLength - clipInstance->pos;
 		}
 		// log action
-		Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::ALLOWED);
+		ActionScope actionScope(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::ALLOWED);
+		ActionRef action = actionScope.ref();
 		clipInstance->change(action, output, clipInstance->pos, newLength, newClip);
 		// notify the arrangement that this clip instance will be added
 		arrangement.rowEdited(output, clipInstance->pos, clipInstance->pos + clipInstance->length, nullptr,
@@ -3590,7 +3592,7 @@ void ArrangerView::changeOutputType(OutputType newOutputType) {
 		return;
 	}
 
-	actionLogger.deleteAllLogs(UndoBarrier::INSTRUMENT); // Can't undo past this!
+	actionLogger.resetHistory(UndoBarrier::INSTRUMENT); // Can't undo past this!
 
 	endAudition(oldInstrument);
 
@@ -3650,7 +3652,7 @@ cant:
 		// We'll do some other specific stuff below
 	}
 
-	actionLogger.deleteAllLogs(UndoBarrier::INSTRUMENT); // Can't undo past this!
+	actionLogger.resetHistory(UndoBarrier::INSTRUMENT); // Can't undo past this!
 
 	endAudition(oldOutput);
 	oldOutput->cutAllSound();
@@ -3784,12 +3786,12 @@ ActionResult ArrangerView::horizontalEncoderAction(int32_t offset) {
 				ActionType actionType =
 				    (offset >= 0) ? ActionType::ARRANGEMENT_TIME_EXPAND : ActionType::ARRANGEMENT_TIME_CONTRACT;
 
-				Action* action = actionLogger.getNewAction(actionType, ActionAddition::ALLOWED);
+				ActionScope actionScope(actionType, ActionAddition::ALLOWED);
+				ActionRef action = actionScope.ref();
 
-				if (action
-				    && (action->xScrollArranger[BEFORE] != currentSong->xScroll[NAVIGATION_ARRANGEMENT]
-				        || action->xZoomArranger[BEFORE] != currentSong->xZoom[NAVIGATION_ARRANGEMENT])) {
-					action = actionLogger.getNewAction(actionType, ActionAddition::NOT_ALLOWED);
+				if (action.arrangerViewChangedSinceCreated()) {
+					actionScope = ActionScope(actionType, ActionAddition::NOT_ALLOWED);
+					action = actionScope.ref();
 				}
 
 				shiftAutomationHorizontally(offset, scroll_amount, action);
@@ -3862,11 +3864,11 @@ ActionResult ArrangerView::horizontalEncoderAction(int32_t offset) {
 }
 
 // This function will shift automation horizontally at a specific point in time by inserting / deleting time
-void ArrangerView::shiftAutomationHorizontally(int32_t offset, int32_t scroll_amount, Action* action) {
+void ArrangerView::shiftAutomationHorizontally(int32_t offset, int32_t scroll_amount, ActionRef action) {
 	shiftAutomationHorizontally(currentSong->xScroll[NAVIGATION_ARRANGEMENT], offset, scroll_amount, action);
 }
 
-void ArrangerView::shiftAutomationHorizontally(int32_t pos, int32_t offset, int32_t scroll_amount, Action* action) {
+void ArrangerView::shiftAutomationHorizontally(int32_t pos, int32_t offset, int32_t scroll_amount, ActionRef action) {
 	ParamCollectionSummary* unpatchedParamsSummary = currentSong->paramManager.getUnpatchedParamSetSummary();
 	UnpatchedParamSet* unpatchedParams = (UnpatchedParamSet*)unpatchedParamsSummary->paramCollection;
 
@@ -3876,15 +3878,7 @@ void ArrangerView::shiftAutomationHorizontally(int32_t pos, int32_t offset, int3
 	        ->addParamCollection(unpatchedParams, unpatchedParamsSummary);
 
 	if (offset >= 0) {
-		void* consMemory =
-		    (action != nullptr)
-		        ? GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceArrangerParamsTimeInserted))
-		        : nullptr;
-		if (consMemory) {
-			ConsequenceArrangerParamsTimeInserted* consequence =
-			    new (consMemory) ConsequenceArrangerParamsTimeInserted(pos, scroll_amount);
-			action->addConsequence(consequence);
-		}
+		action.addNew<ConsequenceArrangerParamsTimeInserted>(pos, scroll_amount);
 		unpatchedParams->insertTime(modelStackWithUnpatchedParams, pos, scroll_amount);
 	}
 	else {
@@ -3896,7 +3890,7 @@ void ArrangerView::shiftAutomationHorizontally(int32_t pos, int32_t offset, int3
 }
 
 // This function will shift clips horizontally at a specific point in time by inserting / deleting time
-void ArrangerView::shiftClipsHorizontally(int32_t offset, int32_t scroll_amount, Action* action) {
+void ArrangerView::shiftClipsHorizontally(int32_t offset, int32_t scroll_amount, ActionRef action) {
 	for (Output* thisOutput = currentSong->firstOutput; thisOutput; thisOutput = thisOutput->next) {
 		int32_t i = thisOutput->clipInstances.search(currentSong->xScroll[NAVIGATION_ARRANGEMENT], GREATER_OR_EQUAL);
 
@@ -4067,7 +4061,7 @@ ActionResult ArrangerView::verticalScrollOneSquare(int32_t direction) {
 		if (!deluge::gui::combos::kTurnY.is(deluge::gui::combos::gesture::arranger::MoveTrack)) {
 			return ActionResult::DEALT_WITH;
 		}
-		actionLogger.deleteAllLogs(UndoBarrier::REARRANGE);
+		actionLogger.resetHistory(UndoBarrier::REARRANGE);
 
 		currentSong->arrangementYScroll += direction;
 

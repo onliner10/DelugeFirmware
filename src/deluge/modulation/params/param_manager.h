@@ -18,6 +18,7 @@
 #pragma once
 
 #include "definitions_cxx.hpp"
+#include "model/action/action_ref.h"
 #include "modulation/params/param_collection_summary.h"
 #include <cstdint>
 
@@ -165,7 +166,7 @@ public:
 	                     bool shouldPingpong);
 	void appendParamManager(ModelStackWithThreeMainThings* modelStack, ModelStackWithThreeMainThings* otherModelStack,
 	                        int32_t oldLength, int32_t reverseThisRepeatWithLength, bool pingpongingGenerally);
-	void trimToLength(uint32_t newLength, ModelStackWithThreeMainThings* modelStack, Action* action,
+	void trimToLength(uint32_t newLength, ModelStackWithThreeMainThings* modelStack, ActionRef action,
 	                  bool maySetupPatching = true);
 
 	void processCurrentPos(ModelStackWithThreeMainThings* modelStack, int32_t ticksSinceLast, bool reversed,
@@ -173,10 +174,10 @@ public:
 	void expectEvent(ModelStackWithThreeMainThings const* modelStack);
 
 	void shiftHorizontally(ModelStackWithThreeMainThings* modelStack, int32_t amount, int32_t effectiveLength);
-	void nudgeAutomationHorizontallyAtPos(int32_t pos, int32_t offset, int32_t lengthBeforeLoop, Action* action,
+	void nudgeAutomationHorizontallyAtPos(int32_t pos, int32_t offset, int32_t lengthBeforeLoop, ActionRef action,
 	                                      ModelStackWithThreeMainThings* modelStack, bool nudgeAutomation,
 	                                      bool nudgeMPE, int32_t moveMPEDataWithinRegionLength = 0);
-	void deleteAllAutomation(Action* action, ModelStackWithThreeMainThings* modelStack);
+	void deleteAllAutomation(ActionRef action, ModelStackWithThreeMainThings* modelStack);
 	void notifyPingpongOccurred(ModelStackWithThreeMainThings* modelStack);
 	void ensureSomeParamCollections(); // Freezes if empty - the DEFINITELY_SOME loops require at least one
 	bool mightContainAutomation();

@@ -153,6 +153,7 @@
 #include "gui/menu_item/osc/source/wave_index.h"
 #include "gui/menu_item/osc/sync.h"
 #include "gui/menu_item/osc/type.h"
+#include "gui/menu_item/overlay/overlay.h"
 #include "gui/menu_item/patch_cable_strength/fixed.h"
 #include "gui/menu_item/patch_cables.h"
 #include "gui/menu_item/patched_param/integer.h"
@@ -1080,6 +1081,17 @@ PLACE_SDRAM_BSS flash::Status flashStatusMenu{STRING_FOR_PLAY_CURSOR};
 PLACE_SDRAM_BSS usb::Audio usbAudioEnabledMenu{STRING_FOR_MODE, STRING_FOR_USB_AUDIO};
 // Per track, in the synth, kit and audio clip menus. Only shown while multitrack USB audio is on
 PLACE_SDRAM_BSS usb::TrackBus usbTrackBusMenu{STRING_FOR_USB_BUS};
+PLACE_SDRAM_BSS menu_item::overlay::Source overlaySourceMenu{STRING_FOR_OVERLAY_SOURCE};
+PLACE_SDRAM_BSS menu_item::overlay::Mode overlayModeMenu{STRING_FOR_OVERLAY_MODE};
+PLACE_SDRAM_BSS menu_item::overlay::Guide overlayGuideMenu{STRING_FOR_OVERLAY_GUIDE};
+PLACE_SDRAM_BSS menu_item::overlay::Menu overlayMenu{
+    STRING_FOR_OVERLAY,
+    {
+        &overlaySourceMenu,
+        &overlayModeMenu,
+        &overlayGuideMenu,
+    },
+};
 PLACE_SDRAM_BSS usb::DirectMonitoring usbAudioInputMenu{STRING_FOR_USB_SMART_MONITORING, STRING_FOR_USB_INPUT};
 PLACE_SDRAM_BSS usb::OutputSource usbAudioOutputMenu{STRING_FOR_OUTPUT, STRING_FOR_USB_OUTPUT};
 PLACE_SDRAM_BSS Submenu usbAudioMenu{
@@ -1562,6 +1574,7 @@ PLACE_SDRAM_BSS Submenu soundEditorRootMenu{
     STRING_FOR_SOUND,
     {
         &soundEditorRootActionsMenu,
+        &overlayMenu,
         &soundMasterMenu,
         &arpMenu,
         &randomizerMenu,
@@ -1744,6 +1757,7 @@ PLACE_SDRAM_BSS menu_item::Submenu soundEditorRootMenuMIDIOrCV{
     STRING_FOR_MIDI_INST_MENU_TITLE,
     {
         &soundEditorRootActionsMenuMIDIOrCV,
+        &overlayMenu,
         &midiDeviceDefinitionMenu,
         &midiProgramMenu,
         &arpMenuMIDIOrCV,

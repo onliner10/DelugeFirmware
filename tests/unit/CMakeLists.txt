@@ -120,6 +120,7 @@ add_executable(UnitTests
         host_sync_tests.cpp
         dx7_cartridge_tests.cpp
         type_safety_tests.cpp
+        overlay_tests.cpp
 )
 add_test(NAME UnitTests
         COMMAND UnitTests)

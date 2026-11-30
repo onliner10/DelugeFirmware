@@ -20,6 +20,7 @@
 #include "definitions_cxx.hpp"
 #include "gui/ui/keyboard/state_data.h"
 #include "gui/views/instrument_clip_view.h"
+#include "model/action/action_ref.h"
 #include "model/note/note_row_vector.h"
 #include "modulation/arpeggiator.h"
 #include "util/bounded_index.h"
@@ -56,7 +57,7 @@ public:
 	void increaseLengthWithRepeats(ModelStackWithTimelineCounter* modelStack, int32_t newLength,
 	                               IndependentNoteRowLengthIncrease independentNoteRowInstruction,
 	                               bool completelyRenderOutIterationDependence = false,
-	                               Action* action = nullptr) override;
+	                               ActionRef action = nullptr) override;
 	void halveNoteRowsWithIndependentLength(ModelStackWithTimelineCounter* modelStack);
 	void repeatOrChopToExactLength(ModelStackWithTimelineCounter* modelStack, int32_t newLength);
 	void processCurrentPos(ModelStackWithTimelineCounter* modelStack, uint32_t posIncrement) override;
@@ -159,7 +160,8 @@ public:
 
 	OutputType outputTypeWhileLoading; // For use only while loading song
 
-	void lengthChanged(ModelStackWithTimelineCounter* modelStack, int32_t oldLength, Action* action = nullptr) override;
+	void lengthChanged(ModelStackWithTimelineCounter* modelStack, int32_t oldLength,
+	                   ActionRef action = nullptr) override;
 	NoteRow* createNewNoteRowForKit(ModelStackWithTimelineCounter* modelStack, bool atStart,
 	                                int32_t* getIndex = nullptr);
 	Error changeInstrument(ModelStackWithTimelineCounter* modelStack, Instrument* newInstrument,
@@ -200,10 +202,10 @@ public:
 	void reGetParameterAutomation(ModelStackWithTimelineCounter* modelStack) override;
 	void stopAllNotesForMIDIOrCV(ModelStackWithTimelineCounter* modelStack);
 	void sendMIDIPGM();
-	void clear(Action* action, ModelStackWithTimelineCounter* modelStack, bool clearAutomation,
+	void clear(ActionRef action, ModelStackWithTimelineCounter* modelStack, bool clearAutomation,
 	           bool clearSequenceAndMPE) override;
 	bool doesProbabilityExist(int32_t apartFromPos, int32_t probability, int32_t secondProbability = -1);
-	void clearArea(ModelStackWithTimelineCounter* modelStack, int32_t startPos, int32_t endPos, Action* action);
+	void clearArea(ModelStackWithTimelineCounter* modelStack, int32_t startPos, int32_t endPos, ActionRef action);
 	ScaleType getScaleType();
 	void backupPresetSlot();
 	void setPosForParamManagers(ModelStackWithTimelineCounter* modelStack, bool useActualPos = true) override;

@@ -490,7 +490,7 @@ cant:
 				currentSong->setInputTickScaleClip(nullptr);
 			}
 
-			actionLogger.deleteAllLogs(); // Can't undo past this.
+			actionLogger.resetHistory(UndoBarrier::NONE); // Can't undo past this.
 
 			playbackHandler.resyncInternalTicksToInputTicks(currentSong);
 			setTimeBaseScaleLedState();
@@ -1547,7 +1547,8 @@ void View::modEncoderButtonAction_deleteAutomation(uint8_t whichModEncoder) {
 	                                                                            &activeModControllableModelStack);
 
 	if (modelStackWithParam && modelStackWithParam->autoParam) {
-		Action* action = actionLogger.getNewAction(ActionType::AUTOMATION_DELETE, ActionAddition::NOT_ALLOWED);
+		ActionScope actionScope(ActionType::AUTOMATION_DELETE, ActionAddition::NOT_ALLOWED);
+		ActionRef action = actionScope.ref();
 		modelStackWithParam->autoParam->deleteAutomation(action, modelStackWithParam);
 		display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_AUTOMATION_DELETED));
 	}
@@ -1712,7 +1713,7 @@ void View::modButtonAction(uint8_t whichButton, bool on) {
 				// view
 				if (!rootUIIsClipMinderScreen()) {
 					// are we pressing the same button that is currently selected
-					if (*activeModControllableModelStack.modControllable->getModKnobMode() == whichButton) {
+					if (activeModControllableModelStack.modControllable->getModKnobMode() == whichButton) {
 						// you just pressed the volume mod button and it was already selected previously
 						// toggle displaying VU Meter on / off
 						if (whichButton == 0) {
@@ -1727,7 +1728,7 @@ void View::modButtonAction(uint8_t whichButton, bool on) {
 
 				// change the button selection before calling mod button action so that mod button action
 				// knows the mod button parameter context
-				*activeModControllableModelStack.modControllable->getModKnobMode() = whichButton;
+				activeModControllableModelStack.modControllable->setModKnobMode(whichButton);
 
 				activeModControllableModelStack.modControllable->modButtonAction(
 				    whichButton, true, (ParamManagerForTimeline*)activeModControllableModelStack.paramManager);
@@ -1859,7 +1860,7 @@ void View::setModLedStates() {
 	}
 
 	// Sort out actual "mod" LEDs
-	int32_t modKnobMode = getModKnobMode();
+	std::optional<uint8_t> modKnobMode = getModKnobMode();
 
 	for (int32_t i = 0; i < kNumModButtons; i++) {
 		bool on = (i == modKnobMode);
@@ -1879,15 +1880,11 @@ void View::setModLedStates() {
 	}
 }
 
-int32_t View::getModKnobMode() {
-	int32_t modKnobMode = -1;
-	if (activeModControllableModelStack.modControllable) {
-		uint8_t* modKnobModePointer = activeModControllableModelStack.modControllable->getModKnobMode();
-		if (modKnobModePointer) {
-			modKnobMode = *modKnobModePointer;
-		}
+std::optional<uint8_t> View::getModKnobMode() {
+	if (activeModControllableModelStack.modControllable == nullptr) {
+		return std::nullopt;
 	}
-	return modKnobMode;
+	return activeModControllableModelStack.modControllable->getModKnobMode();
 }
 
 void View::startParamAutomationTimers() {
@@ -1962,10 +1959,7 @@ bool View::potentiallyRenderVUMeter(RGB image[][kDisplayWidth + kSideBarWidth]) 
 	// or
 	// 2) we've pressed a clip while vu meter was active
 	// then let's continue to render VU meter
-	if (displayVUMeter
-	    && ((activeModControllableModelStack.modControllable
-	         && *activeModControllableModelStack.modControllable->getModKnobMode() == 0)
-	        || (isClipContext() && renderedVUMeter))) {
+	if (displayVUMeter && (getModKnobMode() == 0 || (isClipContext() && renderedVUMeter))) {
 		PadLEDs::RenderingLock lock;
 
 		// get max Y display that would be rendered based on AudioEngine::approxRMSLevel
@@ -2339,7 +2333,8 @@ oledDrawString:
 
 			if (clip) {
 				// section + 1 can have 3 digits, so "Section NNN" is 11 and "NNN: " is 5, plus the terminator
-				DEF_STACK_STRING_BUF(info, clip->name.getLength() + 12);
+				size_t infoCapacity = clip->name.getLength() + 12;
+				DEF_DYNAMIC_STACK_STRING_BUF(info, infoCapacity); // NOLINT(clang-diagnostic-vla-cxx-extension)
 				if (clip->name.isEmpty()) {
 					info.append("Section ");
 					info.appendInt(clip->section + 1);
@@ -2456,7 +2451,7 @@ void View::navigateThroughAudioOutputsForAudioClip(int32_t offset, AudioClip* cl
 		return;
 	}
 
-	actionLogger.deleteAllLogs(UndoBarrier::INSTRUMENT); // Can't undo past this!
+	actionLogger.resetHistory(UndoBarrier::INSTRUMENT); // Can't undo past this!
 
 	// Work out availabilityRequirement. But we don't in this case need to think about whether the Output can be
 	// "replaced" - that's for InstrumentClips
@@ -2502,7 +2497,7 @@ void View::navigateThroughPresetsForInstrumentClip(int32_t offset, ModelStackWit
 
 	int32_t oldSubMode = currentUIMode; // We may have been holding down a clip in Session View
 
-	actionLogger.deleteAllLogs(UndoBarrier::PRESET); // Can't undo past this!
+	actionLogger.resetHistory(UndoBarrier::PRESET); // Can't undo past this!
 
 	InstrumentClip* clip = (InstrumentClip*)modelStack->getTimelineCounter();
 

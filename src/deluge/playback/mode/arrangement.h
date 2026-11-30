@@ -18,6 +18,7 @@
 #pragma once
 
 #include "definitions_cxx.hpp"
+#include "model/action/action_ref.h"
 #include "playback/mode/playback_mode.h"
 
 class Action;
@@ -50,7 +51,7 @@ public:
 	void rowEdited(Output* output, int32_t startPos, int32_t endPos, Clip* clipRemoved,
 	               ClipInstance* clipInstanceAdded);
 	Error doUniqueCloneOnClipInstance(ClipInstance* clipInstance, int32_t newLength = -1,
-	                                  bool shouldCloneRepeats = false, Action* action = nullptr);
+	                                  bool shouldCloneRepeats = false, ActionRef action = nullptr);
 	int32_t getLivePos(uint32_t* timeRemainder = nullptr);
 	void endAnyLinearRecording();
 

@@ -1,0 +1,23 @@
+# sd: empty
+# Fuzz p4fuzzm-71/73/74 (data abort in View::modButtonAction and View::potentiallyRenderVUMeter). A CV instrument
+# has no mod-button modes, so ModControllable::getModKnobMode() had nothing to point at and returned null, and the
+# view dereferenced it whenever a CV track was the active ModControllable. Each numbered step crashed before the fix
+# (the run stops at the first crash).
+#
+# 1) Song view, VU meter on: hold a clip and turn it into a CV clip. The sidebar re-renders with the held CV
+#    clip active and potentiallyRenderVUMeter read its mode.
+press SONG; wait 1
+down 0,7; press MOD0; wait 0.3; press MOD0; wait 0.3; up 0,7; wait 0.5
+down 0,7; press CV; up 0,7; wait 1
+# 2) Song view: hold the CV clip and press a mod button (modButtonAction read the mode).
+down 0,7; press MOD0; wait 0.3; up 0,7; wait 0.5
+# 3) Arranger, VU meter still on: hold the CV track's audition pad, so the sidebar renders with the CV output active.
+press SONG; wait 1
+expect oled 'BAR 1'
+down 17,7; wait 0.5; up 17,7; wait 0.5
+# 4) CV clip view: press a mod button (modButtonAction wrote the mode).
+press SONG; wait 1
+press 0,7; wait 1
+expect oled 'CV'
+press MOD2; wait 0.5
+expect nolog 'FREEZE|\bE[0-9]{3}\b|HardFault'

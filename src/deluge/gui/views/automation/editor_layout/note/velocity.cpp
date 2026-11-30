@@ -292,7 +292,8 @@ void AutomationEditorLayoutNoteVelocity::adjustNoteVelocity(ModelStackWithNoteRo
 // set velocity of notes within pressed pad square
 void AutomationEditorLayoutNoteVelocity::setVelocity(ModelStackWithNoteRow* modelStackWithNoteRow, NoteRow* noteRow,
                                                      int32_t x, int32_t newVelocity) {
-	Action* action = actionLogger.getNewAction(ActionType::NOTE_EDIT, ActionAddition::ALLOWED);
+	ActionScope actionScope(ActionType::NOTE_EDIT, ActionAddition::ALLOWED);
+	ActionRef action = actionScope.ref();
 	if (!action) {
 		return;
 	}
@@ -368,7 +369,8 @@ void AutomationEditorLayoutNoteVelocity::setVelocity(ModelStackWithNoteRow* mode
 // set velocity of notes between pressed squares
 void AutomationEditorLayoutNoteVelocity::setVelocityRamp(ModelStackWithNoteRow* modelStackWithNoteRow, NoteRow* noteRow,
                                                          SquareInfo rowSquareInfo[kDisplayWidth]) {
-	Action* action = actionLogger.getNewAction(ActionType::NOTE_EDIT, ActionAddition::ALLOWED);
+	ActionScope actionScope(ActionType::NOTE_EDIT, ActionAddition::ALLOWED);
+	ActionRef action = actionScope.ref();
 	if (!action) {
 		return;
 	}

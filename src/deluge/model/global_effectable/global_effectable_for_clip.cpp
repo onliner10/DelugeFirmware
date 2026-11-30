@@ -290,7 +290,7 @@ int32_t GlobalEffectableForClip::getSidechainVolumeAmountAsPatchCableDepth(Param
 
 int32_t GlobalEffectableForClip::getParameterFromKnob(int32_t whichModEncoder) {
 
-	int32_t modKnobMode = *getModKnobMode();
+	int32_t modKnobMode = getModKnobMode().value_or(0);
 
 	if (modKnobMode == 4 && whichModEncoder) {
 		return params::UNPATCHED_SIDECHAIN_VOLUME;
@@ -315,7 +315,7 @@ bool GlobalEffectableForClip::modEncoderButtonAction(uint8_t whichModEncoder, bo
                                                      ModelStackWithThreeMainThings* modelStack) {
 
 	if (on && !Buttons::isShiftButtonPressed()) {
-		int32_t modKnobMode = *getModKnobMode();
+		int32_t modKnobMode = getModKnobMode().value_or(0);
 		if (modKnobMode == 4) {
 			if (whichModEncoder == 1) { // Sidechain
 				int32_t insideWorldTickMagnitude;

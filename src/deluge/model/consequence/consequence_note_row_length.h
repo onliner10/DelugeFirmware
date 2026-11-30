@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include "model/action/action_ref.h"
 #include "model/consequence/consequence.h"
 
 class Action;
@@ -26,7 +27,7 @@ class ConsequenceNoteRowLength final : public Consequence {
 public:
 	ConsequenceNoteRowLength(int32_t newNoteRowId, int32_t newLength);
 	Error revert(TimeType time, ModelStack* modelStack) override;
-	void performChange(ModelStackWithNoteRow* modelStack, Action* actionToRecordTo, int32_t oldPos,
+	void performChange(ModelStackWithNoteRow* modelStack, ActionRef actionToRecordTo, int32_t oldPos,
 	                   bool hadIndependentPlayPosBefore);
 	int32_t backedUpLength;
 	int32_t noteRowId;

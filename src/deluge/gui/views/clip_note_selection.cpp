@@ -56,10 +56,10 @@ void ClipNoteSelection::clear() {
 }
 
 void ClipNoteSelection::endSession() {
-	if (action_ && sessionIsCurrent()) {
+	if (sessionIsCurrent()) {
 		actionLogger.closeAction(ActionType::SELECTION_EDIT);
 	}
-	action_ = nullptr;
+	session_ = 0;
 	snapshots_.clear();
 	floating_.clear();
 	dx_ = 0;
@@ -123,8 +123,9 @@ void ClipNoteSelection::undoing() {
 }
 
 bool ClipNoteSelection::sessionIsCurrent() const {
-	Action* last = actionLogger.firstAction[BEFORE];
-	return action_ && last == action_ && last->type == ActionType::SELECTION_EDIT && last->openForAdditions;
+	Action const* last = actionLogger.newestAction();
+	return session_ != 0 && last != nullptr && last->id == session_ && last->type == ActionType::SELECTION_EDIT
+	       && last->openForAdditions && !last->stale;
 }
 
 ClipNoteSelection::Snapshot* ClipNoteSelection::findSnapshot(int32_t key) {
@@ -144,10 +145,13 @@ ClipNoteSelection::Result ClipNoteSelection::addSnapshot(ModelStackWithTimelineC
 		return Result::NO_RAM;
 	}
 	// Undo record first: if there's no RAM for it, the row is never touched, so undo can't miss a change
-	if (action_
-	    && action_->recordNoteArrayChangeIfNotAlreadySnapshotted(clip_, modelStackWithNoteRow->noteRowId,
-	                                                             &noteRow->notes, false)
-	           != Error::NONE) {
+	ActionScope scope = ActionScope::resume(session_);
+	if (session_ != 0 && !scope) {
+		// The session's Action isn't the newest any more (or was invalidated): this change can't join it
+		actionLogger.invalidateLogs();
+	}
+	if (scope.ref().tryRecordNoteArrayChange(clip_, modelStackWithNoteRow->noteRowId, &noteRow->notes, false)
+	    != Error::NONE) {
 		return Result::NO_RAM;
 	}
 	try {
@@ -166,7 +170,11 @@ ClipNoteSelection::Result ClipNoteSelection::addSnapshot(ModelStackWithTimelineC
 
 ClipNoteSelection::Result ClipNoteSelection::beginSession(ModelStackWithTimelineCounter* modelStack, bool liftNotes) {
 	endSession();
-	action_ = actionLogger.getNewAction(ActionType::SELECTION_EDIT, ActionAddition::NOT_ALLOWED);
+	{
+		// The session goes on over later events: keep the Action's id, and resume() it for each change
+		ActionScope scope(ActionType::SELECTION_EDIT, ActionAddition::NOT_ALLOWED);
+		session_ = scope.ref().id();
+	}
 	rangeBeforeSession_ = range_;
 	sourceStart_ = range_.start;
 	sourceEnd_ = range_.end;

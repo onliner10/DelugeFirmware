@@ -337,7 +337,8 @@ class Runner:
         elif kind == "oled":
             want = re.sub(r"\s+", " ", " ".join(a[1:])).lower()
             got = self.oled()
-            self.check(want in got.lower(), f"oled has {want!r}", got)
+            squeezed = re.sub(r"\s+", " ", got).lower()
+            self.check(want in squeezed, f"oled has {want!r}", got)
         elif kind == "led":
             name = canon(a[1])
             on = a[2].lower() in ("on", "1", "true")

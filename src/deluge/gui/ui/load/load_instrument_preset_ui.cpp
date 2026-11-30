@@ -140,7 +140,7 @@ gotError:
 		return false;
 	}
 
-	actionLogger.deleteAllLogs(UndoBarrier::PRESET);
+	actionLogger.resetHistory(UndoBarrier::PRESET);
 
 	error = setupForOutputType(); // Sets currentDir.
 	if (error != Error::NONE) {

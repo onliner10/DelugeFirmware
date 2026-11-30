@@ -1134,7 +1134,8 @@ void Session::toggleClipStatus(Clip* clip, int32_t* clipIndex, bool doInstant, i
 						if (clip->getCurrentlyRecordingLinearly()) {
 							cancelAllArming();
 							cancelAllLaunchScheduling();
-							Action* action = actionLogger.getNewAction(ActionType::RECORD, ActionAddition::ALLOWED);
+							ActionScope actionScope(ActionType::RECORD, ActionAddition::ALLOWED);
+							ActionRef action = actionScope.ref();
 							currentSong->setClipLength(clip, clip->getLivePos() + 1, action,
 							                           false); // Tell it not to resync
 							armClipToStopAction(clip);

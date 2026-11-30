@@ -217,7 +217,7 @@ deleteClipAndGetOut:
 // NoteRows need lengthening. So, this function must allow for that case (Clip length staying the same).
 void InstrumentClip::increaseLengthWithRepeats(ModelStackWithTimelineCounter* modelStack, int32_t newLength,
                                                IndependentNoteRowLengthIncrease independentNoteRowInstruction,
-                                               bool completelyRenderOutIterationDependence, Action* action) {
+                                               bool completelyRenderOutIterationDependence, ActionRef action) {
 
 	int32_t numRepeatsRounded =
 	    completelyRenderOutIterationDependence ? 0 : (uint32_t)(newLength + (loopLength >> 1)) / (uint32_t)loopLength;
@@ -286,7 +286,7 @@ void InstrumentClip::increaseLengthWithRepeats(ModelStackWithTimelineCounter* mo
 
 // If action is NULL, that means this is being called as part of an undo
 // Call this *after* you've set length to its new value (why did I do it this way?)
-void InstrumentClip::lengthChanged(ModelStackWithTimelineCounter* modelStack, int32_t oldLength, Action* action) {
+void InstrumentClip::lengthChanged(ModelStackWithTimelineCounter* modelStack, int32_t oldLength, ActionRef action) {
 
 	if (loopLength < oldLength) {
 		for (int32_t i = 0; i < noteRows.getNumElements(); i++) {
@@ -448,7 +448,8 @@ Error InstrumentClip::beginLinearRecording(ModelStackWithTimelineCounter* modelS
 	if (output->type == OutputType::KIT) {
 		Kit* kit = (Kit*)output;
 
-		Action* action = nullptr;
+		ActionScope actionScope = ActionScope::empty(); // Got when first needed
+		bool gotAction = false;
 
 		for (Drum* thisDrum = kit->firstDrum; thisDrum; thisDrum = thisDrum->next) {
 
@@ -462,9 +463,11 @@ Error InstrumentClip::beginLinearRecording(ModelStackWithTimelineCounter* modelS
 				    thisDrum, &noteRowIndex); // Remember, I'm planning to introduce a faster search/index for this
 				if (noteRow) {
 
-					if (!action) {
-						action = actionLogger.getNewAction(ActionType::RECORD, ActionAddition::ALLOWED);
+					if (!gotAction) {
+						actionScope = ActionScope(ActionType::RECORD, ActionAddition::ALLOWED);
+						gotAction = true;
 					}
+					ActionRef action = actionScope.ref();
 
 					ModelStackWithNoteRow* modelStackWithNoteRow = modelStack->addNoteRow(noteRowIndex, noteRow);
 					int32_t probability = noteRow->getDefaultProbability();
@@ -487,7 +490,8 @@ Error InstrumentClip::beginLinearRecording(ModelStackWithTimelineCounter* modelS
 		MelodicInstrument* melodicInstrument = (MelodicInstrument*)output;
 		if (!melodicInstrument->earlyNotes.empty()) {
 
-			Action* action = actionLogger.getNewAction(ActionType::RECORD, ActionAddition::ALLOWED);
+			ActionScope actionScope(ActionType::RECORD, ActionAddition::ALLOWED);
+			ActionRef action = actionScope.ref();
 			for (auto [note, noteInfo] : melodicInstrument->earlyNotes) {
 				const auto [velocity, still_active] = noteInfo;
 
@@ -977,15 +981,10 @@ void InstrumentClip::sendPendingNoteOn(ModelStackWithTimelineCounter* modelStack
 void InstrumentClip::toggleNoteRowMute(ModelStackWithNoteRow* modelStack) {
 
 	// Record action
-	Action* action = actionLogger.getNewAction(ActionType::MISC);
+	ActionScope actionScope(ActionType::MISC);
+	ActionRef action = actionScope.ref();
 	if (action) {
-		void* consMemory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceNoteRowMute));
-
-		if (consMemory) {
-			ConsequenceNoteRowMute* newConsequence =
-			    new (consMemory) ConsequenceNoteRowMute(this, modelStack->noteRowId);
-			action->addConsequence(newConsequence);
-		}
+		action.addNew<ConsequenceNoteRowMute>(this, modelStack->noteRowId);
 	}
 
 	modelStack->getNoteRow()->toggleMute(modelStack,
@@ -3537,7 +3536,7 @@ void InstrumentClip::sendMIDIPGM() {
 	}
 }
 
-void InstrumentClip::clear(Action* action, ModelStackWithTimelineCounter* modelStack, bool clearAutomation,
+void InstrumentClip::clear(ActionRef action, ModelStackWithTimelineCounter* modelStack, bool clearAutomation,
                            bool clearSequenceAndMPE) {
 	// this clears automations when "affectEntire" is enabled
 	Clip::clear(action, modelStack, clearAutomation, clearSequenceAndMPE);
@@ -3566,7 +3565,7 @@ bool InstrumentClip::doesProbabilityExist(int32_t apartFromPos, int32_t probabil
 }
 
 void InstrumentClip::clearArea(ModelStackWithTimelineCounter* modelStack, int32_t startPos, int32_t endPos,
-                               Action* action) {
+                               ActionRef action) {
 	Error firstError = Error::NONE;
 	for (int32_t i = 0; i < noteRows.getNumElements(); i++) {
 		NoteRow* thisNoteRow = noteRows.getElement(i);
@@ -3746,7 +3745,7 @@ Instrument* InstrumentClip::changeOutputType(ModelStackWithTimelineCounter* mode
 		return nullptr;
 	}
 
-	actionLogger.deleteAllLogs(UndoBarrier::INSTRUMENT); // Can't undo past this!
+	actionLogger.resetHistory(UndoBarrier::INSTRUMENT); // Can't undo past this!
 
 	Availability availabilityRequirement;
 	bool canReplaceWholeInstrument = modelStack->song->shouldOldOutputBeReplaced(this, &availabilityRequirement);
@@ -4175,7 +4174,8 @@ void InstrumentClip::finishLinearRecording(ModelStackWithTimelineCounter* modelS
 		newInstrumentClip = (InstrumentClip*)nextPendingLoop;
 	}
 
-	Action* action = nullptr;
+	ActionScope actionScope = ActionScope::empty(); // Got when first needed
+	bool gotAction = false;
 
 	// Notes may have been placed right at/past the end of the Clip, usually because one was quantized forwards - and
 	// set to the exact end position - and it wasn't yet known whether to extend the length of the Clip in case the user
@@ -4232,18 +4232,14 @@ void InstrumentClip::finishLinearRecording(ModelStackWithTimelineCounter* modelS
 				if (mayStillLengthen
 				    && ((Instrument*)output)->isNoteRowStillAuditioningAsLinearRecordingEnded(thisNoteRow)) {
 
-					if (!action) {
-						action = actionLogger.getNewAction(ActionType::RECORD, ActionAddition::ALLOWED);
+					if (!gotAction) {
+						actionScope = ActionScope(ActionType::RECORD, ActionAddition::ALLOWED);
+						gotAction = true;
 					}
+					ActionRef action = actionScope.ref();
 					int32_t noteRowId = getNoteRowId(thisNoteRow, i);
 
-					if (action
-					    && action->recordNoteArrayChangeIfNotAlreadySnapshotted(
-					           this, noteRowId, &thisNoteRow->notes, false, true) // This has probably already been done
-					           != Error::NONE) {
-						// Can't record this change, so earlier undo steps would no longer match
-						actionLogger.invalidateLogs(UndoBarrier::LOW_MEMORY);
-					}
+					action.recordNoteArrayChange(this, noteRowId, &thisNoteRow->notes, false, true);
 					// moveToFrontIfAlreadySnapshotted = true because we need to make the Consequence closer to the
 					// front than any previous Clip-lengthening that took place.
 
@@ -4581,14 +4577,9 @@ doNormal: // Wrap it back to the start.
 	}
 
 	// Since recording usually involves creating lots of notes overall, we'll just snapshot all the notes in bulk
-	Action* action = actionLogger.getNewAction(ActionType::RECORD, ActionAddition::ALLOWED);
-	if (action
-	    && action->recordNoteArrayChangeIfNotAlreadySnapshotted(this, modelStack->noteRowId, &noteRow->notes, false,
-	                                                            true)
-	           != Error::NONE) {
-		// The note gets recorded anyway, so earlier undo steps would no longer match
-		actionLogger.invalidateLogs(UndoBarrier::LOW_MEMORY);
-	}
+	ActionScope actionScope(ActionType::RECORD, ActionAddition::ALLOWED);
+	ActionRef action = actionScope.ref();
+	action.recordNoteArrayChange(this, modelStack->noteRowId, &noteRow->notes, false, true);
 	// moveToFrontIfAlreadySnapshotted = true because we need to make the Consequence closer to the front than any
 	// previous Clip-lengthening that took place.
 
@@ -4645,9 +4636,10 @@ doNormal: // Wrap it back to the start.
 		AutoParam* param = &mpeParams->params[m];
 		ModelStackWithAutoParam* modelStackWithAutoParam = modelStackWithParamCollection->addAutoParam(m, param);
 
-		Action* action = actionLogger.getNewAction(ActionType::RECORD, ActionAddition::ALLOWED);
+		ActionScope actionScope(ActionType::RECORD, ActionAddition::ALLOWED);
+		ActionRef action = actionScope.ref();
 		if (action) {
-			action->recordParamChangeIfNotAlreadySnapshotted(modelStackWithAutoParam);
+			action.recordParamChange(modelStackWithAutoParam);
 		}
 
 		int32_t value = (int32_t)mpeValuesOrNull[m] << 16;
@@ -4707,7 +4699,8 @@ void InstrumentClip::recordNoteOff(ModelStackWithNoteRow* modelStack, int32_t ve
 		return;
 	}
 
-	Action* action = actionLogger.getNewAction(ActionType::RECORD, ActionAddition::ALLOWED);
+	ActionScope actionScope(ActionType::RECORD, ActionAddition::ALLOWED);
+	ActionRef action = actionScope.ref();
 
 	modelStack->getNoteRow()->recordNoteOff(getLivePos(), modelStack, action, velocity);
 }

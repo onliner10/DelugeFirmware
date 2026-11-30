@@ -18,6 +18,7 @@
 #pragma once
 
 #include "definitions_cxx.hpp"
+#include "model/action/action_ref.h"
 #include "model/scale/note_set.h"
 #include "util/container/enum_to_string_map.hpp"
 
@@ -105,6 +106,8 @@ public:
 	/// Set by ActionLogger::invalidateLogs(): what this Action recorded may no longer match the song, so it (and every
 	/// older Action in its list) must be deleted instead of reverted.
 	bool stale = false;
+	/// Never reused, unlike the address: what to keep to find this Action again (ActionScope::resume())
+	ActionId id = 0;
 
 	// A bunch of snapshot-things here store their state both before or after the action - because the action could have
 	// changed these

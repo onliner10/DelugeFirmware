@@ -293,14 +293,8 @@ private:
 	ArrangerView::SelectionState after;
 };
 
-void recordSelectionForUndo(Action* action, ArrangerView::SelectionState before, ArrangerView::SelectionState after) {
-	if (action == nullptr) {
-		return;
-	}
-	void* memory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceTimeSelection));
-	if (memory != nullptr) {
-		action->addConsequence(new (memory) ConsequenceTimeSelection(before, after));
-	}
+void recordSelectionForUndo(ActionRef action, ArrangerView::SelectionState before, ArrangerView::SelectionState after) {
+	action.addNew<ConsequenceTimeSelection>(before, after);
 }
 
 } // namespace
@@ -330,11 +324,11 @@ void ArrangerView::applySelectionState(SelectionState state) {
 
 // Whether making or changing the selection is the newest thing done - so Back ends it rather than undoing
 bool ArrangerView::selectionIsNewest() const {
-	return timeSelectionActive && actionLogger.firstAction[BEFORE] == timeSelectionMark;
+	return timeSelectionActive && actionLogger.newestActionId() == timeSelectionMark;
 }
 
 void ArrangerView::markSelectionNewest() {
-	timeSelectionMark = actionLogger.firstAction[BEFORE];
+	timeSelectionMark = actionLogger.newestActionId();
 }
 
 // Cuts out, opens up (inserts) or clears start-end, and leaves the selection as after - all in one undo step, which
@@ -372,7 +366,8 @@ bool ArrangerView::editTime(TimeEdit edit, int32_t start, int32_t end, Selection
 	ActionType actionType = (edit == TimeEdit::CUT)      ? ActionType::ARRANGEMENT_TIME_CONTRACT
 	                        : (edit == TimeEdit::INSERT) ? ActionType::ARRANGEMENT_TIME_EXPAND
 	                                                     : ActionType::CLIP_INSTANCE_EDIT;
-	Action* action = actionLogger.getNewAction(actionType, ActionAddition::NOT_ALLOWED);
+	ActionScope actionScope(actionType, ActionAddition::NOT_ALLOWED);
+	ActionRef action = actionScope.ref();
 
 	// Nothing may keep pointing into the instance arrays we're about to change
 	lastInteractedClipInstance = nullptr;
@@ -655,7 +650,7 @@ void ArrangerView::discardTimeEditCopies() {
 }
 
 // Puts this track's copy in the song, as an undoable creation, and hands it over
-Clip* ArrangerView::takeTimeEditCopy(Output* output, Action* action) {
+Clip* ArrangerView::takeTimeEditCopy(Output* output, ActionRef action) {
 	for (int32_t c = 0; c < numTimeEditCopies; c++) {
 		Clip* copy = timeEditCopies[c].clip;
 		if (timeEditCopies[c].output != output || copy == nullptr) {
@@ -663,11 +658,10 @@ Clip* ArrangerView::takeTimeEditCopy(Output* output, Action* action) {
 		}
 		timeEditCopies[c].clip = nullptr;
 		(void)currentSong->arrangementOnlyClips.insertClipAtIndex(copy, 0); // Can't fail: space was made beforehand
-		if (action == nullptr
-		    || !action->recordClipExistenceChange(currentSong, &currentSong->arrangementOnlyClips, copy,
-		                                          ExistenceChangeType::CREATE)) {
-			actionLogger.invalidateLogs(
-			    UndoBarrier::LOW_MEMORY); // No undo record for it: earlier steps would no longer match the song
+		if (!action
+		    || !action.recordClipExistenceChange(currentSong, &currentSong->arrangementOnlyClips, copy,
+		                                         ExistenceChangeType::CREATE)) {
+			action.lost(); // No undo record for it: earlier steps would no longer match the song
 		}
 		return copy;
 	}
@@ -676,7 +670,7 @@ Clip* ArrangerView::takeTimeEditCopy(Output* output, Action* action) {
 
 // Every step leaves the instances sorted by position with no overlaps, so each undo record finds its instance by
 // position, forwards and backwards: moves to the left go left to right, moves to the right go right to left.
-void ArrangerView::applyTimeEdit(TimeEdit edit, Output* output, Action* action) {
+void ArrangerView::applyTimeEdit(TimeEdit edit, Output* output, ActionRef action) {
 	int32_t start = timeSelectionStart;
 	int32_t end = timeSelectionEnd;
 	int32_t length = end - start;
@@ -758,7 +752,7 @@ void ArrangerView::applyTimeEdit(TimeEdit edit, Output* output, Action* action) 
 	}
 }
 
-void ArrangerView::insertClipInstancePiece(Output* output, int32_t pos, int32_t length, Clip* clip, Action* action) {
+void ArrangerView::insertClipInstancePiece(Output* output, int32_t pos, int32_t length, Clip* clip, ActionRef action) {
 	int32_t i = output->clipInstances.insertAtKey(pos);
 	ClipInstance* clipInstance = output->clipInstances.getElement(i);
 	if (clipInstance == nullptr) {
@@ -767,8 +761,8 @@ void ArrangerView::insertClipInstancePiece(Output* output, int32_t pos, int32_t 
 	}
 	clipInstance->length = length;
 	clipInstance->clip = clip;
-	if (action != nullptr) {
-		action->recordClipInstanceExistenceChange(output, clipInstance, ExistenceChangeType::CREATE);
+	if (action) {
+		action.recordClipInstanceExistenceChange(output, clipInstance, ExistenceChangeType::CREATE);
 	}
 }
 
@@ -890,7 +884,7 @@ bool ArrangerView::planBlockEdit(TimePiece const* pieces, int32_t numPieces, int
 }
 
 // Puts the copy made for this piece of this instance in the song, as an undoable creation, and hands it over
-Clip* ArrangerView::takeBlockCopy(Output* output, int32_t instanceIndex, int32_t pieceIndex, Action* action) {
+Clip* ArrangerView::takeBlockCopy(Output* output, int32_t instanceIndex, int32_t pieceIndex, ActionRef action) {
 	for (int32_t c = 0; c < numTimeEditCopies; c++) {
 		TimeEditCopy& entry = timeEditCopies[c];
 		if (entry.output != output || entry.instanceIndex != instanceIndex || entry.pieceIndex != pieceIndex
@@ -900,10 +894,10 @@ Clip* ArrangerView::takeBlockCopy(Output* output, int32_t instanceIndex, int32_t
 		Clip* copy = entry.clip;
 		entry.clip = nullptr;
 		(void)currentSong->arrangementOnlyClips.insertClipAtIndex(copy, 0); // Can't fail: space was made beforehand
-		if (action == nullptr
-		    || !action->recordClipExistenceChange(currentSong, &currentSong->arrangementOnlyClips, copy,
-		                                          ExistenceChangeType::CREATE)) {
-			actionLogger.invalidateLogs(UndoBarrier::LOW_MEMORY); // Mustn't free the Action we're adding to
+		if (!action
+		    || !action.recordClipExistenceChange(currentSong, &currentSong->arrangementOnlyClips, copy,
+		                                         ExistenceChangeType::CREATE)) {
+			action.lost();
 		}
 		return copy;
 	}
@@ -914,7 +908,7 @@ Clip* ArrangerView::takeBlockCopy(Output* output, int32_t instanceIndex, int32_t
 // them), then the pieces go in, so the instances never overlap and each undo record finds its instance by position.
 // No clip is deleted: every white clip keeps its first piece.
 void ArrangerView::applyBlockEdit(Output* output, TimePiece const* pieces, int32_t numPieces, InstancePiece* scratch,
-                                  Action* action) {
+                                  ActionRef action) {
 	int32_t first = firstInstanceEndingAfter(output, firstTouchedPos(pieces, numPieces));
 	int32_t numInstances = output->clipInstances.getNumElements();
 	if (first >= numInstances) {
@@ -936,9 +930,9 @@ void ArrangerView::applyBlockEdit(Output* output, TimePiece const* pieces, int32
 	}
 
 	for (int32_t i = numInstances - 1; i >= first; i--) {
-		if (action != nullptr) {
-			action->recordClipInstanceExistenceChange(output, output->clipInstances.getElement(i),
-			                                          ExistenceChangeType::DELETE);
+		if (action) {
+			action.recordClipInstanceExistenceChange(output, output->clipInstances.getElement(i),
+			                                         ExistenceChangeType::DELETE);
 		}
 	}
 	output->clipInstances.deleteAtIndex(first, numInstances - first, false); // Keep the space for the pieces
@@ -1011,7 +1005,7 @@ int32_t remapNodes(AutoParam* param, ModelStackWithAutoParam const* modelStack, 
 
 // Moves song-level automation (tempo, song FX) along with the selection. Without apply, only checks there's memory
 // for it (returning false if not) and reports the most nodes any param will have in *maxNodes.
-bool ArrangerView::remapSongAutomation(TimePiece const* pieces, int32_t numPieces, Action* action, bool apply,
+bool ArrangerView::remapSongAutomation(TimePiece const* pieces, int32_t numPieces, ActionRef action, bool apply,
                                        ParamNode* scratch, int32_t* maxNodes) {
 	ParamCollectionSummary* summary = currentSong->paramManager.getUnpatchedParamSetSummary();
 	if (summary == nullptr || summary->paramCollection == nullptr) {
@@ -1022,7 +1016,7 @@ bool ArrangerView::remapSongAutomation(TimePiece const* pieces, int32_t numPiece
 	ModelStackWithParamCollection* modelStackWithParams =
 	    currentSong->setupModelStackWithSongAsTimelineCounter(modelStackMemory)->addParamCollection(params, summary);
 
-	if (apply && action != nullptr) {
+	if (apply && action) {
 		params->backUpAllAutomatedParamsToAction(action, modelStackWithParams);
 	}
 
@@ -1118,7 +1112,8 @@ bool ArrangerView::moveSelectedTime(int32_t padPos, bool copy) {
 	}
 
 	ActionType actionType = ActionType::CLIP_INSTANCE_EDIT;
-	Action* action = actionLogger.getNewAction(actionType, ActionAddition::NOT_ALLOWED);
+	ActionScope actionScope(actionType, ActionAddition::NOT_ALLOWED);
+	ActionRef action = actionScope.ref();
 
 	// Nothing may keep pointing into the instance arrays we're about to change
 	lastInteractedClipInstance = nullptr;
@@ -1776,7 +1771,8 @@ bool ArrangerView::splitClipInstanceAt(Output* output, int32_t instancePos, int3
 		}
 	}
 
-	Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
+	ActionScope actionScope(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
+	ActionRef action = actionScope.ref();
 	lastInteractedClipInstance = nullptr;
 	view.setActiveModControllableTimelineCounter(currentSong);
 

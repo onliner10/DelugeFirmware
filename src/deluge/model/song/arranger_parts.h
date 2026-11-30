@@ -18,6 +18,7 @@
 #pragma once
 
 #include "definitions_cxx.hpp"
+#include "model/action/action_ref.h"
 #include "model/consequence/consequence.h"
 #include <cstdint>
 #include <string_view>
@@ -75,7 +76,7 @@ private:
 };
 
 /// Records the parts as they are now in action, so undo brings them back. Call before changing them.
-void recordArrangerPartsForUndo(Action* action);
+void recordArrangerPartsForUndo(ActionRef action);
 
 /// Undo record for any change to the song's parts: holds the parts as they were, and swaps them back
 class ConsequenceArrangerParts final : public Consequence {

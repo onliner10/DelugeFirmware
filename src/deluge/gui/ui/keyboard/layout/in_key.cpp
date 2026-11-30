@@ -107,6 +107,9 @@ void KeyboardLayoutInKey::renderPads(RGB image[][kDisplayWidth + kSideBarWidth])
 
 	uint8_t scaleNoteCount = getScaleNoteCount();
 
+	bool const overlayOn = isOverlayActive();
+	constexpr RGB kBassTint{255, 220, 120};
+
 	// Iterate over grid image
 	for (int32_t y = 0; y < kDisplayHeight; ++y) {
 		for (int32_t x = 0; x < kDisplayWidth; x++) {
@@ -114,10 +117,15 @@ void KeyboardLayoutInKey::renderPads(RGB image[][kDisplayWidth + kSideBarWidth])
 			auto note = noteFromPadIndex(padIndex);
 			int32_t noteWithinScale = (uint16_t)((note + kOctaveSize) - getRootNote()) % kOctaveSize;
 			RGB colourSource = noteColours[padIndex - getState().inKey.scrollOffset];
+			auto const overlayKind = overlayOn ? classifyOverlayNote(note) : deluge::overlay::OverlayNoteKind::NONE;
 
 			// Full brightness and colour for active root note
 			if (noteWithinScale == 0 && scaleActiveNotes[noteWithinScale]) {
-				image[y][x] = colourSource.adjust(255, 1);
+				image[y][x] = overlayOn ? RGB::average(colourSource, colours::white_full) : colourSource.adjust(255, 1);
+			}
+			// Toned down colour / crisp highlight for active pressed scale note
+			else if (scaleActiveNotes[noteWithinScale]) {
+				image[y][x] = overlayOn ? RGB::average(colourSource, colours::white_full) : colourSource.adjust(127, 3);
 			}
 			// If highlighting notes is active, do it
 			else if (runtimeFeatureSettings.get(RuntimeFeatureSettingType::HighlightIncomingNotes)
@@ -125,13 +133,17 @@ void KeyboardLayoutInKey::renderPads(RGB image[][kDisplayWidth + kSideBarWidth])
 			         && getHighlightedNotes()[note] != 0) {
 				image[y][x] = colourSource.adjust(getHighlightedNotes()[note], 1);
 			}
+			// Overlay bass / lowest chord note
+			else if (overlayKind == deluge::overlay::OverlayNoteKind::BASS) {
+				image[y][x] = RGB::average(colourSource, kBassTint);
+			}
+			// Overlay chord tone
+			else if (overlayKind == deluge::overlay::OverlayNoteKind::CHORD_TONE) {
+				image[y][x] = colourSource.adjust(255, 1);
+			}
 			// Full colour but less brightness for inactive root note
 			else if (noteWithinScale == 0) {
-				image[y][x] = colourSource.adjust(255, 2);
-			}
-			// Toned down colour but high brightness for active scale note
-			else if (scaleActiveNotes[noteWithinScale]) {
-				image[y][x] = colourSource.adjust(127, 3);
+				image[y][x] = overlayOn ? colourSource.adjust(140, 3) : colourSource.adjust(255, 2);
 			}
 			// Dimly white for inactive scale notes
 			else {

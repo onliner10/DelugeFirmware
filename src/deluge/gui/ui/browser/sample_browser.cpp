@@ -103,7 +103,7 @@ bool SampleBrowser::opened() {
 	qwertyAlwaysVisible = false;
 
 	favouritesManager.setCategory("SAMPLES");
-	actionLogger.deleteAllLogs(UndoBarrier::SAMPLE);
+	actionLogger.resetHistory(UndoBarrier::SAMPLE);
 
 	allowedFileExtensions = allowedFileExtensionsAudio;
 	allowFoldersSharingNameWithFile = true;

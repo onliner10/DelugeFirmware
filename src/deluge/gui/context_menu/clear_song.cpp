@@ -77,7 +77,7 @@ bool ClearSong::acceptCurrentOption() {
 		playbackHandler.endPlayback();
 	}
 
-	actionLogger.deleteAllLogs();
+	actionLogger.resetHistory(UndoBarrier::NONE);
 
 	nullifyUIs();
 	if (!playbackHandler.isEitherClockActive()) {

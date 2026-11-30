@@ -18,6 +18,8 @@
 #pragma once
 #include "definitions_cxx.hpp"
 #include "modulation/params/param.h"
+#include <cstdint>
+#include <optional>
 
 class ParamManagerForTimeline;
 class ParamManagerForTimeline;
@@ -52,7 +54,19 @@ public:
 	/// Check that autoParam isn't NULL, after calling this
 	virtual ModelStackWithAutoParam* getParamFromMIDIKnob(MIDIKnob& knob, ModelStackWithThreeMainThings* modelStack);
 
-	virtual uint8_t* getModKnobMode(); // Return NULL if different modes not supported
+	/// The selected mod button (0..kNumModButtons-1), or nullopt for things that have no mod-button modes: CV/gate
+	/// instruments and MIDI/CV/gate kit rows. No raw pointer, so a caller can't dereference "no modes": compare it
+	/// directly (`getModKnobMode() == 0` is false when empty), or use value_or() where modes are known to exist.
+	std::optional<uint8_t> getModKnobMode() {
+		uint8_t const* mode = modKnobModeStorage();
+		return mode != nullptr ? std::optional<uint8_t>{*mode} : std::nullopt;
+	}
+	/// Selects mod button `mode`. Does nothing for things that have no mod-button modes.
+	void setModKnobMode(uint8_t mode) {
+		if (uint8_t* storage = modKnobModeStorage(); storage != nullptr) {
+			*storage = mode;
+		}
+	}
 	virtual bool isKit() { return false; }
 	virtual bool isSong() { return false; }
 	virtual bool isEditingComp() { return false; }
@@ -74,6 +88,10 @@ public:
 	virtual void monophonicExpressionEvent(int32_t newValue, int32_t expressionDimension) {}
 
 protected:
+	/// Where the selected mod button is kept, or nullptr if this has no mod-button modes. Only getModKnobMode() and
+	/// setModKnobMode() read it, so nothing outside can dereference the null case.
+	virtual uint8_t* modKnobModeStorage() { return nullptr; }
+
 	/// What kind of unpatched parameters this ModControllable uses.
 	///
 	/// This should be UNPATCHED_GLOBAL for GlobalEffectable and UNPATCHED_SOUND for Sound. If a new ModControllable

@@ -613,7 +613,7 @@ void ParamManagerForTimeline::shiftHorizontally(ModelStackWithThreeMainThings* m
 	FOR_EACH_AUTOMATED_PARAM_COLLECTION_DEFINITELY_SOME_END
 }
 
-void ParamManagerForTimeline::deleteAllAutomation(Action* action, ModelStackWithThreeMainThings* modelStack) {
+void ParamManagerForTimeline::deleteAllAutomation(ActionRef action, ModelStackWithThreeMainThings* modelStack) {
 	ensureSomeParamCollections(); // If you're going to delete this and allow none, make sure you replace the "do" below
 	                              // with its "while".
 
@@ -625,7 +625,7 @@ void ParamManagerForTimeline::deleteAllAutomation(Action* action, ModelStackWith
 }
 
 void ParamManagerForTimeline::trimToLength(uint32_t newLength, ModelStackWithThreeMainThings* modelStack,
-                                           Action* action, bool maySetupPatching) {
+                                           ActionRef action, bool maySetupPatching) {
 
 	FOR_EACH_AUTOMATED_PARAM_COLLECTION_IF_ANY_START
 
@@ -688,7 +688,7 @@ void ParamManagerForTimeline::tickSamples(int32_t numSamples, ModelStackWithThre
 }
 
 void ParamManagerForTimeline::nudgeAutomationHorizontallyAtPos(int32_t pos, int32_t offset, int32_t lengthBeforeLoop,
-                                                               Action* action,
+                                                               ActionRef action,
                                                                ModelStackWithThreeMainThings* modelStack,
                                                                bool nudgeAutomation, bool nudgeMPE,
                                                                int32_t moveMPEDataWithinRegionLength) {

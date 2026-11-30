@@ -56,7 +56,6 @@ public:
 	};
 
 	ModControllable* toModControllable() override { return this; }
-	uint8_t* getModKnobMode() override { return &modKnobMode; }
 
 	void cutAllSound() override;
 	void getThingWithMostReverb(Sound** soundWithMostReverb, ParamManagerForTimeline** paramManagerWithMostReverb,
@@ -188,6 +187,7 @@ protected:
 	Output* outputRecordingFrom{nullptr};
 
 private:
+	uint8_t* modKnobModeStorage() override { return &modKnobMode; }
 	// Deleted only through lifetime::destroy() (see model/lifetime.h)
 	~AudioOutput() override;
 };

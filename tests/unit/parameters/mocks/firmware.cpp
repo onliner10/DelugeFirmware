@@ -61,8 +61,13 @@ void copyModelStack(void* /*unused*/, void const* /*unused*/, int32_t /*unused*/
 bool isUIModeActive(uint32_t /*unused*/) {
 	unexpectedService();
 }
-Action* ActionLogger::getNewAction(ActionType /*unused*/, ActionAddition /*unused*/) {
+ActionScope::ActionScope(ActionType /*unused*/, ActionAddition /*unused*/) {
 	unexpectedService();
+}
+ActionScope::~ActionScope() = default;
+// The tests only pass "no Action" (nullptr)
+bool ActionRef::live() const {
+	return action_ != nullptr;
 }
 bool PlaybackHandler::isCurrentlyRecording() {
 	unexpectedService();
@@ -88,13 +93,13 @@ void Sound::notifyValueChangeViaLPF(int32_t /*unused*/, bool /*unused*/,
 void Sound::recalculatePatchingToParam(uint8_t /*unused*/, ParamManagerForTimeline* /*unused*/) {
 	unexpectedService();
 }
-void Action::recordParamChangeDefinitely(ModelStackWithAutoParam const* /*unused*/, bool /*unused*/) {
+void ActionRef::recordParamChangeDefinitely(ModelStackWithAutoParam const* /*unused*/, bool /*unused*/) {
 	unexpectedService();
 }
-bool Action::containsConsequenceParamChange(ParamCollection* /*unused*/, int32_t /*unused*/) {
+bool ActionRef::containsParamChange(ParamCollection* /*unused*/, int32_t /*unused*/) const {
 	unexpectedService();
 }
-void Action::recordParamChangeIfNotAlreadySnapshotted(ModelStackWithAutoParam const* /*unused*/, bool /*unused*/) {
+void ActionRef::recordParamChange(ModelStackWithAutoParam const* /*unused*/, bool /*unused*/) {
 	unexpectedService();
 }
 int32_t ModelStackWithNoteRow::getLoopLength() const {

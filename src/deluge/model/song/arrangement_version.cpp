@@ -166,7 +166,7 @@ bool ArrangementVersion::storeCopyOf(Song* song) {
 	liveIsB = true; // What's being worked on carries on as B; A is stored as it is now
 	// Undo steps from before would change the song under A too (e.g. delete a white clip it now uses), not knowing
 	// it's there
-	actionLogger.deleteAllLogs();
+	actionLogger.resetHistory(UndoBarrier::NONE);
 	song->checkInvariants("storing an arrangement version");
 	return true;
 }
@@ -466,7 +466,7 @@ void ArrangementVersion::forget(Song* song) {
 	}
 	clear();
 	// Undo steps from before may swap versions that are no longer there
-	actionLogger.deleteAllLogs();
+	actionLogger.resetHistory(UndoBarrier::NONE);
 	song->checkInvariants("forgetting an arrangement version");
 }
 

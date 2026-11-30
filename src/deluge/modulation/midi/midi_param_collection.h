@@ -19,6 +19,7 @@
 
 #include "definitions_cxx.hpp"
 #include "io/midi/midi_engine.h"
+#include "model/action/action_ref.h"
 #include "modulation/midi/midi_param_vector.h"
 #include "modulation/params/param_collection.h"
 
@@ -43,16 +44,16 @@ public:
 	void appendParamCollection(ModelStackWithParamCollection* modelStack,
 	                           ModelStackWithParamCollection* otherModelStack, int32_t oldLength,
 	                           int32_t reverseThisRepeatWithLength, bool pingpongingGenerally) override;
-	void trimToLength(uint32_t newLength, ModelStackWithParamCollection* modelStack, Action* action,
+	void trimToLength(uint32_t newLength, ModelStackWithParamCollection* modelStack, ActionRef action,
 	                  bool maySetupPatching) override;
 	void shiftHorizontally(ModelStackWithParamCollection* modelStack, int32_t amount, int32_t effectiveLength) override;
 	void processCurrentPos(ModelStackWithParamCollection* modelStack, int32_t ticksSkipped, bool reversed,
 	                       bool didPingpong, bool mayInterpolate) override;
 	void remotelySwapParamState(AutoParamState* state, ModelStackWithParamId* modelStack) override;
-	void deleteAllAutomation(Action* action, ModelStackWithParamCollection* modelStack) override;
+	void deleteAllAutomation(ActionRef action, ModelStackWithParamCollection* modelStack) override;
 	Error makeInterpolatedCCsGoodAgain(int32_t clipLength);
 	void grabValuesFromPos(uint32_t pos, ModelStackWithParamCollection* modelStack) override;
-	void nudgeNonInterpolatingNodesAtPos(int32_t pos, int32_t offset, int32_t lengthBeforeLoop, Action* action,
+	void nudgeNonInterpolatingNodesAtPos(int32_t pos, int32_t offset, int32_t lengthBeforeLoop, ActionRef action,
 	                                     ModelStackWithParamCollection* modelStack) override;
 	ModelStackWithAutoParam* getAutoParamFromId(ModelStackWithParamId* modelStack, bool allowCreation = true) override;
 	static int32_t autoparamValueToCC(int32_t newValue);
@@ -74,5 +75,5 @@ public:
 	MIDIParamVector params;
 
 private:
-	void deleteAllParams(Action* action = NULL, bool deleteStorageToo = true);
+	void deleteAllParams(ActionRef action = nullptr, bool deleteStorageToo = true);
 };

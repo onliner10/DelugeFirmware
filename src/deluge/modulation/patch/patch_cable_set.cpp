@@ -722,7 +722,7 @@ void PatchCableSet::appendParamCollection(ModelStackWithParamCollection* modelSt
 	ticksTilNextEvent = 0;
 }
 
-void PatchCableSet::trimToLength(uint32_t newLength, ModelStackWithParamCollection* modelStack, Action* action,
+void PatchCableSet::trimToLength(uint32_t newLength, ModelStackWithParamCollection* modelStack, ActionRef action,
                                  bool maySetupPatching) {
 
 	bool anyStoppedBeingAutomated = false;
@@ -1207,7 +1207,7 @@ void PatchCableSet::remotelySwapParamState(AutoParamState* state, ModelStackWith
 	param->swapState(state, modelStackWithParam);
 }
 
-void PatchCableSet::deleteAllAutomation(Action* action, ModelStackWithParamCollection* modelStack) {
+void PatchCableSet::deleteAllAutomation(ActionRef action, ModelStackWithParamCollection* modelStack) {
 	FOR_EACH_FLAGGED_PARAM(modelStack->summary->whichParamsAreAutomated)
 
 	int32_t paramId = getParamId(patchCables[c].destinationParamDescriptor, patchCables[c].from);
@@ -1222,7 +1222,7 @@ void PatchCableSet::deleteAllAutomation(Action* action, ModelStackWithParamColle
 }
 
 void PatchCableSet::nudgeNonInterpolatingNodesAtPos(int32_t pos, int32_t offset, int32_t lengthBeforeLoop,
-                                                    Action* action, ModelStackWithParamCollection* modelStack) {
+                                                    ActionRef action, ModelStackWithParamCollection* modelStack) {
 
 	bool anyStoppedBeingAutomated = false;
 

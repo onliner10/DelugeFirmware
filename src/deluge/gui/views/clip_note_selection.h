@@ -18,11 +18,11 @@
 #pragma once
 
 #include "memory/sdram_allocator.h"
+#include "model/action/action_ref.h"
 #include "model/note/note.h"
 #include <cstdint>
 #include <vector>
 
-class Action;
 class InstrumentClip;
 class ModelStackWithTimelineCounter;
 class ModelStackWithNoteRow;
@@ -71,7 +71,7 @@ public:
 	/// Forgets the selection and its session without touching the clip or the undo history: the clip is leaving the
 	/// song
 	void forget() {
-		action_ = nullptr;
+		session_ = 0;
 		snapshots_.clear();
 		floating_.clear();
 		dx_ = 0;
@@ -152,7 +152,7 @@ private:
 	Range range_;
 
 	// Session
-	Action* action_ = nullptr;
+	ActionId session_ = 0; // The session's undo step, while it's the newest
 	Vec<Snapshot> snapshots_;
 	Vec<Floating> floating_;
 	int32_t dx_ = 0;

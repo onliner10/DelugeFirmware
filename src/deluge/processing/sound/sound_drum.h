@@ -53,7 +53,6 @@ public:
 	Error readFromFile(Deserializer& reader, Song* song, Clip* clip, int32_t readAutomationUpToPos) override;
 	void choke(ModelStackWithSoundFlags* modelStack) override;
 	void setSkippingRendering(bool newSkipping) override;
-	uint8_t* getModKnobMode() override;
 	void drumWontBeRenderedForAWhile() override;
 	ModControllable* toModControllable() override { return this; }
 
@@ -68,6 +67,7 @@ public:
 	const char* getName() override { return drumName.c_str(); }
 
 private:
+	uint8_t* modKnobModeStorage() override;
 	// Deleted only through lifetime::destroy() (see model/lifetime.h)
 	~SoundDrum() override = default;
 };

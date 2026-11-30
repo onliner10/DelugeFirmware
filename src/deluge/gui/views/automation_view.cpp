@@ -1714,7 +1714,8 @@ bool AutomationView::handleBackAndHorizontalEncoderButtonComboAction(Clip* clip,
 			deluge::gui::combos::used(deluge::gui::combos::gesture::automation::ClearAutomation);
 			// clear all arranger automation
 			if (onArrangerView) {
-				Action* action = actionLogger.getNewAction(ActionType::ARRANGEMENT_CLEAR, ActionAddition::NOT_ALLOWED);
+				ActionScope actionScope(ActionType::ARRANGEMENT_CLEAR, ActionAddition::NOT_ALLOWED);
+				ActionRef action = actionScope.ref();
 
 				char modelStackMemory[MODEL_STACK_MAX_SIZE];
 				ModelStackWithThreeMainThings* modelStack =
@@ -1723,7 +1724,8 @@ bool AutomationView::handleBackAndHorizontalEncoderButtonComboAction(Clip* clip,
 			}
 			// clear all audio clip automation
 			else {
-				Action* action = actionLogger.getNewAction(ActionType::CLIP_CLEAR, ActionAddition::NOT_ALLOWED);
+				ActionScope actionScope(ActionType::CLIP_CLEAR, ActionAddition::NOT_ALLOWED);
+				ActionRef action = actionScope.ref();
 
 				char modelStackMemory[MODEL_STACK_MAX_SIZE];
 				ModelStackWithTimelineCounter* modelStack =
@@ -1760,7 +1762,8 @@ bool AutomationView::handleBackAndHorizontalEncoderButtonComboAction(Clip* clip,
 		}
 
 		if (modelStackWithParam && modelStackWithParam->autoParam) {
-			Action* action = actionLogger.getNewAction(ActionType::AUTOMATION_DELETE);
+			ActionScope actionScope(ActionType::AUTOMATION_DELETE);
+			ActionRef action = actionScope.ref();
 			modelStackWithParam->autoParam->deleteAutomation(action, modelStackWithParam);
 
 			display->displayPopup(l10n::get(l10n::String::STRING_FOR_AUTOMATION_DELETED));
@@ -1769,7 +1772,8 @@ bool AutomationView::handleBackAndHorizontalEncoderButtonComboAction(Clip* clip,
 		}
 	}
 	else if (on && inNoteEditor()) {
-		Action* action = actionLogger.getNewAction(ActionType::CLIP_CLEAR, ActionAddition::NOT_ALLOWED);
+		ActionScope actionScope(ActionType::CLIP_CLEAR, ActionAddition::NOT_ALLOWED);
+		ActionRef action = actionScope.ref();
 
 		char modelStackMemory[MODEL_STACK_MAX_SIZE];
 		ModelStackWithTimelineCounter* modelStack =
@@ -2797,7 +2801,8 @@ void AutomationView::modEncoderButtonAction(uint8_t whichModEncoder, bool on) {
 	// if they want to delete automation
 	else if (is_delete_action) {
 		deluge::gui::combos::used(deluge::gui::combos::gesture::automation::DeleteKnobAutomation);
-		::Action* action = actionLogger.getNewAction(ActionType::AUTOMATION_DELETE);
+		ActionScope actionScope(ActionType::AUTOMATION_DELETE);
+		ActionRef action = actionScope.ref();
 		modelStackWithParam->autoParam->deleteAutomation(action, modelStackWithParam);
 
 		display->displayPopup(l10n::get(l10n::String::STRING_FOR_AUTOMATION_DELETED));

@@ -25,6 +25,7 @@
 #include "modulation/params/param.h"
 #include "processing/audio_output.h"
 #include <cstdint>
+#include <optional>
 #include <span>
 
 class InstrumentClip;
@@ -80,7 +81,8 @@ public:
 	void sectionMidiLearnPadPressed(bool on, uint8_t section);
 	void midiLearnFlash();
 	void setModLedStates();
-	int32_t getModKnobMode();
+	/// The active ModControllable's selected mod button, or nullopt if nothing is active or it has no mod-button modes.
+	std::optional<uint8_t> getModKnobMode();
 	void modEncoderAction(int32_t whichModEncoder, int32_t offset);
 	void modEncoderButtonAction(uint8_t whichModEncoder, bool on);
 	void modButtonAction(uint8_t whichButton, bool on);

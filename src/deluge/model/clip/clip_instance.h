@@ -18,6 +18,7 @@
 #pragma once
 
 #include "gui/colour/colour.h"
+#include "model/action/action_ref.h"
 #include "model/positionable.h"
 #include <cstdint>
 
@@ -30,7 +31,7 @@ class ClipInstance : public Positionable {
 public:
 	ClipInstance();
 	RGB getColour();
-	void change(Action* action, Output* output, int32_t newPos, int32_t newLength, Clip* newClip);
+	void change(ActionRef action, Output* output, int32_t newPos, int32_t newLength, Clip* newClip);
 
 	int32_t length;
 	Clip* clip;

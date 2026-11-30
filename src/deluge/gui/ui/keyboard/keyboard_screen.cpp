@@ -24,6 +24,7 @@
 #include "gui/ui_timer_manager.h"
 #include "gui/views/arranger_view.h"
 #include "gui/views/automation_view.h"
+#include "gui/views/clip_overlay.h"
 #include "gui/views/instrument_clip_view.h"
 #include "gui/views/session_view.h"
 #include "gui/views/view.h"
@@ -64,19 +65,33 @@
 // Gestures handled in this view, for command search (gui/combos/gesture_list.h)
 namespace {
 PLACE_SDRAM_RODATA constexpr deluge::gui::combos::Gesture const* kGestures[] = {
-    &deluge::gui::combos::gesture::keyboard::SelectScale,   &deluge::gui::combos::gesture::keyboard::ScaleMode,
-    &deluge::gui::combos::gesture::keyboard::RootNote,      &deluge::gui::combos::gesture::keyboard::CycleScales,
-    &deluge::gui::combos::gesture::keyboard::RootNoteTurn,  &deluge::gui::combos::gesture::keyboard::BackToClip,
-    &deluge::gui::combos::gesture::keyboard::Layout,        &deluge::gui::combos::gesture::keyboard::SongView,
-    &deluge::gui::combos::gesture::keyboard::ReturnTarget,  &deluge::gui::combos::gesture::keyboard::ToKit,
-    &deluge::gui::combos::gesture::keyboard::ToSynth,       &deluge::gui::combos::gesture::keyboard::ToMidi,
-    &deluge::gui::combos::gesture::keyboard::ToCv,          &deluge::gui::combos::gesture::keyboard::NewSynth,
-    &deluge::gui::combos::gesture::keyboard::NewKit,        &deluge::gui::combos::gesture::keyboard::BrowseDrumSample,
-    &deluge::gui::combos::gesture::keyboard::Resample,      &deluge::gui::combos::gesture::keyboard::Colours,
-    &deluge::gui::combos::gesture::keyboard::RowInterval,   &deluge::gui::combos::gesture::keyboard::ChordMode,
-    &deluge::gui::combos::gesture::keyboard::DrumZoom,      &deluge::gui::combos::gesture::keyboard::DrumZoomX,
-    &deluge::gui::combos::gesture::keyboard::ChordVoicing,  &deluge::gui::combos::gesture::keyboard::ColumnFunction,
-    &deluge::gui::combos::gesture::keyboard::ColumnSetting, &deluge::gui::combos::gesture::keyboard::ChordMemory,
+    &deluge::gui::combos::gesture::keyboard::SelectScale,
+    &deluge::gui::combos::gesture::keyboard::ScaleMode,
+    &deluge::gui::combos::gesture::keyboard::RootNote,
+    &deluge::gui::combos::gesture::keyboard::CycleScales,
+    &deluge::gui::combos::gesture::keyboard::RootNoteTurn,
+    &deluge::gui::combos::gesture::keyboard::BackToClip,
+    &deluge::gui::combos::gesture::keyboard::Layout,
+    &deluge::gui::combos::gesture::keyboard::SongView,
+    &deluge::gui::combos::gesture::keyboard::ToggleOverlay,
+    &deluge::gui::combos::gesture::keyboard::ReturnTarget,
+    &deluge::gui::combos::gesture::keyboard::ToKit,
+    &deluge::gui::combos::gesture::keyboard::ToSynth,
+    &deluge::gui::combos::gesture::keyboard::ToMidi,
+    &deluge::gui::combos::gesture::keyboard::ToCv,
+    &deluge::gui::combos::gesture::keyboard::NewSynth,
+    &deluge::gui::combos::gesture::keyboard::NewKit,
+    &deluge::gui::combos::gesture::keyboard::BrowseDrumSample,
+    &deluge::gui::combos::gesture::keyboard::Resample,
+    &deluge::gui::combos::gesture::keyboard::Colours,
+    &deluge::gui::combos::gesture::keyboard::RowInterval,
+    &deluge::gui::combos::gesture::keyboard::ChordMode,
+    &deluge::gui::combos::gesture::keyboard::DrumZoom,
+    &deluge::gui::combos::gesture::keyboard::DrumZoomX,
+    &deluge::gui::combos::gesture::keyboard::ChordVoicing,
+    &deluge::gui::combos::gesture::keyboard::ColumnFunction,
+    &deluge::gui::combos::gesture::keyboard::ColumnSetting,
+    &deluge::gui::combos::gesture::keyboard::ChordMemory,
 };
 } // namespace
 
@@ -459,7 +474,7 @@ ActionResult KeyboardScreen::handleButton(deluge::gui::combos::ButtonInput const
 			return ActionResult::DEALT_WITH;
 		}
 
-		actionLogger.deleteAllLogs(UndoBarrier::SCALE); // Can't undo past this!
+		actionLogger.resetHistory(UndoBarrier::SCALE); // Can't undo past this!
 
 		bool inScaleMode = getCurrentInstrumentClip()->inScaleMode;
 
@@ -543,6 +558,16 @@ ActionResult KeyboardScreen::handleButton(deluge::gui::combos::ButtonInput const
 	// Song view button
 	else if (in.is(gesture::keyboard::SongView) && on && currentUIMode == UI_MODE_NONE) {
 		ClipMinder::transitionToArrangerOrSession();
+	}
+
+	// Shift + Clip view: toggle track overlay (or open Overlay menu if none set)
+	else if (in.is(gesture::keyboard::ToggleOverlay)) {
+		if (on && currentUIMode == UI_MODE_NONE) {
+			if (inCardRoutine) {
+				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+			}
+			ClipOverlay::toggleOrOpenMenu();
+		}
 	}
 
 	// toggle UI to go back to after you exit keyboard mode between automation instrument clip view and regular
@@ -826,6 +851,7 @@ void KeyboardScreen::focusRegained() {
 	keyboardButtonUsed = true; // Ensure we don't leave the mode on button up
 	InstrumentClipMinder::focusRegained();
 	setLedStates();
+	updateOverlayChordState(false);
 
 	selectLayout(0); // Make sure we get a valid layout from the loaded file
 }
@@ -836,12 +862,36 @@ void KeyboardScreen::displayOrLanguageChanged() {
 
 void KeyboardScreen::openedInBackground() {
 	getCurrentInstrumentClip()->onKeyboardScreen = true;
+	updateOverlayChordState(false);
 
 	// Ensure scroll values are calculated in bounds
 	layout_list[getCurrentInstrumentClip()->keyboardState.currentLayout]->handleHorizontalEncoder(0, false, pressedPads,
 	                                                                                              xEncoderActive);
 	layout_list[getCurrentInstrumentClip()->keyboardState.currentLayout]->precalculate();
 	requestRendering(); // This one originally also included sidebar, the other ones didn't
+}
+
+void KeyboardScreen::updateOverlayChordState(bool requestRenderIfChanged) {
+	InstrumentClip* clip = getCurrentInstrumentClip();
+	if (clip == nullptr || currentSong == nullptr) {
+		if (overlayActive || overlayChordState.hasAny()) {
+			overlayActive = false;
+			overlayChordState = {};
+			if (requestRenderIfChanged) {
+				uiNeedsRendering(this, 0xFFFFFFFF, 0);
+			}
+		}
+		return;
+	}
+	bool nextActive = false;
+	auto nextState = ClipOverlay::computeChordState(*clip, *currentSong, nextActive);
+	if (nextActive != overlayActive || nextState != overlayChordState) {
+		overlayActive = nextActive;
+		overlayChordState = nextState;
+		if (requestRenderIfChanged) {
+			uiNeedsRendering(this, 0xFFFFFFFF, 0);
+		}
+	}
 }
 
 void KeyboardScreen::checkNewInstrument(Instrument* newInstrument) {
@@ -968,6 +1018,8 @@ const uint8_t keyboardTickColoursBasicRecording[kDisplayHeight] = {0, 0, 0, 0, 0
 const uint8_t keyboardTickColoursLinearRecording[kDisplayHeight] = {0, 0, 0, 0, 0, 0, 0, 2};
 
 void KeyboardScreen::graphicsRoutine() {
+	updateOverlayChordState(true);
+
 	int32_t newTickSquare;
 
 	const uint8_t* colours = keyboardTickColoursBasicRecording;

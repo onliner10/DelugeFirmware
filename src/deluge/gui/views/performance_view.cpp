@@ -301,7 +301,7 @@ void PerformanceView::focusRegained() {
 
 	if (!successfullyReadDefaultsFromFile) {
 		readDefaultsFromFile();
-		actionLogger.deleteAllLogs();
+		actionLogger.resetHistory(UndoBarrier::NONE);
 	}
 
 	setLedStates();
@@ -797,12 +797,11 @@ ActionResult PerformanceView::handleButton(deluge::gui::combos::ButtonInput cons
 				// Make sure we weren't already playing...
 				if (!playbackHandler.playbackState) {
 
-					::Action* action = actionLogger.getNewAction(ActionType::ARRANGEMENT_RECORD);
+					ActionScope actionScope(ActionType::ARRANGEMENT_RECORD);
+					ActionRef action = actionScope.ref();
 
 					arrangerView.xScrollWhenPlaybackStarted = currentSong->xScroll[NAVIGATION_ARRANGEMENT];
-					if (action) {
-						action->posToClearArrangementFrom = arrangerView.xScrollWhenPlaybackStarted;
-					}
+					action.setPosToClearArrangementFrom(arrangerView.xScrollWhenPlaybackStarted);
 
 					currentSong->clearArrangementBeyondPos(
 					    arrangerView.xScrollWhenPlaybackStarted,
@@ -1332,11 +1331,11 @@ bool PerformanceView::shouldRestorePreviousHoldPress(int32_t xDisplay) {
 /// while in Performance View so that you can undo/redo them afters
 void PerformanceView::logPerformanceViewPress(int32_t xDisplay, bool closeAction) {
 	if (anyChangesToLog()) {
-		Action* action = actionLogger.recordPerformanceViewPress(backupFXPress, fxPress, xDisplay);
+		ActionType recordedInto = actionLogger.recordPerformanceViewPress(backupFXPress, fxPress, xDisplay);
 		// Pad releases are part of the ongoing recording transaction. Closing it
 		// here would snapshot the same automation again on the next recorded edit.
-		if (closeAction && action && action->type == ActionType::PARAM_UNAUTOMATED_VALUE_CHANGE) {
-			actionLogger.closeAction(action->type);
+		if (closeAction && recordedInto == ActionType::PARAM_UNAUTOMATED_VALUE_CHANGE) {
+			actionLogger.closeAction(recordedInto);
 		}
 	}
 }
@@ -1654,26 +1653,18 @@ void PerformanceView::modEncoderAction(int32_t whichModEncoder, int32_t offset) 
 void PerformanceView::modEncoderButtonAction(uint8_t whichModEncoder, bool on) {
 	// release stutter if it's already active before beginning stutter again
 	if (on) {
-		int32_t modKnobMode = -1;
-		if (view.activeModControllableModelStack.modControllable) {
-			uint8_t* modKnobModePointer = view.activeModControllableModelStack.modControllable->getModKnobMode();
-			if (modKnobModePointer) {
-				modKnobMode = *modKnobModePointer;
+		// Stutter section
+		if (view.getModKnobMode() == 6 && whichModEncoder == 1) {
+			char modelStackMemory[MODEL_STACK_MAX_SIZE];
+			ModelStackWithThreeMainThings* modelStack =
+			    currentSong->setupModelStackWithSongAsTimelineCounter(modelStackMemory);
 
-				// Stutter section
-				if ((modKnobMode == 6) && (whichModEncoder == 1)) {
-					char modelStackMemory[MODEL_STACK_MAX_SIZE];
-					ModelStackWithThreeMainThings* modelStack =
-					    currentSong->setupModelStackWithSongAsTimelineCounter(modelStackMemory);
+			releaseStutter(modelStack);
 
-					releaseStutter(modelStack);
+			uiNeedsRendering(this, 0xFFFFFFFF, 0); // refresh main pads only
 
-					uiNeedsRendering(this, 0xFFFFFFFF, 0); // refresh main pads only
-
-					if (onFXDisplay) {
-						renderViewDisplay();
-					}
-				}
+			if (onFXDisplay) {
+				renderViewDisplay();
 			}
 		}
 	}
@@ -1885,7 +1876,7 @@ void PerformanceView::loadPerformanceViewLayout() {
 	else {
 		readDefaultsFromFile();
 	}
-	actionLogger.deleteAllLogs();
+	actionLogger.resetHistory(UndoBarrier::NONE);
 	backupPerformanceLayout();
 	updateLayoutChangeStatus();
 	uiNeedsRendering(this, 0xFFFFFFFF, 0); // refresh main pads only

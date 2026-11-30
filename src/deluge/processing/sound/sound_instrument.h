@@ -97,7 +97,6 @@ public:
 	void getThingWithMostReverb(Sound** soundWithMostReverb, ParamManager** paramManagerWithMostReverb,
 	                            GlobalEffectableForClip** globalEffectableWithMostReverb,
 	                            int32_t* highestReverbAmountFound) override;
-	uint8_t* getModKnobMode() override { return &modKnobMode; }
 	ArpeggiatorBase* getArp() override;
 	char const* getXMLTag() override { return "sound"; }
 	const char* getName() override { return name.get(); }
@@ -105,6 +104,7 @@ public:
 	ArpeggiatorSettings defaultArpSettings;
 
 private:
+	uint8_t* modKnobModeStorage() override { return &modKnobMode; }
 	// Deleted only through lifetime::destroy() (see model/lifetime.h)
 	~SoundInstrument() override = default;
 };

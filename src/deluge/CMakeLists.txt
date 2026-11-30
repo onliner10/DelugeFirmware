@@ -63,6 +63,17 @@ add_custom_command(
 add_custom_target(deluge_banned_patterns_check DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/banned_patterns.stamp)
 add_dependencies(deluge deluge_banned_patterns_check)
 
+# The undo history only through ActionScope / ActionRef (see the script for the rules)
+add_custom_command(
+  OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/undo_api.stamp
+  COMMAND ${Python_EXECUTABLE} ${PROJECT_SOURCE_DIR}/scripts/check_undo_api.py ${CMAKE_CURRENT_LIST_DIR}
+          ${CMAKE_CURRENT_BINARY_DIR}/undo_api.stamp
+  DEPENDS ${PROJECT_SOURCE_DIR}/scripts/check_undo_api.py ${deluge_banned_patterns_DEPENDS}
+  VERBATIM
+)
+add_custom_target(deluge_undo_api_check DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/undo_api.stamp)
+add_dependencies(deluge deluge_undo_api_check)
+
 target_sources(deluge PUBLIC
   ${deluge_SOURCES}
   # Add strings-sources explicitly: since they're build artefacts clean nukes them,

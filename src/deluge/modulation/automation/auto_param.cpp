@@ -124,8 +124,8 @@ void AutoParam::setCurrentValueInResponseToUserInput(int32_t value, ModelStackWi
 			if (Buttons::isShiftButtonPressed()) {
 
 				if (isAutomated()) {
-					Action* action =
-					    actionLogger.getNewAction(ActionType::AUTOMATION_DELETE, ActionAddition::NOT_ALLOWED);
+					ActionScope actionScope(ActionType::AUTOMATION_DELETE, ActionAddition::NOT_ALLOWED);
+					ActionRef action = actionScope.ref();
 					deleteAutomation(action, modelStack);
 					display->displayPopup(
 					    deluge::l10n::get(deluge::l10n::String::STRING_FOR_PARAMETER_AUTOMATION_DELETED));
@@ -133,7 +133,8 @@ void AutoParam::setCurrentValueInResponseToUserInput(int32_t value, ModelStackWi
 				return;
 			}
 
-			Action* action = actionLogger.getNewAction(ActionType::RECORD, ActionAddition::ALLOWED);
+			ActionScope actionScope(ActionType::RECORD, ActionAddition::ALLOWED);
+			ActionRef action = actionScope.ref();
 
 			if (livePos == -1) {
 				livePos = modelStack->getLivePos();
@@ -154,7 +155,7 @@ void AutoParam::setCurrentValueInResponseToUserInput(int32_t value, ModelStackWi
 
 			// Ok, now we know we're gonna change stuff, so back up our state
 			if (action) {
-				action->recordParamChangeIfNotAlreadySnapshotted(modelStack, false);
+				action.recordParamChange(modelStack, false);
 			}
 
 			int32_t posAtWhichPlaybackWillCut = modelStack->getPosAtWhichPlaybackWillCut();
@@ -373,12 +374,12 @@ removeMiddleNodeInRun:
 }
 
 // action is optional. If you don't supply it, consequences won't be recorded
-void AutoParam::deleteAutomation(Action* action, ModelStackWithAutoParam const* modelStack, bool shouldNotify) {
+void AutoParam::deleteAutomation(ActionRef action, ModelStackWithAutoParam const* modelStack, bool shouldNotify) {
 
 	bool wasAutomated = isAutomated();
 
 	if (action) {
-		action->recordParamChangeIfNotAlreadySnapshotted(modelStack, true);
+		action.recordParamChange(modelStack, true);
 	}
 
 	else {
@@ -562,9 +563,10 @@ recordOverNodeJustReached:
 
 				// Back up state if necessary. It normally would have already been, but not if the user only just
 				// activated recording while already overriding!
-				Action* action = actionLogger.getNewAction(ActionType::RECORD, ActionAddition::ALLOWED);
+				ActionScope actionScope(ActionType::RECORD, ActionAddition::ALLOWED);
+				ActionRef action = actionScope.ref();
 				if (action) {
-					action->recordParamChangeIfNotAlreadySnapshotted(modelStack);
+					action.recordParamChange(modelStack);
 				}
 
 				int32_t ticksTilNextNode = nextNodeInOurDirection->pos - nodeJustReached->pos;
@@ -1028,7 +1030,8 @@ void AutoParam::deleteNodesWithinRegion(ModelStackWithAutoParam const* modelStac
 
 	int32_t effectiveLength = modelStack->getLoopLength();
 
-	Action* action = actionLogger.getNewAction(ActionType::NOTE_EDIT, ActionAddition::ALLOWED);
+	ActionScope actionScope(ActionType::NOTE_EDIT, ActionAddition::ALLOWED);
+	ActionRef action = actionScope.ref();
 
 	if (length >= effectiveLength) {
 		deleteAutomation(action, modelStack);
@@ -1036,7 +1039,7 @@ void AutoParam::deleteNodesWithinRegion(ModelStackWithAutoParam const* modelStac
 	else {
 
 		if (action) {
-			action->recordParamChangeIfNotAlreadySnapshotted(modelStack, false);
+			action.recordParamChange(modelStack, false);
 		}
 
 		bool wrapping;
@@ -1127,10 +1130,11 @@ void AutoParam::setValueForRegion(uint32_t pos, uint32_t length, int32_t value,
 		return;
 	}
 
-	Action* action = actionLogger.getNewAction(actionType, ActionAddition::ALLOWED);
+	ActionScope actionScope(actionType, ActionAddition::ALLOWED);
+	ActionRef action = actionScope.ref();
 
 	if (action) {
-		action->recordParamChangeIfNotAlreadySnapshotted(modelStack);
+		action.recordParamChange(modelStack);
 	}
 
 	// First, special case if our region covers the whole NoteRow / Clip / TimelineCounter
@@ -1140,7 +1144,7 @@ void AutoParam::setValueForRegion(uint32_t pos, uint32_t length, int32_t value,
 		}
 		else {
 			if (action) {
-				action->recordParamChangeIfNotAlreadySnapshotted(modelStack, false);
+				action.recordParamChange(modelStack, false);
 			}
 		}
 		currentValue = value;
@@ -1920,7 +1924,7 @@ void AutoParam::deleteNodesBeyondPos(int32_t pos) {
 	}
 }
 
-void AutoParam::trimToLength(uint32_t newLength, Action* action, ModelStackWithAutoParam const* modelStack) {
+void AutoParam::trimToLength(uint32_t newLength, ActionRef action, ModelStackWithAutoParam const* modelStack) {
 
 	// If no nodes, nothing to do
 	if (!nodes.getNumElements()) {
@@ -1977,7 +1981,7 @@ addNewNodeAt0IfNecessary:
 		else {
 
 			// If action already has a backed up snapshot for this param, can still just do a basic trim
-			if (action->containsConsequenceParamChange(modelStack->paramCollection, modelStack->paramId)) {
+			if (action.containsParamChange(modelStack->paramCollection, modelStack->paramId)) {
 				goto basicTrim;
 
 				// Or, if we need to snapshot, work with that
@@ -1997,7 +2001,7 @@ addNewNodeAt0IfNecessary:
 				}
 
 				// We've kept the original Nodes separate in memory, so can steal them into an undo-accessible snapshot
-				action->recordParamChangeDefinitely(modelStack, true); // Steal
+				action.recordParamChangeDefinitely(modelStack, true); // Steal
 
 				// And, need to swap the new Nodes in
 				nodes.swapStateWith(&newNodes);
@@ -2010,7 +2014,7 @@ addNewNodeAt0IfNecessary:
 	// Or if no nodes afterwards
 	else {
 		if (action) {
-			action->recordParamChangeIfNotAlreadySnapshotted(modelStack, true); // Steal
+			action.recordParamChange(modelStack, true); // Steal
 		}
 		nodes.empty();                 // Delete them - either if no action, or if the above chose not to steal them.
 		resetInterpolationIncrement(); // In case we were interpolating.
@@ -2622,14 +2626,14 @@ void AutoParam::insertTime(int32_t pos, int32_t lengthToInsert) {
 
 // Offset must be either 1 or -1.
 void AutoParam::moveRegionHorizontally(ModelStackWithAutoParam const* modelStack, int32_t pos, int32_t length,
-                                       int32_t offset, int32_t lengthBeforeLoop, Action* action) {
+                                       int32_t offset, int32_t lengthBeforeLoop, ActionRef action) {
 
 	if (!nodes.getNumElements()) {
 		return;
 	}
 
 	if (action) {
-		action->recordParamChangeDefinitely(modelStack, false);
+		action.recordParamChangeDefinitely(modelStack, false);
 	}
 
 	if (length == lengthBeforeLoop) {
@@ -2827,13 +2831,13 @@ justShiftEverything:
 	}
 }
 
-void AutoParam::nudgeNonInterpolatingNodesAtPos(int32_t pos, int32_t offset, int32_t lengthBeforeLoop, Action* action,
+void AutoParam::nudgeNonInterpolatingNodesAtPos(int32_t pos, int32_t offset, int32_t lengthBeforeLoop, ActionRef action,
                                                 ModelStackWithAutoParam const* modelStack) {
 	int32_t nodeI = nodes.searchExact(pos);
 	if (nodeI != -1) {
 
 		if (action) {
-			action->recordParamChangeDefinitely(modelStack, false);
+			action.recordParamChangeDefinitely(modelStack, false);
 		}
 
 		ParamNode* node = (ParamNode*)nodes.getElementAddress(nodeI);
@@ -2951,7 +2955,7 @@ void AutoParam::notifyPingpongOccurred(bool use_float_interpolation) {
 }
 
 void AutoParam::stealNodes(ModelStackWithAutoParam const* modelStack, int32_t pos, int32_t regionLength,
-                           int32_t loopLength, Action* action, StolenParamNodes* stolenNodeRecord) {
+                           int32_t loopLength, ActionRef action, StolenParamNodes* stolenNodeRecord) {
 
 	int32_t stopAt = pos + regionLength;
 	int32_t durationAfterWrap = (stopAt - loopLength);
@@ -2977,7 +2981,7 @@ void AutoParam::stealNodes(ModelStackWithAutoParam const* modelStack, int32_t po
 		if (numNodesToStealTotal) {
 
 			if (action) {
-				action->recordParamChangeIfNotAlreadySnapshotted(modelStack);
+				action.recordParamChange(modelStack);
 			}
 
 			void* memory = GeneralMemoryAllocator::get().allocMaxSpeed(numNodesToStealTotal * sizeof(ParamNode));
@@ -3032,12 +3036,12 @@ goAgain:
 }
 
 void AutoParam::insertStolenNodes(ModelStackWithAutoParam const* modelStack, int32_t pos, int32_t regionLength,
-                                  int32_t loopLength, Action* action, StolenParamNodes* stolenNodeRecord) {
+                                  int32_t loopLength, ActionRef action, StolenParamNodes* stolenNodeRecord) {
 
 	bool wasAutomatedBefore = isAutomated();
 
 	if (action) {
-		action->recordParamChangeIfNotAlreadySnapshotted(modelStack);
+		action.recordParamChange(modelStack);
 	}
 
 	// First, clear the area

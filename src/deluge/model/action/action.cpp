@@ -126,7 +126,7 @@ Error Action::revert(TimeType time, ModelStack* modelStack) {
 	// next time
 	if (type == ActionType::ARRANGEMENT_RECORD) {
 		firstConsequence = nullptr;
-		currentSong->clearArrangementBeyondPos(posToClearArrangementFrom, this);
+		currentSong->clearArrangementBeyondPos(posToClearArrangementFrom, ActionRef(this));
 		time = BEFORE;
 	}
 
@@ -210,16 +210,19 @@ void Action::recordParamChangeIfNotAlreadySnapshotted(ModelStackWithAutoParam co
 
 // Out of RAM to record something an edit changes: the edit still happens, so undoing this Action (or anything before
 // it) would leave the song half reverted. Invalidate the history instead, as the fork does elsewhere ("Undo history
-// lost: low memory"). Marks Actions stale rather than deleting them, so callers can keep adding to this one
-static void undoRecordLost() {
+// lost: low memory"). Marks Actions stale rather than deleting them, so callers can keep holding this one.
+// ActionRef::lost() does the same.
+static void undoRecordLost(Action* action) {
 	actionLogger.invalidateLogs(UndoBarrier::LOW_MEMORY);
+	action->stale = true; // In case it isn't the newest
+	action->openForAdditions = false;
 }
 
 void Action::recordParamChangeDefinitely(ModelStackWithAutoParam const* modelStack, bool stealData) {
 
 	void* consMemory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceParamChange));
 	if (!consMemory) {
-		undoRecordLost();
+		undoRecordLost(this);
 		return;
 	}
 
@@ -229,7 +232,7 @@ void Action::recordParamChangeDefinitely(ModelStackWithAutoParam const* modelSta
 	if (!stealData && newCons->state.nodes.getNumElements() != modelStack->autoParam->nodes.getNumElements()) {
 		newCons->~ConsequenceParamChange();
 		delugeDealloc(consMemory);
-		undoRecordLost();
+		undoRecordLost(this);
 		return;
 	}
 	addConsequence(newCons);
@@ -296,7 +299,7 @@ void Action::recordNoteExistenceChange(InstrumentClip* clip, int32_t noteRowId, 
 
 	void* consMemory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceNoteExistence));
 	if (!consMemory) {
-		undoRecordLost();
+		undoRecordLost(this);
 		return;
 	}
 
@@ -308,7 +311,7 @@ void Action::recordClipInstanceExistenceChange(Output* output, ClipInstance* cli
 
 	void* consMemory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceClipInstanceExistence));
 	if (!consMemory) {
-		undoRecordLost();
+		undoRecordLost(this);
 		return;
 	}
 
@@ -331,7 +334,7 @@ void Action::recordClipLengthChange(Clip* clip, int32_t oldLength) {
 
 	void* consMemory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceClipLength));
 	if (!consMemory) {
-		undoRecordLost();
+		undoRecordLost(this);
 		return;
 	}
 
@@ -342,7 +345,7 @@ void Action::recordClipLengthChange(Clip* clip, int32_t oldLength) {
 bool Action::recordClipExistenceChange(Song* song, ClipArray* clipArray, Clip* clip, ExistenceChangeType type) {
 	void* consMemory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceClipExistence));
 	if (!consMemory) {
-		undoRecordLost(); // Several callers ignore the result and go on recording the rest of the edit
+		undoRecordLost(this); // Several callers ignore the result and go on recording the rest of the edit
 		return false;
 	}
 
@@ -368,7 +371,7 @@ void Action::recordAudioClipSampleChange(AudioClip* clip) {
 	// for some unknown reason this doesn't work on live looping?
 	void* consMemory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(ConsequenceAudioClipSetSample));
 	if (!consMemory) {
-		undoRecordLost();
+		undoRecordLost(this);
 		return;
 	}
 

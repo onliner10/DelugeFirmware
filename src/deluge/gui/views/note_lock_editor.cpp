@@ -115,11 +115,12 @@ ChangeResult changeLocks(ModelStackWithNoteRow* rowStack, const EditPadPress& ta
 		}
 		if (!snapshotted) {
 			// Undo / redo swap the snapshot back; old pool entries stay valid while the undo log can refer to them
-			Action* action = actionLogger.getNewAction(ActionType::NOTE_EDIT, ActionAddition::ALLOWED);
-			if (action != nullptr) {
-				Error error = action->recordNoteArrayChangeIfNotAlreadySnapshotted(
-				    static_cast<InstrumentClip*>(rowStack->getTimelineCounter()), rowStack->noteRowId, &row->notes,
-				    false);
+			ActionScope actionScope(ActionType::NOTE_EDIT, ActionAddition::ALLOWED);
+			ActionRef action = actionScope.ref();
+			if (action) {
+				Error error =
+				    action.tryRecordNoteArrayChange(static_cast<InstrumentClip*>(rowStack->getTimelineCounter()),
+				                                    rowStack->noteRowId, &row->notes, false);
 				if (error != Error::NONE) {
 					// Nothing on this row has changed yet: keep its locks rather than make an edit undo would miss
 					result.failed = true;
