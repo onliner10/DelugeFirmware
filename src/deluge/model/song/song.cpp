@@ -2464,15 +2464,7 @@ loadOutput:
 	AudioEngine::logAction("matched up");
 
 	// The overlay pins were read before the clips had outputs. A pinned clip has to be on the output it's pinned for.
-	auto dropPinOnOtherOutput = [](deluge::overlay::OverlayTarget& target) {
-		if (target.clip != nullptr && target.clip->output != target.output) {
-			target.clip = nullptr; // Follow Track
-		}
-	};
-	dropPinOnOtherOutput(overlayGuide);
-	for (Output* output = firstOutput; output != nullptr; output = output->next) {
-		dropPinOnOtherOutput(output->overlayTarget);
-	}
+	dropOverlayPinsOffTheirOutput();
 
 	AudioEngine::routineWithClusterLoading();
 

@@ -69,6 +69,18 @@ void Song::retireClip(Clip& clip, InstrumentRemoval outputIfUnused) {
 	deleteClipObject(&clip, false, outputIfUnused);
 }
 
+void Song::dropOverlayPinsOffTheirOutput() {
+	auto drop = [](deluge::overlay::OverlayTarget& target) {
+		if (target.clip != nullptr && target.clip->output != target.output) {
+			target.clip = nullptr; // Follow Track
+		}
+	};
+	drop(overlayGuide);
+	for (Output* output = firstOutput; output != nullptr; output = output->next) {
+		drop(output->overlayTarget);
+	}
+}
+
 bool Song::isInMainList(Output const& output) const {
 	for (Output const* thisOutput = firstOutput; thisOutput != nullptr; thisOutput = thisOutput->next) {
 		if (thisOutput == &output) {
