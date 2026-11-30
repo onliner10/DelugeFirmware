@@ -162,12 +162,12 @@ void InstrumentClip::copyBasicsFrom(Clip const* otherClip) {
 // Will replace the Clip in the modelStack, if success.
 Error InstrumentClip::clone(ModelStackWithTimelineCounter* modelStack, bool shouldFlattenReversing) const {
 
-	void* clipMemory = GeneralMemoryAllocator::get().allocMaxSpeed(sizeof(InstrumentClip));
-	if (!clipMemory) {
+	// Don't supply Song. yScroll will get set in copyBasicsFrom()
+	lifetime::Unattached<InstrumentClip> ownedClip = lifetime::makeUnattached<InstrumentClip>();
+	if (!ownedClip) {
 		return Error::INSUFFICIENT_RAM;
 	}
-
-	auto newClip = new (clipMemory) InstrumentClip(); // Don't supply Song. yScroll will get set in copyBasicsFrom()
+	InstrumentClip* newClip = ownedClip.get();
 
 	newClip->copyBasicsFrom(this);
 
@@ -179,9 +179,7 @@ Error InstrumentClip::clone(ModelStackWithTimelineCounter* modelStack, bool shou
 	Error error = newClip->paramManager.cloneParamCollectionsFrom(&paramManager, true, true, reverseWithLength);
 	if (error != Error::NONE) {
 deleteClipAndGetOut:
-		newClip->~InstrumentClip();
-		delugeDealloc(clipMemory);
-		return error;
+		return error; // ownedClip deletes it
 	}
 
 	newClip->activeIfNoSolo = false;
@@ -193,7 +191,7 @@ deleteClipAndGetOut:
 		goto deleteClipAndGetOut;
 	}
 
-	modelStack->setTimelineCounter(newClip);
+	modelStack->setTimelineCounter(ownedClip.release()); // The caller has it now
 
 	for (int32_t i = 0; i < newClip->noteRows.getNumElements(); i++) {
 		NoteRow* noteRow = newClip->noteRows.getElement(i);
@@ -3941,15 +3939,14 @@ Error InstrumentClip::claimOutput(ModelStackWithTimelineCounter* modelStack) {
 				thisNoteRow->drum = kit->getGateDrumForChannel(gateChannel);
 
 				if (!thisNoteRow->drum) {
-					void* drumMemory = GeneralMemoryAllocator::get().allocMaxSpeed(sizeof(GateDrum));
-					if (!drumMemory) {
+					lifetime::Unattached<GateDrum> newDrum = lifetime::makeUnattached<GateDrum>();
+					if (!newDrum) {
 						return Error::INSUFFICIENT_RAM;
 					}
-					GateDrum* newDrum = new (drumMemory) GateDrum();
 					newDrum->channel = gateChannel;
 
-					kit->addDrum(newDrum);
-					thisNoteRow->drum = newDrum;
+					thisNoteRow->drum = newDrum.get();
+					kit->addDrum(std::move(newDrum));
 				}
 				thisNoteRow->giveMidiCommandsToDrum();
 			}

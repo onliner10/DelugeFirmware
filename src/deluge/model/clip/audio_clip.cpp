@@ -80,22 +80,19 @@ AudioClip::~AudioClip() {
 // Will replace the Clip in the modelStack, if success.
 Error AudioClip::clone(ModelStackWithTimelineCounter* modelStack, bool shouldFlattenReversing) const {
 
-	void* clipMemory = GeneralMemoryAllocator::get().allocMaxSpeed(sizeof(AudioClip));
-	if (!clipMemory) {
+	lifetime::Unattached<AudioClip> ownedClip = lifetime::makeUnattached<AudioClip>();
+	if (!ownedClip) {
 		return Error::INSUFFICIENT_RAM;
 	}
-
-	auto newClip = new (clipMemory) AudioClip();
+	AudioClip* newClip = ownedClip.get();
 
 	newClip->copyBasicsFrom(this);
 	Error error = newClip->paramManager.cloneParamCollectionsFrom(&paramManager, true);
 	if (error != Error::NONE) {
-		newClip->~AudioClip();
-		delugeDealloc(clipMemory);
-		return error;
+		return error; // ownedClip deletes it
 	}
 
-	modelStack->setTimelineCounter(newClip);
+	modelStack->setTimelineCounter(ownedClip.release()); // The caller has it now
 
 	newClip->activeIfNoSolo = false;
 	newClip->soloingInSessionMode = false;
@@ -259,15 +256,13 @@ void AudioClip::finishLinearRecording(ModelStackWithTimelineCounter* modelStack,
 }
 
 Clip* AudioClip::cloneAsNewOverdub(ModelStackWithTimelineCounter* modelStackOldClip, OverDubType newOverdubNature) {
-	// Allocate memory for audio clip
-	void* clipMemory = GeneralMemoryAllocator::get().allocMaxSpeed(sizeof(AudioClip));
-	if (!clipMemory) {
+	lifetime::Unattached<AudioClip> ownedClip = lifetime::makeUnattached<AudioClip>();
+	AudioClip* newClip = ownedClip.get();
+	if (!newClip) {
 ramError:
 		display->displayError(Error::INSUFFICIENT_RAM);
-		return nullptr;
+		return nullptr; // ownedClip, if any, deletes it
 	}
-
-	AudioClip* newClip = new (clipMemory) AudioClip();
 
 	newClip->setupForRecordingAsAutoOverdub(this, modelStackOldClip->song, newOverdubNature);
 
@@ -278,8 +273,6 @@ ramError:
 	Error error = newClip->setOutput(modelStackNewClip, output, this);
 
 	if (error != Error::NONE) {
-		newClip->~AudioClip();
-		delugeDealloc(clipMemory);
 		goto ramError;
 	}
 
@@ -289,12 +282,10 @@ ramError:
 		if constexpr (ALPHA_OR_BETA_VERSION) {
 			FREEZE_WITH_ERROR("E421"); // Trying to diversify Leo's E410
 		}
-		newClip->~AudioClip();
-		delugeDealloc(clipMemory);
 		goto ramError;
 	}
 
-	return newClip;
+	return ownedClip.release(); // The caller has it now
 }
 
 bool AudioClip::cloneOutput(ModelStackWithTimelineCounter* modelStack) {

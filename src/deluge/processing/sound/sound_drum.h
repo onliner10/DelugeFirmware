@@ -66,4 +66,8 @@ public:
 	ArpeggiatorSettings* getArpSettings(InstrumentClip* clip = nullptr) override { return &arpSettings; }
 	void resetTimeEnteredState();
 	const char* getName() override { return drumName.c_str(); }
+
+private:
+	// Deleted only through lifetime::destroy() (see model/lifetime.h)
+	~SoundDrum() override = default;
 };

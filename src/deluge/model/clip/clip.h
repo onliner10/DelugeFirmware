@@ -47,11 +47,13 @@ class Clip : public TimelineCounter {
 
 public:
 	Clip(ClipType newType);
-	~Clip() override;
 	bool cancelAnyArming();
 	int32_t getMaxZoom();
 	virtual int32_t getMaxLength();
 	virtual Error clone(ModelStackWithTimelineCounter* modelStack, bool shouldFlattenReversing = false) const = 0;
+	/// clone(), with the copy owned by the result until the caller hands it to the song. Empty on error
+	lifetime::Unattached<Clip> cloneUnattached(ModelStackWithTimelineCounter* modelStack, bool shouldFlattenReversing,
+	                                           Error* error) const;
 	void cloneFrom(Clip const* other);
 	void beginInstance(Song* song, int32_t arrangementRecordPos);
 	void endInstance(int32_t arrangementRecordPos, bool evenIfOtherClip = false);
@@ -256,4 +258,9 @@ private:
 	void jumpPlayPos(ModelStackWithTimelineCounter* modelStack, int32_t newPos, int32_t newRepeatCount,
 	                 bool resumeNotes);
 	bool jumpingInsidePlayWindow = false;
+
+protected:
+	// Deleted only through lifetime::destroy() (see model/lifetime.h)
+	~Clip() override;
+	friend void lifetime::destroy(Clip* clip, lifetime::LifetimeKey key);
 };

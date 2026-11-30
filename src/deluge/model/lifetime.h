@@ -17,7 +17,12 @@
 
 #pragma once
 
+#include "util/exceptions.h"
+#include <cstddef>
 #include <cstdint>
+#include <new>
+#include <type_traits>
+#include <utility>
 
 /// Checks that only cost time (Song::checkInvariants()): in debug and emulator builds, never in release ones
 #if defined(ENABLE_TEXT_OUTPUT) && ENABLE_TEXT_OUTPUT
@@ -30,6 +35,7 @@ class Clip;
 class Output;
 class Drum;
 class Song;
+class Kit;
 
 /// Lifetime of the song's Clips, Outputs and Drums, as far as the things that keep raw pointers to them need to know.
 namespace lifetime {
@@ -78,6 +84,96 @@ struct LifetimeEvent {
 	Output* replacement = nullptr;
 	Drum* drum = nullptr;
 };
+
+template <class T>
+class Unattached;
+
+/// Passkey for deleting a Clip, Output or Drum. Their destructors are protected or private (calling one elsewhere
+/// doesn't compile); only the lifecycle code can make a key: the song (Song::retireClip() and friends, deleting
+/// itself), a kit (Kit::retireDrum(), deleting itself), Clip (for Clip::cloneUnattached()) and Unattached<T>.
+class LifetimeKey {
+public:
+	/// Escape hatch for code that deletes something without having been converted to Unattached<T> (or to one of the
+	/// entry points above) yet. Every use is counted in scripts/check_banned_patterns.py, which fails the build on a
+	/// new one: convert the code instead.
+	[[nodiscard]] static LifetimeKey escapeHatch() { return {}; }
+
+private:
+	LifetimeKey() = default;
+	friend class ::Song;
+	friend class ::Kit;
+	friend class ::Clip;
+	template <class T>
+	friend class Unattached;
+	template <class T, class... Args>
+	friend Unattached<T> makeUnattached(Args&&... args);
+};
+
+/// Runs the destructor and frees the memory (got from GeneralMemoryAllocator). Defined in model/song/song_lifetime.cpp
+void destroy(Clip* clip, LifetimeKey key);
+void destroy(Output* output, LifetimeKey key);
+void destroy(Drum* drum, LifetimeKey key);
+
+/// Owns a Clip, Output or Drum which isn't (yet) part of the song: just made, cloned or loaded. Deleted when this goes
+/// out of scope, so an error path can just return. Once something in the song keeps it, release() hands it over
+/// (the song deletes it from then on, through Song::retireClip() and friends).
+template <class T>
+class Unattached {
+public:
+	Unattached() = default;
+	Unattached(std::nullptr_t /*empty*/) {}
+	/// Taking ownership of a raw pointer is lifecycle code's business
+	Unattached(T* object, LifetimeKey /*key*/) : object_(object) {}
+	Unattached(Unattached&& other) noexcept : object_(other.release()) {}
+	template <class U>
+	requires std::is_convertible_v<U*, T*>
+	Unattached(Unattached<U>&& other) noexcept : object_(other.release()) {}
+	Unattached& operator=(Unattached&& other) noexcept {
+		if (this != &other) {
+			reset();
+			object_ = other.release();
+		}
+		return *this;
+	}
+	Unattached(Unattached const&) = delete;
+	Unattached& operator=(Unattached const&) = delete;
+	~Unattached() { reset(); }
+
+	[[nodiscard]] T* get() const { return object_; }
+	T* operator->() const { return object_; }
+	T& operator*() const { return *object_; }
+	explicit operator bool() const { return object_ != nullptr; }
+
+	/// Hands the object over to whatever in the song keeps it now
+	[[nodiscard]] T* release() { return std::exchange(object_, nullptr); }
+
+private:
+	void reset() {
+		if (object_ != nullptr) {
+			destroy(std::exchange(object_, nullptr), LifetimeKey{});
+		}
+	}
+	T* object_ = nullptr;
+};
+
+/// Memory for makeUnattached() (GeneralMemoryAllocator, max speed), and giving it back
+[[nodiscard]] void* allocateUnattached(size_t size);
+void freeUnattached(void* memory);
+
+/// Allocates and constructs a T. Empty if out of RAM, including if the constructor ran out
+template <class T, class... Args>
+Unattached<T> makeUnattached(Args&&... args) {
+	void* memory = allocateUnattached(sizeof(T));
+	if (memory == nullptr) {
+		return nullptr;
+	}
+	try {
+		return Unattached<T>(new (memory) T(std::forward<Args>(args)...), LifetimeKey{});
+	} catch (deluge::exception) {
+		freeUnattached(memory);
+		return nullptr;
+	}
+}
 
 /// Clears the raw pointers the UI keeps to what's going (defined in gui/lifetime_listeners.cpp). Only clears pointers
 /// (or ends a press that used one): nothing it does may change the song. Called before the thing is freed, so it may

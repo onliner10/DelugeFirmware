@@ -82,7 +82,6 @@ inline OutputType buttonToOutputType(deluge::hid::Button b) {
 class Output {
 public:
 	Output(OutputType newType);
-	virtual ~Output();
 	virtual bool matchesPreset(OutputType otherType, int32_t channel, int32_t channelSuffix, char const* otherName,
 	                           char const* dirPath) = 0;
 
@@ -237,7 +236,7 @@ public:
 	virtual Output* getOutputRecordingFrom() { return nullptr; }
 
 protected:
-	virtual Clip* createNewClipForArrangementRecording(ModelStack* modelStack) = 0;
+	virtual lifetime::Unattached<Clip> createNewClipForArrangementRecording(ModelStack* modelStack) = 0;
 	bool recorderIsEchoing{false};
 	// for clearing pointers when this output is deleted
 	Output* outputRecordingThisOutput{nullptr};
@@ -246,4 +245,9 @@ protected:
 
 private:
 	uint8_t usbBus_{0};
+
+protected:
+	// Deleted only through lifetime::destroy() (see model/lifetime.h)
+	virtual ~Output();
+	friend void lifetime::destroy(Output* output, lifetime::LifetimeKey key);
 };

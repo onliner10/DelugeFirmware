@@ -198,7 +198,9 @@ gotError:
 	}
 
 	ParamManagerForTimeline newParamManager;
-	Instrument* newInstrument = StorageManager::createNewInstrument(newOutputType, &newParamManager);
+	lifetime::Unattached<Instrument> ownedInstrument =
+	    StorageManager::createNewInstrument(newOutputType, &newParamManager);
+	Instrument* newInstrument = ownedInstrument.get();
 	if (!newInstrument) {
 		error = Error::INSUFFICIENT_RAM;
 		goto gotError;
@@ -207,10 +209,7 @@ gotError:
 	// Set dirPath.
 	error = newInstrument->dirPath.set(getInstrumentFolder(newOutputType));
 	if (error != Error::NONE) {
-		void* toDealloc = dynamic_cast<void*>(newInstrument);
-		newInstrument->~Instrument();
-		delugeDealloc(toDealloc);
-		goto gotError;
+		goto gotError; // Leaving ownedInstrument's scope deletes it
 	}
 
 	actionLogger.deleteAllLogs(UndoBarrier::INSTRUMENT); // Can't undo past this!
@@ -244,7 +243,7 @@ gotError:
 		//  This is how we feed a ParamManager into the replaceInstrument() function
 		currentSong->backUpParamManager((ModControllableAudio*)newInstrument->toModControllable(), nullptr,
 		                                &newParamManager, true);
-		currentSong->replaceOutput(*getCurrentInstrument(), *newInstrument,
+		currentSong->replaceOutput(*getCurrentInstrument(), std::move(ownedInstrument),
 		                           OutputReplacement::MOVE_CLIPS_DROPPING_MIDI_ONLY_ROWS);
 	}
 
@@ -255,7 +254,7 @@ gotError:
 		Error error = clip->changeInstrument(modelStack, newInstrument, &newParamManager,
 		                                     InstrumentRemoval::DELETE_OR_HIBERNATE_IF_UNUSED, nullptr, false);
 
-		currentSong->addOutput(newInstrument);
+		currentSong->addOutput(std::move(ownedInstrument));
 	}
 
 	newInstrument->editedByUser = true;

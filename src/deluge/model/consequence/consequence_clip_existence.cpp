@@ -41,8 +41,6 @@ ConsequenceClipExistence::ConsequenceClipExistence(Clip* newClip, ClipArray* new
 
 void ConsequenceClipExistence::prepareForDestruction(int32_t whichQueueActionIn, Song* song) {
 	if (whichQueueActionIn != util::to_underlying(type)) {
-		song->deleteBackedUpParamManagersForClip(clip);
-
 #if ALPHA_OR_BETA_VERSION
 		if (clip->type == ClipType::AUDIO) {
 			if (((AudioClip*)clip)->recorder) {
@@ -51,8 +49,7 @@ void ConsequenceClipExistence::prepareForDestruction(int32_t whichQueueActionIn,
 		}
 #endif
 
-		clip->~Clip();
-		delugeDealloc(clip);
+		song->deleteClipKeptByUndo(clip, Song::UndoAccess{});
 	}
 }
 

@@ -45,4 +45,8 @@ public:
 
 	uint8_t note;
 	int8_t noteEncoderCurrentOffset;
+
+private:
+	// Deleted only through lifetime::destroy() (see model/lifetime.h)
+	~MIDIDrum() override = default;
 };

@@ -406,7 +406,8 @@ Error StorageManager::loadInstrumentFromFile(Song* song, InstrumentClip* clip, O
 	}
 
 	AudioEngine::logAction("loadInstrumentFromFile");
-	Instrument* newInstrument = createNewInstrument(outputType);
+	lifetime::Unattached<Instrument> ownedInstrument = createNewInstrument(outputType);
+	Instrument* newInstrument = ownedInstrument.get();
 
 	if (!newInstrument) {
 		smDeserializer.closeWriter();
@@ -431,12 +432,7 @@ Error StorageManager::loadInstrumentFromFile(Song* song, InstrumentClip* clip, O
 deleteInstrumentAndGetOut:
 		D_PRINTLN("abandoning load -  %s", name->get());
 		newInstrument->deleteBackedUpParamManagers(song);
-		// Instrument isn't the first base of SoundInstrument, so the allocation starts before newInstrument
-		void* toDealloc = dynamic_cast<void*>(newInstrument);
-		newInstrument->~Instrument();
-		delugeDealloc(toDealloc);
-
-		return error;
+		return error; // ownedInstrument deletes it
 	}
 
 	// Check that a ParamManager was actually loaded for the Instrument, cos if not, that'd spell havoc. MIDI
@@ -488,7 +484,7 @@ paramManagersMissing:
 	// today); samples that didn't load just stay silent, so the Instrument is still good
 	display->displayError(newInstrument->loadAllAudioFiles(mayReadSamplesFromFiles));
 
-	*getInstrument = newInstrument;
+	*getInstrument = ownedInstrument.release(); // The caller adds it to the song, or deletes it
 	return Error::NONE;
 }
 
@@ -632,10 +628,11 @@ Error StorageManager::loadFavouriteFile(FilePointer* filePointer, String* fileNa
  * Special function to read a synth preset into a sound drum
  */
 Error StorageManager::loadSynthToDrum(Song* song, InstrumentClip* clip, bool mayReadSamplesFromFiles,
-                                      SoundDrum** getInstrument, FilePointer* filePointer, String* name,
-                                      String* dirPath) {
+                                      lifetime::Unattached<SoundDrum>* getInstrument, FilePointer* filePointer,
+                                      String* name, String* dirPath) {
 	OutputType outputType = OutputType::SYNTH;
-	SoundDrum* newDrum = (SoundDrum*)createNewDrum(DrumType::SOUND);
+	lifetime::Unattached<SoundDrum> ownedDrum = lifetime::makeUnattached<SoundDrum>();
+	SoundDrum* newDrum = ownedDrum.get();
 	if (!newDrum) {
 		return Error::INSUFFICIENT_RAM;
 	}
@@ -662,77 +659,41 @@ Error StorageManager::loadSynthToDrum(Song* song, InstrumentClip* clip, bool may
 		// readFromFile() may already have backed up a ParamManager keyed by this drum
 		song->deleteBackedUpParamManagersForModControllable(newDrum);
 deleteDrumAndGetOut:
-		newDrum->~SoundDrum();
-		delugeDealloc(newDrum);
-		return error;
+		return error; // ownedDrum deletes it
 	}
 	// The caller owns whatever drum this replaces - it may still be referenced by NoteRows in several Clips, so it's up
 	// to the caller to move those over before deleting it
-	*getInstrument = newDrum;
+	*getInstrument = std::move(ownedDrum);
 	return error;
 }
 
 // After calling this, you must make sure you set dirPath of Instrument.
-Instrument* StorageManager::createNewInstrument(OutputType newOutputType, ParamManager* paramManager) {
-
-	uint32_t instrumentSize;
-
-	if (newOutputType == OutputType::SYNTH) {
-		instrumentSize = sizeof(SoundInstrument);
-	}
-
-	else if (newOutputType == OutputType::MIDI_OUT) {
-		instrumentSize = sizeof(MIDIInstrument);
-	}
-
-	// Kit
-	else {
-		instrumentSize = sizeof(Kit);
-	}
-
-	void* instrumentMemory = GeneralMemoryAllocator::get().allocMaxSpeed(instrumentSize);
-	if (!instrumentMemory) {
-		return nullptr;
-	}
-
-	Instrument* newInstrument;
-
-	Error error;
-
+lifetime::Unattached<Instrument> StorageManager::createNewInstrument(OutputType newOutputType,
+                                                                     ParamManager* paramManager) {
 	// Synth
 	if (newOutputType == OutputType::SYNTH) {
-		if (paramManager) {
-			error = paramManager->setupWithPatching();
-			if (error != Error::NONE) {
-paramManagerSetupError:
-				delugeDealloc(instrumentMemory);
+		lifetime::Unattached<Instrument> newInstrument = lifetime::makeUnattached<SoundInstrument>();
+		if (newInstrument && paramManager) {
+			if (paramManager->setupWithPatching() != Error::NONE) {
 				return nullptr;
 			}
 			Sound::initParams(paramManager);
 		}
-		newInstrument = constructOrFree<SoundInstrument>(instrumentMemory);
-		if (newInstrument == nullptr) {
-			return nullptr;
-		}
+		return newInstrument;
 	}
 
-	else if (newOutputType == OutputType::MIDI_OUT) {
-		newInstrument = new (instrumentMemory) MIDIInstrument();
+	if (newOutputType == OutputType::MIDI_OUT) {
+		return lifetime::makeUnattached<MIDIInstrument>();
 	}
 
 	// Kit
-	else {
-		if (paramManager) {
-			error = paramManager->setupUnpatched();
-			if (error != Error::NONE) {
-				goto paramManagerSetupError;
-			}
-
-			GlobalEffectableForClip::initParams(paramManager);
+	lifetime::Unattached<Instrument> newInstrument = lifetime::makeUnattached<Kit>();
+	if (newInstrument && paramManager) {
+		if (paramManager->setupUnpatched() != Error::NONE) {
+			return nullptr;
 		}
-		newInstrument = new (instrumentMemory) Kit();
+		GlobalEffectableForClip::initParams(paramManager);
 	}
-
 	return newInstrument;
 }
 
@@ -758,35 +719,17 @@ Instrument* StorageManager::createNewNonAudioInstrument(OutputType outputType, i
 	return newInstrument;
 }
 
-Drum* StorageManager::createNewDrum(DrumType drumType) {
-	int32_t memorySize;
-	if (drumType == DrumType::SOUND) {
-		memorySize = sizeof(SoundDrum);
-	}
-	else if (drumType == DrumType::MIDI) {
-		memorySize = sizeof(MIDIDrum);
-	}
-	else if (drumType == DrumType::GATE) {
-		memorySize = sizeof(GateDrum);
-	}
-	else {
+lifetime::Unattached<Drum> StorageManager::createNewDrum(DrumType drumType) {
+	switch (drumType) {
+	case DrumType::SOUND:
+		return lifetime::makeUnattached<SoundDrum>(); // Empty if out of RAM, like the allocation failing
+	case DrumType::MIDI:
+		return lifetime::makeUnattached<MIDIDrum>();
+	case DrumType::GATE:
+		return lifetime::makeUnattached<GateDrum>();
+	default:
 		return nullptr;
 	}
-
-	void* drumMemory = GeneralMemoryAllocator::get().allocMaxSpeed(memorySize);
-	if (!drumMemory) {
-		return nullptr;
-	}
-
-	Drum* newDrum = nullptr;
-	if (drumType == DrumType::SOUND)
-		newDrum = constructOrFree<SoundDrum>(drumMemory); // nullptr, like the allocation failing
-	else if (drumType == DrumType::MIDI)
-		newDrum = new (drumMemory) MIDIDrum();
-	else if (drumType == DrumType::GATE)
-		newDrum = new (drumMemory) GateDrum();
-
-	return newDrum;
 }
 
 Error StorageManager::openXMLFile(FilePointer* filePointer, XMLDeserializer& reader, char const* firstTagName,

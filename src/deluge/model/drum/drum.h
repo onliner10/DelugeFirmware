@@ -19,6 +19,7 @@
 
 #include "definitions_cxx.hpp"
 #include "io/midi/learned_midi.h"
+#include "model/lifetime.h"
 #include "model/voiced.h"
 #include "modulation/arpeggiator.h"
 #include <cstdint>
@@ -44,7 +45,6 @@ class Song;
 class Drum : public virtual Voiced {
 public:
 	Drum(DrumType newType);
-	~Drum() override = default;
 
 	std::string drumName;
 	Kit* kit;
@@ -94,4 +94,9 @@ public:
 	void getCombinedExpressionInputs(int16_t* combined);
 
 	virtual ModControllable* toModControllable() { return nullptr; }
+
+protected:
+	// Deleted only through lifetime::destroy() (see model/lifetime.h)
+	~Drum() override = default;
+	friend void lifetime::destroy(Drum* drum, lifetime::LifetimeKey key);
 };

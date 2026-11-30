@@ -90,6 +90,10 @@ public:
 	LearnedMIDI midiInput;
 
 protected:
-	Clip* createNewClipForArrangementRecording(ModelStack* modelStack) final;
+	lifetime::Unattached<Clip> createNewClipForArrangementRecording(ModelStack* modelStack) final;
 	Error setupDefaultAudioFileDir();
+
+protected:
+	// Deleted only through lifetime::destroy() (see model/lifetime.h)
+	~Instrument() override = default;
 };

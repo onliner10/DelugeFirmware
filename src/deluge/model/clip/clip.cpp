@@ -566,6 +566,15 @@ Error Clip::resumeOriginalClipFromThisClone(ModelStackWithTimelineCounter* model
 	return Error::NONE;
 }
 
+lifetime::Unattached<Clip> Clip::cloneUnattached(ModelStackWithTimelineCounter* modelStack, bool shouldFlattenReversing,
+                                                 Error* error) const {
+	*error = clone(modelStack, shouldFlattenReversing);
+	if (*error != Error::NONE) {
+		return nullptr;
+	}
+	return {static_cast<Clip*>(modelStack->getTimelineCounter()), lifetime::LifetimeKey{}};
+}
+
 bool Clip::deleteSoundsWhichWontSound(Song* song) {
 	return (output->isSkippingRendering() && !song->isClipActive(this)
 	        && this != view.activeModControllableModelStack.getTimelineCounterAllowNull()

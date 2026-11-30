@@ -28,7 +28,6 @@ class NonAudioDrum : public Drum, public ModControllable {
 
 public:
 	NonAudioDrum(DrumType newType) : Drum(newType), lastVelocity(0), channel(0) { num_existing++; }
-	~NonAudioDrum() override { num_existing--; }
 	// Not copyable, so the count above can't miss one
 	NonAudioDrum(const NonAudioDrum&) = delete;
 	NonAudioDrum& operator=(const NonAudioDrum&) = delete;
@@ -66,4 +65,8 @@ public:
 protected:
 	void modChange(ModelStackWithThreeMainThings* modelStack, int32_t offset, int8_t* encoderOffset, uint8_t* value,
 	               int32_t numValues);
+
+protected:
+	// Deleted only through lifetime::destroy() (see model/lifetime.h)
+	~NonAudioDrum() override { num_existing--; }
 };

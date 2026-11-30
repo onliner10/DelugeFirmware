@@ -677,23 +677,16 @@ getOut:
 				goto getOut;
 			}
 
-			void* drumMemory = GeneralMemoryAllocator::get().allocMaxSpeed(sizeof(SoundDrum));
-			if (!drumMemory) {
+			lifetime::Unattached<SoundDrum> ownedDrum = lifetime::makeUnattached<SoundDrum>();
+			SoundDrum* newDrum = ownedDrum.get();
+			if (newDrum == nullptr) {
 ramError:
 				error = Error::INSUFFICIENT_RAM;
-				goto getOut;
-			}
-
-			SoundDrum* newDrum = constructOrFree<SoundDrum>(drumMemory);
-			if (newDrum == nullptr) {
-				goto ramError;
+				goto getOut; // ownedDrum, if any, deletes it
 			}
 
 			MultisampleRange* range = (MultisampleRange*)newDrum->sources[0].getOrCreateFirstRange();
 			if (!range) {
-ramError2:
-				newDrum->~SoundDrum();
-				delugeDealloc(drumMemory);
 				goto ramError;
 			}
 
@@ -701,7 +694,7 @@ ramError2:
 
 			Sound::initParams(&paramManager);
 
-			kit->addDrum(newDrum);
+			kit->addDrum(std::move(ownedDrum));
 			newDrum->setupAsSample(&paramManager);
 
 			range->sampleHolder.startPos = nextDrumStart;

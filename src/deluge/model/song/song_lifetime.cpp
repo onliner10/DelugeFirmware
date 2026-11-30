@@ -34,6 +34,36 @@
 
 using lifetime::LifetimeEventType;
 
+namespace lifetime {
+
+void destroy(Clip* clip, LifetimeKey /*key*/) {
+	void* memory = dynamic_cast<void*>(clip);
+	clip->~Clip();
+	delugeDealloc(memory);
+}
+
+void destroy(Output* output, LifetimeKey /*key*/) {
+	void* memory = dynamic_cast<void*>(output);
+	output->~Output();
+	delugeDealloc(memory);
+}
+
+void destroy(Drum* drum, LifetimeKey /*key*/) {
+	void* memory = dynamic_cast<void*>(drum);
+	drum->~Drum();
+	delugeDealloc(memory);
+}
+
+void* allocateUnattached(size_t size) {
+	return GeneralMemoryAllocator::get().allocMaxSpeed(size);
+}
+
+void freeUnattached(void* memory) {
+	delugeDealloc(memory);
+}
+
+} // namespace lifetime
+
 void Song::retireClip(Clip& clip, InstrumentRemoval outputIfUnused) {
 	deleteClipObject(&clip, false, outputIfUnused);
 }

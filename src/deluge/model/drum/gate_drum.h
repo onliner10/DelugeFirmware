@@ -39,4 +39,8 @@ public:
 	std::string getDrumName() override;
 	int32_t getNumChannels() override;
 	void killAllVoices() override;
+
+private:
+	// Deleted only through lifetime::destroy() (see model/lifetime.h)
+	~GateDrum() override = default;
 };

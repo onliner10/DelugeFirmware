@@ -336,9 +336,7 @@ void Song::deleteAllOutputs(Output** prevPointer) {
 		// toDelete is already unlinked, so this only visits outputs that are still alive
 		forgetOutputReferences(*toDelete);
 
-		void* toDealloc = dynamic_cast<void*>(toDelete);
-		toDelete->~Output();
-		delugeDealloc(toDealloc);
+		lifetime::destroy(toDelete, lifetime::LifetimeKey{});
 	}
 }
 
@@ -427,8 +425,7 @@ bool Song::ensureAtLeastOneSessionClip() {
 	InstrumentClip* firstClip = new (memory) InstrumentClip(this);
 
 	if (sessionClips.insertClipAtIndex(firstClip, 0) != Error::NONE) {
-		firstClip->~InstrumentClip();
-		delugeDealloc(memory);
+		lifetime::destroy(firstClip, lifetime::LifetimeKey{});
 		display->displayError(Error::INSUFFICIENT_RAM);
 		while (1) {}
 	}
@@ -471,7 +468,8 @@ bool Song::ensureAtLeastOneSessionClip() {
 	}
 	else {
 couldntLoad:
-		newInstrument = StorageManager::createNewInstrument(OutputType::SYNTH, &newParamManager);
+		newInstrument =
+		    StorageManager::createNewInstrument(OutputType::SYNTH, &newParamManager).release(); // Added below
 
 		// TODO: Clean this up and get rid of infinite loop traps (proper error recovery)
 
@@ -2108,8 +2106,7 @@ setDirPathFirst:
 						error = ((Instrument*)newOutput)->dirPath.set(defaultDirPath);
 						if (error != Error::NONE) {
 gotError:
-							newOutput->~Output();
-							delugeDealloc(memory);
+							lifetime::destroy(newOutput, lifetime::LifetimeKey{});
 							return error;
 						}
 
@@ -2489,8 +2486,7 @@ readClip:
 
 			Error error = newClip->readFromFile(reader, this);
 			if (error != Error::NONE) {
-				newClip->~Clip();
-				delugeDealloc(memory);
+				lifetime::destroy(newClip, lifetime::LifetimeKey{});
 				return error;
 			}
 
@@ -3387,9 +3383,7 @@ void Song::deleteClipObject(Clip* clip, bool songBeingDestroyedToo, InstrumentRe
 	}
 #endif
 
-	void* toDealloc = dynamic_cast<void*>(clip);
-	clip->~Clip();
-	delugeDealloc(toDealloc);
+	lifetime::destroy(clip, lifetime::LifetimeKey{});
 }
 
 int32_t Song::getMaxMIDIChannelSuffix(int32_t channel) {
@@ -3799,9 +3793,7 @@ void Song::deleteOutput(Output* output) {
 
 	output->deleteBackedUpParamManagers(this);
 	Browser::forgetOutput(output);
-	void* toDealloc = dynamic_cast<void*>(output);
-	output->~Output();
-	delugeDealloc(toDealloc);
+	lifetime::destroy(output, lifetime::LifetimeKey{});
 }
 
 void Song::moveInstrumentToHibernationList(Instrument* instrument) {
@@ -4691,9 +4683,7 @@ void Song::setHibernatingMIDIInstrument(MIDIInstrument* newInstrument) {
 void Song::deleteHibernatingMIDIInstrument() {
 	if (hibernatingMIDIInstrument) {
 		forgetOutputReferences(*hibernatingMIDIInstrument);
-		void* toDealloc = dynamic_cast<void*>(hibernatingMIDIInstrument);
-		hibernatingMIDIInstrument->~MIDIInstrument();
-		delugeDealloc(toDealloc);
+		lifetime::destroy(hibernatingMIDIInstrument, lifetime::LifetimeKey{});
 		hibernatingMIDIInstrument = nullptr;
 	}
 }
@@ -5989,8 +5979,7 @@ Clip* Song::replaceInstrumentClipWithAudioClip(Clip* oldClip, int32_t clipIndex)
 	ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, this);
 	if (newClip->setOutput(modelStack->addTimelineCounter(newClip), newOutput) != Error::NONE) {
 		// Out of RAM before the new Clip got its Output: nothing points at either yet
-		newClip->~AudioClip();
-		delugeDealloc(clipMemory);
+		lifetime::destroy(newClip, lifetime::LifetimeKey{});
 		deleteOutputThatIsInMainList(newOutput);
 		return nullptr;
 	}

@@ -2073,27 +2073,21 @@ getOut:
 					goto getOut;
 				}
 
-				void* drumMemory = GeneralMemoryAllocator::get().allocMaxSpeed(sizeof(SoundDrum));
-				if (!drumMemory) {
+				lifetime::Unattached<SoundDrum> newDrum = lifetime::makeUnattached<SoundDrum>();
+				if (!newDrum) {
 					goto getOut;
 				}
-
-				drum = constructOrFree<SoundDrum>(drumMemory);
-				if (drum == nullptr) {
-					goto getOut;
-				}
+				drum = newDrum.get();
 				source = &drum->sources[0];
 
 				range = source->getOrCreateFirstRange();
 				if (!range) {
-					drum->~SoundDrum();
-					delugeDealloc(drumMemory);
-					goto getOut;
+					goto getOut; // newDrum deletes it
 				}
 
 				Sound::initParams(&paramManager);
 
-				kit->addDrum(drum);
+				kit->addDrum(std::move(newDrum));
 				drum->setupAsSample(&paramManager);
 				drum->nameIsDiscardable = true;
 				currentSong->backUpParamManager(drum, getCurrentClip(), &paramManager, true);

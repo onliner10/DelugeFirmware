@@ -106,4 +106,8 @@ public:
 
 private:
 	void possiblyRefreshAutomationEditorGrid(int32_t ccNumber);
+
+protected:
+	// Deleted only through lifetime::destroy() (see model/lifetime.h)
+	~MelodicInstrument() override = default;
 };

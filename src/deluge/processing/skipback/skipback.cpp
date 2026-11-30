@@ -494,12 +494,14 @@ int32_t captureNotesFor(Output* output, Capture const& capture, Range range, int
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStackWithTimelineCounter* modelStack =
 	    setupModelStackWithSong(modelStackMemory, currentSong)->addTimelineCounter(source);
-	if (source->clone(modelStack, false) != Error::NONE) {
+	Error cloneError = Error::NONE;
+	lifetime::Unattached<Clip> ownedClip = source->cloneUnattached(modelStack, false, &cloneError);
+	if (!ownedClip) {
 		delugeDealloc(notes);
 		display->displayError(Error::INSUFFICIENT_RAM);
 		return -1;
 	}
-	auto* clip = static_cast<InstrumentClip*>(modelStack->getTimelineCounter());
+	auto* clip = static_cast<InstrumentClip*>(ownedClip.get());
 	clip->clear(nullptr, modelStack, true, true);
 	clip->name.clear();
 	clip->soloingInSessionMode = false;
@@ -530,11 +532,10 @@ int32_t captureNotesFor(Output* output, Capture const& capture, Range range, int
 	int32_t index = currentSong->sessionClips.getIndexForClip(source);
 	index = (index < 0) ? 0 : index + 1;
 	if (currentSong->sessionClips.insertClipAtIndex(clip, index) != Error::NONE) {
-		clip->~InstrumentClip();
-		delugeDealloc(clip);
 		display->displayError(Error::INSUFFICIENT_RAM);
-		return -1;
+		return -1; // ownedClip deletes it
 	}
+	(void)ownedClip.release(); // The song has it
 	return index;
 }
 

@@ -1363,7 +1363,8 @@ ramError:
 
 	else {
 
-		Drum* newDrum = StorageManager::createNewDrum(drumType);
+		lifetime::Unattached<Drum> ownedDrum = StorageManager::createNewDrum(drumType);
+		Drum* newDrum = ownedDrum.get();
 
 		if (!newDrum) {
 			goto ramError;
@@ -1372,7 +1373,7 @@ ramError:
 		ParamManager paramManager;
 		// add sound loading code here
 
-		kit->addDrum(newDrum);
+		kit->addDrum(std::move(ownedDrum));
 
 		ModelStackWithNoteRow* modelStackWithNoteRow = modelStack->addNoteRow(noteRowIndex, noteRow);
 
@@ -6298,8 +6299,9 @@ doDisplayError:
 		return;
 	}
 
-	void* memory = GeneralMemoryAllocator::get().allocMaxSpeed(sizeof(SoundDrum));
-	if (!memory) {
+	lifetime::Unattached<SoundDrum> ownedDrum = lifetime::makeUnattached<SoundDrum>();
+	SoundDrum* newDrum = ownedDrum.get();
+	if (newDrum == nullptr) {
 		error = Error::INSUFFICIENT_RAM;
 		goto doDisplayError;
 	}
@@ -6307,16 +6309,10 @@ doDisplayError:
 	ParamManagerForTimeline paramManager;
 	error = paramManager.setupWithPatching();
 	if (error != Error::NONE) {
-		delugeDealloc(memory);
-		goto doDisplayError;
+		goto doDisplayError; // ownedDrum deletes it
 	}
 
 	Sound::initParams(&paramManager);
-	SoundDrum* newDrum = constructOrFree<SoundDrum>(memory);
-	if (newDrum == nullptr) {
-		error = Error::INSUFFICIENT_RAM;
-		goto doDisplayError;
-	}
 	newDrum->setupAsSample(&paramManager);
 
 	modelStack->song->backUpParamManager(newDrum, modelStack->song->getCurrentClip(), &paramManager, true);
@@ -6324,7 +6320,7 @@ doDisplayError:
 	newDrum->drumName = soundName.get();
 	newDrum->nameIsDiscardable = true;
 
-	kit->addDrum(newDrum);
+	kit->addDrum(std::move(ownedDrum));
 	modelStack->getNoteRow()->setDrum(newDrum, kit,
 	                                  modelStack); // Sets noteRow->paramManager to newDrum->backedUpParamManager
 

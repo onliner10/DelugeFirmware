@@ -139,11 +139,10 @@ bool Instrument::readTagFromFile(Deserializer& reader, char const* tagName) {
 	return true;
 }
 
-Clip* Instrument::createNewClipForArrangementRecording(ModelStack* modelStack) {
+lifetime::Unattached<Clip> Instrument::createNewClipForArrangementRecording(ModelStack* modelStack) {
 
-	// Allocate memory for Clip
-	void* clipMemory = GeneralMemoryAllocator::get().allocMaxSpeed(sizeof(InstrumentClip));
-	if (!clipMemory) {
+	lifetime::Unattached<InstrumentClip> newInstrumentClip = lifetime::makeUnattached<InstrumentClip>(modelStack->song);
+	if (!newInstrumentClip) {
 		return nullptr;
 	}
 
@@ -157,7 +156,6 @@ Clip* Instrument::createNewClipForArrangementRecording(ModelStack* modelStack) {
 		Error error = newParamManager.cloneParamCollectionsFrom(getParamManager(modelStack->song), false, true);
 
 		if (error != Error::NONE) {
-			delugeDealloc(clipMemory);
 			return nullptr;
 		}
 	}
@@ -166,21 +164,17 @@ Clip* Instrument::createNewClipForArrangementRecording(ModelStack* modelStack) {
 			Error error = newParamManager.cloneParamCollectionsFrom(&getActiveClip()->paramManager, false,
 			                                                        true); // Because we want the bend ranges
 			if (error != Error::NONE) {
-				delugeDealloc(clipMemory); // As for synths and kits, rather than record with the wrong bend ranges
-				return nullptr;
+				return nullptr; // As for synths and kits, rather than record with the wrong bend ranges
 			}
 		}
 	}
 
-	InstrumentClip* newInstrumentClip = new (clipMemory) InstrumentClip(modelStack->song);
-
-	ModelStackWithTimelineCounter* modelStackWithTimelineCounter = modelStack->addTimelineCounter(newInstrumentClip);
+	ModelStackWithTimelineCounter* modelStackWithTimelineCounter =
+	    modelStack->addTimelineCounter(newInstrumentClip.get());
 
 	Error error = newInstrumentClip->setInstrument(this, modelStackWithTimelineCounter->song, &newParamManager);
 	if (error != Error::NONE) {
 		// For MIDI, setInstrument() can fail to set up the ParamManager before it sets the Clip's output
-		newInstrumentClip->~InstrumentClip();
-		delugeDealloc(clipMemory);
 		return nullptr;
 	}
 	newInstrumentClip->setupAsNewKitClipIfNecessary(

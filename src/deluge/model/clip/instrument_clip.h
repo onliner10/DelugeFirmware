@@ -52,7 +52,6 @@ enum class VerticalNudgeType { ROW, OCTAVE };
 class InstrumentClip final : public Clip {
 public:
 	explicit InstrumentClip(Song* song = nullptr);
-	~InstrumentClip() override;
 	void increaseLengthWithRepeats(ModelStackWithTimelineCounter* modelStack, int32_t newLength,
 	                               IndependentNoteRowLengthIncrease independentNoteRowInstruction,
 	                               bool completelyRenderOutIterationDependence = false,
@@ -280,4 +279,9 @@ private:
 	bool lastProbabilities[kNumProbabilityValues]{};
 	int32_t lastProbabiltyPos[kNumProbabilityValues]{};
 	bool currentlyRecordingLinearly;
+
+private:
+	// Deleted only through lifetime::destroy() (see model/lifetime.h)
+	~InstrumentClip() override;
+	friend void lifetime::destroy(Clip* clip, lifetime::LifetimeKey key);
 };

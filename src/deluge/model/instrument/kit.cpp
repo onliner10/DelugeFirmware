@@ -72,10 +72,7 @@ Kit::~Kit() {
 		Drum* toDelete = firstDrum;
 		firstDrum = firstDrum->next;
 
-		void* toDealloc = dynamic_cast<void*>(toDelete);
-
-		toDelete->~Drum();
-		delugeDealloc(toDealloc);
+		lifetime::destroy(toDelete, lifetime::LifetimeKey{});
 	}
 }
 
@@ -339,7 +336,7 @@ doReadDrum:
 Error Kit::readDrumFromFile(Deserializer& reader, Song* song, Clip* clip, DrumType drumType,
                             int32_t readAutomationUpToPos) {
 
-	Drum* newDrum = StorageManager::createNewDrum(drumType);
+	lifetime::Unattached<Drum> newDrum = StorageManager::createNewDrum(drumType);
 	if (!newDrum) {
 		return Error::INSUFFICIENT_RAM;
 	}
@@ -348,12 +345,9 @@ Error Kit::readDrumFromFile(Deserializer& reader, Song* song, Clip* clip, DrumTy
 	    reader, song, clip,
 	    readAutomationUpToPos); // Will create and "back up" a new ParamManager if anything to read into it
 	if (error != Error::NONE) {
-		void* toDealloc = dynamic_cast<void*>(newDrum);
-		newDrum->~Drum();
-		delugeDealloc(toDealloc);
 		return error;
 	}
-	addDrum(newDrum);
+	addDrum(std::move(newDrum));
 
 	return Error::NONE;
 }
@@ -422,7 +416,8 @@ void Kit::loadCrucialAudioFilesOnly() {
 	}
 }
 
-void Kit::addDrum(Drum* newDrum) {
+void Kit::addDrum(lifetime::Unattached<Drum> ownedDrum) {
+	Drum* newDrum = ownedDrum.release();
 	Drum** prevPointer = &firstDrum;
 	while (*prevPointer != nullptr) {
 		prevPointer = &((*prevPointer)->next);
@@ -492,9 +487,7 @@ bool Kit::retireDrum(Drum& drum, Song& song, InstrumentClip* reassignRowIn) {
 		song.deleteBackedUpParamManagersForModControllable(static_cast<SoundDrum*>(&drum));
 	}
 
-	void* toDealloc = dynamic_cast<void*>(&drum);
-	drum.~Drum();
-	delugeDealloc(toDealloc);
+	lifetime::destroy(&drum, lifetime::LifetimeKey{});
 
 	AudioEngine::mustUpdateReverbParamsBeforeNextRender = true;
 	return deletedRowOfReassignClip;

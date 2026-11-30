@@ -401,16 +401,13 @@ void AudioOutput::deleteBackedUpParamManagers(Song* song) {
 	song->deleteBackedUpParamManagersForModControllable(this);
 }
 
-Clip* AudioOutput::createNewClipForArrangementRecording(ModelStack* modelStack) {
-
-	// Allocate memory for audio clip
-	void* clipMemory = GeneralMemoryAllocator::get().allocMaxSpeed(sizeof(AudioClip));
-	if (!clipMemory) {
+lifetime::Unattached<Clip> AudioOutput::createNewClipForArrangementRecording(ModelStack* modelStack) {
+	lifetime::Unattached<AudioClip> newClip = lifetime::makeUnattached<AudioClip>();
+	if (!newClip) {
 		return nullptr;
 	}
 
-	AudioClip* newClip = new (clipMemory) AudioClip();
-	Error error = newClip->setOutput(modelStack->addTimelineCounter(newClip), this);
+	Error error = newClip->setOutput(modelStack->addTimelineCounter(newClip.get()), this);
 
 	// A Clip without param collections would crash as soon as its params are accessed. Bail in all builds - the
 	// caller handles NULL as insufficient RAM.
@@ -420,8 +417,6 @@ Clip* AudioOutput::createNewClipForArrangementRecording(ModelStack* modelStack) 
 				FREEZE_WITH_ERROR("E422"); // Trying to diversify Leo's E410
 			}
 		}
-		newClip->~AudioClip();
-		delugeDealloc(clipMemory);
 		return nullptr;
 	}
 

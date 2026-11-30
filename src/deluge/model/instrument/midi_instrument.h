@@ -162,4 +162,8 @@ private:
 	                            MIDIParamCollection* midiParamCollection, int8_t* getCC = nullptr);
 
 	deluge::fast_map<uint8_t, std::string> labels;
+
+private:
+	// Deleted only through lifetime::destroy() (see model/lifetime.h)
+	~MIDIInstrument() override = default;
 };

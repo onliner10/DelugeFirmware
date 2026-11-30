@@ -225,6 +225,11 @@ public:
 	/// newOutput, in no list, takes oldOutput's place in the song; oldOutput is then deleted or hibernated
 	/// (OutputFate::DELETE_OR_HIBERNATE). Free oldOutput's voices first.
 	void replaceOutput(Output& oldOutput, Output& newOutput, OutputReplacement how = OutputReplacement::MOVE_CLIPS);
+	/// replaceOutput() with an output that's never been in the song
+	void replaceOutput(Output& oldOutput, lifetime::Unattached<Output> newOutput,
+	                   OutputReplacement how = OutputReplacement::MOVE_CLIPS) {
+		replaceOutput(oldOutput, *newOutput.release(), how);
+	}
 
 	/// Passkey for the undo history's existence consequences, which take clips and outputs out of the song (and put
 	/// them back) without deleting them
@@ -242,9 +247,20 @@ public:
 	void removeSessionClipLowLevel(Clip* clip, int32_t clipIndex, UndoAccess /*key*/) {
 		removeSessionClipLowLevel(clip, clipIndex);
 	}
+	/// Deletes a clip only the undo history had (it left the song through clipLeaving() above)
+	void deleteClipKeptByUndo(Clip* clip, UndoAccess /*key*/) {
+		deleteBackedUpParamManagersForClip(clip);
+		lifetime::destroy(clip, lifetime::LifetimeKey{});
+	}
 
 	int32_t getMaxMIDIChannelSuffix(int32_t channel);
 	void addOutput(Output* output, bool atStart = true);
+	/// Adds an output that's never been in the song, which the song owns from then on
+	Output* addOutput(lifetime::Unattached<Output> output, bool atStart = true) {
+		Output* added = output.release();
+		addOutput(added, atStart);
+		return added;
+	}
 	void markAllInstrumentsAsEdited();
 	Instrument* getInstrumentFromPresetSlot(OutputType outputType, int32_t presetNumber, int32_t presetSubSlotNumber,
 	                                        char const* name, char const* dirPath, bool searchHibernatingToo = true,

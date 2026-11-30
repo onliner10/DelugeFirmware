@@ -1114,12 +1114,13 @@ Error LoadInstrumentPresetUI::performLoadSynthToKit() {
 	}
 
 	SoundDrum* oldDrum = soundDrumToReplace;
-	SoundDrum* newDrum = nullptr;
-	Error error = StorageManager::loadSynthToDrum(currentSong, instrumentClipToLoadFor, false, &newDrum,
+	lifetime::Unattached<SoundDrum> ownedDrum;
+	Error error = StorageManager::loadSynthToDrum(currentSong, instrumentClipToLoadFor, false, &ownedDrum,
 	                                              &currentFileItem->filePointer, &enteredText, &currentDir);
 	if (error != Error::NONE) {
 		return error;
 	}
+	SoundDrum* newDrum = ownedDrum.get();
 
 	// The old drum stays in the kit, and alive, until every NoteRow has been moved off it - loading samples can run
 	// the audio routine, and NoteRows in any Clip of this Kit may still be played or rendered in the meantime.
@@ -1142,14 +1143,11 @@ Error LoadInstrumentPresetUI::performLoadSynthToKit() {
 			error = Error::FILE_CORRUPTED;
 		}
 		currentSong->deleteBackedUpParamManagersForModControllable(newDrum);
-		void* toDealloc = dynamic_cast<void*>(newDrum);
-		newDrum->~SoundDrum();
-		delugeDealloc(toDealloc);
 		display->removeLoadingAnimation();
-		return error;
+		return error; // ownedDrum deletes it
 	}
 
-	kitToLoadFor->addDrum(newDrum);
+	kitToLoadFor->addDrum(std::move(ownedDrum));
 
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStackWithTimelineCounter* modelStack =

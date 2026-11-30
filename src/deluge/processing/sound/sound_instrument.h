@@ -103,6 +103,10 @@ public:
 	const char* getName() override { return name.get(); }
 
 	ArpeggiatorSettings defaultArpSettings;
+
+private:
+	// Deleted only through lifetime::destroy() (see model/lifetime.h)
+	~SoundInstrument() override = default;
 };
 
 /// How much of its samples an Instrument needs loaded: none while it can't be heard soon, the zones its Clips play

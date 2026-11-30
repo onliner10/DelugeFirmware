@@ -2249,20 +2249,18 @@ void ArrangerView::createNewClipForClipInstance(Output* output, ClipInstance* cl
 		return exitSubModeWithoutAction();
 	}
 
-	int32_t size = (output->type == OutputType::AUDIO) ? sizeof(AudioClip) : sizeof(InstrumentClip);
-
-	void* memory = GeneralMemoryAllocator::get().allocMaxSpeed(size);
-	if (!memory) {
+	lifetime::Unattached<Clip> ownedClip;
+	if (output->type == OutputType::AUDIO) {
+		ownedClip = lifetime::makeUnattached<AudioClip>();
+	}
+	else {
+		ownedClip = lifetime::makeUnattached<InstrumentClip>(currentSong);
+	}
+	if (!ownedClip) {
 		display->displayError(Error::INSUFFICIENT_RAM);
 		return exitSubModeWithoutAction();
 	}
-
-	Clip* newClip;
-
-	if (output->type == OutputType::AUDIO)
-		newClip = new (memory) AudioClip();
-	else
-		newClip = new (memory) InstrumentClip(currentSong);
+	Clip* newClip = ownedClip.get();
 
 	newClip->loopLength = clipInstance->length;
 	newClip->section = 255;
@@ -2283,8 +2281,7 @@ void ArrangerView::createNewClipForClipInstance(Output* output, ClipInstance* cl
 
 	if (error != Error::NONE) {
 		display->displayError(error);
-		newClip->~Clip();
-		delugeDealloc(memory);
+		ownedClip = nullptr; // Deletes it
 		return exitSubModeWithoutAction();
 	}
 
@@ -2301,7 +2298,8 @@ void ArrangerView::createNewClipForClipInstance(Output* output, ClipInstance* cl
 		output->setActiveClip(modelStack);
 	}
 
-	(void)currentSong->arrangementOnlyClips.insertClipAtIndex(newClip, 0); // Can't fail: space ensured on entry
+	// Can't fail: space ensured on entry
+	(void)currentSong->arrangementOnlyClips.insertClipAtIndex(ownedClip.release(), 0);
 
 	Action* action = actionLogger.getNewAction(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
 	if (action) {

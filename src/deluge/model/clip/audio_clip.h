@@ -35,7 +35,6 @@ class ModelStackWithTimelineCounter;
 class AudioClip final : public Clip {
 public:
 	AudioClip();
-	~AudioClip() override;
 	void processCurrentPos(ModelStackWithTimelineCounter* modelStack, uint32_t ticksSinceLast) override;
 	void expectNoFurtherTicks(Song* song, bool actuallySoundChange = true) override;
 	Error clone(ModelStackWithTimelineCounter* modelStack, bool shouldFlattenReversing = false) const override;
@@ -145,4 +144,9 @@ private:
 	void clearSample(Action* action);
 	/// Priority for loading our Clusters - see ClusterPriority::forAudioClip()
 	[[nodiscard]] int32_t getClusterPriority() const;
+
+private:
+	// Deleted only through lifetime::destroy() (see model/lifetime.h)
+	~AudioClip() override;
+	friend void lifetime::destroy(Clip* clip, lifetime::LifetimeKey key);
 };

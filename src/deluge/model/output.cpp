@@ -464,7 +464,8 @@ Error Output::possiblyBeginArrangementRecording(Song* song, int32_t newPos) {
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, song);
 
-	Clip* newClip = createNewClipForArrangementRecording(modelStack);
+	lifetime::Unattached<Clip> ownedClip = createNewClipForArrangementRecording(modelStack);
+	Clip* newClip = ownedClip.get();
 	if (!newClip) {
 		return Error::INSUFFICIENT_RAM;
 	}
@@ -473,10 +474,7 @@ Error Output::possiblyBeginArrangementRecording(Song* song, int32_t newPos) {
 	// up calling Song::getClipWithOutput(), which searches through ClipInstances for this Output!
 	int32_t i = clipInstances.insertAtKey(newPos); // Can't fail, we checked above.
 	if (i == -1) {
-		void* toDealloc = dynamic_cast<void*>(newClip); // In no array yet: just free it
-		newClip->~Clip();
-		delugeDealloc(toDealloc);
-		return Error::INSUFFICIENT_RAM;
+		return Error::INSUFFICIENT_RAM; // In no array yet: ownedClip deletes it
 	}
 	arrangerView.clipInstanceInsertedElsewhere(this, i); // It may be holding a pad on one of our ClipInstances
 
@@ -487,7 +485,7 @@ Error Output::possiblyBeginArrangementRecording(Song* song, int32_t newPos) {
 	newClip->loopLength = kMaxSequenceLength;
 
 	// Can't fail: ensureEnoughSpaceAllocated(1) above reserved the space
-	(void)song->arrangementOnlyClips.insertClipAtIndex(newClip, 0);
+	(void)song->arrangementOnlyClips.insertClipAtIndex(ownedClip.release(), 0);
 
 	// Set the ClipInstance's length to just 1, which kinda is how long it logically "is" at this point in time before
 	// recording has started. This leaves space directly after it, which the user might choose to suddenly to create

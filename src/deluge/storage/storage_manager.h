@@ -20,6 +20,7 @@
 #include "definitions_cxx.hpp"
 #include "extern.h"
 #include "fatfs/fatfs.hpp"
+#include "model/lifetime.h"
 #include "model/sync.h"
 #include "util/firmware_version.h"
 
@@ -418,7 +419,7 @@ bool buildPathToFile(const char* fileName);
 bool checkSDPresent();
 bool checkSDInitialized();
 
-Instrument* createNewInstrument(OutputType newOutputType, ParamManager* getParamManager = nullptr);
+lifetime::Unattached<Instrument> createNewInstrument(OutputType newOutputType, ParamManager* getParamManager = nullptr);
 Error loadInstrumentFromFile(Song* song, InstrumentClip* clip, OutputType outputType, bool mayReadSamplesFromFiles,
                              Instrument** getInstrument, FilePointer* filePointer, String* name, String* dirPath);
 Instrument* createNewNonAudioInstrument(OutputType outputType, int32_t slot, int32_t subSlot);
@@ -434,9 +435,10 @@ Error loadPatternFile(FilePointer* filePointer, String* fileName, bool overwrite
 Error openFavouriteFile(FilePointer* filePointer);
 Error loadFavouriteFile(FilePointer* filePointer, String* fileName);
 
-Drum* createNewDrum(DrumType drumType);
-Error loadSynthToDrum(Song* song, InstrumentClip* clip, bool mayReadSamplesFromFiles, SoundDrum** getInstrument,
-                      FilePointer* filePointer, String* name, String* dirPath);
+lifetime::Unattached<Drum> createNewDrum(DrumType drumType);
+Error loadSynthToDrum(Song* song, InstrumentClip* clip, bool mayReadSamplesFromFiles,
+                      lifetime::Unattached<SoundDrum>* getInstrument, FilePointer* filePointer, String* name,
+                      String* dirPath);
 void openFilePointer(FilePointer* fp, FileReader& reader);
 
 Error checkSpaceOnCard();

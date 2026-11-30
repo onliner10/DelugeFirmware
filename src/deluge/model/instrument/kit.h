@@ -41,10 +41,10 @@ public:
 	Drum* getNextDrum(Drum* fromSoundSource);
 	Drum* getPrevDrum(Drum* fromSoundSource);
 	bool writeDataToFile(Serializer& writer, Clip* clipForSavingOutputOnly, Song* song) override;
-	void addDrum(Drum* newDrum);
+	/// Takes newDrum into the kit (as its last drum)
+	void addDrum(lifetime::Unattached<Drum> newDrum);
 	Error readFromFile(Deserializer& reader, Song* song, Clip* clip, int32_t readAutomationUpToPos) override;
 	Drum* getFirstUnassignedDrum(InstrumentClip* clip);
-	~Kit() override;
 	int32_t getDrumIndex(Drum* drum);
 	Drum* getDrumFromIndex(int32_t index);
 	Drum* getDrumFromIndexAllowNull(int32_t index);
@@ -193,4 +193,8 @@ private:
 	                                ParamManager* paramManager, std::span<StereoSample> output);
 	ArpeggiatorSettings* getArpSettings(InstrumentClip* clip = nullptr);
 	void renderNonAudioArpPostOutput(std::span<StereoSample> output);
+
+private:
+	// Deleted only through lifetime::destroy() (see model/lifetime.h)
+	~Kit() override;
 };

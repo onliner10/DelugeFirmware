@@ -73,4 +73,8 @@ protected:
 
 private:
 	int32_t channel = 0;
+
+protected:
+	// Deleted only through lifetime::destroy() (see model/lifetime.h)
+	~NonAudioInstrument() override = default;
 };

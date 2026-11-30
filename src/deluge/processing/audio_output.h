@@ -37,7 +37,6 @@ char const* aoModeToString(AudioOutputMode mode);
 class AudioOutput final : public Output, public GlobalEffectableForClip {
 public:
 	AudioOutput();
-	~AudioOutput() override;
 	void cloneFrom(ModControllableAudio* other) override;
 
 	void renderOutput(ModelStack* modelStack, std::span<StereoSample> buffer, int32_t* reverbBuffer,
@@ -179,7 +178,7 @@ public:
 	}
 
 protected:
-	Clip* createNewClipForArrangementRecording(ModelStack* modelStack) override;
+	lifetime::Unattached<Clip> createNewClipForArrangementRecording(ModelStack* modelStack) override;
 	bool wantsToBeginArrangementRecording() override;
 	bool willRenderAsOneChannelOnlyWhichWillNeedCopying() override;
 
@@ -187,4 +186,8 @@ protected:
 	bool modeAllowsMonitoring() const;
 	/// Which output to record from. Only valid when inputChannel is AudioInputChannel::SPECIFIC_OUTPUT.
 	Output* outputRecordingFrom{nullptr};
+
+private:
+	// Deleted only through lifetime::destroy() (see model/lifetime.h)
+	~AudioOutput() override;
 };

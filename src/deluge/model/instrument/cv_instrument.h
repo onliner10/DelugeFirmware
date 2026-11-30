@@ -123,4 +123,8 @@ private:
 	GateMode gateMode[2]{GateMode::off, GateMode::off};
 	CVMode cvmode[2]{CVMode::off, CVMode::off};
 	void sendMonophonicExpressionEvent(int32_t dimension);
+
+private:
+	// Deleted only through lifetime::destroy() (see model/lifetime.h)
+	~CVInstrument() override = default;
 };

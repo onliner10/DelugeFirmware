@@ -1815,20 +1815,16 @@ Clip* SessionView::createNewClip(OutputType outputType, int32_t yDisplay) {
 Clip* SessionView::createNewAudioClip(int32_t yDisplay) {
 	actionLogger.deleteAllLogs(UndoBarrier::NEW_CLIP);
 
-	// Allocate memory for audio clip
-	void* clipMemory = GeneralMemoryAllocator::get().allocMaxSpeed(sizeof(AudioClip));
-	if (clipMemory == nullptr) {
+	lifetime::Unattached<AudioClip> ownedClip = lifetime::makeUnattached<AudioClip>();
+	if (!ownedClip) {
 		display->displayError(Error::INSUFFICIENT_RAM);
 		return nullptr;
 	}
 
-	// Create the audio clip and ParamManager
-	AudioClip* newClip = new (clipMemory) AudioClip();
+	AudioClip* newClip = ownedClip.get();
 
 	// suss output
 	if (!createNewTrackForAudioClip(newClip)) {
-		newClip->~AudioClip();
-		delugeDealloc(clipMemory);
 		display->displayError(Error::INSUFFICIENT_RAM);
 		return nullptr;
 	}
@@ -1838,32 +1834,26 @@ Clip* SessionView::createNewAudioClip(int32_t yDisplay) {
 
 	// Insert and Resync New Clip
 	if (!insertAndResyncNewClip(newClip, yDisplay)) {
-		newClip->~AudioClip();
-		delugeDealloc(clipMemory);
 		display->displayError(Error::INSUFFICIENT_RAM);
 		return nullptr;
 	}
 
-	return newClip;
+	return ownedClip.release(); // The song (or the caller) has it now
 }
 
 Clip* SessionView::createNewInstrumentClip(OutputType outputType, int32_t yDisplay) {
 	actionLogger.deleteAllLogs(UndoBarrier::NEW_CLIP);
 
-	// Allocate memory for instrument clip
-	void* clipMemory = GeneralMemoryAllocator::get().allocMaxSpeed(sizeof(InstrumentClip));
-	if (clipMemory == nullptr) {
+	lifetime::Unattached<InstrumentClip> ownedClip = lifetime::makeUnattached<InstrumentClip>(currentSong);
+	if (!ownedClip) {
 		display->displayError(Error::INSUFFICIENT_RAM);
 		return nullptr;
 	}
 
-	// create the instrument clip and param manager
-	InstrumentClip* newClip = new (clipMemory) InstrumentClip(currentSong);
+	InstrumentClip* newClip = ownedClip.get();
 
 	// suss output
 	if (!createNewTrackForInstrumentClip(outputType, newClip, true)) {
-		newClip->~InstrumentClip();
-		delugeDealloc(clipMemory);
 		return nullptr;
 	}
 
@@ -1872,13 +1862,11 @@ Clip* SessionView::createNewInstrumentClip(OutputType outputType, int32_t yDispl
 
 	// Insert and Resync New Clip
 	if (!insertAndResyncNewClip(newClip, yDisplay)) {
-		newClip->~InstrumentClip();
-		delugeDealloc(clipMemory);
 		display->displayError(Error::INSUFFICIENT_RAM);
 		return nullptr;
 	}
 
-	return newClip;
+	return ownedClip.release(); // The song (or the caller) has it now
 }
 
 bool SessionView::insertAndResyncNewClip(Clip* newClip, int32_t yDisplay) {
@@ -3775,17 +3763,14 @@ bool SessionView::createNewTrackForInstrumentClip(OutputType type, InstrumentCli
 }
 
 AudioClip* SessionView::gridCreateAudioClipWithNewTrack() {
-	// Allocate new clip
-	void* memory = GeneralMemoryAllocator::get().allocMaxSpeed(sizeof(AudioClip));
-	if (!memory) {
+	lifetime::Unattached<AudioClip> ownedClip = lifetime::makeUnattached<AudioClip>();
+	if (!ownedClip) {
 		display->displayError(Error::INSUFFICIENT_RAM);
 		return nullptr;
 	}
 
-	AudioClip* newClip = new (memory) AudioClip();
+	AudioClip* newClip = ownedClip.get();
 	if (!createNewTrackForAudioClip(newClip)) {
-		newClip->~AudioClip();
-		delugeDealloc(memory);
 		display->displayError(Error::INSUFFICIENT_RAM);
 		return nullptr;
 	}
@@ -3793,28 +3778,25 @@ AudioClip* SessionView::gridCreateAudioClipWithNewTrack() {
 	// For safety we set it up exactly as we want it
 	setupNewClip(newClip);
 
-	return newClip;
+	return ownedClip.release(); // The song (or the caller) has it now
 }
 
 InstrumentClip* SessionView::gridCreateInstrumentClipWithNewTrack(OutputType type) {
-	// Allocate new clip
-	void* memory = GeneralMemoryAllocator::get().allocMaxSpeed(sizeof(InstrumentClip));
-	if (!memory) {
+	lifetime::Unattached<InstrumentClip> ownedClip = lifetime::makeUnattached<InstrumentClip>(currentSong);
+	if (!ownedClip) {
 		display->displayError(Error::INSUFFICIENT_RAM);
 		return nullptr;
 	}
 
-	InstrumentClip* newClip = new (memory) InstrumentClip(currentSong);
+	InstrumentClip* newClip = ownedClip.get();
 	if (!createNewTrackForInstrumentClip(type, newClip, true)) {
-		newClip->~InstrumentClip();
-		delugeDealloc(memory);
 		return nullptr;
 	}
 
 	// For safety we set it up exactly as we want it
 	setupNewClip(newClip);
 
-	return newClip;
+	return ownedClip.release(); // The song (or the caller) has it now
 }
 
 // For safety we set it up the new clip exactly as we want it
@@ -3971,8 +3953,8 @@ Clip* SessionView::gridCreateClip(uint32_t targetSection, Output* targetOutput, 
 	}
 
 	if (currentSong->sessionClips.insertClipAtIndex(newClip, 0) != Error::NONE) {
-		newClip->~Clip();
-		delugeDealloc(newClip);
+		// Never in the song. (newClip comes from several makers, none of them returning an Unattached<Clip> yet)
+		lifetime::destroy(newClip, lifetime::LifetimeKey::escapeHatch());
 		display->displayError(Error::INSUFFICIENT_RAM);
 		return nullptr;
 	}
@@ -3985,9 +3967,9 @@ Clip* SessionView::gridCreateClip(uint32_t targetSection, Output* targetOutput, 
 			// Create a new track for the clip
 			if (targetOutput == nullptr) {
 				if (!createNewTrackForInstrumentClip(sourceClip->output->type, newInstrumentClip, false)) {
+					// Only in the song for a moment, without a track of its own: just undo that
 					currentSong->sessionClips.deleteAtIndex(0);
-					newClip->~Clip();
-					delugeDealloc(newClip);
+					lifetime::destroy(newClip, lifetime::LifetimeKey::escapeHatch());
 					return nullptr;
 				}
 
