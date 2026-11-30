@@ -74,12 +74,12 @@ public:
 
 	/// The same object as a U, if it is one: upcasts always work, downcasts ask KindOf<U, T>.
 	template <class U>
+	requires(std::is_convertible_v<T*, U*> || std::is_base_of_v<T, U>) // Only along an inheritance chain
 	[[nodiscard]] Maybe<U> as() const {
 		if constexpr (std::is_convertible_v<T*, U*>) {
 			return Maybe<U>(p_);
 		}
 		else {
-			static_assert(std::is_base_of_v<T, U>, "as<U>() only casts along an inheritance chain");
 			if (p_ != nullptr && KindOf<U, T>::is(*p_)) {
 				return Maybe<U>(static_cast<U*>(p_));
 			}
