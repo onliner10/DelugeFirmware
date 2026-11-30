@@ -88,7 +88,7 @@ Clip* getCurrentClip() {
 /// Do not call in static/global constructors, song won't exist yet
 InstrumentClip* getCurrentInstrumentClip() {
 	Clip* currentClip = currentSong->getCurrentClip();
-	if (currentClip->type == ClipType::INSTRUMENT) {
+	if (currentClip != nullptr && currentClip->type == ClipType::INSTRUMENT) {
 		return (InstrumentClip*)currentClip;
 	}
 	return nullptr;
@@ -97,7 +97,7 @@ InstrumentClip* getCurrentInstrumentClip() {
 /// Do not call in static/global constructors, song won't exist yet
 AudioClip* getCurrentAudioClip() {
 	Clip* currentClip = currentSong->getCurrentClip();
-	if (currentClip->type == ClipType::AUDIO) {
+	if (currentClip != nullptr && currentClip->type == ClipType::AUDIO) {
 		return (AudioClip*)currentClip;
 	}
 	return nullptr;
@@ -105,13 +105,14 @@ AudioClip* getCurrentAudioClip() {
 
 /// Do not call in static/global constructors, song won't exist yet
 Output* getCurrentOutput() {
-	return currentSong->getCurrentClip()->output;
+	Clip* currentClip = currentSong->getCurrentClip();
+	return currentClip != nullptr ? currentClip->output : nullptr;
 }
 
 /// Do not call in static/global constructors, song won't exist yet
 Kit* getCurrentKit() {
 	Clip* currentClip = currentSong->getCurrentClip();
-	if (currentClip->output->type == OutputType::KIT) {
+	if (currentClip != nullptr && currentClip->output != nullptr && currentClip->output->type == OutputType::KIT) {
 		return static_cast<Kit*>(currentClip->output);
 	}
 	return nullptr;
@@ -137,7 +138,11 @@ Instrument* getCurrentInstrument() {
 
 /// Do not call in static/global constructors, song won't exist yet
 OutputType getCurrentOutputType() {
-	return currentSong->getCurrentClip()->output->type;
+	Clip* currentClip = currentSong->getCurrentClip();
+	if (currentClip == nullptr || currentClip->output == nullptr) {
+		return OutputType::NONE;
+	}
+	return currentClip->output->type;
 }
 
 using namespace deluge;
@@ -1187,7 +1192,7 @@ Clip* Song::getNextSessionClipWithOutput(int32_t offset, Output* output, Clip* p
 void Song::writeTemplateSong(const char* templatePath) {
 	// writeToFile() doesn't write the name, so out of RAM this only leaves the Song in memory unnamed, as a new one is
 	(void)name.set("DEFAULT");
-	Error error = StorageManager::createXMLFile(templatePath, smSerializer, false, false);
+	Error error = StorageManager::createXMLFile(templatePath, smSerializer, false);
 	if (error != Error::NONE) {
 		return;
 	}
@@ -1479,7 +1484,7 @@ Error Song::readFromFile(Deserializer& reader) {
 
 	outputClipInstanceListIsCurrentlyInvalid = true;
 
-	D_PRINTLN("");
+	D_PRINTLN(" ");
 	D_PRINTLN("loading song!!!!!!!!!!!!!!");
 
 	char const* tagName;
@@ -3191,7 +3196,7 @@ Scale Song::cycleThroughScales() {
 /// Returns CUSTOM_SCALE_WITH_MORE_THAN_7_NOTES we can't use the newScale
 Scale Song::setScale(Scale newScale) {
 	// Make sure newScale is a legal one
-	if (0 <= newScale && newScale < NUM_PRESET_SCALES && setScaleNotes(presetScaleNotes[newScale])) {
+	if (newScale < NUM_PRESET_SCALES && setScaleNotes(presetScaleNotes[newScale])) {
 		return newScale;
 	}
 	else if (newScale == NUM_PRESET_SCALES && !userScaleNotes.isEmpty() && setScaleNotes(userScaleNotes)) {

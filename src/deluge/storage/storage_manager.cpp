@@ -185,9 +185,8 @@ cutFolderPathAndTryCreating:
 	return opened.value();
 }
 
-Error StorageManager::createXMLFile(char const* filePath, XMLSerializer& writer, bool mayOverwrite,
-                                    bool displayErrors) {
-	auto created = createFile(filePath, mayOverwrite);
+Error StorageManager::createXMLFile(char const* filePath, XMLSerializer& writer, bool displayErrors) {
+	auto created = createFile(filePath, false);
 	writer.reset();
 	if (!created) {
 		if (displayErrors) {
@@ -257,7 +256,7 @@ Error StorageManager::createXMLFileForSafeOverwrite(char const* pathName, XMLSer
 		}
 	}
 
-	return createXMLFile(pathDuringWrite->get(), writer, false, false);
+	return createXMLFile(pathDuringWrite->get(), writer, false);
 }
 
 Error StorageManager::finishSafeOverwrite(Error writeError, char const* pathDuringWrite, char const* pathName) {
@@ -397,7 +396,7 @@ Error StorageManager::loadInstrumentFromFile(Song* song, InstrumentClip* clip, O
 
 	AudioEngine::logAction("loadInstrumentFromFile");
 	D_PRINTLN("opening instrument file -  %s %s  from FP  %lu", dirPath->get(), name->get(),
-	          (int32_t)filePointer->sclust);
+	          (unsigned long)filePointer->sclust);
 
 	Error error = openInstrumentFile(outputType, filePointer);
 	if (error != Error::NONE) {

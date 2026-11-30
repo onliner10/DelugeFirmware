@@ -106,6 +106,15 @@ void StemExport::startStemExportProcess(StemExportType stemExportType) {
 	// so that we can reset vertical scroll position
 	int32_t elementsProcessed = 0;
 
+	// An active arranger loop would cause TRACK/MIXDOWN export to record forever until the SD fills up.
+	bool hadArrangerLoop =
+	    (stemExportType == StemExportType::TRACK || stemExportType == StemExportType::MIXDOWN) && arrangement.hasLoop();
+	int32_t savedLoopStart = arrangement.loopStart;
+	int32_t savedLoopEnd = arrangement.loopEnd;
+	if (hadArrangerLoop) {
+		arrangement.clearLoop();
+	}
+
 	// export stems
 	if (stemExportType == StemExportType::CLIP) {
 		elementsProcessed = exportClipStems(stemExportType);
@@ -118,6 +127,10 @@ void StemExport::startStemExportProcess(StemExportType stemExportType) {
 	}
 	else if (stemExportType == StemExportType::MIXDOWN) {
 		elementsProcessed = exportMixdownStem(stemExportType);
+	}
+
+	if (hadArrangerLoop) {
+		arrangement.setLoop(savedLoopStart, savedLoopEnd);
 	}
 
 	// if process wasn't cancelled, then we got here because we finished
@@ -188,6 +201,14 @@ void StemExport::startOutputRecordingUntilLoopEndAndSilence() {
 		if (audioRecorder.recordingSource > AudioInputChannel::NONE) {
 			stopRecording = true;
 		}
+		else {
+			playbackHandler.recording = RecordingMode::OFF;
+			stopPlayback();
+		}
+	}
+	else {
+		// Playback failed to start; clear recording so the caller's yield() loop does not deadlock forever.
+		playbackHandler.recording = RecordingMode::OFF;
 	}
 }
 
@@ -293,8 +314,8 @@ int32_t StemExport::disarmAllInstrumentsForStemExport(StemExportType stemExportT
 				    3) the output type is not MIDI or CV
 				*/
 				OutputType outputType = output->type;
-				if (!output->mutedInArrangementMode && !output->isEmpty(false) && outputType != OutputType::MIDI_OUT
-				    && outputType != OutputType::CV) {
+				if (!output->mutedInArrangementMode && output->clipInstances.getNumElements() > 0
+				    && !output->isEmpty(false) && outputType != OutputType::MIDI_OUT && outputType != OutputType::CV) {
 					output->exportStem = true;
 					totalNumStemsToExport++;
 				}
@@ -1011,34 +1032,36 @@ Error StemExport::getUnusedStemRecordingFolderPath(String* filePath, AudioRecord
 			if (result == FR_OK) {
 				break;
 			}
-			// not successful
-			else {
-				// increment folder number so we can append it to the folder name
-				highestUsedStemFolderNumber++;
+			// Only retry with a numbered suffix when the folder already exists; any other FatFS error
+			// (e.g. read-only card, FR_DENIED, FR_DISK_ERR, FR_INVALID_NAME) must fail instead of spinning forever.
+			if (result != FR_EXIST || highestUsedStemFolderNumber >= 9999) {
+				return fresultToDelugeErrorCode(result);
+			}
+			// increment folder number so we can append it to the folder name
+			highestUsedStemFolderNumber++;
 
-				// tempPathForSearch =  SAMPLES/EXPORTS/*INSERT SONG NAME*/TRACKS
-				// or tempPathForSearch =  SAMPLES/EXPORTS/*INSERT SONG NAME*/CLIPS
-				// or tempPathForSearch =  SAMPLES/EXPORTS/*INSERT SONG NAME*/DRUMS
-				error = tempPathForSearch.set(tempPath.get());
-				if (error != Error::NONE) {
-					return error;
-				}
+			// tempPathForSearch =  SAMPLES/EXPORTS/*INSERT SONG NAME*/TRACKS
+			// or tempPathForSearch =  SAMPLES/EXPORTS/*INSERT SONG NAME*/CLIPS
+			// or tempPathForSearch =  SAMPLES/EXPORTS/*INSERT SONG NAME*/DRUMS
+			error = tempPathForSearch.set(tempPath.get());
+			if (error != Error::NONE) {
+				return error;
+			}
 
-				// tempPathForSearch =  SAMPLES/EXPORTS/*INSERT SONG NAME*/TRACKS-
-				// or tempPathForSearch =  SAMPLES/EXPORTS/*INSERT SONG NAME*/CLIPS-
-				// or tempPathForSearch =  SAMPLES/EXPORTS/*INSERT SONG NAME*/DRUMS-
-				error = tempPathForSearch.concatenate("-");
-				if (error != Error::NONE) {
-					return error;
-				}
+			// tempPathForSearch =  SAMPLES/EXPORTS/*INSERT SONG NAME*/TRACKS-
+			// or tempPathForSearch =  SAMPLES/EXPORTS/*INSERT SONG NAME*/CLIPS-
+			// or tempPathForSearch =  SAMPLES/EXPORTS/*INSERT SONG NAME*/DRUMS-
+			error = tempPathForSearch.concatenate("-");
+			if (error != Error::NONE) {
+				return error;
+			}
 
-				// tempPathForSearch =  SAMPLES/EXPORTS/*INSERT SONG NAME*/TRACKS-##
-				// or tempPathForSearch =  SAMPLES/EXPORTS/*INSERT SONG NAME*/CLIPS-##
-				// or tempPathForSearch =  SAMPLES/EXPORTS/*INSERT SONG NAME*/DRUMS-##
-				error = tempPathForSearch.concatenateInt(highestUsedStemFolderNumber, 2);
-				if (error != Error::NONE) {
-					return error;
-				}
+			// tempPathForSearch =  SAMPLES/EXPORTS/*INSERT SONG NAME*/TRACKS-##
+			// or tempPathForSearch =  SAMPLES/EXPORTS/*INSERT SONG NAME*/CLIPS-##
+			// or tempPathForSearch =  SAMPLES/EXPORTS/*INSERT SONG NAME*/DRUMS-##
+			error = tempPathForSearch.concatenateInt(highestUsedStemFolderNumber, 2);
+			if (error != Error::NONE) {
+				return error;
 			}
 		}
 
@@ -1165,7 +1188,8 @@ bool StemExport::setWavFileNameForStemExport(StemExportType stemExportType, Outp
 
 	// wavFileNameForStemExport = /StemExportType_tempo_noteName-scaleName.WAV
 	if (stemExportType == StemExportType::MIXDOWN) {
-		length = snprintf(fileName, sizeof(fileName), "%s_%dBPM_%s-%s.WAV", exportType, tempo, noteName, scaleName);
+		length =
+		    snprintf(fileName, sizeof(fileName), "%s_%ldBPM_%s-%s.WAV", exportType, (long)tempo, noteName, scaleName);
 	}
 	// wavFileNameForStemExport = /OutputType_StemExportType_OutputName_DrumName_tempo_noteName-scaleName_###.WAV
 	else if (stemExportType == StemExportType::DRUM) {

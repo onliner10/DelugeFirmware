@@ -1193,9 +1193,18 @@ void SampleRecorder::endSyncedRecording(int32_t buttonLatencyForTempolessRecordi
 			numMoreSamplesToCapture += kAudioClipMarginSizePostEnd; // Means we also have an audioClip
 		}
 
-		uint32_t loopEndPointSamples = numSamplesCaptured + numMoreSamplesTilEndLoopPoint;
+		int64_t totalLengthSamples = static_cast<int64_t>(numSamplesCaptured) + numMoreSamplesToCapture;
+		int64_t loopEndPointSigned = static_cast<int64_t>(numSamplesCaptured) + numMoreSamplesTilEndLoopPoint;
 
-		totalSampleLengthNowKnown(numSamplesCaptured + numMoreSamplesToCapture, loopEndPointSamples);
+		if (totalLengthSamples <= 0) {
+			abort();
+			return;
+		}
+		if (loopEndPointSigned < 0) {
+			loopEndPointSigned = 0;
+		}
+
+		totalSampleLengthNowKnown(static_cast<uint32_t>(totalLengthSamples), static_cast<uint32_t>(loopEndPointSigned));
 
 		if (numMoreSamplesToCapture <= 0) {
 			if (numMoreSamplesToCapture < 0) {

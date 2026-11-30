@@ -370,10 +370,12 @@ void RuntimeFeatureSettings::readSettingsFromFile() {
 }
 
 void RuntimeFeatureSettings::writeSettingsToFile() {
-	f_unlink(RUNTIME_FEATURE_SETTINGS_FILE); // May give error, but no real consequence from that.
-
-	Error error = StorageManager::createXMLFile(RUNTIME_FEATURE_SETTINGS_FILE, smSerializer, true);
+	String pathDuringWrite;
+	Error error = StorageManager::createXMLFileForSafeOverwrite(RUNTIME_FEATURE_SETTINGS_FILE, smSerializer, true,
+	                                                            &pathDuringWrite);
 	if (error != Error::NONE) {
+		display->removeWorkingAnimation();
+		display->displayError(error);
 		return;
 	}
 	Serializer& writer = GetSerializer();
@@ -402,9 +404,9 @@ void RuntimeFeatureSettings::writeSettingsToFile() {
 	}
 
 	writer.writeClosingTag(TAG_RUNTIME_FEATURE_SETTINGS);
-	error = writer.closeFileAfterWriting();
+	error = writer.closeFileAfterWriting(pathDuringWrite.get());
+	error = StorageManager::finishSafeOverwrite(error, pathDuringWrite.get(), RUNTIME_FEATURE_SETTINGS_FILE);
 	if (error != Error::NONE) {
-		// The old file is already gone, so tell the user the settings didn't get saved
 		display->displayError(error);
 	}
 }

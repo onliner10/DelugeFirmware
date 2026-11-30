@@ -52,16 +52,24 @@ inline q31_t fold(q31_t input, q31_t level) {
  */
 inline q31_t polynomialOscillatorApproximation(q31_t x) {
 	// requires 1 to be ONE_Q31
+	// Wrapping 32-bit shifts/subtractions match the NEON vshlq_n_s32/vsubq_s32 implementation bit-for-bit,
+	// including at x == INT32_MIN where 2 * multiply_32x32_rshift32(x, x) wraps in 2's complement.
+	auto wrapLshift = [](q31_t v, unsigned bits) -> q31_t {
+		return static_cast<q31_t>(static_cast<uint32_t>(v) << bits);
+	};
+	auto wrapSub = [](q31_t a, q31_t b) -> q31_t {
+		return static_cast<q31_t>(static_cast<uint32_t>(a) - static_cast<uint32_t>(b));
+	};
 
-	q31_t x2 = 2 * multiply_32x32_rshift32(x, x);
-	q31_t x3 = 2 * multiply_32x32_rshift32(x2, x);
+	q31_t x2 = wrapLshift(multiply_32x32_rshift32(x, x), 1);
+	q31_t x3 = wrapLshift(multiply_32x32_rshift32(x2, x), 1);
 	// this is 4(3*x/4 - x^3) which is a nice shape
-	q31_t r1 = 8 * (multiply_32x32_rshift32(THREE_FOURTHS, x) - x3);
+	q31_t r1 = wrapLshift(wrapSub(multiply_32x32_rshift32(THREE_FOURTHS, x), x3), 3);
 
-	q31_t r2 = 2 * multiply_32x32_rshift32(r1, r1);
-	q31_t r3 = 2 * multiply_32x32_rshift32(r2, r1);
+	q31_t r2 = wrapLshift(multiply_32x32_rshift32(r1, r1), 1);
+	q31_t r3 = wrapLshift(multiply_32x32_rshift32(r2, r1), 1);
 	// at this point we've applied the polynomial twice
-	q31_t out = 8 * (multiply_32x32_rshift32(THREE_FOURTHS, r1) - r3);
+	q31_t out = wrapLshift(wrapSub(multiply_32x32_rshift32(THREE_FOURTHS, r1), r3), 3);
 
 	return out;
 }

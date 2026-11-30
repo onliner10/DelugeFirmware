@@ -1718,8 +1718,8 @@ ActionResult SoundEditor::potentialShortcutPadAction(int32_t x, int32_t y, bool 
 
 			// Special shortcut for Note Row Editor menu: [audition pad] + [sequence direction pad]
 			Clip* currentClip = getCurrentClip();
-			if (currentClip->type == ClipType::INSTRUMENT && item == &sequenceDirectionMenu && display->haveOLED()
-			    && runtimeFeatureSettings.get(HorizontalMenus) == On
+			if (currentClip != nullptr && currentClip->type == ClipType::INSTRUMENT && item == &sequenceDirectionMenu
+			    && display->haveOLED() && runtimeFeatureSettings.get(HorizontalMenus) == On
 			    && instrumentClipView.getNumNoteRowsAuditioning() == 1) {
 
 				noteRowEditorRootMenu.focusChild(&sequenceDirectionMenu);
@@ -1735,7 +1735,7 @@ ActionResult SoundEditor::potentialShortcutPadAction(int32_t x, int32_t y, bool 
 			// setup() fails before it sets currentSource, which may still point into the Sound of an earlier session
 			// (possibly deleted since), so look at the Sound this shortcut is for directly
 			Sound* shortcutSound = nullptr;
-			if (!setupSuccess && currentClip->type == ClipType::INSTRUMENT) {
+			if (!setupSuccess && currentClip != nullptr && currentClip->type == ClipType::INSTRUMENT) {
 				Output* output = currentClip->output;
 				if (output->type == OutputType::SYNTH) {
 					shortcutSound = (SoundInstrument*)output;

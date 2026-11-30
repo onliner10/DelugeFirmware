@@ -581,9 +581,11 @@ gotError5:
 				*(initialBandWritePos++) = *(nativeBandCycleStartPos++);
 			}
 
-			// In fact, if there are no further bands (usually won't happen unless out of RAM), we can get out as
-			// there's nothing more to do.
+			// In fact, if there are no further bands (usually won't happen unless out of RAM or a very short
+			// wavetable), record that this cycle is populated on band 0 so the cleanup pass does not delete the only
+			// band, then move on.
 			if (bands.getNumElements() <= 1) {
+				initialBand->toCycleNumber = cycleIndex + 1;
 				continue;
 			}
 
@@ -820,6 +822,10 @@ transformBandToTimeDomain:
 				band->data = (WaveTableBandData*)((uint32_t)band->data + amountShortened);
 			}
 		}
+	}
+
+	if (bands.getNumElements() == 0) {
+		return Error::FILE_NOT_LOADABLE_AS_WAVETABLE;
 	}
 
 	return Error::NONE;
@@ -1068,6 +1074,9 @@ uint32_t WaveTable::render(int32_t* __restrict__ outputBuffer, int32_t numSample
                            uint32_t retriggerPhase, int32_t waveIndex, int32_t waveIndexIncrement) {
 
 	// Decide on ideal band
+	if (bands.getNumElements() == 0) [[unlikely]] {
+		return phase + phaseIncrement * static_cast<uint32_t>(numSamples);
+	}
 	int32_t bHere = bands.search(phaseIncrement, GREATER_OR_EQUAL);
 	if (bHere >= bands.getNumElements()) {
 		bHere--;

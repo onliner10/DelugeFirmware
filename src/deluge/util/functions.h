@@ -301,7 +301,7 @@ template <unsigned saturationAmount>
 	uint32_t workingValue = (uint32_t)lshiftAndSaturateUnknown(input, saturationAmount) + 2147483648u;
 
 	int32_t toReturn =
-	    interpolateTableSigned2d(workingValue, *lastWorkingValue, 32, 32, table, 7, 6) >> (saturationAmount + 1);
+	    (interpolateTableSigned2d(workingValue, *lastWorkingValue, 32, 32, table, 7, 6) >> 1) >> saturationAmount;
 	*lastWorkingValue = workingValue;
 	return toReturn;
 }

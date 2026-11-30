@@ -107,18 +107,24 @@ static void firstPacket(uint8_t* data, int32_t len) {
 	unpack_7bit_to_8bit(tmpbuf, 0x40, data + 9, 0x4a);
 	uint32_t user_code_start = *(uint32_t*)(tmpbuf + OFF_USER_CODE_START);
 	uint32_t user_code_end = *(uint32_t*)(tmpbuf + OFF_USER_CODE_END);
-	load_codesize = (int32_t)(user_code_end - user_code_start);
+	if (user_code_end <= user_code_start) {
+		return;
+	}
+	load_codesize = user_code_end - user_code_start;
 	if (load_bufsize < load_codesize) {
 		if (load_buf != nullptr) {
 			delugeDealloc(load_buf);
+			load_buf = nullptr;
+			load_bufsize = 0;
 		}
-		load_bufsize = load_codesize + (511 - ((load_codesize - 1) & 511));
+		size_t newBufSize = load_codesize + (511 - ((load_codesize - 1) & 511));
 
-		load_buf = (uint8_t*)GeneralMemoryAllocator::get().allocMaxSpeed(load_bufsize);
+		load_buf = (uint8_t*)GeneralMemoryAllocator::get().allocMaxSpeed(newBufSize);
 		if (load_buf == nullptr) {
 			// fail :(
 			return;
 		}
+		load_bufsize = newBufSize;
 	}
 
 	// Pad LED Progress Bar Init
@@ -151,7 +157,6 @@ void Debug::loadPacketReceived(uint8_t* data, int32_t len) {
 	uint32_t handshake_received;
 	unpack_7bit_to_8bit((uint8_t*)&handshake_received, 4, data + 2, 5);
 	if (handshake != handshake_received) {
-		FREEZE_WITH_ERROR("E997");
 		return;
 	}
 
@@ -161,15 +166,15 @@ void Debug::loadPacketReceived(uint8_t* data, int32_t len) {
 		firstPacket(data, len);
 	}
 
-	if (load_buf == nullptr || pos + 512 > load_bufsize) {
-		FREEZE_WITH_ERROR("E999");
+	if (load_buf == nullptr || pos < 0 || static_cast<size_t>(pos) + 512 > load_bufsize) {
 		return;
 	}
 
 	unpack_7bit_to_8bit(load_buf + pos, size, data + 9, packed_size);
 
 	// Pad LED Progress Bar Step
-	uint32_t pad = std::min<uint32_t>((18 * 8 * pos) / (load_bufsize - 0xffff), 18 * 8 - 1);
+	uint32_t denom = (load_bufsize > 0xffff) ? (load_bufsize - 0xffff) : load_bufsize;
+	uint32_t pad = denom ? std::min<uint32_t>((18 * 8 * static_cast<uint32_t>(pos)) / denom, 18 * 8 - 1) : 0;
 	uint8_t col = pad % 18;
 	uint8_t row = pad / 18;
 	PadLEDs::image[row][col] = RGB((255 / 7) * row, 0, 255 - (255 / 7) * row);
@@ -182,12 +187,10 @@ void Debug::loadPacketReceived(uint8_t* data, int32_t len) {
 void Debug::loadCheckAndRun(uint8_t* data, int32_t len) {
 	uint32_t handshake = runtimeFeatureSettings.get(RuntimeFeatureSettingType::DevSysexAllowed);
 	if (handshake == 0) {
-		FREEZE_WITH_ERROR("E996");
 		return; // not allowed
 	}
 
 	if (len < 17 || load_buf == nullptr) {
-		FREEZE_WITH_ERROR("E995");
 		return; // cannot do that
 	}
 
@@ -201,6 +204,10 @@ void Debug::loadCheckAndRun(uint8_t* data, int32_t len) {
 	}
 
 	uint32_t code_file_size = fields[1];
+	if (code_file_size == 0 || code_file_size > load_bufsize) {
+		display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_CHECKSUM_FAIL));
+		return;
+	}
 
 	uint32_t checksum = get_crc(load_buf, code_file_size);
 

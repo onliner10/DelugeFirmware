@@ -391,7 +391,8 @@ extern FileDeserializer* activeDeserializer;
 namespace StorageManager {
 
 std::expected<FatFS::File, Error> createFile(char const* filePath, bool mayOverwrite);
-Error createXMLFile(char const* pathName, XMLSerializer& writer, bool mayOverwrite = false, bool displayErrors = true);
+// Never truncates an existing file; to overwrite safely, use createXMLFileForSafeOverwrite() + finishSafeOverwrite().
+Error createXMLFile(char const* pathName, XMLSerializer& writer, bool displayErrors = true);
 Error createJsonFile(char const* pathName, JsonSerializer& writer, bool mayOverwrite = false,
                      bool displayErrors = true);
 /// Like createXMLFile() without displaying errors, but never truncates an existing file: if pathName exists (and

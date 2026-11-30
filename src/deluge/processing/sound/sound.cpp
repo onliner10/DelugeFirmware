@@ -54,6 +54,7 @@
 #include "playback/playback_handler.h"
 #include "processing/engines/audio_engine.h"
 #include "processing/sound/sound_instrument.h"
+#include "storage/DX7Cartridge.h"
 #include "storage/audio/audio_file_manager.h"
 #include "storage/cluster/cluster.h"
 #include "storage/flash_storage.h"
@@ -3614,7 +3615,8 @@ Error Sound::readSourceFromFile(Deserializer& reader, int32_t s, ParamManagerFor
 			if (patch == nullptr) {
 				return Error::INSUFFICIENT_RAM;
 			}
-			int len = reader.readTagOrAttributeValueHexBytes(patch->params, 156);
+			(void)reader.readTagOrAttributeValueHexBytes(patch->params, 156);
+			DX7Cartridge::sanitizeUnpackedPatch({patch->params, 155});
 			reader.exitTag("dx7patch");
 		}
 		else if (!strcmp(tagName, "dx7randomdetune")) {

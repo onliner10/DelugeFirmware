@@ -495,6 +495,11 @@ static void usb_pstd_get_descriptor1(void)
                     {
                         p_table = g_usb_pstd_driver.p_configtbl;
                     }
+                    if (USB_NULL == p_table)
+                    {
+                        usb_pstd_set_stall_pipe0();
+                        break;
+                    }
                     len = (uint16_t)(*(uint8_t*)((uint32_t)p_table + (uint32_t)3));
                     len = (uint16_t)(len << 8);
                     len += (uint16_t)(*(uint8_t*)((uint32_t)p_table + (uint32_t)2));
@@ -566,6 +571,11 @@ static void usb_pstd_get_descriptor1(void)
                 if ((USB_TRUE == usb_pstd_hi_speed_enable()) && (0 == g_usb_pstd_req_index) && (0 == idx))
                 {
                     p_table = g_usb_pstd_driver.p_qualitbl;
+                    if (USB_NULL == p_table)
+                    {
+                        usb_pstd_set_stall_pipe0();
+                        break;
+                    }
                     if (g_usb_pstd_req_length < p_table[0])
                     {
                         /* Control read start */
@@ -597,6 +607,11 @@ static void usb_pstd_get_descriptor1(void)
                     else
                     {
                         p_table = g_usb_pstd_driver.p_othertbl;
+                    }
+                    if (USB_NULL == p_table)
+                    {
+                        usb_pstd_set_stall_pipe0();
+                        break;
                     }
                     len = (uint16_t)(*(uint8_t*)((uint32_t)p_table + (uint32_t)3));
                     len = (uint16_t)(len << 8);

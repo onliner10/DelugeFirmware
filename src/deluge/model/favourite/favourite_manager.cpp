@@ -16,6 +16,7 @@
  */
 
 #include "model/favourite/favourite_manager.h"
+#include "hid/display/display.h"
 #include "lib/printf.h"
 #include "util/exceptions.h"
 #include <cstdint>
@@ -140,23 +141,21 @@ Error FavouritesManager::loadFavouritesFromFile(Deserializer& reader) {
 }
 
 void FavouritesManager::saveFavouriteBank() const {
-	if (currentCategory.empty()) {
+	if (currentCategory.empty() || favourites.empty()) {
 		return;
 	}
 
 	FilePath filePath = getFilenameForSave();
-	Error error = StorageManager::createXMLFile(filePath.chars, smSerializer, true, true);
-	if (error != Error::FILE_ALREADY_EXISTS && error != Error::NONE) {
-		return;
-	}
-
-	if (favourites.empty()) {
+	String pathDuringWrite;
+	Error error = StorageManager::createXMLFileForSafeOverwrite(filePath.chars, smSerializer, true, &pathDuringWrite);
+	if (error != Error::NONE) {
+		display->removeWorkingAnimation();
+		display->displayError(error);
 		return;
 	}
 
 	Serializer& writer = GetSerializer();
 
-	char buffer[9];
 	writer.writeArrayStart("favourites");
 	for (const auto& fav : favourites) {
 		if (fav.colour.has_value()) {
@@ -168,9 +167,11 @@ void FavouritesManager::saveFavouriteBank() const {
 		}
 	}
 	writer.writeArrayEnding("favourites");
-	error = writer.closeFileAfterWriting();
-	unsavedChanges = false;
-	return;
+	error = writer.closeFileAfterWriting(pathDuringWrite.get());
+	error = StorageManager::finishSafeOverwrite(error, pathDuringWrite.get(), filePath.chars);
+	if (error == Error::NONE) {
+		unsavedChanges = false;
+	}
 }
 
 void FavouritesManager::selectFavouritesBank(uint8_t bankNumber) {

@@ -35,7 +35,7 @@ constexpr std::size_t kSysexSize = 4104;
 constexpr std::size_t kSmallSysexSize = 163;
 
 class DX7Cartridge {
-	std::array<std::byte, kSysexSize> voiceData;
+	std::array<std::byte, kSysexSize> voiceData{};
 
 	void setHeader() {
 		std::ranges::copy(kSysexHeader, voiceData.begin());
@@ -63,7 +63,7 @@ public:
 				c = '<';
 				break; /* << */
 			default:
-				if (c < 32 || c > 127)
+				if (c < 32)
 					c = 32;
 				break;
 			}
@@ -126,7 +126,9 @@ public:
 			return String::STRING_FOR_DX_ERROR_CHECKSUM_FAIL;
 		}
 
-		if (voiceData[1] != std::byte{67} || (voiceData[3] != std::byte{9} && voiceData[3] != std::byte{0})) {
+		if (voiceData[1] != std::byte{67}
+		    || !((msgSize == kSysexSize && voiceData[3] == std::byte{9})
+		         || (msgSize == kSmallSysexSize && voiceData[3] == std::byte{0}))) {
 			return String::STRING_FOR_DX_ERROR_SYSEX_ID;
 		}
 
@@ -154,6 +156,7 @@ public:
 		                 reinterpret_cast<const char*>(getRawVoice() + ((i * 128) + (isCartridge() ? 118 : 145))));
 	}
 
+	static void sanitizeUnpackedPatch(std::span<std::uint8_t> patch);
 	void unpackProgram(std::span<std::uint8_t>, size_t idx);
 	void packProgram(uint8_t* src, int idx, char* name, char* opSwitch);
 };

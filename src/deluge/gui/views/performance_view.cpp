@@ -1424,8 +1424,15 @@ void PerformanceView::resetPadPressInfo() {
 /// check if stutter is active and release it if it is
 void PerformanceView::releaseStutter(ModelStackWithThreeMainThings* modelStack) {
 	if (isUIModeActive(UI_MODE_STUTTERING)) {
-		padReleaseAction(modelStack, params::Kind::UNPATCHED_GLOBAL, deluge::modulation::params::UNPATCHED_STUTTER_RATE,
-		                 lastPadPress.xDisplay, false);
+		if (lastPadPress.xDisplay >= 0 && lastPadPress.xDisplay < kDisplayWidth) {
+			padReleaseAction(modelStack, params::Kind::UNPATCHED_GLOBAL,
+			                 deluge::modulation::params::UNPATCHED_STUTTER_RATE, lastPadPress.xDisplay, false);
+		}
+		else {
+			((ModControllableAudio*)view.activeModControllableModelStack.modControllable)
+			    ->endStutter((ParamManagerForTimeline*)view.activeModControllableModelStack.paramManager);
+			initPadPress(lastPadPress);
+		}
 	}
 }
 
@@ -1754,8 +1761,12 @@ bool PerformanceView::savePerformanceViewLayout() {
 /// I should check if file exists before creating one
 Error PerformanceView::writeDefaultsToFile() {
 	// PerformanceView.xml
-	Error error = StorageManager::createXMLFile(PERFORM_DEFAULTS_XML, smSerializer, true);
+	String pathDuringWrite;
+	Error error =
+	    StorageManager::createXMLFileForSafeOverwrite(PERFORM_DEFAULTS_XML, smSerializer, true, &pathDuringWrite);
 	if (error != Error::NONE) {
+		display->removeWorkingAnimation();
+		display->displayError(error);
 		return error;
 	}
 	Serializer& writer = GetSerializer();
@@ -1773,7 +1784,8 @@ Error PerformanceView::writeDefaultsToFile() {
 
 	writer.writeClosingTag(PERFORM_DEFAULTS_TAG);
 
-	error = writer.closeFileAfterWriting();
+	error = writer.closeFileAfterWriting(pathDuringWrite.get());
+	error = StorageManager::finishSafeOverwrite(error, pathDuringWrite.get(), PERFORM_DEFAULTS_XML);
 	if (error != Error::NONE) {
 		return error;
 	}

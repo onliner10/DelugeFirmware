@@ -70,6 +70,10 @@ bool HorizontalMenu::focusChild(const MenuItem* child) {
 ActionResult HorizontalMenu::buttonAction(hid::Button b, bool on, bool inCardRoutine) {
 	using namespace hid::button;
 
+	if (renderingStyle() != HORIZONTAL) {
+		return Submenu::buttonAction(b, on, inCardRoutine);
+	}
+
 	if (!on) {
 		return Submenu::buttonAction(b, on, inCardRoutine);
 	}
@@ -414,7 +418,11 @@ void HorizontalMenu::handleInstrumentButtonPress(std::span<MenuItem*> visible_pa
 				return;
 			}
 
-			current_item_ = std::ranges::find(items, item);
+			auto found = std::ranges::find(items, item);
+			if (found == items.end()) {
+				return;
+			}
+			current_item_ = found;
 
 			// is the item already selected?
 			if (*current_item_ == previous) {
@@ -581,6 +589,7 @@ void HorizontalMenu::updateSelectedMenuItemLED(int32_t itemNumber) const {
 void HorizontalMenu::endSession() {
 	Submenu::endSession();
 
+	paging.visiblePageItems = {};
 	lastSelectedItemPosition = kNoSelection;
 	indicator_leds::setLedState(IndicatorLED::SYNTH, false);
 	indicator_leds::setLedState(IndicatorLED::KIT, false);

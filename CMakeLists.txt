@@ -250,6 +250,8 @@ list(APPEND DELUGE_COMMON_COMPILE_OPTIONS
     # Bugs these have found here, as errors. Each was clean, or its few hits fixed, in Debug and Release.
     -Wformat
     -Werror=format # printf-style formats, D_PRINTLN included (io/debug/log.h). int32_t is long here: %ld
+    -Werror=format-security
+    -Werror=type-limits
     -Wno-format-zero-length # D_PRINTLN("") prints a blank line
     -Werror=uninitialized
     -Werror=maybe-uninitialized # Depends on optimisation: check Debug and Release. Initialise rather than suppress.

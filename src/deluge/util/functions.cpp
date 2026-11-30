@@ -1446,6 +1446,9 @@ int32_t getLookupIndexFromValue(int32_t value, const int32_t* table, int32_t max
 }
 
 int32_t instantTan(int32_t input) {
+	if (input <= 0) {
+		return tanTable[0];
+	}
 	int32_t whichValue = input >> 25;                   // 25
 	int32_t howMuchFurther = (input << 6) & 2147483647; // 6
 	int32_t value1 = tanTable[whichValue];

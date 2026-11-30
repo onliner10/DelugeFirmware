@@ -1,0 +1,8 @@
+# sd: audit_r2
+# Regression for L2: loading an 8-sample WAV as a wavetable used to delete band 0
+# in WaveTable::setup(), return Error::NONE, and Data Abort in WaveTable::render() on bands[-1].
+down LOAD; press SYNTH; up LOAD; wait 0.5
+press SELECT_ENC; wait 0.5
+press 17,0; wait 0.5
+oled
+expect nolog 'FREEZE|HardFault|data abort'

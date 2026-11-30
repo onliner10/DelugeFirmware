@@ -66,6 +66,10 @@ endfunction()
 
 create_specs_driver(all_specs ${CMAKE_CURRENT_LIST_DIR})
 target_link_libraries(all_specs PUBLIC deluge_spec)
+if (DELUGE_ENABLE_SANITIZERS)
+  # Fixed-point DSP specs, Argon, and SIMDe intentionally rely on 2's-complement wraparound matching NEON/ARM.
+  target_compile_options(deluge_spec PUBLIC -fno-sanitize=signed-integer-overflow)
+endif ()
 
 # Visual harness for the OLED starfield. Renders frames as ASCII so the ported
 # animation can be checked by eye without hardware. Deliberately has no add_test:

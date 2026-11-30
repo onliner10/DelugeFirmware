@@ -59,9 +59,12 @@ bool SaveSongOrInstrument::acceptCurrentOption() {
 		return true;
 	}
 	case 2: { // Delete file
+		if (!isCurrentOptionAvailable()) {
+			return false;
+		}
 		bool available = context_menu::deleteFile.setupAndCheckAvailability();
 
-		if (available) { // It always will be - but we gotta check.
+		if (available) {
 			display->setNextTransitionDirection(1);
 			openUI(&context_menu::deleteFile); // Might fail
 		}
@@ -94,6 +97,8 @@ bool SaveSongOrInstrument::isCurrentOptionAvailable() {
 }
 
 ActionResult SaveSongOrInstrument::padAction(int32_t x, int32_t y, int32_t on) {
-	return getUIUpOneLevel()->padAction(x, y, on);
+	// Do not forward QWERTY pad presses to SaveUI while the context menu is open: typing could retarget
+	// fileIndexSelected to a different file (deleting the wrong song/preset) or to nullptr.
+	return ActionResult::DEALT_WITH;
 }
 } // namespace deluge::gui::context_menu

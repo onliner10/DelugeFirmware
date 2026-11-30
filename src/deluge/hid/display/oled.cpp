@@ -1360,7 +1360,7 @@ void OLED::displayError(Error error) {
 		break;
 	}
 	displayPopup(message);
-	D_PRINTLN(message);
+	D_PRINTLN("%s", message);
 }
 
 } // namespace deluge::hid::display
