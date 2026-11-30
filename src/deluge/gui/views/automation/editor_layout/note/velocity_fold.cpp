@@ -84,7 +84,7 @@ bool VelocityFold::isFolded() {
 }
 
 void VelocityFold::affectEntireChanged() {
-	if (getCurrentOutputType() != OutputType::KIT) {
+	if (currentOutputType() != OutputType::KIT) {
 		foldedNonKit = !foldedNonKit;
 	}
 	view.setModLedStates();

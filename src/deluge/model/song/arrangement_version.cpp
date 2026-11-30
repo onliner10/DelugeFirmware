@@ -226,7 +226,7 @@ void ArrangementVersion::outputLeaving(Song* song, Output* output) {
 	for (int32_t c = song->arrangementOnlyClips.getNumElements() - 1; c >= 0; c--) {
 		Clip* clip = song->arrangementOnlyClips.getClipAtIndex(c);
 		if (clip->output == output && !output->clipHasInstance(clip)) {
-			if (song->getCurrentClip() == clip) {
+			if (song->currentClip() == clip) {
 				song->setCurrentClip(nullptr);
 			}
 			song->arrangementOnlyClips.deleteAtIndex(c);
@@ -456,7 +456,7 @@ void ArrangementVersion::forget(Song* song) {
 			}
 		}
 		Output* output = clip->output;
-		if (song->getCurrentClip() == clip) {
+		if (song->currentClip() == clip) {
 			song->setCurrentClip(nullptr);
 		}
 		song->arrangementOnlyClips.deleteAtIndex(index);

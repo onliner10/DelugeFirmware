@@ -1,0 +1,88 @@
+/*
+ * Copyright © 2026 Synthstrom Audible Limited
+ *
+ * This file is part of The Synthstrom Audible Deluge Firmware.
+ *
+ * The Synthstrom Audible Deluge Firmware is free software: you can redistribute it and/or modify it under the
+ * terms of the GNU General Public License as published by the Free Software Foundation,
+ * either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program.
+ * If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#pragma once
+
+#include "definitions.h"
+#include <type_traits>
+
+namespace util {
+
+/// Says whether a T is really a U (U derives from T), for Maybe<T>::as<U>(). Specialise it next to the types, e.g.
+/// `template <> struct KindOf<InstrumentClip, Clip> { static bool is(Clip const& c); };`. There's no default, so a
+/// downcast nobody taught it is a compile error rather than an unchecked static_cast.
+template <class U, class T>
+struct KindOf;
+
+/// A pointer that may be null and can only be used after you've looked. It has no operator->: test it first
+/// (`if (auto clip = currentInstrumentClip()) { (*clip).foo(); }`) or say you know it's there with `*`, which freezes
+/// with an error instead of reading through null. `orNull()` hands the raw pointer to code that already checks it.
+///
+/// Zero overhead: it's one pointer, and everything is inline.
+template <class T>
+class [[nodiscard]] Maybe {
+public:
+	constexpr Maybe() = default;
+	/// From a pointer that may be null: wrapping is always safe, it is unwrapping that has to look
+	constexpr Maybe(T* p) : p_(p) {} // NOLINT(google-explicit-constructor)
+
+	/// A Maybe<Derived> is a Maybe<Base>.
+	template <class D>
+	requires(std::is_convertible_v<D*, T*> && !std::is_same_v<D, T>)
+	constexpr Maybe(Maybe<D> other) : p_(other.orNull()) {} // NOLINT(google-explicit-constructor)
+
+	constexpr explicit operator bool() const { return p_ != nullptr; }
+
+	/// The object, which must be there: freezes with an error (rather than crash on a null page) if it isn't
+	T& operator*() const {
+		if (p_ == nullptr) [[unlikely]] {
+			FREEZE_WITH_ERROR("MAYB");
+		}
+		return *p_;
+	}
+
+	/// The raw pointer, null if there isn't one. For handing to code that takes a pointer and checks it.
+	[[nodiscard]] constexpr T* orNull() const { return p_; }
+
+	/// Is this exactly that object (a null `other` matches an empty Maybe)?
+	constexpr bool operator==(T const* other) const { return p_ == other; }
+
+	/// The same object as a U, if it is one: upcasts always work, downcasts ask KindOf<U, T>.
+	template <class U>
+	[[nodiscard]] Maybe<U> as() const {
+		if constexpr (std::is_convertible_v<T*, U*>) {
+			return Maybe<U>(p_);
+		}
+		else {
+			static_assert(std::is_base_of_v<T, U>, "as<U>() only casts along an inheritance chain");
+			if (p_ != nullptr && KindOf<U, T>::is(*p_)) {
+				return Maybe<U>(static_cast<U*>(p_));
+			}
+			return Maybe<U>();
+		}
+	}
+
+	/// No operator->: `maybe->x` is the bug this type exists to stop.
+	T* operator->() const = delete;
+
+private:
+	T* p_ = nullptr;
+};
+
+} // namespace util
+
+using util::Maybe;

@@ -43,6 +43,7 @@
 #include "storage/flash_storage.h"
 #include "util/container/array/ordered_resizeable_array_with_multi_word_key.h"
 #include "util/d_string.h"
+#include "util/maybe.h"
 
 class MidiCommand;
 class Clip;
@@ -71,13 +72,75 @@ class ModelStackWithTimelineCounter;
 namespace deluge::accidentals {
 enum class AccidentalHandling;
 }
+class SoundInstrument;
+class MIDIInstrument;
+class NonAudioInstrument;
+class CVInstrument;
+class MelodicInstrument;
+
+// Downcasts Maybe::as<U>() may do (song.cpp)
+template <>
+struct util::KindOf<InstrumentClip, Clip> {
+	static bool is(Clip const& clip);
+};
+template <>
+struct util::KindOf<AudioClip, Clip> {
+	static bool is(Clip const& clip);
+};
+template <>
+struct util::KindOf<Kit, Output> {
+	static bool is(Output const& output);
+};
+template <>
+struct util::KindOf<Instrument, Output> {
+	static bool is(Output const& output);
+};
+template <>
+struct util::KindOf<MelodicInstrument, Output> {
+	static bool is(Output const& output);
+};
+template <>
+struct util::KindOf<SoundInstrument, Output> {
+	static bool is(Output const& output);
+};
+template <>
+struct util::KindOf<MIDIInstrument, Output> {
+	static bool is(Output const& output);
+};
+template <>
+struct util::KindOf<NonAudioInstrument, Output> {
+	static bool is(Output const& output);
+};
+template <>
+struct util::KindOf<CVInstrument, Output> {
+	static bool is(Output const& output);
+};
+template <>
+struct util::KindOf<AudioOutput, Output> {
+	static bool is(Output const& output);
+};
+
+/// The current song's current clip and what it plays through, each of which may not be there: in arranger or song
+/// view with no clip open, after the clip is deleted, or when the clip is the other type. Test before use; see
+/// util::Maybe. Where a clip must exist (a clip view's own code), use the view's clip() or Song::requireX() instead.
+/// scripts/check_current_clip_access.py keeps the old raw-pointer getCurrentX() out of the directories already moved
+/// onto these. Do not call in static/global constructors, song won't exist yet.
+Maybe<Clip> currentClip();
+Maybe<InstrumentClip> currentInstrumentClip();
+Maybe<AudioClip> currentAudioClip();
+Maybe<Output> currentOutput();
+Maybe<Kit> currentKit();
+Maybe<Instrument> currentInstrument();
+/// The current clip's output type, OutputType::NONE if there's no current clip
+OutputType currentOutputType();
+
+// Old raw-pointer forms: null when there's nothing, and nothing makes the caller check. Not allowed in migrated code
 Clip* getCurrentClip();
 InstrumentClip* getCurrentInstrumentClip();
 AudioClip* getCurrentAudioClip();
 Output* getCurrentOutput();
 Kit* getCurrentKit();
 Instrument* getCurrentInstrument();
-OutputType getCurrentOutputType();
 
 class Section {
 public:
@@ -373,7 +436,18 @@ public:
 
 	bool getAnyClipsSoloing() const;
 	Clip* getCurrentClip();
-	void setCurrentClip(Clip* clip) { currentClip = clip; }
+	/// This song's current clip, if it has one
+	Maybe<Clip> currentClip() { return Maybe<Clip>(currentClip_); }
+	void setCurrentClip(Clip* clip) { currentClip_ = clip; }
+
+	// The current clip (and what it plays through) where it must be there, e.g. in a clip view's own code: freezes
+	// with an error if it isn't, or is the wrong type. Elsewhere use the nullable ::currentClip() and friends
+	Clip& requireClip();
+	InstrumentClip& requireInstrumentClip();
+	AudioClip& requireAudioClip();
+	Output& requireOutput();
+	Kit& requireKit();
+	Instrument& requireInstrument();
 	uint32_t getInputTickScale();
 	Clip* getSyncScalingClip();
 	void setInputTickScaleClip(Clip* clip);
@@ -575,7 +649,7 @@ private:
 	ScaleMapper scaleMapper;
 	NoteSet userScaleNotes;
 	bool fillModeActive;
-	Clip* currentClip = nullptr;
+	Clip* currentClip_ = nullptr;
 
 	// Lifetime hooks: everything in the song that keeps a raw pointer to a Clip or Output is told here, and the UI
 	// through lifetime::notifyUi(). Each only forgets pointers to what's going, so being told twice does no harm.

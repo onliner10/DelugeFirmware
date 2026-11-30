@@ -109,7 +109,7 @@ public:
 
 	MenuPermission checkPermissionToBeginSession(ModControllableAudio* modControllable, int32_t whichThing,
 	                                             ::MultiRange** currentRange) override {
-		OutputType outputType = getCurrentOutputType();
+		OutputType outputType = currentOutputType();
 		if (!getCurrentInstrumentClip()->affectEntire && outputType == OutputType::KIT
 		    && (getCurrentKit()->selectedDrum == nullptr)) {
 			return MenuPermission::NO;

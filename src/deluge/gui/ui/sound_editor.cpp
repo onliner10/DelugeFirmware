@@ -404,11 +404,11 @@ void SoundEditor::resetSourceBlinks() {
 }
 
 bool SoundEditor::editingKit() {
-	return getCurrentOutputType() == OutputType::KIT;
+	return currentOutputType() == OutputType::KIT;
 }
 
 bool SoundEditor::editingKitAffectEntire() const {
-	return getCurrentOutputType() == OutputType::KIT && setupKitGlobalFXMenu;
+	return currentOutputType() == OutputType::KIT && setupKitGlobalFXMenu;
 }
 
 bool SoundEditor::shouldEditKitAffectEntire() {
@@ -422,11 +422,11 @@ bool SoundEditor::shouldEditKitAffectEntire() {
 }
 
 bool SoundEditor::editingKitRow() {
-	return getCurrentOutputType() == OutputType::KIT && !setupKitGlobalFXMenu;
+	return currentOutputType() == OutputType::KIT && !setupKitGlobalFXMenu;
 }
 
 bool SoundEditor::editingCVOrMIDIClip() {
-	return (getCurrentOutputType() == OutputType::MIDI_OUT || getCurrentOutputType() == OutputType::CV);
+	return (currentOutputType() == OutputType::MIDI_OUT || currentOutputType() == OutputType::CV);
 }
 
 bool SoundEditor::editingNonAudioDrumRow() {
@@ -1154,7 +1154,7 @@ void SoundEditor::updatePadLightsFor(MenuItem* currentItem) {
 			setupShortcutsBlinkFromTable(currentItem, paramShortcutsForSongView);
 		}
 		// For Kit Instrument Clip with Affect Entire Enabled
-		else if ((getCurrentOutputType() == OutputType::KIT) && (getCurrentInstrumentClip()->affectEntire)
+		else if ((currentOutputType() == OutputType::KIT) && (getCurrentInstrumentClip()->affectEntire)
 		         && setupKitGlobalFXMenu) {
 			setupShortcutsBlinkFromTable(currentItem, paramShortcutsForKitGlobalFX);
 		}
@@ -1190,7 +1190,7 @@ void SoundEditor::updatePadLightsFor(MenuItem* currentItem) {
 				currentItem = menu_item::multiRangeMenu.menuItemHeadingTo;
 			}
 
-			if (getCurrentOutputType() == OutputType::KIT && currentItem == &drumNameEditMenu) {
+			if (currentOutputType() == OutputType::KIT && currentItem == &drumNameEditMenu) {
 				setupShortcutBlink(11, 5, 0);
 				goto stopThat;
 			}
@@ -1675,7 +1675,7 @@ ActionResult SoundEditor::potentialShortcutPadAction(int32_t x, int32_t y, bool 
 				//< randomizer shortcuts
 
 				item = paramShortcutsForSounds[x][y];
-				if (getCurrentOutputType() == OutputType::KIT && item == &editNameMenu) {
+				if (currentOutputType() == OutputType::KIT && item == &editNameMenu) {
 					item = &drumNameEditMenu;
 				}
 
@@ -2398,7 +2398,7 @@ AudioFileHolder* SoundEditor::getCurrentAudioFileHolder() {
 // (a row added or removed), so the pointer kept since setup() could point at freed or reused memory - the same
 // trouble the gold knobs had (E410 / E411). While the same drum is being edited, re-derive it from its NoteRow
 void SoundEditor::refreshCurrentParamManager() {
-	if (!rootUIIsClipMinderScreen() || getCurrentOutputType() != OutputType::KIT || setupKitGlobalFXMenu) {
+	if (!rootUIIsClipMinderScreen() || currentOutputType() != OutputType::KIT || setupKitGlobalFXMenu) {
 		return;
 	}
 	InstrumentClip* clip = getCurrentInstrumentClip();

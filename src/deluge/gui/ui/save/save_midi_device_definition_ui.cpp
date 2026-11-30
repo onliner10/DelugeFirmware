@@ -43,7 +43,7 @@ SaveMidiDeviceDefinitionUI::SaveMidiDeviceDefinitionUI() {
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wstack-usage="
 bool SaveMidiDeviceDefinitionUI::opened() {
-	if (!getRootUI()->toClipMinder() || getCurrentOutputType() != OutputType::MIDI_OUT) {
+	if (!getRootUI()->toClipMinder() || currentOutputType() != OutputType::MIDI_OUT) {
 		return false;
 	}
 

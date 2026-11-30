@@ -402,8 +402,8 @@ ActionResult InstrumentClipView::commandExitScaleMode() {
 struct InstrumentClipViewShortcuts {
 	using Button = deluge::hid::Button;
 
-	static bool isKitClip() { return getCurrentOutputType() == OutputType::KIT; }
-	static bool isNotKitClip() { return getCurrentOutputType() != OutputType::KIT; }
+	static bool isKitClip() { return currentOutputType() == OutputType::KIT; }
+	static bool isNotKitClip() { return currentOutputType() != OutputType::KIT; }
 
 	static ActionResult exportDrumStems(Button) {
 		if (playbackHandler.isEitherClockActive() || playbackHandler.recording != RecordingMode::OFF
@@ -548,7 +548,7 @@ struct InstrumentClipViewShortcuts {
 		return ActionResult::DEALT_WITH;
 	}
 	static bool canToggleOverlay() {
-		return currentUIMode == UI_MODE_NONE && deluge::overlay::isEligibleOutputType(getCurrentOutputType());
+		return currentUIMode == UI_MODE_NONE && deluge::overlay::isEligibleOutputType(currentOutputType());
 	}
 	static ActionResult toggleOverlay(Button) {
 		ClipOverlay::toggleOrOpenMenu();
@@ -756,7 +756,7 @@ ActionResult InstrumentClipView::handleButton(deluge::gui::combos::ButtonInput c
 	// Record button if holding audition pad
 	else if (in.is(gesture::instrumentClip::RecordToRow)
 	         && (currentUIMode == UI_MODE_ADDING_DRUM_NOTEROW || currentUIMode == UI_MODE_AUDITIONING)) {
-		if (on && getCurrentOutputType() == OutputType::KIT && audioRecorder.recordingSource == AudioInputChannel::NONE
+		if (on && currentOutputType() == OutputType::KIT && audioRecorder.recordingSource == AudioInputChannel::NONE
 		    && playbackHandler.recording == RecordingMode::OFF
 		    && (!playbackHandler.isEitherClockActive() || !playbackHandler.ticksLeftInCountIn)) {
 
@@ -876,7 +876,7 @@ ActionResult InstrumentClipView::handleButton(deluge::gui::combos::ButtonInput c
 			}
 
 			// Auditioning drum
-			if (getCurrentOutputType() == OutputType::KIT) {
+			if (currentOutputType() == OutputType::KIT) {
 				deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::BrowseRowSample);
 				cutAuditionedNotesToOne();
 				int32_t noteRowIndex;
@@ -895,7 +895,7 @@ ActionResult InstrumentClipView::handleButton(deluge::gui::combos::ButtonInput c
 			}
 
 			// Auditioning synth
-			if (getCurrentOutputType() == OutputType::SYNTH) {
+			if (currentOutputType() == OutputType::SYNTH) {
 				deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::BrowseOscSample);
 				cancelAllAuditioning();
 
@@ -983,7 +983,7 @@ ActionResult InstrumentClipView::handleButton(deluge::gui::combos::ButtonInput c
 	else if (in.is(gesture::instrumentClip::SaveRow) && currentUIMode == UI_MODE_AUDITIONING) {
 		// Saving an auditioned row is for kit rows with a sound drum. In other clips there may be no NoteRow on that
 		// row, and kit rows can have no Drum.
-		if (!in.on() || getCurrentOutputType() != OutputType::KIT) {
+		if (!in.on() || currentOutputType() != OutputType::KIT) {
 			return ActionResult::DEALT_WITH;
 		}
 		if (in.inCardRoutine()) {
@@ -1002,7 +1002,7 @@ ActionResult InstrumentClipView::handleButton(deluge::gui::combos::ButtonInput c
 	else if (in.is(gesture::instrumentClip::DeleteRow) && currentUIMode == UI_MODE_NOTES_PRESSED) {
 		InstrumentClip* clip = getCurrentInstrumentClip();
 
-		if (on && numEditPadPresses == 1 && getCurrentOutputType() == OutputType::KIT && clip->getNumNoteRows() >= 2) {
+		if (on && numEditPadPresses == 1 && currentOutputType() == OutputType::KIT && clip->getNumNoteRows() >= 2) {
 
 			if (inCardRoutine) {
 				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
@@ -1135,7 +1135,7 @@ doCancelPopup:
 			if (on) {
 
 				// If in a Kit and multiple Drums auditioned, re-order them
-				if (getCurrentOutputType() == OutputType::KIT) {
+				if (currentOutputType() == OutputType::KIT) {
 					for (int32_t yDisplay = 0; yDisplay < kDisplayHeight; yDisplay++) {
 						if (yDisplay != lastAuditionedYDisplay && auditionPadIsPressed[yDisplay]) {
 							if (inCardRoutine) {
@@ -1220,7 +1220,7 @@ ActionResult InstrumentClipView::handleScaleButtonAction(bool on, bool inCardRou
 	}
 
 	// Kits can't do scales!
-	if (getCurrentOutputType() == OutputType::KIT) {
+	if (currentOutputType() == OutputType::KIT) {
 		if (on) {
 			indicator_leds::indicateAlertOnLed(IndicatorLED::KIT);
 		}
@@ -1305,7 +1305,7 @@ bool InstrumentClipView::handleInstrumentChange(OutputType outputType) {
 }
 
 void InstrumentClipView::createDrumForAuditionedNoteRow(DrumType drumType) {
-	if (getCurrentOutputType() != OutputType::KIT) {
+	if (currentOutputType() != OutputType::KIT) {
 		return;
 	}
 
@@ -1500,7 +1500,7 @@ void InstrumentClipView::copyNotes(Serializer* writer, bool selectedDrumOnly) {
 		*/
 		int32_t noteRowYDisplay;
 		int32_t accidentalOffset = 0;
-		if (getCurrentOutputType() == OutputType::KIT) { // yDisplay for Kits
+		if (currentOutputType() == OutputType::KIT) { // yDisplay for Kits
 			noteRowYDisplay = i - getCurrentInstrumentClip()->yScroll;
 		}
 		else { // Or for non-Kits
@@ -1515,11 +1515,11 @@ void InstrumentClipView::copyNotes(Serializer* writer, bool selectedDrumOnly) {
 			if (noteRowYDisplay < 0 || noteRowYDisplay >= kDisplayHeight || !auditionPadIsPressed[noteRowYDisplay])
 				continue;
 		}
-		if (getCurrentOutputType() == OutputType::KIT && thisNoteRow->drum != getCurrentKit()->selectedDrum
+		if (currentOutputType() == OutputType::KIT && thisNoteRow->drum != getCurrentKit()->selectedDrum
 		    && selectedDrumOnly) {
 			continue;
 		}
-		if (getCurrentOutputType() == OutputType::KIT && selectedDrumOnly) {
+		if (currentOutputType() == OutputType::KIT && selectedDrumOnly) {
 			noteRowYDisplay = 0;
 		}
 
@@ -1784,7 +1784,7 @@ ramError:
 	}
 
 	// Kit
-	if (getCurrentOutputType() == OutputType::KIT) {
+	if (currentOutputType() == OutputType::KIT) {
 		for (CopiedNoteRow* thisCopiedNoteRow = firstCopiedNoteRow; thisCopiedNoteRow;
 		     thisCopiedNoteRow = thisCopiedNoteRow->next) {
 			// the vertical offset of the copied y note added to the current yscr
@@ -2129,7 +2129,7 @@ bool InstrumentClipView::createNewInstrument(OutputType newOutputType, bool is_d
 
 bool InstrumentClipView::changeOutputType(OutputType newOutputType) {
 
-	if (getCurrentOutputType() == newOutputType) {
+	if (currentOutputType() == newOutputType) {
 		return false;
 	}
 
@@ -2258,7 +2258,7 @@ ActionResult InstrumentClipView::padAction(int32_t x, int32_t y, int32_t velocit
 	// Drum Randomizer
 	if (x == 15 && y == 2 && velocity > 0
 	    && runtimeFeatureSettings.get(RuntimeFeatureSettingType::DrumRandomizer) == RuntimeFeatureStateToggle::On
-	    && getCurrentOutputType() == OutputType::KIT
+	    && currentOutputType() == OutputType::KIT
 	    && deluge::gui::combos::kPad.is(deluge::gui::combos::gesture::instrumentClip::RandomizeDrum)) {
 
 		if (sdRoutineLock) {
@@ -2318,7 +2318,7 @@ doRegularEditPadActionProbably:
 		else if (isUIModeActive(UI_MODE_HOLDING_SONG_BUTTON)) {
 			return commandActivateSongMacro(y, velocity);
 		}
-		else if (getCurrentOutputType() == OutputType::KIT && lastAuditionedYDisplay == y
+		else if (currentOutputType() == OutputType::KIT && lastAuditionedYDisplay == y
 		         && isUIModeActive(UI_MODE_AUDITIONING) && getNumNoteRowsAuditioning() == 1) {
 			if (velocity != 0) {
 				if (isUIModeActiveExclusively(UI_MODE_AUDITIONING)) {
@@ -2367,8 +2367,8 @@ possiblyAuditionPad:
 					return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 				}
 
-				if (velocity && getCurrentOutputType() != OutputType::KIT) { // We probably couldn't have got this far
-					                                                         // if it was a Kit, but let's just check
+				if (velocity && currentOutputType() != OutputType::KIT) { // We probably couldn't have got this far
+					                                                      // if it was a Kit, but let's just check
 					deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::RootNote);
 					toggleScaleModeOnButtonRelease = false;
 					currentUIMode = UI_MODE_NONE;
@@ -2600,7 +2600,7 @@ ActionResult InstrumentClipView::commandLearnMutePad(int32_t y, int32_t velocity
 		return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 	}
 
-	if (getCurrentOutputType() != OutputType::KIT) {
+	if (currentOutputType() != OutputType::KIT) {
 		return ActionResult::DEALT_WITH;
 	}
 
@@ -3198,11 +3198,11 @@ void InstrumentClipView::editPadAction(bool state, uint8_t yDisplay, uint8_t xDi
 }
 
 Sound* InstrumentClipView::getSoundForNoteRow(NoteRow* noteRow, ParamManagerForTimeline** getParamManager) {
-	if (getCurrentOutputType() == OutputType::SYNTH) {
+	if (currentOutputType() == OutputType::SYNTH) {
 		*getParamManager = &getCurrentClip()->paramManager;
 		return (SoundInstrument*)getCurrentOutput();
 	}
-	else if (getCurrentOutputType() == OutputType::KIT && noteRow && noteRow->drum
+	else if (currentOutputType() == OutputType::KIT && noteRow && noteRow->drum
 	         && noteRow->drum->type == DrumType::SOUND) {
 		if (!noteRow) {
 			return nullptr;
@@ -5648,7 +5648,7 @@ void InstrumentClipView::offsetNoteCodeAction(int32_t newOffset) {
 	auditionPadIsPressed[lastAuditionedYDisplay] = false;
 	reassessAuditionStatus(lastAuditionedYDisplay);
 
-	if (getCurrentOutputType() != OutputType::KIT) {
+	if (currentOutputType() != OutputType::KIT) {
 		// If in scale mode, edit the scale
 		if (getCurrentInstrumentClip()->inScaleMode) {
 			currentSong->changeMusicalMode(yVisualWithinOctave, newOffset);
@@ -6440,7 +6440,7 @@ void InstrumentClipView::drawNoteCode(uint8_t yDisplay) {
 		return;
 	}
 
-	if (getCurrentOutputType() != OutputType::KIT) {
+	if (currentOutputType() != OutputType::KIT) {
 		drawActualNoteCode(getCurrentInstrumentClip()->getYNoteFromYDisplay(yDisplay, currentSong));
 	}
 	else {
@@ -6775,7 +6775,7 @@ void InstrumentClipView::drawMuteSquare(NoteRow* thisNoteRow, RGB thisImage[], u
 	}
 
 	else if (thisNoteRow == nullptr || !thisNoteRow->muted) {
-		if (thisNoteRow == nullptr && getCurrentOutputType() == OutputType::KIT) {
+		if (thisNoteRow == nullptr && currentOutputType() == OutputType::KIT) {
 			thisColour = colours::black;
 		}
 		else {
@@ -6797,7 +6797,7 @@ void InstrumentClipView::drawMuteSquare(NoteRow* thisNoteRow, RGB thisImage[], u
 }
 
 bool InstrumentClipView::isRowAuditionedByInstrument(int32_t yDisplay) {
-	if (getCurrentOutputType() == OutputType::KIT) {
+	if (currentOutputType() == OutputType::KIT) {
 		NoteRow* noteRow = getCurrentInstrumentClip()->getNoteRowOnScreen(yDisplay, currentSong);
 		if (!noteRow || !noteRow->drum) {
 			return false;
@@ -6817,7 +6817,7 @@ void InstrumentClipView::drawAuditionSquare(uint8_t yDisplay, RGB thisImage[]) {
 		NoteRow* noteRow = getCurrentInstrumentClip()->getNoteRowOnScreen(yDisplay, currentSong);
 
 		bool midiCommandAssigned;
-		if (getCurrentOutputType() == OutputType::KIT) {
+		if (currentOutputType() == OutputType::KIT) {
 			midiCommandAssigned = (noteRow && noteRow->drum && noteRow->drum->midiInput.containsSomething());
 		}
 		else {
@@ -6869,7 +6869,7 @@ void InstrumentClipView::drawAuditionSquare(uint8_t yDisplay, RGB thisImage[]) {
 drawNormally:
 
 		// Kit - draw "selected Drum"
-		if (getCurrentOutputType() == OutputType::KIT) {
+		if (currentOutputType() == OutputType::KIT) {
 			// only turn selected drum off if we're not currently in that UI and affect entire is on
 			// we turn it off when affect entire is on because the selected drum is not relevant in that context
 			// e.g. if you're in the affect entire menu, you're not editing params for the selected drum
@@ -7001,7 +7001,7 @@ ActionResult InstrumentClipView::verticalEncoderAction(int32_t offset, bool inCa
 
 	// If horizontal encoder button pressed, rotate notes within octave
 	if (deluge::gui::combos::kTurnY.is(deluge::gui::combos::gesture::instrumentClip::TransposeScreen)) { // <> pushed
-		if (getCurrentOutputType() != OutputType::KIT) {
+		if (currentOutputType() != OutputType::KIT) {
 			commandTransposeScreen(offset, deluge::gui::combos::kTurnY.is(
 			                                   deluge::gui::combos::gesture::instrumentClip::TransposeInOctave));
 			return ActionResult::DEALT_WITH;
@@ -7025,7 +7025,7 @@ ActionResult InstrumentClipView::verticalEncoderAction(int32_t offset, bool inCa
 		}
 
 		// If user not wanting to move a noteCode, they want to transpose the key
-		else if (!currentUIMode && getCurrentOutputType() != OutputType::KIT) {
+		else if (!currentUIMode && currentOutputType() != OutputType::KIT) {
 			return commandTransposeKey(offset, inCardRoutine);
 		}
 	}
@@ -7035,7 +7035,7 @@ ActionResult InstrumentClipView::verticalEncoderAction(int32_t offset, bool inCa
 	else if (deluge::gui::combos::kTurnY.is(deluge::gui::combos::gesture::instrumentClip::ClipColour)
 	         && !inNoteRowEditor) {
 		// Holding note(s) in a scale-mode clip: move them by a semitone, which may leave the scale
-		if (isUIModeActiveExclusively(UI_MODE_NOTES_PRESSED) && getCurrentOutputType() != OutputType::KIT
+		if (isUIModeActiveExclusively(UI_MODE_NOTES_PRESSED) && currentOutputType() != OutputType::KIT
 		    && getCurrentInstrumentClip()->isScaleModeClip()) {
 			deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::NudgeSemitone);
 			nudgeHeldNotesBySemitone(offset);
@@ -7390,7 +7390,7 @@ void InstrumentClipView::commandShiftColour(int32_t offset) {
 	if (isUIModeActive(UI_MODE_AUDITIONING)) {
 		editedAnyPerNoteRowStuffSinceAuditioningBegan = true;
 		if (!shouldIgnoreVerticalScrollKnobActionIfNotAlsoPressedForThisNotePress) {
-			if (getCurrentOutputType() != OutputType::KIT) {
+			if (currentOutputType() != OutputType::KIT) {
 				goto shiftAllColour;
 			}
 
@@ -8230,7 +8230,7 @@ void InstrumentClipView::fillOffScreenImageStores() {
 	// Fill the rows just above and below the visible clip so collapse / expand animations have real source data.
 
 	int32_t noteRowIndexBottom, noteRowIndexTop;
-	if (getCurrentOutputType() == OutputType::KIT) {
+	if (currentOutputType() == OutputType::KIT) {
 		noteRowIndexBottom = getCurrentInstrumentClip()->yScroll;
 		noteRowIndexTop = getCurrentInstrumentClip()->yScroll + kDisplayHeight;
 	}
@@ -8266,7 +8266,7 @@ void InstrumentClipView::fillOffScreenImageStores() {
 		drawMuteSquare(getCurrentInstrumentClip()->getNoteRowOnScreen(yDisplay, currentSong), rowImage, rowOccupancy);
 		// The root-note audition pad can sit just offscreen. drawAuditionSquare() can't be reused here: it depends on
 		// state that only exists for onscreen rows.
-		if (getCurrentOutputType() != OutputType::KIT) {
+		if (currentOutputType() != OutputType::KIT) {
 			int32_t yNote = getCurrentInstrumentClip()->getYNoteFromYDisplay(yDisplay, currentSong);
 			if (isSameNote(yNote, currentSong->key.rootNote)) {
 				int32_t colourOffset = 0;
@@ -8317,7 +8317,7 @@ void InstrumentClipView::noteRowChanged(InstrumentClip* clip, NoteRow* noteRow) 
 
 bool InstrumentClipView::isDrumAuditioned(Drum* drum) {
 
-	if (getCurrentOutputType() != OutputType::KIT) {
+	if (currentOutputType() != OutputType::KIT) {
 		return false;
 	}
 
@@ -8520,7 +8520,7 @@ void InstrumentClipView::commandEuclidean(int32_t offset) {
 	/*
 	if (!Buttons::isShiftButtonPressed()) { // Why'd I mandate that shift not be pressed?
 	    // If in kit mode, then we can do it
-	    if (getCurrentOutputType() == OutputType::KIT) {
+	    if (currentOutputType() == OutputType::KIT) {
 
 	        if (inCardRoutine)
 	            return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
@@ -8531,7 +8531,7 @@ void InstrumentClipView::commandEuclidean(int32_t offset) {
 
 	    // Otherwise, remind the user why they can't
 	    else {
-	        if (getCurrentOutputType() == OutputType::SYNTH) {
+	        if (currentOutputType() == OutputType::SYNTH) {
 	            indicator_leds::indicateAlertOnLed(IndicatorLED::SYNTH);
 	            else indicator_leds::indicateAlertOnLed(IndicatorLED::MIDI); // MIDI
 	        }

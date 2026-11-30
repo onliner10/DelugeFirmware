@@ -49,25 +49,25 @@ bool playStartsFromScreen() {
 } // namespace
 
 bool applies_kit() {
-	return getCurrentOutputType() == OutputType::KIT;
+	return currentOutputType() == OutputType::KIT;
 }
 bool applies_notkit() {
-	return getCurrentOutputType() != OutputType::KIT;
+	return currentOutputType() != OutputType::KIT;
 }
 bool applies_synth() {
-	return getCurrentOutputType() == OutputType::SYNTH;
+	return currentOutputType() == OutputType::SYNTH;
 }
 bool applies_midi() {
-	return getCurrentOutputType() == OutputType::MIDI_OUT;
+	return currentOutputType() == OutputType::MIDI_OUT;
 }
 bool applies_notsynth() {
-	return getCurrentOutputType() != OutputType::SYNTH;
+	return currentOutputType() != OutputType::SYNTH;
 }
 bool applies_notmidi() {
-	return getCurrentOutputType() != OutputType::MIDI_OUT;
+	return currentOutputType() != OutputType::MIDI_OUT;
 }
 bool applies_notcv() {
-	return getCurrentOutputType() != OutputType::CV;
+	return currentOutputType() != OutputType::CV;
 }
 bool applies_instrument() {
 	return getCurrentClip() != nullptr && getCurrentClip()->type == ClipType::INSTRUMENT;
@@ -85,7 +85,7 @@ bool applies_randomizer() {
 	return runtimeFeatureSettings.get(RuntimeFeatureSettingType::DrumRandomizer) == RuntimeFeatureStateToggle::On;
 }
 bool applies_kitrandom() {
-	return getCurrentOutputType() == OutputType::KIT
+	return currentOutputType() == OutputType::KIT
 	       && runtimeFeatureSettings.get(RuntimeFeatureSettingType::DrumRandomizer) == RuntimeFeatureStateToggle::On;
 }
 bool applies_sticky() {

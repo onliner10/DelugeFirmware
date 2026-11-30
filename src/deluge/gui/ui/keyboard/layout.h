@@ -86,7 +86,7 @@ public:
 	virtual void checkNewInstrument(Instrument* newInstrument) {}
 
 protected:
-	inline bool isKit() { return getCurrentOutputType() == OutputType::KIT; }
+	inline bool isKit() { return currentOutputType() == OutputType::KIT; }
 	/// Song root note can be in any octave, layouts get the normalized one
 	inline int16_t getRootNote() { return (currentSong->key.rootNote % kOctaveSize); }
 	inline bool getScaleModeEnabled() { return getCurrentInstrumentClip()->inScaleMode; }
@@ -109,7 +109,7 @@ protected:
 		int8_t colourOffset = 0;
 
 		// Get colour offset for kit rows
-		if (getCurrentOutputType() == OutputType::KIT) {
+		if (currentOutputType() == OutputType::KIT) {
 			if (note < getCurrentInstrumentClip()->noteRows.getNumElements()) {
 				NoteRow* noteRow = getCurrentInstrumentClip()->noteRows.getElement(note);
 				if (noteRow) {

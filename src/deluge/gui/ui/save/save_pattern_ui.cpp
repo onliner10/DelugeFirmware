@@ -49,7 +49,7 @@ SavePatternUI::SavePatternUI() {
 
 bool SavePatternUI::opened() {
 
-	if (!getRootUI()->toClipMinder() || (getCurrentOutputType() == OutputType::AUDIO)) {
+	if (!getRootUI()->toClipMinder() || (currentOutputType() == OutputType::AUDIO)) {
 		return false;
 	}
 
@@ -84,7 +84,7 @@ doReturnFalse:
 	currentFolderIsEmpty = false;
 
 	std::string patternFolder = "";
-	if (getCurrentOutputType() == OutputType::KIT) {
+	if (currentOutputType() == OutputType::KIT) {
 		if (getRootUI()->getAffectEntire()) {
 			defaultDir = PATTERN_RHYTHMIC_KIT_DEFAULT_FOLDER;
 			title = "Save Kit Pattern";

@@ -38,7 +38,7 @@ public:
 	}
 	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const override {
 		// not relevant for cv
-		const auto type = getCurrentOutputType();
+		const auto type = currentOutputType();
 		return (type == OutputType::MIDI_OUT);
 	}
 };

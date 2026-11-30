@@ -80,69 +80,115 @@ extern "C" {}
 
 namespace params = deluge::modulation::params;
 
-/// Do not call in static/global constructors, song won't exist yet
+bool util::KindOf<InstrumentClip, Clip>::is(Clip const& clip) {
+	return clip.type == ClipType::INSTRUMENT;
+}
+bool util::KindOf<AudioClip, Clip>::is(Clip const& clip) {
+	return clip.type == ClipType::AUDIO;
+}
+bool util::KindOf<Kit, Output>::is(Output const& output) {
+	return output.type == OutputType::KIT;
+}
+bool util::KindOf<Instrument, Output>::is(Output const& output) {
+	return output.type != OutputType::AUDIO && output.type != OutputType::NONE;
+}
+bool util::KindOf<MelodicInstrument, Output>::is(Output const& output) {
+	return output.type == OutputType::SYNTH || output.type == OutputType::MIDI_OUT || output.type == OutputType::CV;
+}
+bool util::KindOf<SoundInstrument, Output>::is(Output const& output) {
+	return output.type == OutputType::SYNTH;
+}
+bool util::KindOf<MIDIInstrument, Output>::is(Output const& output) {
+	return output.type == OutputType::MIDI_OUT;
+}
+bool util::KindOf<NonAudioInstrument, Output>::is(Output const& output) {
+	return output.type == OutputType::MIDI_OUT || output.type == OutputType::CV;
+}
+bool util::KindOf<CVInstrument, Output>::is(Output const& output) {
+	return output.type == OutputType::CV;
+}
+bool util::KindOf<AudioOutput, Output>::is(Output const& output) {
+	return output.type == OutputType::AUDIO;
+}
+
+Maybe<Clip> currentClip() {
+	return currentSong->currentClip();
+}
+
+Maybe<InstrumentClip> currentInstrumentClip() {
+	return currentClip().as<InstrumentClip>();
+}
+
+Maybe<AudioClip> currentAudioClip() {
+	return currentClip().as<AudioClip>();
+}
+
+Maybe<Output> currentOutput() {
+	Clip* clip = currentSong->currentClip().orNull();
+	return Maybe<Output>(clip != nullptr ? clip->output : nullptr);
+}
+
+Maybe<Kit> currentKit() {
+	return currentOutput().as<Kit>();
+}
+
+Maybe<Instrument> currentInstrument() {
+	return currentOutput().as<Instrument>();
+}
+
+OutputType currentOutputType() {
+	if (auto output = currentOutput()) {
+		return (*output).type;
+	}
+	return OutputType::NONE;
+}
+
 Clip* getCurrentClip() {
-	return currentSong->getCurrentClip();
+	return currentClip().orNull();
 }
 
-/// Do not call in static/global constructors, song won't exist yet
 InstrumentClip* getCurrentInstrumentClip() {
-	Clip* currentClip = currentSong->getCurrentClip();
-	if (currentClip != nullptr && currentClip->type == ClipType::INSTRUMENT) {
-		return (InstrumentClip*)currentClip;
-	}
-	return nullptr;
+	return currentInstrumentClip().orNull();
 }
 
-/// Do not call in static/global constructors, song won't exist yet
 AudioClip* getCurrentAudioClip() {
-	Clip* currentClip = currentSong->getCurrentClip();
-	if (currentClip != nullptr && currentClip->type == ClipType::AUDIO) {
-		return (AudioClip*)currentClip;
-	}
-	return nullptr;
+	return currentAudioClip().orNull();
 }
 
-/// Do not call in static/global constructors, song won't exist yet
 Output* getCurrentOutput() {
-	Clip* currentClip = currentSong->getCurrentClip();
-	return currentClip != nullptr ? currentClip->output : nullptr;
+	return currentOutput().orNull();
 }
 
-/// Do not call in static/global constructors, song won't exist yet
 Kit* getCurrentKit() {
-	Clip* currentClip = currentSong->getCurrentClip();
-	if (currentClip != nullptr && currentClip->output != nullptr && currentClip->output->type == OutputType::KIT) {
-		return static_cast<Kit*>(currentClip->output);
-	}
-	return nullptr;
+	return currentKit().orNull();
 }
 
-/// Do not call in static/global constructors, song won't exist yet
 Instrument* getCurrentInstrument() {
-	auto currentClip = currentSong->getCurrentClip();
-	if (currentClip == nullptr) {
-		return nullptr;
-	}
-	auto output = currentClip->output;
-	if (output == nullptr) {
-		return nullptr;
-	}
-	auto outputType = output->type;
-	if (outputType == OutputType::AUDIO || outputType == OutputType::NONE) {
-		return nullptr;
-	}
-
-	return static_cast<Instrument*>(output);
+	return currentInstrument().orNull();
 }
 
-/// Do not call in static/global constructors, song won't exist yet
-OutputType getCurrentOutputType() {
-	Clip* currentClip = currentSong->getCurrentClip();
-	if (currentClip == nullptr || currentClip->output == nullptr) {
-		return OutputType::NONE;
-	}
-	return currentClip->output->type;
+Clip& Song::requireClip() {
+	return *currentClip();
+}
+
+InstrumentClip& Song::requireInstrumentClip() {
+	return *currentClip().as<InstrumentClip>();
+}
+
+AudioClip& Song::requireAudioClip() {
+	return *currentClip().as<AudioClip>();
+}
+
+Output& Song::requireOutput() {
+	return *Maybe<Output>(requireClip().output);
+}
+
+Kit& Song::requireKit() {
+	return *Maybe<Output>(requireClip().output).as<Kit>();
+}
+
+Instrument& Song::requireInstrument() {
+	return *Maybe<Output>(requireClip().output).as<Instrument>();
 }
 
 using namespace deluge;
@@ -170,7 +216,7 @@ Song::Song() : backedUpParamManagers(sizeof(BackedUpParamManager)) {
 	insideWorldTickMagnitude = FlashStorage::defaultMagnitude;
 	insideWorldTickMagnitudeOffsetFromBPM = 0;
 	syncScalingClip = nullptr;
-	currentClip = nullptr;
+	currentClip_ = nullptr;
 	xScroll[NAVIGATION_CLIP] = 0;
 	xScroll[NAVIGATION_ARRANGEMENT] = 0;
 	xScrollForReturnToSongView = 0;
@@ -288,7 +334,7 @@ extern gui::menu_item::IntegerRange defaultSwingAmountMenu;
 extern gui::menu_item::KeyRange defaultKeyMenu;
 
 Clip* Song::getCurrentClip() {
-	return currentClip;
+	return currentClip_;
 }
 
 // It's not super clear to me why this isn't done as part of the constructor.
@@ -508,7 +554,7 @@ couldntLoad:
 	(void)firstClip->setAudioInstrument(newInstrument, this, true, &newParamManager);
 	addOutput(newInstrument);
 
-	currentClip = firstClip;
+	currentClip_ = firstClip;
 
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, this);
@@ -2586,8 +2632,8 @@ skipInstance:
 #if ALPHA_OR_BETA_VERSION
 			display->displayPopup("E043");
 #endif
-			if (currentClip == clip) {
-				currentClip = nullptr;
+			if (currentClip_ == clip) {
+				currentClip_ = nullptr;
 			}
 			if (syncScalingClip == clip) {
 				syncScalingClip = nullptr;
@@ -5801,8 +5847,8 @@ gotAnInstrument:
 void Song::removeSessionClip(Clip* clip, int32_t clipIndex, bool forceClipsAboveToMoveVertically) {
 
 	// If this is the current Clip for the ClipView...
-	if (currentClip == clip) {
-		currentClip = nullptr;
+	if (currentClip_ == clip) {
+		currentClip_ = nullptr;
 	}
 
 	// Must unsolo the Clip before we delete it, in case its play-pos needs to be grabbed for another Clip
@@ -6140,8 +6186,8 @@ void Song::swapClips(Clip* newClip, Clip* oldClip, int32_t clipIndex) {
 		syncScalingClip = newClip;
 	}
 
-	if (oldClip == currentClip) {
-		currentClip = newClip;
+	if (oldClip == currentClip_) {
+		currentClip_ = newClip;
 	}
 
 	// A clip-launch macro bound to the old clip would otherwise keep pointing at it after it's freed below
@@ -6551,7 +6597,7 @@ ModelStackWithThreeMainThings* Song::setupModelStackWithSongAsTimelineCounter(vo
 }
 
 ModelStackWithTimelineCounter* Song::setupModelStackWithCurrentClip(void* memory) {
-	return setupModelStackWithTimelineCounter(memory, this, currentClip);
+	return setupModelStackWithTimelineCounter(memory, this, currentClip_);
 }
 
 ModelStackWithThreeMainThings* Song::addToModelStack(ModelStack* modelStack) {

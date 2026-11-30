@@ -42,7 +42,7 @@ public:
 		else if (rootUI == &sessionView) {
 			stemExport.startStemExportProcess(StemExportType::CLIP);
 		}
-		else if (rootUI == &instrumentClipView && getCurrentOutputType() == OutputType::KIT) {
+		else if (rootUI == &instrumentClipView && currentOutputType() == OutputType::KIT) {
 			stemExport.startStemExportProcess(StemExportType::DRUM);
 		}
 		return NO_NAVIGATION;

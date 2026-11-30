@@ -165,7 +165,7 @@ void InstrumentClipMinder::drawMIDIControlNumber(int32_t controlNumber, bool aut
 bool InstrumentClipMinder::createNewInstrument(OutputType newOutputType, bool is_dx) {
 	Error error;
 
-	OutputType oldOutputType = getCurrentOutputType();
+	OutputType oldOutputType = currentOutputType();
 
 	InstrumentClip* clip = getCurrentInstrumentClip();
 
@@ -305,7 +305,7 @@ void InstrumentClipMinder::displayOrLanguageChanged() {
 }
 
 void InstrumentClipMinder::setLedStates() {
-	OutputType outputType = getCurrentOutputType();
+	OutputType outputType = currentOutputType();
 
 	indicator_leds::setLedState(IndicatorLED::SYNTH, outputType == OutputType::SYNTH);
 	indicator_leds::setLedState(IndicatorLED::KIT, outputType == OutputType::KIT);
@@ -359,18 +359,18 @@ using enum deluge::l10n::String;
 namespace button = deluge::hid::button;
 
 bool isSynthClip() {
-	return getCurrentOutputType() == OutputType::SYNTH;
+	return currentOutputType() == OutputType::SYNTH;
 }
 bool isKitClip() {
-	return getCurrentOutputType() == OutputType::KIT;
+	return currentOutputType() == OutputType::KIT;
 }
 bool isMIDIClip() {
-	return getCurrentOutputType() == OutputType::MIDI_OUT;
+	return currentOutputType() == OutputType::MIDI_OUT;
 }
 
 // New tracks have no drum selected, but a kit row pattern needs one
 bool kitRowPatternImpossible() {
-	if (getCurrentOutputType() == OutputType::KIT && !getRootUI()->getAffectEntire()
+	if (currentOutputType() == OutputType::KIT && !getRootUI()->getAffectEntire()
 	    && (getCurrentKit() == nullptr || getCurrentKit()->selectedDrum == nullptr)) {
 		display->displayPopup(deluge::l10n::get(STRING_FOR_PATTERN_NODRUM));
 		return true;
@@ -501,7 +501,7 @@ ActionResult InstrumentClipMinder::handleButton(deluge::gui::combos::ButtonInput
 	// Affect-entire
 	else if (in.is(gesture::instrumentClip::AffectEntire)) {
 		if (on && currentUIMode == UI_MODE_NONE) {
-			if (getCurrentOutputType() == OutputType::KIT) {
+			if (currentOutputType() == OutputType::KIT) {
 				getCurrentInstrumentClip()->affectEntire = !getCurrentInstrumentClip()->affectEntire;
 				view.setActiveModControllableTimelineCounter(getCurrentInstrumentClip());
 			}

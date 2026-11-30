@@ -184,7 +184,7 @@ dissectionDone:
 		goto sdError;
 	}
 
-	indicator_leds::setLedState(IndicatorLED::SYNTH, getCurrentOutputType() == OutputType::SYNTH);
+	indicator_leds::setLedState(IndicatorLED::SYNTH, currentOutputType() == OutputType::SYNTH);
 	indicator_leds::setLedState(IndicatorLED::KIT, soundEditor.editingKit());
 
 	indicator_leds::setLedState(IndicatorLED::CROSS_SCREEN_EDIT, false);
@@ -663,7 +663,7 @@ void SampleBrowser::previewIfPossible(int32_t movementDirection) {
 				previewVolume.velocityCableDepth = 0;
 			}
 
-			if (getCurrentOutputType() == OutputType::KIT) {
+			if (currentOutputType() == OutputType::KIT) {
 				ParamManagerForTimeline& kitParamManager = getCurrentInstrumentClip()->paramManager;
 				if (kitParamManager.containsAnyParamCollectionsIncludingExpression()) {
 					int32_t kitVolumeParam = kitParamManager.getUnpatchedParamSet()->getValue(params::UNPATCHED_VOLUME);

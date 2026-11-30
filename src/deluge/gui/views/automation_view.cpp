@@ -3500,7 +3500,7 @@ bool AutomationView::getAffectEntire() {
 		return true;
 	}
 	// are you in the sound menu for a kit?
-	else if (getCurrentOutputType() == OutputType::KIT && getCurrentUI() == &soundEditor
+	else if (currentOutputType() == OutputType::KIT && getCurrentUI() == &soundEditor
 	         && !soundEditor.inSettingsMenu()) {
 		// if you're in the kit global FX menu, the menu context is the same as if affect entire is enabled
 		if (soundEditor.setupKitGlobalFXMenu) {

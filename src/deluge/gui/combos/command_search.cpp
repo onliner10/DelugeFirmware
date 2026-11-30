@@ -570,14 +570,14 @@ void CommandSearchUI::collectParams() {
 	    audio ? static_cast<ModControllableAudio*>(getCurrentClip()->output->toModControllable())
 	          : instrumentClipView.getModControllableAudioOrNone();
 	bool affectEntire = !audio && SoundEditor::shouldEditKitAffectEntire();
-	bool kit = getCurrentOutputType() == OutputType::KIT;
+	bool kit = currentOutputType() == OutputType::KIT;
 	MenuChain menus = paramMenus(audio, affectEntire);
 
 	// Param names and relevance read the sound editor's current sound (a filter's "Drive" is "FM" in some modes).
 	// That's whatever was edited last - maybe nothing yet, or something deleted since - so point it at this clip's.
 	Sound* const previousSound = soundEditor.currentSound;
 	ModControllableAudio* const previousModControllable = soundEditor.currentModControllable;
-	bool targetIsSound = target != nullptr && (getCurrentOutputType() == OutputType::SYNTH || (kit && !affectEntire));
+	bool targetIsSound = target != nullptr && (currentOutputType() == OutputType::SYNTH || (kit && !affectEntire));
 	Sound* const targetSound = targetIsSound ? static_cast<Sound*>(target) : nullptr;
 	auto pointEditorAt = [&](ModControllableAudio* modControllable, Sound* sound) {
 		soundEditor.currentModControllable = modControllable;

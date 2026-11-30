@@ -63,7 +63,7 @@ int32_t displayValue(int32_t param, int32_t knobPos) {
 const char* paramName(int32_t param) {
 	// The Sound's filter modes rename the morph params. Notes keep their locks if their clip becomes a MIDI / CV clip,
 	// whose ModControllable isn't a ModControllableAudio.
-	OutputType type = getCurrentOutputType();
+	OutputType type = currentOutputType();
 	auto* modControllable = (type == OutputType::SYNTH || type == OutputType::KIT)
 	                            ? static_cast<ModControllableAudio*>(soundEditor.currentModControllable)
 	                            : nullptr;

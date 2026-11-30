@@ -74,6 +74,17 @@ add_custom_command(
 add_custom_target(deluge_undo_api_check DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/undo_api.stamp)
 add_dependencies(deluge deluge_undo_api_check)
 
+# The current clip only through the nullable / guaranteed accessors, in the code moved onto them (see the script)
+add_custom_command(
+  OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/current_clip_access.stamp
+  COMMAND ${Python_EXECUTABLE} ${PROJECT_SOURCE_DIR}/scripts/check_current_clip_access.py ${CMAKE_CURRENT_LIST_DIR}
+          ${CMAKE_CURRENT_BINARY_DIR}/current_clip_access.stamp
+  DEPENDS ${PROJECT_SOURCE_DIR}/scripts/check_current_clip_access.py ${deluge_banned_patterns_DEPENDS}
+  VERBATIM
+)
+add_custom_target(deluge_current_clip_access_check DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/current_clip_access.stamp)
+add_dependencies(deluge deluge_current_clip_access_check)
+
 target_sources(deluge PUBLIC
   ${deluge_SOURCES}
   # Add strings-sources explicitly: since they're build artefacts clean nukes them,

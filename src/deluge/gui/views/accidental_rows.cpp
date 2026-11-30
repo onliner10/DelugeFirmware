@@ -34,7 +34,7 @@ RGB accidentalColour(RGB c) {
 
 AccidentalRows::Layout::Layout() {
 	InstrumentClip* clip = getCurrentInstrumentClip();
-	if (clip->isScaleModeClip() && getCurrentOutputType() != OutputType::KIT) {
+	if (clip->isScaleModeClip() && currentOutputType() != OutputType::KIT) {
 		clip_ = clip;
 		flats_ = currentSong->key.prefersFlats();
 	}

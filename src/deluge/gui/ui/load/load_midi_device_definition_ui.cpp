@@ -43,7 +43,7 @@ bool LoadMidiDeviceDefinitionUI::getGreyoutColsAndRows(uint32_t* cols, uint32_t*
 }
 
 bool LoadMidiDeviceDefinitionUI::opened() {
-	if (!getRootUI()->toClipMinder() || getCurrentOutputType() != OutputType::MIDI_OUT) {
+	if (!getRootUI()->toClipMinder() || currentOutputType() != OutputType::MIDI_OUT) {
 		return false;
 	}
 

@@ -222,7 +222,7 @@ ActionResult KeyboardScreen::padAction(int32_t x, int32_t y, int32_t velocity) {
 		}
 
 		// We probably couldn't have got this far if it was a Kit, but let's just check
-		if (getCurrentOutputType() != OutputType::KIT && lastNotesState.count == 0 && currentNotesState.count == 1) {
+		if (currentOutputType() != OutputType::KIT && lastNotesState.count == 0 && currentNotesState.count == 1) {
 			deluge::gui::combos::used(deluge::gui::combos::gesture::keyboard::RootNote);
 			toggleScaleModeOnButtonRelease = false;
 			if (getCurrentInstrumentClip()->inScaleMode) {
@@ -468,7 +468,7 @@ ActionResult KeyboardScreen::handleButton(deluge::gui::combos::ButtonInput const
 
 	// Scale mode button
 	if (in.is(gesture::keyboard::ScaleMode)) {
-		if ((getCurrentOutputType() == OutputType::KIT)) {
+		if ((currentOutputType() == OutputType::KIT)) {
 			// Kits can't do scales!
 			display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_KEYBOARD_VIEW_CANT_ENTER_SCALE));
 			return ActionResult::DEALT_WITH;
@@ -744,10 +744,10 @@ void KeyboardScreen::selectLayout(int8_t offset) {
 		) {
 			// Don't check the next conditions, this one is already lost
 		}
-		else if (getCurrentOutputType() == OutputType::KIT && layout_list[nextLayout]->supportsKit()) {
+		else if (currentOutputType() == OutputType::KIT && layout_list[nextLayout]->supportsKit()) {
 			break;
 		}
-		else if (getCurrentOutputType() != OutputType::KIT && layout_list[nextLayout]->supportsInstrument()) {
+		else if (currentOutputType() != OutputType::KIT && layout_list[nextLayout]->supportsInstrument()) {
 			break;
 		}
 
@@ -766,7 +766,7 @@ void KeyboardScreen::selectLayout(int8_t offset) {
 	}
 
 	// Ensure scale mode is as expected
-	if (getCurrentOutputType() != OutputType::KIT) {
+	if (currentOutputType() != OutputType::KIT) {
 		auto requiredScaleMode =
 		    layout_list[getCurrentInstrumentClip()->keyboardState.currentLayout]->requiredScaleMode();
 		if (requiredScaleMode == RequiredScaleMode::Enabled && !getCurrentInstrumentClip()->inScaleMode) {
@@ -796,7 +796,7 @@ void KeyboardScreen::selectEncoderAction(int8_t offset) {
 		keyboardButtonUsed = true;
 		selectLayout(offset);
 	}
-	else if (getCurrentOutputType() != OutputType::KIT && currentUIMode == UI_MODE_SCALE_MODE_BUTTON_PRESSED
+	else if (currentOutputType() != OutputType::KIT && currentUIMode == UI_MODE_SCALE_MODE_BUTTON_PRESSED
 	         && getCurrentInstrumentClip()->inScaleMode) {
 
 		deluge::gui::combos::used(deluge::gui::combos::gesture::keyboard::RootNoteTurn);
@@ -995,7 +995,7 @@ void KeyboardScreen::drawNoteCode(int32_t noteCode) {
 		return;
 	}
 
-	if (getCurrentOutputType() != OutputType::KIT) {
+	if (currentOutputType() != OutputType::KIT) {
 		drawActualNoteCode(noteCode);
 	}
 }

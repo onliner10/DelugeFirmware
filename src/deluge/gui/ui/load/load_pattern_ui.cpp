@@ -53,7 +53,7 @@ bool LoadPatternUI::getGreyoutColsAndRows(uint32_t* cols, uint32_t* rows) {
 bool LoadPatternUI::opened() {
 	// Start Pattern Paste Action
 
-	if (!getRootUI()->toClipMinder() || (getCurrentOutputType() == OutputType::AUDIO)) {
+	if (!getRootUI()->toClipMinder() || (currentOutputType() == OutputType::AUDIO)) {
 		return false;
 	}
 
@@ -76,7 +76,7 @@ bool LoadPatternUI::opened() {
 	ActionScope(ActionType::PATTERN_PASTE, ActionAddition::ALLOWED).close(); // A step for the preview's edits to join
 	overwriteExisting = true;
 
-	if (getCurrentOutputType() == OutputType::KIT) {
+	if (currentOutputType() == OutputType::KIT) {
 		if (getRootUI()->getAffectEntire()) {
 			defaultDir = PATTERN_RHYTHMIC_KIT_DEFAULT_FOLDER;
 			favouritesManager.setCategory(PATTERN_RHYTHMIC_KIT_DEFAULT_FOLDER);

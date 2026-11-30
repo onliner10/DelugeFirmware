@@ -126,8 +126,8 @@ void Song::replaceOutput(Output& oldOutput, Output& newOutput, OutputReplacement
 
 void Song::clipLeaving(Clip& clip) {
 	arrangementVersion.clipLeaving(&clip);
-	if (currentClip == &clip) {
-		currentClip = nullptr;
+	if (currentClip_ == &clip) {
+		currentClip_ = nullptr;
 	}
 	if (syncScalingClip == &clip) {
 		if (this == currentSong) {
@@ -383,7 +383,7 @@ void Song::checkInvariants(char const* where) {
 	}
 
 	// 5: the song's clip pointers
-	if (currentClip != nullptr && !clips.contains(currentClip)) {
+	if (currentClip_ != nullptr && !clips.contains(currentClip_)) {
 		fail("E484", "current clip not in the song");
 	}
 	if (syncScalingClip != nullptr && !clips.contains(syncScalingClip)) {

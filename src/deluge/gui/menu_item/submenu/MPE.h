@@ -25,7 +25,7 @@ public:
 	using Submenu::Submenu;
 	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const override {
 		// not relevant for cv currently
-		const auto type = getCurrentOutputType();
+		const auto type = currentOutputType();
 		return (type == OutputType::MIDI_OUT);
 	}
 };

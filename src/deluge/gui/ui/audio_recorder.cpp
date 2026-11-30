@@ -78,7 +78,7 @@ bool AudioRecorder::opened() {
 	}
 
 	// If recording for a Drum, set the name of the Drum
-	if (getCurrentOutputType() == OutputType::KIT) {
+	if (currentOutputType() == OutputType::KIT) {
 		Kit* kit = getCurrentKit();
 		SoundDrum* drum = (SoundDrum*)soundEditor.currentSound;
 		String newName;
