@@ -157,7 +157,7 @@ void SampleMarkerEditor::writeValue(uint32_t value, MarkerType markerTypeNow) {
 
 	ClipType clipType = SampleMarkerEditor::clip().type;
 
-	bool audioClipActive;
+	bool audioClipActive = false;
 	if (clipType == ClipType::AUDIO) {
 		audioClipActive = (playbackHandler.isEitherClockActive() && currentSong->isClipActive(&clip())
 		                   && currentSong->requireAudioClip().voiceSample);

@@ -48,10 +48,13 @@ public:
 
 	constexpr explicit operator bool() const { return p_ != nullptr; }
 
-	/// The object, which must be there: freezes with an error (rather than crash on a null page) if it isn't
+	/// The object, which must be there: freezes with an error (MAYB) if it isn't, rather than read through null.
+	/// A freeze can be continued from on the device, but there's no object to hand back, so that's a trap (the
+	/// fault handler reports it) instead of a read of whatever sits at the null page.
 	T& operator*() const {
 		if (p_ == nullptr) [[unlikely]] {
 			FREEZE_WITH_ERROR("MAYB");
+			__builtin_trap();
 		}
 		return *p_;
 	}

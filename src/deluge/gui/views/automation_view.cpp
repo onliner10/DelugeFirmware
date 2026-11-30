@@ -3431,8 +3431,8 @@ int32_t AutomationView::getEffectiveLength(ModelStackWithTimelineCounter* modelS
 		effectiveLength = modelStackWithNoteRow->getLoopLength();
 	}
 	else {
-		// this will differ for a kit when in note row mode
-		effectiveLength = clip->loopLength;
+		// this will differ for a kit when in note row mode (a clip's automation: there is a clip)
+		effectiveLength = currentSong->requireClip().loopLength;
 	}
 
 	return effectiveLength;
