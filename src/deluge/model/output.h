@@ -21,6 +21,7 @@
 #include "hid/button.h"
 #include "model/clip/clip_instance_vector.h"
 #include "model/lifetime.h"
+#include "model/overlay.h"
 #include "model/sample/sample_recorder.h"
 #include "modulation/params/param.h"
 #include "util/d_string.h"
@@ -92,6 +93,10 @@ public:
 	/// acted on while multitrack USB audio is on
 	[[nodiscard]] uint8_t getUSBBus() const { return usbBus_; }
 	void setUSBBus(uint8_t bus) { usbBus_ = bus; }
+	/// Per-track overlay override (output == nullptr inherits Song::overlayGuide); see model/overlay.h
+	deluge::overlay::OverlayTarget overlayTarget{};
+	deluge::overlay::OverlayMode overlayMode = deluge::overlay::OverlayMode::OCTAVES;
+	bool overlayEnabled = true;
 	String name; // Contains the display name as the user sees it.
 	             // E.g. on numeric Deluge, SYNT000 will be just "0". Definitely no leading zeros, so not "000".
 	             // On OLED Deluge I thiiink SYNT000 would be "SYNT000"?

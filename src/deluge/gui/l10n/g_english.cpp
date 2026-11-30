@@ -1427,6 +1427,17 @@ PLACE_SDRAM_DATA Language english{
         {STRING_FOR_COMMAND_SEARCH_IN_PERFORMANCE, "PERFORM"},
         {STRING_FOR_COMMAND_SEARCH_ONLY_IN, "Only in "},
         {STRING_FOR_COMMAND_SEARCH_UNAVAILABLE, "Not available now"},
+        {STRING_FOR_OVERLAY, "Overlay"},
+        {STRING_FOR_OVERLAY_SOURCE, "Source"},
+        {STRING_FOR_OVERLAY_MODE, "Mode"},
+        {STRING_FOR_OVERLAY_GUIDE, "Overlay Guide"},
+        {STRING_FOR_OVERLAY_GUIDE_SHORT, "Guide"},
+        {STRING_FOR_OVERLAY_MODE_OCTAVES, "Octaves (Harmony)"},
+        {STRING_FOR_OVERLAY_MODE_EXACT, "Exact Pitch"},
+        {STRING_FOR_OVERLAY_FOLLOW_TRACK, "Follow Track"},
+        {STRING_FOR_OVERLAY_PIN_CLIP, "Pin This Clip"},
+        {STRING_FOR_SHORTCUT_TOGGLE_OVERLAY, "Toggle overlay"},
+        {STRING_FOR_OVERLAY_OFF_POPUP, "Overlay: Off"},
     },
 };
 } // namespace deluge::l10n::built_in

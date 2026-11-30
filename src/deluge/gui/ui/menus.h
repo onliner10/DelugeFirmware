@@ -19,6 +19,7 @@
 #include "gui/menu_item/osc/audio_recorder.h"
 #include "gui/menu_item/osc/source/wave_index.h"
 #include "gui/menu_item/osc/sync.h"
+#include "gui/menu_item/overlay/overlay.h"
 #include "gui/menu_item/patch_cables.h"
 #include "gui/menu_item/patched_param/integer_non_fm.h"
 #include "gui/menu_item/randomizer/midi_cv/note_probability.h"
@@ -54,6 +55,7 @@ extern gui::menu_item::audio_clip::SampleMarkerEditor audioClipSampleMarkerEdito
 extern gui::menu_item::EditName nameEditMenu;
 extern gui::menu_item::EditName drumNameEditMenu;
 extern gui::menu_item::Submenu editNameMenu;
+extern gui::menu_item::overlay::Menu overlayMenu;
 extern gui::menu_item::Submenu dxMenu;
 extern gui::menu_item::Submenu stemExportMenu;
 extern gui::menu_item::stem_export::Start startStemExportMenu;

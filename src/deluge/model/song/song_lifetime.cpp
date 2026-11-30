@@ -142,6 +142,14 @@ void Song::clipLeaving(Clip& clip) {
 			m.kind = NO_MACRO;
 		}
 	}
+	if (overlayGuide.clip == &clip) {
+		overlayGuide.clip = nullptr; // Fall back to Follow Track on the same output
+	}
+	for (Output* output = firstOutput; output != nullptr; output = output->next) {
+		if (output->overlayTarget.clip == &clip) {
+			output->overlayTarget.clip = nullptr;
+		}
+	}
 	lifetime::notifyUi({.type = LifetimeEventType::CLIP_LEAVING, .clip = &clip});
 }
 
@@ -157,6 +165,14 @@ void Song::forgetOutputReferences(Output& output) {
 			m.kind = NO_MACRO;
 		}
 	}
+	if (overlayGuide.output == &output) {
+		overlayGuide.clear();
+	}
+	for (Output* other = firstOutput; other != nullptr; other = other->next) {
+		if (other->overlayTarget.output == &output) {
+			other->overlayTarget.clear();
+		}
+	}
 	lifetime::notifyUi({.type = LifetimeEventType::OUTPUT_LEAVING, .output = &output});
 }
 
@@ -168,6 +184,24 @@ void Song::outputReplaced(Output& oldOutput, Output& newOutput) {
 			m.output = &newOutput; // Its clips came over
 		}
 	}
+	auto retargetOverlay = [&](deluge::overlay::OverlayTarget& target, Output const* owner) {
+		if (target.output == &oldOutput) {
+			if (!deluge::overlay::isEligibleOutputType(newOutput.type) || owner == &newOutput) {
+				target.clear();
+			}
+			else {
+				target.output = &newOutput;
+				if (target.clip != nullptr && target.clip->output != &newOutput) {
+					target.clip = nullptr;
+				}
+			}
+		}
+	};
+	retargetOverlay(overlayGuide, nullptr);
+	for (Output* other = firstOutput; other != nullptr; other = other->next) {
+		retargetOverlay(other->overlayTarget, other);
+	}
+	retargetOverlay(newOutput.overlayTarget, &newOutput);
 	lifetime::notifyUi({.type = LifetimeEventType::OUTPUT_REPLACED, .output = &oldOutput, .replacement = &newOutput});
 }
 
@@ -417,11 +451,28 @@ void Song::checkInvariants(char const* where) {
 			fail("E486", "session macro's output not in the song");
 		}
 	}
+	auto checkOverlayTarget = [&](deluge::overlay::OverlayTarget const& target, Output const* owner) {
+		if (target.clip != nullptr) {
+			if (target.output == nullptr || !clips.contains(target.clip) || target.clip->output != target.output) {
+				fail("E486", "overlay target's pinned clip not on its output in the song");
+			}
+		}
+		if (target.output != nullptr) {
+			if (!outputs.contains(target.output)) {
+				fail("E486", "overlay target's output not in the song");
+			}
+			else if (owner != nullptr && target.output == owner) {
+				fail("E486", "overlay target points to its own output");
+			}
+		}
+	};
+	checkOverlayTarget(overlayGuide, nullptr);
 	for (Output* output = firstOutput; output != nullptr; output = output->next) {
 		Output* recordingFrom = output->getOutputRecordingFrom();
 		if (recordingFrom != nullptr && !outputs.contains(recordingFrom)) {
 			fail("E486", "audio track recording from an output not in the song");
 		}
+		checkOverlayTarget(output->overlayTarget, output);
 	}
 
 	// And the UI's, while it's showing this song

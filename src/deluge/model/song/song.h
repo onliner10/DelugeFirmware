@@ -358,6 +358,8 @@ public:
 	String dirPath;
 
 	util::IndexedArray<SessionMacro, SessionMacroId> sessionMacros{};
+	/// Song-level default overlay guide (Follow Track or Pin Clip); melodic tracks inherit it unless overridden or off.
+	deluge::overlay::OverlayTarget overlayGuide{};
 
 #if DELUGE_CHECK_INVARIANTS
 	/// Checks that the song's raw pointers to Clips and Outputs (and the UI's, for the current song) all point at
