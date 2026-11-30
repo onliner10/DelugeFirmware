@@ -346,6 +346,7 @@ void PlaybackHandler::setupPlaybackUsingInternalClock(int32_t buttonPressLatency
 
 	// here we will figure out if we should start playback from the current screen or arrangement pad pressed
 	bool startFromCurrentScreen = false;
+	bool startFromTimeSelection = false;
 	bool isArrangementPadPressed = false;
 
 	// if we're restarting playback from beginning, do that
@@ -376,6 +377,13 @@ void PlaybackHandler::setupPlaybackUsingInternalClock(int32_t buttonPressLatency
 
 				bool recordingToArranger = isArrangerView && (recording == RecordingMode::NORMAL);
 				bool inArrangerCrossScreen = isArrangerView && currentSong->arrangerAutoScrollModeActive;
+
+				// Plain Play with an active time selection in the arranger starts at the selection,
+				// unless recording or explicitly using the restart shortcut (<> + Play).
+				if (isArrangerView && arrangerView.hasTimeSelection() && !recordingToArranger
+				    && !isRestartShortcutPressed) {
+					startFromTimeSelection = true;
+				}
 
 				// Cross screen (arranger auto scroll) and alternativePlaybackStartBehaviour both flip the
 				// *default* direction so that plain play starts from the current screen; the restart shortcut
@@ -417,6 +425,10 @@ void PlaybackHandler::setupPlaybackUsingInternalClock(int32_t buttonPressLatency
 	// second priority - if you're holding an arranger pad then restart from there
 	else if (isArrangementPadPressed) {
 		newPos = arrangerView.lastInteractedArrangementPos;
+	}
+	// third priority - plain Play with an active arranger time selection starts at the selection
+	else if (startFromTimeSelection && currentPlaybackMode == &arrangement) {
+		newPos = arrangerView.getTimeSelectionStart();
 	}
 	// next is <> + play / cross screen + play, or recording into arranger - start from the current left edge scroll
 	// position this is good even for cross screen playback since the last cursor position isn't visible

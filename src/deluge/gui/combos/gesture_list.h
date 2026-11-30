@@ -357,6 +357,8 @@ extern ButtonGesture const SwitchVersion;
 extern ButtonGesture const DeleteVersion;
 extern ButtonGesture const SelectionActions;
 extern ButtonGesture const DeselectTime;
+extern ButtonGesture const OpenHeldClip;
+extern ButtonGesture const InstanceActions;
 } // namespace arranger
 
 namespace performance { // Handled in gui/views/performance_view.cpp
