@@ -420,9 +420,8 @@ aborted:
 			// either the delete was successful or it was for an AudioClip, which means the file is in the TEMP folder
 			// and can be overwritten anyway
 			if (result == FR_OK || folderID == AudioRecordingFolder::CLIPS) {
-				if (audioFileManager.highestUsedAudioRecordingNumber[util::to_underlying(folderID)]
-				    == audioFileNumber) {
-					audioFileManager.highestUsedAudioRecordingNumber[util::to_underlying(folderID)]--;
+				if (audioFileManager.highestUsedAudioRecordingNumber[folderID] == audioFileNumber) {
+					audioFileManager.highestUsedAudioRecordingNumber[folderID]--;
 					D_PRINTLN("ticked file counter backwards");
 				}
 			}

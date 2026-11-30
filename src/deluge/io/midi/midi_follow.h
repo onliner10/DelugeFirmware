@@ -28,6 +28,17 @@
 
 struct MidiCCTag {};
 using MidiCC = util::BoundedIndex<MidiCCTag, kMaxMIDIValue + 1>;
+using OptionalMidiCC = util::OptionalBoundedIndex<MidiCC, MIDI_CC_NONE>;
+static_assert(sizeof(OptionalMidiCC) == 1);
+
+struct MidiFollowSoundParamTag {};
+using MidiFollowSoundParamId =
+    util::BoundedIndex<MidiFollowSoundParamTag, deluge::modulation::params::UNPATCHED_START
+                                                    + deluge::modulation::params::UNPATCHED_SOUND_MAX_NUM>;
+
+struct MidiFollowGlobalParamTag {};
+using MidiFollowGlobalParamId =
+    util::BoundedIndex<MidiFollowGlobalParamTag, deluge::modulation::params::UNPATCHED_GLOBAL_MAX_NUM>;
 
 class AudioClip;
 class InstrumentClip;
@@ -73,8 +84,8 @@ public:
 
 	util::IndexedArray<uint8_t, MidiCC> ccToSoundParam;
 	util::IndexedArray<uint8_t, MidiCC> ccToGlobalParam;
-	std::array<uint8_t, params::UNPATCHED_START + params::UNPATCHED_SOUND_MAX_NUM> soundParamToCC;
-	std::array<uint8_t, params::UNPATCHED_GLOBAL_MAX_NUM> globalParamToCC;
+	util::IndexedArray<OptionalMidiCC, MidiFollowSoundParamId> soundParamToCC;
+	util::IndexedArray<OptionalMidiCC, MidiFollowGlobalParamId> globalParamToCC;
 
 	util::IndexedArray<int32_t, MidiCC> previousKnobPos;
 	util::IndexedArray<uint32_t, MidiCC> timeLastCCSent;

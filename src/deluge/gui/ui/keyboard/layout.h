@@ -123,6 +123,13 @@ protected:
 
 	inline NoteHighlightIntensity& getHighlightedNotes() { return keyboardScreen.highlightedNotes; }
 	inline NoteHighlightIntensity& getNornsNotes() { return keyboardScreen.nornsNotes; }
+	[[nodiscard]] inline bool isOverlayActive() const { return keyboardScreen.overlayActive; }
+	[[nodiscard]] inline deluge::overlay::OverlayNoteKind classifyOverlayNote(int32_t note) const {
+		if (!keyboardScreen.overlayActive || getCurrentOutput() == nullptr) {
+			return deluge::overlay::OverlayNoteKind::NONE;
+		}
+		return keyboardScreen.overlayChordState.classifyNote(note, getCurrentOutput()->overlayMode);
+	}
 
 	inline KeyboardState& getState() { return getCurrentInstrumentClip()->keyboardState; }
 

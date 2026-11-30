@@ -34,7 +34,9 @@ public:
 	[[nodiscard]] int32_t getNumDecimalPlaces() const override { return 2; }
 	[[nodiscard]] int32_t getDefaultEditPos() const override { return 1; }
 	void readCurrentValue() override {
-		this->setValue(cvEngine.cvChannels[soundEditor.currentSourceIndex].voltsPerOctave);
+		if (auto ch = CVChannelId::tryFrom(soundEditor.currentSourceIndex)) {
+			this->setValue(cvEngine.cvChannels[*ch].voltsPerOctave);
+		}
 	}
 	void writeCurrentValue() override {
 		cvEngine.setCVVoltsPerOctave(soundEditor.currentSourceIndex, this->getValue());

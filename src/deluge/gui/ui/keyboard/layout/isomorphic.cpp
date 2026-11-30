@@ -117,6 +117,9 @@ void KeyboardLayoutIsomorphic::renderPads(RGB image[][kDisplayWidth + kSideBarWi
 		}
 	}
 
+	bool const overlayOn = isOverlayActive();
+	constexpr RGB kBassTint{255, 220, 120};
+
 	// Iterate over grid image
 	for (int32_t y = 0; y < kDisplayHeight; ++y) {
 		int32_t noteCode = noteFromCoords(0, y);
@@ -124,23 +127,36 @@ void KeyboardLayoutIsomorphic::renderPads(RGB image[][kDisplayWidth + kSideBarWi
 		int32_t noteWithinOctave = (uint16_t)((noteCode + kOctaveSize) - getRootNote()) % kOctaveSize;
 
 		for (int32_t x = 0; x < kDisplayWidth; x++) {
-			// Full colour for every octaves root and active notes
-			if (octaveActiveNotes[noteWithinOctave] || noteWithinOctave == 0) {
-				image[y][x] = noteColours[normalizedPadOffset];
+			RGB const& baseColour = noteColours[normalizedPadOffset];
+			auto const overlayKind = overlayOn ? classifyOverlayNote(noteCode) : deluge::overlay::OverlayNoteKind::NONE;
+
+			// Active pressed pads always take priority
+			if (octaveActiveNotes[noteWithinOctave]) {
+				image[y][x] = overlayOn ? RGB::average(baseColour, colours::white_full) : baseColour;
 			}
-			// If highlighting notes is active, do it
+			// If highlighting incoming MIDI notes is active, do it
 			else if (runtimeFeatureSettings.get(RuntimeFeatureSettingType::HighlightIncomingNotes)
 			             == RuntimeFeatureStateToggle::On
 			         && getHighlightedNotes()[noteCode] != 0) {
-				image[y][x] = noteColours[normalizedPadOffset].adjust(getHighlightedNotes()[noteCode], 1);
+				image[y][x] = baseColour.adjust(getHighlightedNotes()[noteCode], 1);
 			}
-
-			// Or, if this note is just within the current scale, show it dim
+			// Overlay bass / lowest chord note: warm bright highlight
+			else if (overlayKind == deluge::overlay::OverlayNoteKind::BASS) {
+				image[y][x] = RGB::average(baseColour, kBassTint);
+			}
+			// Overlay chord tone (including out-of-scale / borrowed chord tones): vivid full note colour
+			else if (overlayKind == deluge::overlay::OverlayNoteKind::CHORD_TONE) {
+				image[y][x] = baseColour;
+			}
+			// Scale root: full colour normally, dimmed when overlay is active so it doesn't compete with chord root
+			else if (noteWithinOctave == 0) {
+				image[y][x] = overlayOn ? baseColour.forTail() : baseColour;
+			}
+			// Other notes within the current scale: quiet background guide
 			else if (octaveScaleNotes.has(noteWithinOctave)) {
-				image[y][x] = noteColours[normalizedPadOffset].forTail();
+				image[y][x] = overlayOn ? baseColour.forTail().adjustFractional(2, 5) : baseColour.forTail();
 			}
-
-			// turn off other pads
+			// Turn off other pads
 			else {
 				image[y][x] = colours::black;
 			}

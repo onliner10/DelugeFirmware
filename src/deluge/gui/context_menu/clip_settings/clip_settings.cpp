@@ -18,12 +18,15 @@
 #include "gui/context_menu/clip_settings/clip_settings.h"
 #include "definitions_cxx.hpp"
 #include "gui/context_menu/clip_settings/launch_style.h"
+#include "gui/context_menu/clip_settings/overlay_guide.h"
 #include "gui/l10n/l10n.h"
 #include "gui/ui/rename/rename_clip_ui.h"
 #include "gui/ui/root_ui.h"
 #include "gui/views/session_view.h"
 #include "hid/display/display.h"
 #include "model/clip/clip.h"
+#include "model/output.h"
+#include "model/overlay.h"
 #include <cstddef>
 
 namespace deluge::gui::context_menu::clip_settings {
@@ -43,6 +46,15 @@ std::span<char const*> ClipSettingsMenu::getOptions() {
 		    l10n::get(STRING_FOR_CLIP_NAME),
 		};
 		return {optionsls, 2};
+	}
+	if (clip->output != nullptr && deluge::overlay::isEligibleOutputType(clip->output->type)) {
+		static const char* optionsls[] = {
+		    l10n::get(STRING_FOR_CONVERT_TO_AUDIO),
+		    l10n::get(STRING_FOR_CLIP_MODE),
+		    l10n::get(STRING_FOR_CLIP_NAME),
+		    l10n::get(STRING_FOR_OVERLAY_GUIDE),
+		};
+		return {optionsls, 4};
 	}
 	else {
 		static const char* optionsls[] = {
@@ -81,10 +93,16 @@ bool ClipSettingsMenu::acceptCurrentOption() {
 			launchStyle.setupAndCheckAvailability();
 			openUI(&launchStyle);
 		}
-		else {
+		else if (option == 1) {
 			currentUIMode = UI_MODE_NONE;
 			renameClipUI.clip = clip;
 			openUI(&renameClipUI);
+		}
+		else {
+			overlayGuide.clip = clip;
+			if (overlayGuide.setupAndCheckAvailability()) {
+				openUI(&overlayGuide);
+			}
 		}
 		return true;
 	}

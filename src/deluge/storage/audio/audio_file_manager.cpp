@@ -33,6 +33,7 @@
 #include "processing/engines/audio_engine.h"
 #include "storage/audio/sample_folder_index.h"
 #include "storage/cluster/cluster.h"
+#include "storage/scoped_file.h"
 #include "storage/storage_manager.h"
 #include "storage/wave_table/wave_table.h"
 #include "storage/wave_table/wave_table_reader.h"
@@ -180,22 +181,20 @@ clusterSizeChangedButItsOk:
 			else {
 				if (thisAudioFile->type == AudioFileType::SAMPLE) {
 					// Check the Sample's file still exists
-					FIL sampleFile;
+					deluge::storage::ScopedFile sampleFile;
 					char const* filePath = ((Sample*)thisAudioFile)->tempFilePathForRecording.get();
 					if (!*filePath) {
 						filePath = thisAudioFile->filePath.get();
 					}
 
-					FRESULT result = f_open(&sampleFile, filePath, FA_READ);
-					if (result != FR_OK) {
+					if (sampleFile.open(filePath, FA_READ) != FR_OK) {
 						D_PRINTLN("couldn't open file");
 						((Sample*)thisAudioFile)->markAsUnloadable();
 						continue;
 					}
 
-					uint32_t firstSector = clst2sect(&fileSystem, sampleFile.obj.sclust);
-
-					f_close(&sampleFile);
+					uint32_t firstSector = clst2sect(&fileSystem, sampleFile.fil().obj.sclust);
+					(void)sampleFile.close();
 
 					// If address of first sector remained unchanged, we can be sure enough that the file hasn't been
 					// changed
@@ -257,7 +256,7 @@ void AudioFileManager::deleteAnyTempRecordedSamplesFromMemory() {
 				highestUsedAudioRecordingNumberNeedsReChecking[util::to_underlying(AudioRecordingFolder::CLIPS)] = true;
 
 				// We may have deleted several, so do make sure we go and re-check from 0
-				highestUsedAudioRecordingNumber[util::to_underlying(AudioRecordingFolder::CLIPS)] = -1;
+				highestUsedAudioRecordingNumber[AudioRecordingFolder::CLIPS] = -1;
 
 				deleteUnusedAudioFileFromMemory(*audioFile, e);
 				e--;
@@ -301,8 +300,8 @@ Error AudioFileManager::getUnusedAudioRecordingFilePath(String& filePath, String
 							continue;
 						}
 
-						if (thisSlot > highestUsedAudioRecordingNumber[folderID]) {
-							highestUsedAudioRecordingNumber[folderID] = thisSlot;
+						if (thisSlot > highestUsedAudioRecordingNumber[folder]) {
+							highestUsedAudioRecordingNumber[folder] = thisSlot;
 						}
 					}
 				}
@@ -316,9 +315,9 @@ Error AudioFileManager::getUnusedAudioRecordingFilePath(String& filePath, String
 		highestUsedAudioRecordingNumberNeedsReChecking[folderID] = false;
 	}
 
-	highestUsedAudioRecordingNumber[folderID]++;
+	highestUsedAudioRecordingNumber[folder]++;
 
-	D_PRINTLN("new file: --------------  %ld", highestUsedAudioRecordingNumber[folderID]);
+	D_PRINTLN("new file: --------------  %ld", highestUsedAudioRecordingNumber[folder]);
 
 	error = filePath.set(audioRecordingFolderNames[folderID]);
 	if (error != Error::NONE) {
@@ -343,7 +342,7 @@ Error AudioFileManager::getUnusedAudioRecordingFilePath(String& filePath, String
 		if (error != Error::NONE) {
 			return error;
 		}
-		error = filePath.concatenateInt(highestUsedAudioRecordingNumber[folderID], 5);
+		error = filePath.concatenateInt(highestUsedAudioRecordingNumber[folder], 5);
 		if (error != Error::NONE) {
 			return error;
 		}
@@ -400,7 +399,7 @@ Error AudioFileManager::getUnusedAudioRecordingFilePath(String& filePath, String
 		}
 	}
 
-	*getNumber = highestUsedAudioRecordingNumber[folderID];
+	*getNumber = highestUsedAudioRecordingNumber[folder];
 
 	return Error::NONE;
 }
@@ -987,7 +986,7 @@ bool AudioFileManager::loadCluster(Cluster& cluster, int32_t minNumReasonsAfter)
 		return false;
 	}
 
-	if (AudioEngine::audioRoutineLocked) {
+	if (AudioEngine::AudioRoutineLock::isLocked()) {
 		return false;
 	}
 
@@ -1326,7 +1325,7 @@ void AudioFileManager::slowRoutine() {
 
 void AudioFileManager::loadAnyEnqueuedClusters(bool mayProcessUserActionsBetween) {
 	// Finishing Clusters off swaps bytes with their neighbours, which the audio routine may be reading
-	if (AudioEngine::audioRoutineLocked) {
+	if (AudioEngine::AudioRoutineLock::isLocked()) {
 		return;
 	}
 	if (sdRoutineLock) {
@@ -1500,7 +1499,7 @@ void AudioFileManager::recycleUnwantedCluster(Cluster& cluster) {
 }
 
 bool AudioFileManager::loadEnqueuedClusterNow(Cluster& cluster) {
-	if (currentlyAccessingCard || clusterBeingLoaded != nullptr || AudioEngine::audioRoutineLocked) {
+	if (currentlyAccessingCard || clusterBeingLoaded != nullptr || AudioEngine::AudioRoutineLock::isLocked()) {
 		return false;
 	}
 

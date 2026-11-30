@@ -3623,8 +3623,8 @@ RGB SessionView::gridRenderClipColor(Clip* clip, int32_t x, int32_t y, bool rend
 	}
 
 	bool macroActive = false;
-	if (gridModeActive == SessionGridModeMacros && selectedMacro >= 0) {
-		auto& macro = currentSong->sessionMacros[selectedMacro];
+	if (auto macroId = SessionMacroId::tryFrom(selectedMacro); gridModeActive == SessionGridModeMacros && macroId) {
+		auto& macro = currentSong->sessionMacros[*macroId];
 		if (macro.kind == SessionMacroKind::CLIP_LAUNCH) {
 			macroActive = (macro.clip == clip);
 		}
@@ -4767,10 +4767,11 @@ void SessionView::gridHandlePadsWithMidiLearnPressed(int32_t x, int32_t on, Clip
 
 ActionResult SessionView::gridHandlePadsMacros(int32_t x, int32_t y, int32_t on, Clip* clip) {
 	if (x < kDisplayWidth) {
-		if (selectedMacro == -1 || !on) {
+		auto macroId = SessionMacroId::tryFrom(selectedMacro);
+		if (!macroId || !on) {
 			return ActionResult::DEALT_WITH;
 		}
-		auto& macro = currentSong->sessionMacros[selectedMacro];
+		auto& macro = currentSong->sessionMacros[*macroId];
 		if (gridFirstPressedX != x || gridFirstPressedY != y) {
 			if (clip == nullptr) {
 				// TODO: be smart and assign output or section if can be determined

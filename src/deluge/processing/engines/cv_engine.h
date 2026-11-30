@@ -18,12 +18,22 @@
 #pragma once
 
 #include "model/drum/gate_drum.h"
+#include "util/bounded_index.h"
 #include <cstdint>
 
 struct InterruptsDisabled;
 
 #define WHICH_GATE_OUTPUT_IS_RUN 2
 #define WHICH_GATE_OUTPUT_IS_CLOCK 3
+
+struct CVChannelTag {};
+/// Strongly-typed physical CV output channel guaranteed to be in [0, NUM_PHYSICAL_CV_CHANNELS) (0..1).
+using CVChannelId = util::BoundedIndex<CVChannelTag, NUM_PHYSICAL_CV_CHANNELS>;
+
+struct GateChannelTag {};
+/// Strongly-typed gate output channel guaranteed to be in [0, NUM_GATE_CHANNELS) (0..3).
+/// Distinct from CVChannelId so gate-only channels (2, 3) cannot accidentally index cvChannels[].
+using GateChannelId = util::BoundedIndex<GateChannelTag, NUM_GATE_CHANNELS>;
 
 const uint8_t gatePort[] = {2, 2, 2, 4};
 const uint8_t gatePin[] = {7, 8, 9, 0};
@@ -94,9 +104,9 @@ public:
 
 	bool isAnythingButRunPending() const { return (pendingGates & ~pendingAsapGates) != 0; }
 	bool isAnythingPending() const { return pendingGates != 0; }
-	GateChannel gateChannels[NUM_GATE_CHANNELS];
+	util::IndexedArray<GateChannel, GateChannelId> gateChannels;
 
-	CVChannel cvChannels[NUM_PHYSICAL_CV_CHANNELS];
+	util::IndexedArray<CVChannel, CVChannelId> cvChannels;
 
 	uint8_t minGateOffTime; // in 100uS's
 
@@ -110,7 +120,9 @@ public:
 	void sendVoltageOut(uint8_t channel, uint16_t voltage);
 
 	inline bool isNoteOn(int32_t channel, int32_t note) {
-		return (gateChannels[channel].on && cvChannels[channel].noteCurrentlyPlaying == note);
+		auto gate = GateChannelId::tryFrom(channel);
+		auto cv = CVChannelId::tryFrom(channel);
+		return gate && cv && gateChannels[*gate].on && cvChannels[*cv].noteCurrentlyPlaying == note;
 	}
 
 private:
@@ -119,7 +131,7 @@ private:
 	void switchGateOn(int32_t channel, int32_t doInstantlyIfPossible = false);
 	/// physically switch a gate right now, superseding any pending or scheduled output for it
 	void switchGateNow(int32_t channel);
-	uint8_t gateLevel(int32_t channel) const {
+	uint8_t gateLevel(GateChannelId channel) const {
 		// setOutputState is inverted - sending true turns the gate off
 		return gateChannels[channel].on == (gateChannels[channel].mode == GateType::S_TRIG);
 	}

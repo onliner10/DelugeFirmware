@@ -44,6 +44,7 @@
 #include "gui/ui/ui.h"
 #include "gui/ui_timer_manager.h"
 #include "gui/views/automation_view.h"
+#include "gui/views/clip_overlay.h"
 #include "gui/views/timeline_view.h"
 #include "gui/views/view.h"
 #include "hid/buttons.h"
@@ -546,6 +547,13 @@ struct InstrumentClipViewShortcuts {
 		display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_DELETED_UNUSED_ROWS));
 		return ActionResult::DEALT_WITH;
 	}
+	static bool canToggleOverlay() {
+		return currentUIMode == UI_MODE_NONE && deluge::overlay::isEligibleOutputType(getCurrentOutputType());
+	}
+	static ActionResult toggleOverlay(Button) {
+		ClipOverlay::toggleOrOpenMenu();
+		return ActionResult::DEALT_WITH;
+	}
 };
 
 namespace {
@@ -569,6 +577,7 @@ PLACE_SDRAM_RODATA constexpr Shortcut kShortcuts[] = {
     {Held::LEARN, button::SCALE_MODE,    kNoButton,     STRING_FOR_SHORTCUT_LEARN_SCALE, Category::SCALE,      S::isNotKitClip, S::learnUserScale, "key notes"},
     {Held::SHIFT, button::X_ENC,         button::CROSS_SCREEN_EDIT, STRING_FOR_SHORTCUT_PASTE_NOTES, Category::NOTES, S::noUIMode, S::pasteNotesWithCross},
     {Held::SHIFT, button::CROSS_SCREEN_EDIT, kNoButton, STRING_FOR_LOOP_VIEW_ON, Category::PLAYBACK,              S::noUIMode,     S::loopView, "play window bar section repeat", true},
+    {Held::SHIFT, button::CLIP_VIEW,     kNoButton,     STRING_FOR_SHORTCUT_TOGGLE_OVERLAY, Category::CLIP,     S::canToggleOverlay, S::toggleOverlay, "ghost harmony chord guide reference"},
     {Held::SHIFT, button::X_ENC,         kNoButton,     STRING_FOR_SHORTCUT_DOUBLE_CLIP, Category::CLIP,      S::noUIMode,         S::doubleClip, "multiply length repeat copy"},
     {Held::SHIFT, button::SCALE_MODE,    kNoButton,     STRING_FOR_SHORTCUT_SELECT_SCALE, Category::SCALE,     S::inScaleModeNotKit, S::selectScale, "key mode change"},
     {Held::SHIFT, button::SYNTH,         kNoButton,     STRING_FOR_SHORTCUT_NEW_SYNTH, Category::SOUND,        S::canMakeSynth,        S::newSynth, "instrument create preset"},
@@ -8370,6 +8379,7 @@ void InstrumentClipView::performActualRender(uint32_t whichRows, RGB* image,
 
 	// Worked out once for all the rows
 	AccidentalRows::Layout accidentalLayout;
+	ClipOverlay::RenderContext overlayContext(*clip, *currentSong, this, renderWidth, xScroll, xZoom);
 
 	for (int32_t yDisplay = 0; yDisplay < kDisplayHeight; yDisplay++) {
 
@@ -8384,10 +8394,10 @@ void InstrumentClipView::performActualRender(uint32_t whichRows, RGB* image,
 				occupancyMaskOfRow = occupancyMask[yDisplay];
 			}
 
-			// Accidentals are drawn on a neighbouring in-scale row, so we need that row's occupancy
+			// Accidentals and overlays are drawn on empty squares, so we need the row's occupancy
 			std::optional<YNoteRange> hiddenYNotes = accidentalLayout.hiddenYNotes(yDisplay);
 			uint8_t localMask[kDisplayWidth + kSideBarWidth];
-			if (hiddenYNotes && !occupancyMaskOfRow) {
+			if ((hiddenYNotes || overlayContext.active()) && !occupancyMaskOfRow) {
 				occupancyMaskOfRow = localMask;
 			}
 
@@ -8410,6 +8420,11 @@ void InstrumentClipView::performActualRender(uint32_t whichRows, RGB* image,
 			if (hiddenYNotes) {
 				AccidentalRows::render(*hiddenYNotes, rowColour[yDisplay], clip->allowNoteTails(modelStackWithNoteRow),
 				                       this, image, occupancyMaskOfRow, renderWidth, xScroll, xZoom);
+			}
+
+			if (overlayContext.active()) {
+				overlayContext.renderRow(clip->getYNoteFromYDisplay(yDisplay, currentSong), this, image,
+				                         occupancyMaskOfRow, renderWidth, xScroll, xZoom);
 			}
 
 			if (drawUndefinedArea) {
@@ -8442,7 +8457,8 @@ void InstrumentClipView::scrollFinished() {
 }
 
 void InstrumentClipView::clipNeedsReRendering(Clip* clip) {
-	if (clip == getCurrentInstrumentClip()) {
+	InstrumentClip* current = getCurrentInstrumentClip();
+	if (clip == current || (current != nullptr && clip == ClipOverlay::resolveClip(*current, *currentSong))) {
 		uiNeedsRendering(this); // Re-renders sidebar too. Probably a good idea? Can't hurt?
 	}
 }

@@ -256,7 +256,7 @@ ActionResult View::handleButton(deluge::gui::combos::ButtonInput const& in) {
 			if (on) {
 				deleteMidiCommandOnRelease = true;
 				endMidiLearnPressSession(MidiLearn::TAP_TEMPO_BUTTON);
-				learnedThing = &midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::TAP)];
+				learnedThing = &midiEngine.globalMIDICommands[GlobalMIDICommand::TAP];
 			}
 
 			else if (thingPressedForMidiLearn == MidiLearn::TAP_TEMPO_BUTTON) {
@@ -305,7 +305,7 @@ doEndMidiLearnPressSession:
 		if (on) {
 			deleteMidiCommandOnRelease = true;
 			endMidiLearnPressSession(MidiLearn::PLAY_BUTTON);
-			learnedThing = &midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::PLAY)];
+			learnedThing = &midiEngine.globalMIDICommands[GlobalMIDICommand::PLAY];
 		}
 		else if (thingPressedForMidiLearn == MidiLearn::PLAY_BUTTON) {
 			goto doEndMidiLearnPressSession;
@@ -321,7 +321,7 @@ doEndMidiLearnPressSession:
 		if (on) {
 			deleteMidiCommandOnRelease = true;
 			endMidiLearnPressSession(MidiLearn::RECORD_BUTTON);
-			learnedThing = &midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::RECORD)];
+			learnedThing = &midiEngine.globalMIDICommands[GlobalMIDICommand::RECORD];
 		}
 		else if (thingPressedForMidiLearn == MidiLearn::RECORD_BUTTON) {
 			goto doEndMidiLearnPressSession;
@@ -562,7 +562,7 @@ void View::startMIDILearn() {
 
 void View::endMIDILearn() {
 	if (shouldSaveSettingsAfterMidiLearn) {
-		if (!AudioEngine::audioRoutineLocked) {
+		if (!AudioEngine::AudioRoutineLock::isLocked()) {
 			FlashStorage::writeSettings(); // Rare case where we could have been called during audio routine
 		}
 	}
@@ -716,13 +716,12 @@ void View::noteOnReceivedForMidiLearn(MIDICable& cable, int32_t channelOrZone, i
 			getCurrentInstrument()->beenEdited(false);
 
 			// Copy bend ranges if appropriate. This logic is duplicated in NoteRow::setDrum().
-			int32_t newBendRange;
-			int32_t zone = channelOrZone - MIDI_CHANNEL_MPE_LOWER_ZONE;
-			if (zone >= 0) { // MPE input
-				newBendRange = cable.mpeZoneBendRanges[zone][BEND_RANGE_FINGER_LEVEL];
+			int32_t newBendRange = 0;
+			if (auto zone = mpeZoneFromChannelOrZone(channelOrZone)) { // MPE input
+				newBendRange = cable.mpeZoneBendRanges[*zone][BEND_RANGE_FINGER_LEVEL];
 			}
-			else { // Regular MIDI input
-				newBendRange = cable.inputChannels[channelOrZone].bendRange;
+			else if (auto ch = MidiChannel::tryFrom(channelOrZone)) { // Regular MIDI input
+				newBendRange = cable.inputChannels[*ch].bendRange;
 			}
 
 			if (newBendRange) {
@@ -761,20 +760,17 @@ recordDetailsOfLearnedThing:
 
 		case MidiLearn::INSTRUMENT_INPUT:
 
-			uint8_t newBendRanges[2];
+			uint8_t newBendRanges[2]{0, 0};
 
 			ParamManager* paramManager = instrumentPressedForMIDILearn->getParamManager(
 			    currentSong); // Could be NULL, e.g. for CVInstruments with no Clips
 
 			// If we already know this incoming MIDI is on an MPE zone...
-			if (channelOrZone == MIDI_CHANNEL_MPE_LOWER_ZONE || channelOrZone == MIDI_CHANNEL_MPE_UPPER_ZONE) {
-isMPEZone:
+			if (auto zone = mpeZoneFromChannelOrZone(channelOrZone)) {
 				// Now that we've just learned a MIDI input, update bend ranges from the input device, if they were set,
 				// and no automation in activeClip. Same logic can be found in InstrumentClip::changeInstrument().
-				int32_t zone = channelOrZone - MIDI_CHANNEL_MPE_LOWER_ZONE;
-
-				newBendRanges[BEND_RANGE_MAIN] = cable.mpeZoneBendRanges[zone][BEND_RANGE_MAIN];
-				newBendRanges[BEND_RANGE_FINGER_LEVEL] = cable.mpeZoneBendRanges[zone][BEND_RANGE_FINGER_LEVEL];
+				newBendRanges[BEND_RANGE_MAIN] = cable.mpeZoneBendRanges[*zone][BEND_RANGE_MAIN];
+				newBendRanges[BEND_RANGE_FINGER_LEVEL] = cable.mpeZoneBendRanges[*zone][BEND_RANGE_FINGER_LEVEL];
 
 				if (newBendRanges[BEND_RANGE_FINGER_LEVEL]) {
 					InstrumentClip* clip = (InstrumentClip*)instrumentPressedForMIDILearn->getActiveClip();
@@ -791,10 +787,10 @@ isMPEZone:
 			}
 
 			// Or if we don't already know this is an MPE zone...
-			else {
+			else if (auto ch = MidiChannel::tryFrom(channelOrZone)) {
 				// If still here, it's not MPE. Now that we know that, see if we want to apply a stored bend range for
 				// the input MIDI channel of the device
-				newBendRanges[BEND_RANGE_MAIN] = cable.inputChannels[channelOrZone].bendRange;
+				newBendRanges[BEND_RANGE_MAIN] = cable.inputChannels[*ch].bendRange;
 			}
 
 			if (newBendRanges[BEND_RANGE_MAIN]) {
@@ -887,15 +883,15 @@ void View::midiLearnFlash() {
 		getRootUI()->midiLearnFlash();
 	}
 
-	if (midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::PLAY)].containsSomething()
+	if (midiEngine.globalMIDICommands[GlobalMIDICommand::PLAY].containsSomething()
 	    || thingPressedForMidiLearn == MidiLearn::PLAY_BUTTON) {
 		indicator_leds::setLedState(IndicatorLED::PLAY, midiLearnFlashOn);
 	}
-	if (midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::RECORD)].containsSomething()
+	if (midiEngine.globalMIDICommands[GlobalMIDICommand::RECORD].containsSomething()
 	    || thingPressedForMidiLearn == MidiLearn::RECORD_BUTTON) {
 		indicator_leds::setLedState(IndicatorLED::RECORD, midiLearnFlashOn);
 	}
-	if (midiEngine.globalMIDICommands[util::to_underlying(GlobalMIDICommand::TAP)].containsSomething()
+	if (midiEngine.globalMIDICommands[GlobalMIDICommand::TAP].containsSomething()
 	    || thingPressedForMidiLearn == MidiLearn::TAP_TEMPO_BUTTON) {
 		indicator_leds::setLedState(IndicatorLED::TAP_TEMPO, midiLearnFlashOn);
 	}
@@ -3094,7 +3090,11 @@ bool View::renderMacros(int32_t column, uint32_t y, int32_t selectedMacro, RGB i
 
 	bool armed = view.clipArmFlashOn;
 
-	SessionMacro& m = currentSong->sessionMacros[y];
+	auto macroId = SessionMacroId::tryFrom(y);
+	if (!macroId) {
+		return armed;
+	}
+	SessionMacro& m = currentSong->sessionMacros[*macroId];
 	switch (m.kind) {
 	case CLIP_LAUNCH:
 		if (m.clip->activeIfNoSolo) {
@@ -3137,11 +3137,12 @@ bool View::renderMacros(int32_t column, uint32_t y, int32_t selectedMacro, RGB i
 }
 
 void View::activateMacro(uint32_t y) {
-	if (y >= currentSong->sessionMacros.size()) {
+	auto macroId = SessionMacroId::tryFrom(y);
+	if (!macroId) {
 		return;
 	}
 
-	SessionMacro& m = currentSong->sessionMacros[y];
+	SessionMacro& m = currentSong->sessionMacros[*macroId];
 	switch (m.kind) {
 	case CLIP_LAUNCH:
 		if (held(deluge::gui::combos::route::MacroOpensClip)) {

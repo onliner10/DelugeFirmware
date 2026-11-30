@@ -69,6 +69,7 @@
 #include "timers_interrupts/timers_interrupts.h"
 #include "util/functions.h"
 #include "util/misc.h"
+#include "util/scoped_value.h"
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -304,7 +305,7 @@ int32_t numSamplesLastTime = 0;
 uint32_t nextVoiceState = 1;
 bool renderInStereo = true;
 bool bypassCulling = false;
-bool audioRoutineLocked = false;
+bool AudioRoutineLock::locked_ = false;
 uint32_t audioSampleTimer = 0;
 bool inputMonitoringWarmedUp = false;
 uint8_t usbInputsMonitoredByTrack = 0;
@@ -1572,21 +1573,20 @@ void scheduleMidiGateOutISR(size_t numSamples) {
 }
 
 void routine_task() {
-	if (audioRoutineLocked) {
+	if (AudioRoutineLock::isLocked()) {
 		logAction("AudioDriver::routine locked");
 		ignoreForStats();
 		return; // Prevents this from being called again from inside any e.g. memory allocation routines that get
 		        // called from within this!
 	}
-	calledFromScheduler = true;
+	util::ScopedValue fromSchedulerGuard{calledFromScheduler, true};
 	routine();
-	calledFromScheduler = false;
 }
 void routine() {
 
 	logAction("AudioDriver::routine");
 
-	if (audioRoutineLocked) {
+	if (AudioRoutineLock::isLocked()) {
 		logAction("AudioDriver::routine locked");
 		return; // Prevents this from being called again from inside any e.g. memory allocation routines that get
 		        // called from within this!
@@ -1594,12 +1594,7 @@ void routine() {
 
 	// Released on every exit path, including an exception escaping to the scheduler (which catches and carries on) -
 	// otherwise audio would stay locked forever.
-	struct AudioRoutineLockGuard {
-		AudioRoutineLockGuard() { audioRoutineLocked = true; }
-		~AudioRoutineLockGuard() { audioRoutineLocked = false; }
-		AudioRoutineLockGuard(const AudioRoutineLockGuard&) = delete;
-		AudioRoutineLockGuard& operator=(const AudioRoutineLockGuard&) = delete;
-	} lockGuard;
+	AudioRoutineLock lockGuard;
 
 	numRoutines = 0;
 	if (!stemExport.processStarted || (stemExport.processStarted && !stemExport.renderOffline)) {

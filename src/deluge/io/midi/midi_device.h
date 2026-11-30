@@ -18,6 +18,7 @@
 #pragma once
 
 #include "definitions_cxx.hpp"
+#include "io/midi/midi_types.h"
 #include "model/midi/message.h"
 #include "model/model_stack.h"
 #include "util/d_string.h"
@@ -145,9 +146,10 @@ public:
 	// Originally done to ease integration to the midi device setting menu
 	MIDIPort ports[2];
 
-	uint8_t mpeZoneBendRanges[2][2]; // 0 means none set. It's [zone][whichBendRange].
+	util::IndexedArray<std::array<uint8_t, 2>, MPEZoneId>
+	    mpeZoneBendRanges; // 0 means none set. It's [zone][whichBendRange].
 
-	MIDIInputChannel inputChannels[16];
+	util::IndexedArray<MIDIInputChannel, MidiChannel> inputChannels;
 
 	int32_t defaultVelocityToLevel;
 

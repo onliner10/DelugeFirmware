@@ -46,14 +46,14 @@ void roundTrip(uint8_t first, uint8_t second, uint8_t armed) {
 	clips.at(49).section = 255;
 	song.sessionClips.clips.push_back(&clips.at(48));
 	song.sessionClips.clips.push_back(&clips.at(49));
-	song.sessionMacros = {{{.kind = SessionMacroKind::SECTION, .section = first},
-	                       {.kind = SessionMacroKind::SECTION, .section = second},
-	                       {.kind = SessionMacroKind::CLIP, .section = first},
-	                       {.kind = SessionMacroKind::OUTPUT_CYCLE, .section = second},
-	                       {.kind = SessionMacroKind::NONE, .section = first},
-	                       {.kind = SessionMacroKind::SECTION, .section = 254},
-	                       {.kind = SessionMacroKind::SECTION, .section = 255},
-	                       {.kind = SessionMacroKind::SECTION, .section = first}}};
+	song.sessionMacros[SessionMacroId::literal<0>()] = {.kind = SessionMacroKind::SECTION, .section = first};
+	song.sessionMacros[SessionMacroId::literal<1>()] = {.kind = SessionMacroKind::SECTION, .section = second};
+	song.sessionMacros[SessionMacroId::literal<2>()] = {.kind = SessionMacroKind::CLIP, .section = first};
+	song.sessionMacros[SessionMacroId::literal<3>()] = {.kind = SessionMacroKind::OUTPUT_CYCLE, .section = second};
+	song.sessionMacros[SessionMacroId::literal<4>()] = {.kind = SessionMacroKind::NONE, .section = first};
+	song.sessionMacros[SessionMacroId::literal<5>()] = {.kind = SessionMacroKind::SECTION, .section = 254};
+	song.sessionMacros[SessionMacroId::literal<6>()] = {.kind = SessionMacroKind::SECTION, .section = 255};
+	song.sessionMacros[SessionMacroId::literal<7>()] = {.kind = SessionMacroKind::SECTION, .section = first};
 	const auto original_sections = song.sections;
 	const auto original_macros = song.sessionMacros;
 	const auto original_clips = clips;
@@ -69,10 +69,12 @@ void roundTrip(uint8_t first, uint8_t second, uint8_t armed) {
 		const auto before = original_clips.at(index).section;
 		check(clips.at(index).section == moved(before, first, second));
 	}
-	check(song.sessionMacros.at(0).section == second);
-	check(song.sessionMacros.at(1).section == moved(second, first, second));
-	for (size_t index = 2; index < 7; ++index) {
-		check(song.sessionMacros.at(index) == original_macros.at(index));
+	check(song.sessionMacros[SessionMacroId::literal<0>()].section == second);
+	check(song.sessionMacros[SessionMacroId::literal<1>()].section == moved(second, first, second));
+	for (auto macroId : SessionMacroId::all()) {
+		if (macroId.index() >= 2 && macroId.index() < 7) {
+			check(song.sessionMacros[macroId] == original_macros[macroId]);
+		}
 	}
 	check(session.lastSectionArmed == moved(armed, first, second));
 	const auto moved_sections = song.sections;

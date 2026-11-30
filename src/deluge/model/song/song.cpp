@@ -1422,16 +1422,19 @@ weAreInArrangementEditorOrInClipInstance:
 
 	// macros
 	int maxSessionMacroToSave = 0;
-	for (int32_t y = 0; y < kDisplayHeight; y++) {
-		if (sessionMacros[y].kind != SessionMacroKind::NO_MACRO) {
-			maxSessionMacroToSave = y + 1;
+	for (auto macroId : SessionMacroId::all()) {
+		if (sessionMacros[macroId].kind != SessionMacroKind::NO_MACRO) {
+			maxSessionMacroToSave = static_cast<int>(macroId.index()) + 1;
 		}
 	}
 	if (maxSessionMacroToSave > 0) {
 		// some macros to save
 		writer.writeArrayStart("sessionMacros");
-		for (int32_t y = 0; y < maxSessionMacroToSave; y++) {
-			auto& m = sessionMacros[y];
+		for (auto macroId : SessionMacroId::all()) {
+			if (static_cast<int>(macroId.index()) >= maxSessionMacroToSave) {
+				break;
+			}
+			auto& m = sessionMacros[macroId];
 			writer.writeOpeningTagBeginning("macro", true);
 			switch (m.kind) {
 			case CLIP_LAUNCH: {
@@ -1471,6 +1474,80 @@ weAreInArrangementEditorOrInClipInstance:
 		writer.writeArrayEnding("sessionMacros");
 	}
 
+	// Track / clip overlay settings (only written when non-default)
+	{
+		bool anyOverlayData = (overlayGuide.output != nullptr);
+		if (!anyOverlayData) {
+			for (Output* o = firstOutput; o != nullptr; o = o->next) {
+				if (!o->overlayEnabled || o->overlayMode != deluge::overlay::OverlayMode::OCTAVES
+				    || o->overlayTarget.output != nullptr) {
+					anyOverlayData = true;
+					break;
+				}
+			}
+		}
+		if (anyOverlayData) {
+			auto outputIndex = [&](Output const* target) -> int32_t {
+				int32_t idx = 0;
+				for (Output const* o = firstOutput; o != nullptr; o = o->next, idx++) {
+					if (o == target) {
+						return idx;
+					}
+				}
+				return -1;
+			};
+			auto writeClipAttr = [&](Clip* clip, char const* sessionAttr, char const* arrAttr) {
+				if (clip == nullptr) {
+					return;
+				}
+				int32_t sessionIdx = sessionClips.getIndexForClip(clip);
+				if (sessionIdx >= 0) {
+					writer.writeAttribute(sessionAttr, sessionIdx);
+					return;
+				}
+				int32_t arrIdx = arrangementOnlyClips.getIndexForClip(clip);
+				if (arrIdx >= 0) {
+					writer.writeAttribute(arrAttr, arrIdx);
+				}
+			};
+
+			writer.writeArrayStart("clipOverlays");
+			if (overlayGuide.output != nullptr) {
+				int32_t idx = outputIndex(overlayGuide.output);
+				if (idx >= 0) {
+					writer.writeOpeningTagBeginning("guide", true);
+					writer.writeAttribute("output", idx);
+					writeClipAttr(overlayGuide.clip, "clip", "arrClip");
+					writer.closeTag(true);
+				}
+			}
+			int32_t idx = 0;
+			for (Output* o = firstOutput; o != nullptr; o = o->next, idx++) {
+				if (o->overlayEnabled && o->overlayMode == deluge::overlay::OverlayMode::OCTAVES
+				    && o->overlayTarget.output == nullptr) {
+					continue;
+				}
+				writer.writeOpeningTagBeginning("track", true);
+				writer.writeAttribute("output", idx);
+				if (!o->overlayEnabled) {
+					writer.writeAttribute("enabled", int32_t{0});
+				}
+				if (o->overlayMode == deluge::overlay::OverlayMode::EXACT) {
+					writer.writeAttribute("mode", "exact");
+				}
+				if (o->overlayTarget.output != nullptr) {
+					int32_t targetIdx = outputIndex(o->overlayTarget.output);
+					if (targetIdx >= 0) {
+						writer.writeAttribute("targetOutput", targetIdx);
+						writeClipAttr(o->overlayTarget.clip, "targetClip", "targetArrClip");
+					}
+				}
+				writer.closeTag(true);
+			}
+			writer.writeArrayEnding("clipOverlays");
+		}
+	}
+
 	// Scale stuff
 	writer.writeOpeningTag("scales");
 	writer.writeTag("userScale", userScaleNotes.toBits());
@@ -1495,8 +1572,8 @@ Error Song::readFromFile(Deserializer& reader) {
 	}
 	// Songs saved before section colours were stored use each section's default colour
 	resetSectionColours(*this);
-	for (int32_t y = 0; y < 8; y++) {
-		sessionMacros[y].kind = NO_MACRO;
+	for (auto& macro : sessionMacros) {
+		macro.kind = NO_MACRO;
 	}
 
 	uint64_t newTimePerTimerTick = (uint64_t)1 << 32; // TODO: make better!
@@ -1933,12 +2010,12 @@ unknownTag:
 				reader.match('[');
 				while (reader.match('{') && *(tagName = reader.readNextTagOrAttributeName())) {
 					if (!strcmp(tagName, "macro")) {
-						int y = slot_index++;
-						if (y >= 8) {
+						auto macroId = SessionMacroId::tryFrom(slot_index++);
+						if (!macroId) {
 							reader.exitTag("macro", true);
 							continue;
 						}
-						auto& m = sessionMacros[y];
+						auto& m = sessionMacros[*macroId];
 						reader.match('{'); // enter value object
 						while (*(tagName = reader.readNextTagOrAttributeName())) {
 							if (!strcmp(tagName, "kind")) {
@@ -1988,6 +2065,107 @@ unknownTag:
 				}
 				reader.match(']'); // end array
 				reader.exitTag("sessionMacros");
+			}
+
+			else if (!strcmp(tagName, "clipOverlays")) {
+				auto outputAtIndex = [&](int32_t index) -> Output* {
+					if (index < 0) {
+						return nullptr;
+					}
+					for (Output* o = firstOutput; o != nullptr; o = o->next) {
+						if (index == 0) {
+							return o;
+						}
+						index--;
+					}
+					return nullptr;
+				};
+				auto clipFromArray = [](ClipArray& arr, int32_t index) -> Clip* {
+					if (index >= 0 && index < arr.getNumElements()) {
+						return arr.getClipAtIndex(index);
+					}
+					return nullptr;
+				};
+
+				reader.match('[');
+				while (reader.match('{') && *(tagName = reader.readNextTagOrAttributeName())) {
+					if (!strcmp(tagName, "guide")) {
+						Output* guideOut = nullptr;
+						Clip* guideClip = nullptr;
+						reader.match('{');
+						while (*(tagName = reader.readNextTagOrAttributeName())) {
+							if (!strcmp(tagName, "output")) {
+								guideOut = outputAtIndex(reader.readTagOrAttributeValueInt());
+							}
+							else if (!strcmp(tagName, "clip")) {
+								guideClip = clipFromArray(sessionClips, reader.readTagOrAttributeValueInt());
+							}
+							else if (!strcmp(tagName, "arrClip")) {
+								guideClip = clipFromArray(arrangementOnlyClips, reader.readTagOrAttributeValueInt());
+							}
+							reader.exitTag(tagName);
+						}
+						if (guideOut != nullptr && deluge::overlay::isEligibleOutputType(guideOut->type)) {
+							overlayGuide.output = guideOut;
+							overlayGuide.clip = (guideClip != nullptr && guideClip->type == ClipType::INSTRUMENT
+							                     && guideClip->output == guideOut)
+							                        ? guideClip
+							                        : nullptr;
+						}
+					}
+					else if (!strcmp(tagName, "track")) {
+						Output* owner = nullptr;
+						bool enabled = true;
+						auto mode = deluge::overlay::OverlayMode::OCTAVES;
+						Output* targetOut = nullptr;
+						Clip* targetClip = nullptr;
+						reader.match('{');
+						while (*(tagName = reader.readNextTagOrAttributeName())) {
+							if (!strcmp(tagName, "output")) {
+								owner = outputAtIndex(reader.readTagOrAttributeValueInt());
+							}
+							else if (!strcmp(tagName, "enabled")) {
+								enabled = (reader.readTagOrAttributeValueInt() != 0);
+							}
+							else if (!strcmp(tagName, "mode")) {
+								char const* modeStr = reader.readTagOrAttributeValue();
+								if (!strcmp(modeStr, "exact")) {
+									mode = deluge::overlay::OverlayMode::EXACT;
+								}
+							}
+							else if (!strcmp(tagName, "targetOutput")) {
+								targetOut = outputAtIndex(reader.readTagOrAttributeValueInt());
+							}
+							else if (!strcmp(tagName, "targetClip")) {
+								targetClip = clipFromArray(sessionClips, reader.readTagOrAttributeValueInt());
+							}
+							else if (!strcmp(tagName, "targetArrClip")) {
+								targetClip = clipFromArray(arrangementOnlyClips, reader.readTagOrAttributeValueInt());
+							}
+							reader.exitTag(tagName);
+						}
+						if (owner != nullptr) {
+							owner->overlayEnabled = enabled;
+							owner->overlayMode = mode;
+							if (targetOut != nullptr && targetOut != owner
+							    && deluge::overlay::isEligibleOutputType(targetOut->type)) {
+								owner->overlayTarget.output = targetOut;
+								owner->overlayTarget.clip =
+								    (targetClip != nullptr && targetClip->type == ClipType::INSTRUMENT
+								     && targetClip->output == targetOut)
+								        ? targetClip
+								        : nullptr;
+							}
+						}
+					}
+					else {
+						reader.exitTag();
+					}
+					reader.match('}'); // end value object
+					reader.match('}'); // end box
+				}
+				reader.match(']'); // end array
+				reader.exitTag("clipOverlays");
 			}
 
 			else if (!strcmp(tagName, "scales")) {
@@ -3730,6 +3908,14 @@ traverseClips:
 
 	newOutput->setUSBBus(oldOutput->getUSBBus());
 	oldOutput->setUSBBus(0);
+
+	newOutput->overlayTarget = oldOutput->overlayTarget;
+	newOutput->overlayMode = oldOutput->overlayMode;
+	newOutput->overlayEnabled = oldOutput->overlayEnabled;
+	oldOutput->overlayTarget.clear();
+	if (!deluge::overlay::isEligibleOutputType(newOutput->type) || newOutput->overlayTarget.output == newOutput) {
+		newOutput->overlayTarget.clear();
+	}
 
 	// Properly do away with the oldInstrument
 	deleteOrAddToHibernationListOutput(oldOutput);
@@ -5532,6 +5718,14 @@ void Song::replaceOutputLowLevel(Output* newOutput, Output* oldOutput) {
 	newOutput->setUSBBus(oldOutput->getUSBBus());
 	oldOutput->setUSBBus(0);
 
+	newOutput->overlayTarget = oldOutput->overlayTarget;
+	newOutput->overlayMode = oldOutput->overlayMode;
+	newOutput->overlayEnabled = oldOutput->overlayEnabled;
+	oldOutput->overlayTarget.clear();
+	if (!deluge::overlay::isEligibleOutputType(newOutput->type) || newOutput->overlayTarget.output == newOutput) {
+		newOutput->overlayTarget.clear();
+	}
+
 	outputReplaced(*oldOutput, *newOutput); // Its instances in the other version went above, so only references move
 
 	// Properly do away with the oldInstrument
@@ -5747,8 +5941,7 @@ void Song::removeSessionClipLowLevel(Clip* clip, int32_t clipIndex) {
 		clip->activeIfNoSolo = false;
 	}
 
-	for (int y = 0; y < 8; y++) {
-		auto& m = sessionMacros[y];
+	for (auto& m : sessionMacros) {
 		if (m.kind == CLIP_LAUNCH && m.clip == clip) {
 			m.kind = NO_MACRO;
 		}

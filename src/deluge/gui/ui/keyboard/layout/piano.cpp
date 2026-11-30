@@ -92,6 +92,9 @@ void KeyboardLayoutPiano::renderPads(RGB image[][kDisplayWidth + kSideBarWidth])
 			octaveScaleNotes.add(scaleNotes[idx]);
 		}
 	}
+	bool const overlayOn = isOverlayActive();
+	constexpr RGB kBassTint{255, 220, 120};
+
 	// Iterate over grid image
 	for (int32_t y = 0; y < kDisplayHeight; ++y) {
 		for (int32_t x = 0; x < kDisplayWidth; x++) {
@@ -100,32 +103,43 @@ void KeyboardLayoutPiano::renderPads(RGB image[][kDisplayWidth + kSideBarWidth])
 				auto note = noteFromCoords(x, y);
 				int32_t noteWithinOctave = (uint16_t)((note + kOctaveSize) - getRootNote()) % kOctaveSize;
 				RGB colourSource = noteColours[y / 2];
+				auto const overlayKind = overlayOn ? classifyOverlayNote(note) : deluge::overlay::OverlayNoteKind::NONE;
 				// Active Root Note: Full brightness and colour
 				if (noteWithinOctave == 0 && octaveActiveNotes[noteWithinOctave]) {
-					image[y][x] = colourSource.adjust(255, 1);
+					image[y][x] =
+					    overlayOn ? RGB::average(colourSource, colours::white_full) : colourSource.adjust(255, 1);
 				}
-				// Highlight incomming notes
+				// Active Non-Root note in other octaves
+				else if (octaveActiveNotes[noteWithinOctave]) {
+					image[y][x] =
+					    overlayOn ? RGB::average(colourSource, colours::white_full) : colourSource.adjust(127, 1);
+				}
+				// Highlight incoming notes
 				else if (runtimeFeatureSettings.get(RuntimeFeatureSettingType::HighlightIncomingNotes)
 				             == RuntimeFeatureStateToggle::On
 				         && note < kHighestKeyboardNote // The top octaves go past the end of the highlight array
 				         && getHighlightedNotes()[note] != 0) {
 					image[y][x] = colourSource.adjust(getHighlightedNotes()[note], 1);
 				}
+				// Overlay bass / lowest chord note
+				else if (overlayKind == deluge::overlay::OverlayNoteKind::BASS) {
+					image[y][x] = RGB::average(colourSource, kBassTint);
+				}
+				// Overlay chord tone
+				else if (overlayKind == deluge::overlay::OverlayNoteKind::CHORD_TONE) {
+					image[y][x] = colourSource.adjust(255, 1);
+				}
 				// Inactive Root Note: Full colour but less brightness
 				else if (noteWithinOctave == 0) {
-					image[y][x] = colourSource.adjust(255, 2);
+					image[y][x] = overlayOn ? colourSource.adjust(140, 3) : colourSource.adjust(255, 2);
 				}
-				// Active Non-Root note in other octaves: Toned down colour but high brightness
-				else if (octaveActiveNotes[noteWithinOctave]) {
-					image[y][x] = colourSource.adjust(127, 1);
-				}
-				// Other notes in a scale (or all notes if no scale): Toned down a little and low brighness
+				// Other notes in a scale (or all notes if no scale): Toned down a little and low brightness
 				else if (octaveScaleNotes.has(noteWithinOctave) || !getScaleModeEnabled()) {
-					image[y][x] = colourSource.adjust(186, 3);
+					image[y][x] = overlayOn ? colourSource.adjust(96, 3) : colourSource.adjust(186, 3);
 				}
 				// Non-scale notes: Dark tone, low brightness
 				else {
-					image[y][x] = colourSource.adjust(64, 3);
+					image[y][x] = overlayOn ? colourSource.adjust(32, 3) : colourSource.adjust(64, 3);
 				}
 				// No note at all on this pad
 			}

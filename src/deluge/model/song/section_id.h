@@ -26,3 +26,8 @@ struct SectionIdTag {};
 /// Sentinel values such as 255 (arrangement-only clip / REALLY_OUT_OF_RANGE) and 254 (SECTION_OUT_OF_RANGE)
 /// cannot be represented as a SectionId and are rejected by SectionId::tryFrom().
 using SectionId = util::BoundedIndex<SectionIdTag, kMaxNumSections>;
+
+struct SessionMacroTag {};
+/// Strongly-typed session macro slot index guaranteed to be in [0, 8).
+/// Rejects -1 ("no macro selected") and out-of-range row/pad coordinates at compile time.
+using SessionMacroId = util::BoundedIndex<SessionMacroTag, 8>;

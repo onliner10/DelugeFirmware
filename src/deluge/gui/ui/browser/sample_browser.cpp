@@ -1790,9 +1790,11 @@ doReturnFalse:
 	// it's going to use
 	if (numSamples > 1) {
 		soundEditor.currentSound->killAllVoices();
-		AudioEngine::audioRoutineLocked = true;
-		bool success = soundEditor.currentSource->ranges.ensureEnoughSpaceAllocated(numSamples - 1);
-		AudioEngine::audioRoutineLocked = false;
+		bool success = false;
+		{
+			AudioEngine::AudioRoutineLock lock;
+			success = soundEditor.currentSource->ranges.ensureEnoughSpaceAllocated(numSamples - 1);
+		}
 
 		if (!success) {
 			for (int32_t s = 0; s < numSamples; s++) {
@@ -1811,8 +1813,6 @@ doReturnFalse:
 	}
 
 	soundEditor.setCurrentMultiRange(0);
-
-	AudioEngine::audioRoutineLocked = false;
 
 	// If we've ended up with some samples a whole octave higher than the others, this may be in error
 	int32_t whichSampleIsAnOctaveUp = 0;

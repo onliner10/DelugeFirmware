@@ -1660,68 +1660,69 @@ Error InstrumentClip::changeInstrument(ModelStackWithTimelineCounter* modelStack
 
 	AudioEngine::routineWithClusterLoading();
 
-	AudioEngine::audioRoutineLocked = true;
+	{
+		AudioEngine::AudioRoutineLock lock;
 
-	/* Further stuff to optimize in here:
-	 * -- Delete surplus NoteRows in advance (must stop those Drums playing)
-	 * -- Guess we could even search out the Drums with the names beforehand
-	 * -- Allocate RAM beforehand
-	 * -- Save ParamManagers to a quick list to properly back up later. And if we're deleting the Instrument, don't even
-	 * end up doing that
-	 */
+		/* Further stuff to optimize in here:
+		 * -- Delete surplus NoteRows in advance (must stop those Drums playing)
+		 * -- Guess we could even search out the Drums with the names beforehand
+		 * -- Allocate RAM beforehand
+		 * -- Save ParamManagers to a quick list to properly back up later. And if we're deleting the Instrument, don't
+		 * even end up doing that
+		 */
 
-	if (isActiveOnOutput() && playbackHandler.isEitherClockActive()) {
-		expectNoFurtherTicks(modelStack->song); // Still necessary? Probably.
-	}
-
-	// Also unassigns NoteRows and remembers Drum names.
-	detachFromOutput(modelStack, true, (newInstrument->type == OutputType::KIT), false, keepNoteRowsWithMIDIInput,
-	                 giveMidiAssignmentsToNewInstrument,
-	                 false); // Keep channel expression on the Clip across output-type changes.
-
-	Error error =
-	    setInstrument(newInstrument, modelStack->song, newParamManager,
-	                  favourClipForCloningParamManager); // Tell it not to setup patching - this will happen back here
-	                                                     // in changeInstrumentPreset() after all Drums matched up
-	if (error != Error::NONE) {
-		FREEZE_WITH_ERROR("E039");
-		return error; // TODO: we'll need to get the old Instrument back...
-	}
-
-	// If a synth...
-	if (newInstrument->type == OutputType::SYNTH) {
-
-		SoundInstrument* synth = (SoundInstrument*)newInstrument;
-
-		// Guard against a null PatchCableSet. Can occur when converting a duplicated MIDI clip to
-		// Synth (#4014) — the paramManager ends up without patch cables in that path.
-		PatchCableSet* pcs = paramManager.getPatchCableSetAllowJibberish();
-		if (pcs != nullptr) {
-			pcs->grabVelocityToLevelFromMIDIInput(&synth->midiInput); // Should happen before setupPatching().
+		if (isActiveOnOutput() && playbackHandler.isEitherClockActive()) {
+			expectNoFurtherTicks(modelStack->song); // Still necessary? Probably.
 		}
 
-		// Set up patching now. If a Kit, we do the drums individually below.
-		synth->setupPatching(modelStack);
-	}
+		// Also unassigns NoteRows and remembers Drum names.
+		detachFromOutput(modelStack, true, (newInstrument->type == OutputType::KIT), false, keepNoteRowsWithMIDIInput,
+		                 giveMidiAssignmentsToNewInstrument,
+		                 false); // Keep channel expression on the Clip across output-type changes.
 
-	// If Clip (now) has a ParamManager (i.e. is not a CV Clip (wait, not anymore?)), set its pos now. Don't do it for
-	// NoteRows yet - that happens as Drums are set, below
-	if (playbackHandler.isEitherClockActive() && paramManager.mightContainAutomation()
-	    && modelStack->song->isClipActive(this)) {
-		ModelStackWithThreeMainThings* modelStackWithThreeMainThings =
-		    modelStack->addOtherTwoThingsButNoNoteRow(output->toModControllable(), &paramManager);
-		paramManager.setPlayPos(getLivePos(), modelStackWithThreeMainThings, currentlyPlayingReversed);
-	}
+		Error error = setInstrument(
+		    newInstrument, modelStack->song, newParamManager,
+		    favourClipForCloningParamManager); // Tell it not to setup patching - this will happen back here
+		                                       // in changeInstrumentPreset() after all Drums matched up
+		if (error != Error::NONE) {
+			FREEZE_WITH_ERROR("E039");
+			return error; // TODO: we'll need to get the old Instrument back...
+		}
 
-	// If newInstrument has no activeClip, we must set that right now before the audio routine is called - otherwise it
-	// won't be able to find its ParamManager. This prevents a crash if we just navigated this Clip into this Instrument
-	// and it already existed and had no Clips
-	if (!newInstrument->getActiveClip()) {
-		newInstrument->setActiveClip(modelStack, PgmChangeSend::NEVER);
+		// If a synth...
+		if (newInstrument->type == OutputType::SYNTH) {
+
+			SoundInstrument* synth = (SoundInstrument*)newInstrument;
+
+			// Guard against a null PatchCableSet. Can occur when converting a duplicated MIDI clip to
+			// Synth (#4014) — the paramManager ends up without patch cables in that path.
+			PatchCableSet* pcs = paramManager.getPatchCableSetAllowJibberish();
+			if (pcs != nullptr) {
+				pcs->grabVelocityToLevelFromMIDIInput(&synth->midiInput); // Should happen before setupPatching().
+			}
+
+			// Set up patching now. If a Kit, we do the drums individually below.
+			synth->setupPatching(modelStack);
+		}
+
+		// If Clip (now) has a ParamManager (i.e. is not a CV Clip (wait, not anymore?)), set its pos now. Don't do it
+		// for NoteRows yet - that happens as Drums are set, below
+		if (playbackHandler.isEitherClockActive() && paramManager.mightContainAutomation()
+		    && modelStack->song->isClipActive(this)) {
+			ModelStackWithThreeMainThings* modelStackWithThreeMainThings =
+			    modelStack->addOtherTwoThingsButNoNoteRow(output->toModControllable(), &paramManager);
+			paramManager.setPlayPos(getLivePos(), modelStackWithThreeMainThings, currentlyPlayingReversed);
+		}
+
+		// If newInstrument has no activeClip, we must set that right now before the audio routine is called - otherwise
+		// it won't be able to find its ParamManager. This prevents a crash if we just navigated this Clip into this
+		// Instrument and it already existed and had no Clips
+		if (!newInstrument->getActiveClip()) {
+			newInstrument->setActiveClip(modelStack, PgmChangeSend::NEVER);
+		}
 	}
 
 	// Can safely call audio routine again now
-	AudioEngine::audioRoutineLocked = false;
 	AudioEngine::bypassCulling = true;
 	AudioEngine::logAction("bypassing culling in change instrument");
 	AudioEngine::routineWithClusterLoading();
@@ -1784,14 +1785,12 @@ Error InstrumentClip::changeInstrument(ModelStackWithTimelineCounter* modelStack
 		if (midiInput->containsSomething() && midiInput->cable) {
 			MIDICable& cable = *midiInput->cable;
 
-			int32_t zone = midiInput->channelOrZone - MIDI_CHANNEL_MPE_LOWER_ZONE;
-
-			uint8_t newBendRanges[2];
+			uint8_t newBendRanges[2]{0, 0};
 
 			// MPE input
-			if (zone >= 0) {
-				newBendRanges[BEND_RANGE_MAIN] = cable.mpeZoneBendRanges[zone][BEND_RANGE_MAIN];
-				newBendRanges[BEND_RANGE_FINGER_LEVEL] = cable.mpeZoneBendRanges[zone][BEND_RANGE_FINGER_LEVEL];
+			if (auto zone = mpeZoneFromChannelOrZone(midiInput->channelOrZone)) {
+				newBendRanges[BEND_RANGE_MAIN] = cable.mpeZoneBendRanges[*zone][BEND_RANGE_MAIN];
+				newBendRanges[BEND_RANGE_FINGER_LEVEL] = cable.mpeZoneBendRanges[*zone][BEND_RANGE_FINGER_LEVEL];
 
 				if (newBendRanges[BEND_RANGE_FINGER_LEVEL]) {
 					if (!hasAnyPitchExpressionAutomationOnNoteRows()) {
@@ -1808,7 +1807,9 @@ Error InstrumentClip::changeInstrument(ModelStackWithTimelineCounter* modelStack
 
 			// Normal single-channel MIDI input
 			else {
-				newBendRanges[BEND_RANGE_MAIN] = cable.inputChannels[midiInput->channelOrZone].bendRange;
+				if (auto ch = MidiChannel::tryFrom(midiInput->channelOrZone)) {
+					newBendRanges[BEND_RANGE_MAIN] = cable.inputChannels[*ch].bendRange;
+				}
 probablyApplyBendRangeMain:
 				// If we actually have a bend range to apply...
 				if (newBendRanges[BEND_RANGE_MAIN]) {

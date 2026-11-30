@@ -30,7 +30,7 @@ struct Song {
 	int32_t songGridScrollY = 0;
 	ClipArray sessionClips;
 	util::IndexedArray<Section, SectionId> sections{};
-	std::array<SessionMacro, 8> sessionMacros{};
+	util::IndexedArray<SessionMacro, SessionMacroId> sessionMacros{};
 };
 
 #endif

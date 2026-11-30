@@ -1544,7 +1544,7 @@ LaunchStatus Session::investigateSyncedLaunch(Clip* waitForClip, uint32_t* curre
 			// If a clock is coming in or out, or metronome is on, use that to work out the loop point
 			if (playbackHandler.isExternalClockActive() || playbackHandler.midiOutClockEnabled
 			    || playbackHandler.metronomeOn
-			    || cvEngine.gateChannels[WHICH_GATE_OUTPUT_IS_CLOCK].mode == GateType::SPECIAL
+			    || cvEngine.gateChannels[GateChannelId::literal<WHICH_GATE_OUTPUT_IS_CLOCK>()].mode == GateType::SPECIAL
 			    || playbackHandler.recording == RecordingMode::ARRANGEMENT) {
 
 				uint32_t oneBar = currentSong->getBarLength();

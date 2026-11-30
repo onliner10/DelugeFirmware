@@ -431,25 +431,28 @@ AutomationView::AutomationView() {
 void AutomationView::initMIDICCShortcutsForAutomation() {
 	for (int x = 0; x < kDisplayWidth; x++) {
 		for (int y = 0; y < kDisplayHeight; y++) {
-			uint8_t ccNumber = MIDI_CC_NONE;
-			uint32_t paramId = patchedParamShortcuts[x][y];
-			if (paramId != kNoParamID) {
-				ccNumber = midiFollow.soundParamToCC[paramId];
-				if (ccNumber == MIDI_CC_NONE) {
-					ccNumber = midiFollow.globalParamToCC[paramId];
+			OptionalMidiCC cc{};
+			if (uint32_t paramId = patchedParamShortcuts[x][y]; paramId != kNoParamID) {
+				if (auto soundParam = MidiFollowSoundParamId::tryFrom(paramId)) {
+					cc = midiFollow.soundParamToCC[*soundParam];
 				}
 			}
-			if (ccNumber == MIDI_CC_NONE) {
-				paramId = unpatchedNonGlobalParamShortcuts[x][y];
-				if (paramId != kNoParamID) {
-					ccNumber = midiFollow.soundParamToCC[paramId + params::UNPATCHED_START];
-					if (ccNumber == MIDI_CC_NONE) {
-						ccNumber = midiFollow.globalParamToCC[paramId];
+			if (!cc) {
+				if (uint32_t paramId = unpatchedNonGlobalParamShortcuts[x][y]; paramId != kNoParamID) {
+					if (auto soundParam = MidiFollowSoundParamId::tryFrom(paramId + params::UNPATCHED_START)) {
+						cc = midiFollow.soundParamToCC[*soundParam];
 					}
 				}
 			}
-			if (ccNumber != MIDI_CC_NONE) {
-				midiCCShortcutsForAutomation[x][y] = ccNumber;
+			if (!cc) {
+				if (uint32_t paramId = params::unpatchedGlobalParamShortcuts[x][y]; paramId != kNoParamID) {
+					if (auto globalParam = MidiFollowGlobalParamId::tryFrom(paramId)) {
+						cc = midiFollow.globalParamToCC[*globalParam];
+					}
+				}
+			}
+			if (cc) {
+				midiCCShortcutsForAutomation[x][y] = cc.raw();
 			}
 			else {
 				midiCCShortcutsForAutomation[x][y] = kNoParamID;

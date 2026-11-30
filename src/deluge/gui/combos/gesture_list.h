@@ -235,6 +235,7 @@ extern TurnGesture const RootNoteTurn;
 extern ButtonGesture const BackToClip;
 extern TurnGesture const Layout;
 extern ButtonGesture const SongView;
+extern ButtonGesture const ToggleOverlay;
 extern ButtonGesture const ReturnTarget;
 extern ButtonGesture const ToKit;
 extern ButtonGesture const ToSynth;

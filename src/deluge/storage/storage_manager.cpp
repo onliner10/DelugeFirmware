@@ -39,6 +39,7 @@
 #include "processing/sound/sound_instrument.h"
 #include "storage/audio/audio_file_manager.h"
 #include "storage/file_item.h"
+#include "storage/scoped_file.h"
 
 #include "util/firmware_version.h"
 #include "util/functions.h"
@@ -345,21 +346,18 @@ bool StorageManager::fileExists(char const* pathName) {
 
 // Lets you get the FilePointer for the file.
 bool StorageManager::fileExists(char const* pathName, FilePointer* fp) {
-	FIL fil;
 	Error error = initSD();
 	if (error != Error::NONE) {
 		return false;
 	}
 
-	FRESULT result = f_open(&fil, pathName, FA_READ);
-	if (result != FR_OK) {
+	deluge::storage::ScopedFile fil;
+	if (fil.open(pathName, FA_READ) != FR_OK) {
 		return false;
 	}
 
-	fp->sclust = fil.obj.sclust;
-	fp->objsize = fil.obj.objsize;
-
-	f_close(&fil);
+	fp->sclust = fil.fil().obj.sclust;
+	fp->objsize = fil.fil().obj.objsize;
 	return true;
 }
 

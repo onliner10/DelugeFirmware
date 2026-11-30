@@ -1,4 +1,5 @@
 #include "CppUTest/TestHarness.h"
+#include "io/midi/midi_types.h"
 #include "model/lifetime.h"
 #include "model/song/section_id.h"
 #include "storage/DX7Cartridge.h"
@@ -15,14 +16,20 @@
 namespace {
 
 using util::BoundedIndex;
+using util::EnumIndexedArray;
 using util::IndexedArray;
+using util::OptionalBoundedIndex;
 using util::ScopedValue;
 
 struct OtherDomainTag {};
 using SameLimitOtherIndex = BoundedIndex<OtherDomainTag, kMaxNumSections>;
 
-struct MidiTag {};
-using TestMidiCC = BoundedIndex<MidiTag, 128>;
+struct MidiCCTagTest {};
+using TestMidiCC = BoundedIndex<MidiCCTagTest, 128>;
+using TestOptionalMidiCC = OptionalBoundedIndex<TestMidiCC, 128>;
+
+enum class TestEnumA : uint8_t { A0 = 0, A1 = 1, A2 = 2 };
+enum class TestEnumB : uint8_t { B0 = 0, B1 = 1, B2 = 2 };
 
 // Dependent concepts so invalid expressions SFINAE-fail cleanly under C++23.
 template <typename Arr, typename Idx>
@@ -37,14 +44,21 @@ concept CanSanitizePatch = requires(Arg& a) { Cart::sanitizeUnpackedPatch(a); };
 template <typename Key>
 concept HasEscapeHatch = requires { Key::escapeHatch(); };
 
-// --- Pillar 1: BoundedIndex & IndexedArray compile-time proofs ---
+// --- Pillar 1: BoundedIndex, OptionalBoundedIndex & IndexedArray compile-time proofs ---
+
+static_assert(sizeof(SectionId) == 1);
+static_assert(sizeof(SessionMacroId) == 1);
+static_assert(sizeof(MidiChannel) == 1);
+static_assert(sizeof(MPEZoneId) == 1);
+static_assert(sizeof(TestOptionalMidiCC) == 1);
+static_assert(sizeof(OptionalBoundedIndex<SectionId>) == 1);
 
 static_assert(!std::default_initializable<SectionId>);
 static_assert(!std::constructible_from<SectionId, int>);
 static_assert(!std::constructible_from<SectionId, uint8_t>);
 static_assert(!std::constructible_from<SectionId, size_t>);
 
-// Valid typed indexing compiles; raw integers and other domain indices are rejected at compile time.
+// Valid typed indexing compiles; raw integers, Optionals, and other domain indices are rejected at compile time.
 static_assert(IndexableWith<IndexedArray<int, SectionId>, SectionId>);
 static_assert(IndexableWith<IndexedArray<int, SectionId> const, SectionId>);
 static_assert(!IndexableWith<IndexedArray<int, SectionId>, int>);
@@ -52,8 +66,20 @@ static_assert(!IndexableWith<IndexedArray<int, SectionId>, uint8_t>);
 static_assert(!IndexableWith<IndexedArray<int, SectionId>, size_t>);
 static_assert(!IndexableWith<IndexedArray<int, SectionId> const, int>);
 static_assert(!IndexableWith<IndexedArray<int, SectionId>, SameLimitOtherIndex>);
+static_assert(!IndexableWith<IndexedArray<int, SectionId>, SessionMacroId>);
 static_assert(!IndexableWith<IndexedArray<int, SectionId>, TestMidiCC>);
+static_assert(!IndexableWith<IndexedArray<int, SectionId>, OptionalBoundedIndex<SectionId>>);
 static_assert(!IndexableWith<IndexedArray<int, TestMidiCC>, SectionId>);
+static_assert(!IndexableWith<IndexedArray<int, TestMidiCC>, TestOptionalMidiCC>);
+static_assert(!IndexableWith<IndexedArray<int, MidiChannel>, MPEZoneId>);
+static_assert(!IndexableWith<IndexedArray<int, MPEZoneId>, MidiChannel>);
+
+// EnumIndexedArray rejects raw integers and unrelated enums at compile time.
+static_assert(IndexableWith<EnumIndexedArray<int, TestEnumA, 3>, TestEnumA>);
+static_assert(IndexableWith<EnumIndexedArray<int, TestEnumA, 3> const, TestEnumA>);
+static_assert(!IndexableWith<EnumIndexedArray<int, TestEnumA, 3>, int>);
+static_assert(!IndexableWith<EnumIndexedArray<int, TestEnumA, 3>, uint8_t>);
+static_assert(!IndexableWith<EnumIndexedArray<int, TestEnumA, 3>, TestEnumB>);
 
 // Compile-time literal bounds checking.
 template <size_t V>
@@ -62,6 +88,12 @@ static_assert(ValidSectionLiteral<0>);
 static_assert(ValidSectionLiteral<kMaxNumSections - 1>);
 static_assert(!ValidSectionLiteral<kMaxNumSections>);
 static_assert(!ValidSectionLiteral<255>);
+
+template <size_t V>
+concept ValidMPEZoneLiteral = requires { MPEZoneId::literal<V>(); };
+static_assert(ValidMPEZoneLiteral<0>);
+static_assert(ValidMPEZoneLiteral<1>);
+static_assert(!ValidMPEZoneLiteral<2>);
 
 // --- Pillar 3: DX7Cartridge static-extent span compile-time proofs ---
 
@@ -111,6 +143,49 @@ TEST(TypeSafetyTests, BoundedIndexTryFromRejectsOutOfRangeAndSentinels) {
 	CHECK_TRUE(*last == SectionId::literal<kMaxNumSections - 1>());
 }
 
+TEST(TypeSafetyTests, MidiChannelAndMPEZoneRejectCrossDomainAndSentinels) {
+	// Plain channels 0..15 are valid MidiChannel, not MPE zones.
+	for (int32_t ch = 0; ch < 16; ++ch) {
+		CHECK_TRUE(MidiChannel::tryFrom(ch).has_value());
+		CHECK_FALSE(mpeZoneFromChannelOrZone(ch).has_value());
+	}
+	// MPE zones 16 and 17 are valid MPEZoneId, not MidiChannel.
+	CHECK_FALSE(MidiChannel::tryFrom(MIDI_CHANNEL_MPE_LOWER_ZONE).has_value());
+	CHECK_FALSE(MidiChannel::tryFrom(MIDI_CHANNEL_MPE_UPPER_ZONE).has_value());
+	CHECK_TRUE(mpeZoneFromChannelOrZone(MIDI_CHANNEL_MPE_LOWER_ZONE).has_value());
+	CHECK_TRUE(mpeZoneFromChannelOrZone(MIDI_CHANNEL_MPE_UPPER_ZONE).has_value());
+	CHECK_EQUAL(0, mpeZoneFromChannelOrZone(MIDI_CHANNEL_MPE_LOWER_ZONE)->raw());
+	CHECK_EQUAL(1, mpeZoneFromChannelOrZone(MIDI_CHANNEL_MPE_UPPER_ZONE)->raw());
+
+	// CC-encoded (64..79), PC (128+), and NONE (255) must be rejected by BOTH.
+	for (int32_t bad : {-1, 18, 64, 79, 128, 255}) {
+		CHECK_FALSE(MidiChannel::tryFrom(bad).has_value());
+		CHECK_FALSE(mpeZoneFromChannelOrZone(bad).has_value());
+	}
+}
+
+TEST(TypeSafetyTests, OptionalBoundedIndexIsZeroOverheadNicheOptional) {
+	TestOptionalMidiCC empty{};
+	CHECK_FALSE(empty.has_value());
+	CHECK_FALSE(static_cast<bool>(empty));
+	CHECK_TRUE(empty == std::nullopt);
+	CHECK_EQUAL(128, empty.raw());
+
+	auto bad = TestOptionalMidiCC::tryFrom(128);
+	CHECK_FALSE(bad.has_value());
+	CHECK_FALSE(TestOptionalMidiCC::tryFrom(-1).has_value());
+	CHECK_FALSE(TestOptionalMidiCC::tryFrom(255).has_value());
+
+	TestOptionalMidiCC cc74 = TestMidiCC::literal<74>();
+	CHECK_TRUE(cc74.has_value());
+	CHECK_TRUE(cc74 == TestMidiCC::literal<74>());
+	CHECK_EQUAL(74, (*cc74).raw());
+
+	cc74.reset();
+	CHECK_FALSE(cc74.has_value());
+	CHECK_EQUAL(128, cc74.raw());
+}
+
 TEST(TypeSafetyTests, BoundedIndexAllCoversExactRangeAndIndexesArray) {
 	IndexedArray<uint32_t, SectionId> arr{};
 	size_t count = 0;
@@ -122,6 +197,16 @@ TEST(TypeSafetyTests, BoundedIndexAllCoversExactRangeAndIndexesArray) {
 	CHECK_EQUAL(kMaxNumSections, count);
 	CHECK_EQUAL(1u, arr[SectionId::literal<0>()]);
 	CHECK_EQUAL(static_cast<uint32_t>((kMaxNumSections - 1) * 10 + 1), arr[SectionId::literal<kMaxNumSections - 1>()]);
+}
+
+TEST(TypeSafetyTests, EnumIndexedArrayIndexesByExactEnum) {
+	EnumIndexedArray<int, TestEnumA, 3> values{};
+	values.fill(-1);
+	values[TestEnumA::A0] = 10;
+	values[TestEnumA::A2] = 30;
+	CHECK_EQUAL(10, values[TestEnumA::A0]);
+	CHECK_EQUAL(-1, values[TestEnumA::A1]);
+	CHECK_EQUAL(30, values[TestEnumA::A2]);
 }
 
 TEST(TypeSafetyTests, ScopedValueRestoresOnNormalAndEarlyExit) {
