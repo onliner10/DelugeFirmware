@@ -31,7 +31,7 @@ using namespace deluge::gui::ui::keyboard::layout;
 namespace deluge::gui::ui::keyboard::controls {
 
 DxPatch* getCurrentDxPatch() {
-	auto* inst = getCurrentInstrument();
+	auto* inst = &currentSong->requireInstrument();
 	if (inst->type == OutputType::SYNTH) {
 		auto* sound = (SoundInstrument*)inst;
 		if (sound->sources[0].oscType == OscType::DX7) {

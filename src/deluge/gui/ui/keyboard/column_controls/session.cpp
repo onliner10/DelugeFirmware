@@ -62,15 +62,15 @@ bool SessionColumn::handleVerticalEncoder(int8_t pad, int32_t offset) {
 
 	switch (m.kind) {
 	case CLIP_LAUNCH:
-		m.clip = getCurrentClip();
+		m.clip = currentClip().orNull();
 		break;
 
 	case OUTPUT_CYCLE:
-		m.output = getCurrentOutput();
+		m.output = currentOutput().orNull();
 		break;
 
 	case SECTION:
-		m.section = getCurrentClip()->section;
+		m.section = currentSong->requireClip().section;
 
 	default:
 		break;

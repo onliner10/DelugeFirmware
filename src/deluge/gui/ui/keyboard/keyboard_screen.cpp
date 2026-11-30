@@ -113,8 +113,12 @@ PLACE_SDRAM_DATA layout::KeyboardLayoutNorns keyboard_layout_norns{};
 PLACE_SDRAM_DATA std::array<KeyboardLayout*, KeyboardLayoutType::KeyboardLayoutTypeMaxElement> layout_list = {nullptr};
 
 void KeyboardScreen::onScaleChanged() {
-	layout_list[getCurrentInstrumentClip()->keyboardState.currentLayout]->precalculate();
+	layout_list[clip().keyboardState.currentLayout]->precalculate();
 	requestRendering();
+}
+
+InstrumentClip& KeyboardScreen::clip() {
+	return currentSong->requireInstrumentClip();
 }
 
 KeyboardScreen::KeyboardScreen() {
@@ -225,7 +229,7 @@ ActionResult KeyboardScreen::padAction(int32_t x, int32_t y, int32_t velocity) {
 		if (currentOutputType() != OutputType::KIT && lastNotesState.count == 0 && currentNotesState.count == 1) {
 			deluge::gui::combos::used(deluge::gui::combos::gesture::keyboard::RootNote);
 			toggleScaleModeOnButtonRelease = false;
-			if (getCurrentInstrumentClip()->inScaleMode) {
+			if (clip().inScaleMode) {
 				instrumentClipView.setupChangingOfRootNote(currentNotesState.notes[0].note);
 				requestRendering();
 				currentSong->displayCurrentRootNoteAndScaleName();
@@ -252,12 +256,12 @@ ActionResult KeyboardScreen::padAction(int32_t x, int32_t y, int32_t velocity) {
 
 void KeyboardScreen::evaluateActiveNotes() {
 	lastNotesState = currentNotesState;
-	layout_list[getCurrentInstrumentClip()->keyboardState.currentLayout]->evaluatePads(pressedPads);
-	currentNotesState = layout_list[getCurrentInstrumentClip()->keyboardState.currentLayout]->getNotesState();
+	layout_list[clip().keyboardState.currentLayout]->evaluatePads(pressedPads);
+	currentNotesState = layout_list[clip().keyboardState.currentLayout]->getNotesState();
 }
 
 void KeyboardScreen::updateActiveNotes() {
-	Instrument* activeInstrument = getCurrentInstrument();
+	Instrument* activeInstrument = &currentSong->requireInstrument();
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, currentSong);
 	bool clipIsActiveOnInstrument = makeCurrentClipActiveOnInstrumentIfPossible(modelStack);
@@ -377,10 +381,9 @@ void KeyboardScreen::updateActiveNotes() {
 
 		// Recording - this only works *if* the Clip that we're viewing right now is the Instrument's activeClip
 		if (activeInstrument->type != OutputType::KIT && clipIsActiveOnInstrument
-		    && playbackHandler.shouldRecordNotesNow() && currentSong->isClipActive(getCurrentClip())
-		    && getCurrentClip()->armedForRecording) {
-			ModelStackWithTimelineCounter* modelStackWithTimelineCounter =
-			    modelStack->addTimelineCounter(getCurrentClip());
+		    && playbackHandler.shouldRecordNotesNow() && currentSong->isClipActive(&clip())
+		    && clip().armedForRecording) {
+			ModelStackWithTimelineCounter* modelStackWithTimelineCounter = modelStack->addTimelineCounter(&clip());
 
 			// If count-in is on, we only got here if it's very nearly finished, so pre-empt that note.
 			// This is basic. For MIDI input, we do this in a couple more cases - see noteMessageReceived()
@@ -388,20 +391,19 @@ void KeyboardScreen::updateActiveNotes() {
 			if (isUIModeActive(UI_MODE_RECORD_COUNT_IN)) { // It definitely will be auditioning if we're here
 				ModelStackWithNoteRow* modelStackWithNoteRow = modelStackWithTimelineCounter->addNoteRow(0, NULL);
 				static_cast<MelodicInstrument*>(activeInstrument)
-				    ->rememberEarlyNote(
-				        newNote, {
-				                     .velocity = static_cast<uint8_t>(currentNotesState.notes[idx].velocity),
-				                     .still_active = getCurrentInstrumentClip()->allowNoteTails(modelStackWithNoteRow),
-				                 });
+				    ->rememberEarlyNote(newNote,
+				                        {
+				                            .velocity = static_cast<uint8_t>(currentNotesState.notes[idx].velocity),
+				                            .still_active = clip().allowNoteTails(modelStackWithNoteRow),
+				                        });
 			}
 
 			else {
 				ModelStackWithNoteRow* modelStackWithNoteRow =
-				    getCurrentInstrumentClip()->getOrCreateNoteRowForYNote(newNote, modelStackWithTimelineCounter);
+				    clip().getOrCreateNoteRowForYNote(newNote, modelStackWithTimelineCounter);
 				NoteRow* thisNoteRow = modelStackWithNoteRow->getNoteRowAllowNull();
 				if (thisNoteRow) {
-					getCurrentInstrumentClip()->recordNoteOn(modelStackWithNoteRow,
-					                                         currentNotesState.notes[idx].velocity);
+					clip().recordNoteOn(modelStackWithNoteRow, currentNotesState.notes[idx].velocity);
 				}
 			}
 		}
@@ -447,12 +449,11 @@ void KeyboardScreen::noteOff(ModelStack& modelStack, Instrument& activeInstrumen
 
 	// Recording - this only works *if* the Clip that we're viewing right now is the Instrument's activeClip
 	if (activeInstrument.type != OutputType::KIT && clipIsActiveOnInstrument && playbackHandler.shouldRecordNotesNow()
-	    && currentSong->isClipActive(getCurrentClip())) {
-		ModelStackWithTimelineCounter* modelStackWithTimelineCounter = modelStack.addTimelineCounter(getCurrentClip());
-		ModelStackWithNoteRow* modelStackWithNoteRow =
-		    getCurrentInstrumentClip()->getNoteRowForYNote(note, modelStackWithTimelineCounter);
+	    && currentSong->isClipActive(&clip())) {
+		ModelStackWithTimelineCounter* modelStackWithTimelineCounter = modelStack.addTimelineCounter(&clip());
+		ModelStackWithNoteRow* modelStackWithNoteRow = clip().getNoteRowForYNote(note, modelStackWithTimelineCounter);
 		if (modelStackWithNoteRow->getNoteRowAllowNull()) {
-			getCurrentInstrumentClip()->recordNoteOff(modelStackWithNoteRow);
+			clip().recordNoteOff(modelStackWithNoteRow);
 		}
 	}
 }
@@ -476,7 +477,7 @@ ActionResult KeyboardScreen::handleButton(deluge::gui::combos::ButtonInput const
 
 		actionLogger.resetHistory(UndoBarrier::SCALE); // Can't undo past this!
 
-		bool inScaleMode = getCurrentInstrumentClip()->inScaleMode;
+		bool inScaleMode = clip().inScaleMode;
 
 		if (on) {
 			if (currentUIMode == UI_MODE_NONE || currentUIMode == UI_MODE_SCALE_MODE_BUTTON_PRESSED) {
@@ -497,7 +498,7 @@ ActionResult KeyboardScreen::handleButton(deluge::gui::combos::ButtonInput const
 					if (inScaleMode) {
 						currentSong->displayCurrentRootNoteAndScaleName();
 					}
-					// if (!getCurrentInstrumentClip()->inScaleMode) {
+					// if (!clip().inScaleMode) {
 					// 	calculateDefaultRootNote(); // Calculate it now so we can show the user even before they've
 					// released the button 	flashDefaultRootNoteOn = false; 	flashDefaultRootNote();
 					// }
@@ -544,7 +545,7 @@ ActionResult KeyboardScreen::handleButton(deluge::gui::combos::ButtonInput const
 		    && !keyboardButtonUsed) { // Leave if key up and not used
 
 			instrumentClipView.recalculateColours();
-			if (getCurrentClip()->onAutomationClipView) {
+			if (clip().onAutomationClipView) {
 				changeRootUI(&automationView);
 			}
 			else {
@@ -574,12 +575,12 @@ ActionResult KeyboardScreen::handleButton(deluge::gui::combos::ButtonInput const
 	// instrument clip view
 	else if (in.is(gesture::keyboard::ReturnTarget)) {
 		if (on) {
-			if (getCurrentClip()->onAutomationClipView) {
-				getCurrentClip()->onAutomationClipView = false;
+			if (clip().onAutomationClipView) {
+				clip().onAutomationClipView = false;
 				indicator_leds::setLedState(IndicatorLED::CLIP_VIEW, true);
 			}
 			else {
-				getCurrentClip()->onAutomationClipView = true;
+				clip().onAutomationClipView = true;
 				indicator_leds::blinkLed(IndicatorLED::CLIP_VIEW);
 			}
 		}
@@ -622,7 +623,7 @@ ActionResult KeyboardScreen::handleButton(deluge::gui::combos::ButtonInput const
 		}
 	}
 
-	else if (in.is(gesture::keyboard::CycleScales) && on && getCurrentInstrumentClip()->inScaleMode
+	else if (in.is(gesture::keyboard::CycleScales) && on && clip().inScaleMode
 	         && currentUIMode == UI_MODE_SCALE_MODE_BUTTON_PRESSED) {
 		toggleScaleModeOnButtonRelease = false;
 		cycleThroughScales();
@@ -644,8 +645,8 @@ ActionResult KeyboardScreen::handleButton(deluge::gui::combos::ButtonInput const
 				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 			}
 
-			InstrumentClip* instrumentClip = getCurrentInstrumentClip();
-			Output* output = instrumentClip->output;
+			InstrumentClip& instrumentClip = clip();
+			Output* output = instrumentClip.output;
 
 			// Auditioning drum
 			if (output->type == OutputType::KIT) {
@@ -660,7 +661,7 @@ ActionResult KeyboardScreen::handleButton(deluge::gui::combos::ButtonInput const
 					    currentSong->setupModelStackWithCurrentClip(modelStackMemory);
 
 					ModelStackWithNoteRow* modelStackWithNoteRow =
-					    instrumentClip->getNoteRowForDrum(modelStack, kit->selectedDrum);
+					    instrumentClip.getNoteRowForDrum(modelStack, kit->selectedDrum);
 
 					instrumentClipView.enterDrumCreator(modelStackWithNoteRow, false);
 				}
@@ -688,11 +689,11 @@ ActionResult KeyboardScreen::verticalEncoderAction(int32_t offset, bool inCardRo
 
 	if (deluge::gui::combos::kTurnY.is(deluge::gui::combos::gesture::keyboard::Colours)
 	    && currentUIMode == UI_MODE_NONE) {
-		getCurrentInstrumentClip()->colourOffset += offset;
-		layout_list[getCurrentInstrumentClip()->keyboardState.currentLayout]->precalculate();
+		clip().colourOffset += offset;
+		layout_list[clip().keyboardState.currentLayout]->precalculate();
 	}
 	else {
-		layout_list[getCurrentInstrumentClip()->keyboardState.currentLayout]->handleVerticalEncoder(offset);
+		layout_list[clip().keyboardState.currentLayout]->handleVerticalEncoder(offset);
 		if (isUIModeWithinRange(padActionUIModes)) {
 			evaluateActiveNotes();
 			updateActiveNotes();
@@ -705,7 +706,7 @@ ActionResult KeyboardScreen::verticalEncoderAction(int32_t offset, bool inCardRo
 
 ActionResult KeyboardScreen::horizontalEncoderAction(int32_t offset) {
 
-	layout_list[getCurrentInstrumentClip()->keyboardState.currentLayout]->handleHorizontalEncoder(
+	layout_list[clip().keyboardState.currentLayout]->handleHorizontalEncoder(
 	    offset, (held(deluge::gui::combos::route::Shift) && isUIModeWithinRange(padActionUIModes)), pressedPads,
 	    xEncoderActive);
 
@@ -719,9 +720,9 @@ ActionResult KeyboardScreen::horizontalEncoderAction(int32_t offset) {
 }
 
 void KeyboardScreen::selectLayout(int8_t offset) {
-	KeyboardLayoutType lastLayout = getCurrentInstrumentClip()->keyboardState.currentLayout;
+	KeyboardLayoutType lastLayout = clip().keyboardState.currentLayout;
 
-	int32_t nextLayout = getCurrentInstrumentClip()->keyboardState.currentLayout + offset;
+	int32_t nextLayout = clip().keyboardState.currentLayout + offset;
 
 	uint32_t searchCount = 0;
 	while (searchCount < KeyboardLayoutType::KeyboardLayoutTypeMaxElement) {
@@ -760,33 +761,30 @@ void KeyboardScreen::selectLayout(int8_t offset) {
 		nextLayout = 0;
 	}
 
-	getCurrentInstrumentClip()->keyboardState.currentLayout = (KeyboardLayoutType)nextLayout;
-	if (getCurrentInstrumentClip()->keyboardState.currentLayout != lastLayout) {
-		display->displayPopup(l10n::get(layout_list[getCurrentInstrumentClip()->keyboardState.currentLayout]->name()));
+	clip().keyboardState.currentLayout = (KeyboardLayoutType)nextLayout;
+	if (clip().keyboardState.currentLayout != lastLayout) {
+		display->displayPopup(l10n::get(layout_list[clip().keyboardState.currentLayout]->name()));
 	}
 
 	// Ensure scale mode is as expected
 	if (currentOutputType() != OutputType::KIT) {
-		auto requiredScaleMode =
-		    layout_list[getCurrentInstrumentClip()->keyboardState.currentLayout]->requiredScaleMode();
-		if (requiredScaleMode == RequiredScaleMode::Enabled && !getCurrentInstrumentClip()->inScaleMode) {
-			getCurrentInstrumentClip()->yScroll =
-			    instrumentClipView.setupForEnteringScaleMode(currentSong->key.rootNote);
+		auto requiredScaleMode = layout_list[clip().keyboardState.currentLayout]->requiredScaleMode();
+		if (requiredScaleMode == RequiredScaleMode::Enabled && !clip().inScaleMode) {
+			clip().yScroll = instrumentClipView.setupForEnteringScaleMode(currentSong->key.rootNote);
 			setLedStates();
 		}
 		else if (requiredScaleMode == RequiredScaleMode::Disabled) {
-			getCurrentInstrumentClip()->yScroll += instrumentClipView.setupForExitingScaleMode();
+			clip().yScroll += instrumentClipView.setupForExitingScaleMode();
 			exitScaleMode();
 			setLedStates();
 		}
 	}
 
 	// Ensure scroll values are calculated in bounds
-	layout_list[getCurrentInstrumentClip()->keyboardState.currentLayout]->handleHorizontalEncoder(0, false, pressedPads,
-	                                                                                              xEncoderActive);
+	layout_list[clip().keyboardState.currentLayout]->handleHorizontalEncoder(0, false, pressedPads, xEncoderActive);
 
 	// Precalculate because changing instruments can change pad colours
-	layout_list[getCurrentInstrumentClip()->keyboardState.currentLayout]->precalculate();
+	layout_list[clip().keyboardState.currentLayout]->precalculate();
 	requestRendering();
 }
 
@@ -797,7 +795,7 @@ void KeyboardScreen::selectEncoderAction(int8_t offset) {
 		selectLayout(offset);
 	}
 	else if (currentOutputType() != OutputType::KIT && currentUIMode == UI_MODE_SCALE_MODE_BUTTON_PRESSED
-	         && getCurrentInstrumentClip()->inScaleMode) {
+	         && clip().inScaleMode) {
 
 		deluge::gui::combos::used(deluge::gui::combos::gesture::keyboard::RootNoteTurn);
 		toggleScaleModeOnButtonRelease = false;
@@ -815,17 +813,15 @@ void KeyboardScreen::selectEncoderAction(int8_t offset) {
 			}
 		}
 		display->displayPopup(noteName, 3, false, (noteCodeIsSharp[newRootNote] ? 0 : 255));
-		layout_list[getCurrentInstrumentClip()->keyboardState.currentLayout]->handleHorizontalEncoder(
-		    0, false, pressedPads, xEncoderActive);
-		layout_list[getCurrentInstrumentClip()->keyboardState.currentLayout]->precalculate();
+		layout_list[clip().keyboardState.currentLayout]->handleHorizontalEncoder(0, false, pressedPads, xEncoderActive);
+		layout_list[clip().keyboardState.currentLayout]->precalculate();
 		requestRendering();
 	}
 	else {
 		InstrumentClipMinder::selectEncoderAction(offset);
 		// Ensure scroll values are calculated in bounds
-		layout_list[getCurrentInstrumentClip()->keyboardState.currentLayout]->handleHorizontalEncoder(
-		    0, false, pressedPads, xEncoderActive);
-		layout_list[getCurrentInstrumentClip()->keyboardState.currentLayout]->precalculate();
+		layout_list[clip().keyboardState.currentLayout]->handleHorizontalEncoder(0, false, pressedPads, xEncoderActive);
+		layout_list[clip().keyboardState.currentLayout]->precalculate();
 		requestRendering();
 	}
 }
@@ -861,18 +857,17 @@ void KeyboardScreen::displayOrLanguageChanged() {
 }
 
 void KeyboardScreen::openedInBackground() {
-	getCurrentInstrumentClip()->onKeyboardScreen = true;
+	clip().onKeyboardScreen = true;
 	updateOverlayChordState(false);
 
 	// Ensure scroll values are calculated in bounds
-	layout_list[getCurrentInstrumentClip()->keyboardState.currentLayout]->handleHorizontalEncoder(0, false, pressedPads,
-	                                                                                              xEncoderActive);
-	layout_list[getCurrentInstrumentClip()->keyboardState.currentLayout]->precalculate();
+	layout_list[clip().keyboardState.currentLayout]->handleHorizontalEncoder(0, false, pressedPads, xEncoderActive);
+	layout_list[clip().keyboardState.currentLayout]->precalculate();
 	requestRendering(); // This one originally also included sidebar, the other ones didn't
 }
 
 void KeyboardScreen::updateOverlayChordState(bool requestRenderIfChanged) {
-	InstrumentClip* clip = getCurrentInstrumentClip();
+	InstrumentClip* clip = &KeyboardScreen::clip();
 	if (clip == nullptr || currentSong == nullptr) {
 		if (overlayActive || overlayChordState.hasAny()) {
 			overlayActive = false;
@@ -895,7 +890,7 @@ void KeyboardScreen::updateOverlayChordState(bool requestRenderIfChanged) {
 }
 
 void KeyboardScreen::checkNewInstrument(Instrument* newInstrument) {
-	layout_list[getCurrentInstrumentClip()->keyboardState.currentLayout]->checkNewInstrument(newInstrument);
+	layout_list[clip().keyboardState.currentLayout]->checkNewInstrument(newInstrument);
 }
 
 bool KeyboardScreen::renderMainPads(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth],
@@ -913,7 +908,7 @@ bool KeyboardScreen::renderMainPads(uint32_t whichRows, RGB image[][kDisplayWidt
 	// We assume the whole screen is occupied
 	memset(occupancyMask, 64, sizeof(uint8_t) * kDisplayHeight * (kDisplayWidth + kSideBarWidth));
 
-	layout_list[getCurrentInstrumentClip()->keyboardState.currentLayout]->renderPads(image);
+	layout_list[clip().keyboardState.currentLayout]->renderPads(image);
 
 	PadLEDs::renderingLock = false;
 
@@ -930,7 +925,7 @@ bool KeyboardScreen::renderSidebar(uint32_t whichRows, RGB image[][kDisplayWidth
 		return true;
 	}
 
-	layout_list[getCurrentInstrumentClip()->keyboardState.currentLayout]->renderSidebarPads(image);
+	layout_list[clip().keyboardState.currentLayout]->renderSidebarPads(image);
 
 	if (occupancyMask) {
 		for (int32_t y = 0; y < kDisplayHeight; y++) {
@@ -948,12 +943,12 @@ void KeyboardScreen::flashDefaultRootNote() {
 }
 
 void KeyboardScreen::enterScaleMode(int32_t selectedRootNote) {
-	auto requiredScaleMode = layout_list[getCurrentInstrumentClip()->keyboardState.currentLayout]->requiredScaleMode();
+	auto requiredScaleMode = layout_list[clip().keyboardState.currentLayout]->requiredScaleMode();
 	if (requiredScaleMode == RequiredScaleMode::Disabled) {
 		return;
 	}
 
-	getCurrentInstrumentClip()->yScroll = instrumentClipView.setupForEnteringScaleMode(selectedRootNote);
+	clip().yScroll = instrumentClipView.setupForEnteringScaleMode(selectedRootNote);
 
 	if (display->haveOLED()) {
 		currentSong->displayCurrentRootNoteAndScaleName();
@@ -970,12 +965,12 @@ void KeyboardScreen::enterScaleMode(int32_t selectedRootNote) {
 }
 
 void KeyboardScreen::exitScaleMode() {
-	auto requiredScaleMode = layout_list[getCurrentInstrumentClip()->keyboardState.currentLayout]->requiredScaleMode();
+	auto requiredScaleMode = layout_list[clip().keyboardState.currentLayout]->requiredScaleMode();
 	if (requiredScaleMode == RequiredScaleMode::Enabled) {
 		return;
 	}
 
-	getCurrentInstrumentClip()->yScroll += instrumentClipView.setupForExitingScaleMode();
+	clip().yScroll += instrumentClipView.setupForExitingScaleMode();
 
 	evaluateActiveNotes();
 	updateActiveNotes();
@@ -1001,7 +996,7 @@ void KeyboardScreen::drawNoteCode(int32_t noteCode) {
 }
 
 bool KeyboardScreen::getAffectEntire() {
-	return getCurrentInstrumentClip()->affectEntire;
+	return clip().affectEntire;
 }
 
 void KeyboardScreen::unscrolledPadAudition(int32_t velocity, int32_t note, bool shiftButtonDown) {
@@ -1009,10 +1004,10 @@ void KeyboardScreen::unscrolledPadAudition(int32_t velocity, int32_t note, bool 
 	// (even in the original keyboard_screen most of the non kit sounding was a copy from auditionPadAction)
 	// but this refactor needs to wait for another day.
 	// Until then we set the scroll to 0 during the auditioning
-	int32_t yScrollBackup = getCurrentInstrumentClip()->yScroll;
-	getCurrentInstrumentClip()->yScroll = trunc(note / 8) * 8;
+	int32_t yScrollBackup = clip().yScroll;
+	clip().yScroll = trunc(note / 8) * 8;
 	instrumentClipView.auditionPadAction(velocity, note % 8, shiftButtonDown);
-	getCurrentInstrumentClip()->yScroll = yScrollBackup;
+	clip().yScroll = yScrollBackup;
 }
 
 uint8_t keyboardTickSquares[kDisplayHeight] = {255, 255, 255, 255, 255, 255, 255, 255};
@@ -1027,19 +1022,19 @@ void KeyboardScreen::graphicsRoutine() {
 	const uint8_t* colours = keyboardTickColoursBasicRecording;
 
 	if (!playbackHandler.isEitherClockActive() || !playbackHandler.isCurrentlyRecording()
-	    || !currentSong->isClipActive(getCurrentClip()) || currentUIMode == UI_MODE_EXPLODE_ANIMATION
+	    || !currentSong->isClipActive(&clip()) || currentUIMode == UI_MODE_EXPLODE_ANIMATION
 	    || currentUIMode == UI_MODE_IMPLODE_ANIMATION || playbackHandler.ticksLeftInCountIn) {
 		newTickSquare = 255;
 	}
 	else {
-		newTickSquare = (uint64_t)(getCurrentClip()->lastProcessedPos
-		                           + playbackHandler.getNumSwungTicksInSinceLastActionedSwungTick())
-		                * kDisplayWidth / getCurrentClip()->loopLength;
+		newTickSquare =
+		    (uint64_t)(clip().lastProcessedPos + playbackHandler.getNumSwungTicksInSinceLastActionedSwungTick())
+		    * kDisplayWidth / clip().loopLength;
 		if (newTickSquare < 0 || newTickSquare >= kDisplayWidth) {
 			newTickSquare = 255;
 		}
 
-		if (getCurrentClip()->getCurrentlyRecordingLinearly()) {
+		if (clip().getCurrentlyRecordingLinearly()) {
 			colours = keyboardTickColoursLinearRecording;
 		}
 	}

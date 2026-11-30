@@ -29,9 +29,14 @@ struct SliceItem {
 	int32_t transpose;
 };
 
+class InstrumentClip;
+
 class Slicer final : public UI {
 public:
 	Slicer() { oledShowsUIUnderneath = true; }
+	/// The clip being sliced into: the slicer only opens from an instrument clip's sound. Freezes with an error if
+	/// it isn't there. Don't keep the reference, the current clip changes.
+	static InstrumentClip& clip();
 
 	void focusRegained() override;
 	bool canSeeViewUnderneath() override { return false; }

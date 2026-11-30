@@ -89,17 +89,17 @@ protected:
 	inline bool isKit() { return currentOutputType() == OutputType::KIT; }
 	/// Song root note can be in any octave, layouts get the normalized one
 	inline int16_t getRootNote() { return (currentSong->key.rootNote % kOctaveSize); }
-	inline bool getScaleModeEnabled() { return getCurrentInstrumentClip()->inScaleMode; }
+	inline bool getScaleModeEnabled() { return KeyboardScreen::clip().inScaleMode; }
 	inline uint8_t getScaleNoteCount() { return currentSong->key.modeNotes.count(); }
 
 	inline NoteSet& getScaleNotes() { return currentSong->key.modeNotes; }
 
-	inline uint8_t getDefaultVelocity() { return getCurrentInstrument()->defaultVelocity; }
+	inline uint8_t getDefaultVelocity() { return currentSong->requireInstrument().defaultVelocity; }
 
 	inline int32_t getLowestClipNote() { return kLowestKeyboardNote; }
 	inline int32_t getHighestClipNote() {
 		if (isKit()) {
-			return getCurrentInstrumentClip()->noteRows.getNumElements() - 1;
+			return KeyboardScreen::clip().noteRows.getNumElements() - 1;
 		}
 
 		return kHighestKeyboardNote;
@@ -110,28 +110,28 @@ protected:
 
 		// Get colour offset for kit rows
 		if (currentOutputType() == OutputType::KIT) {
-			if (note < getCurrentInstrumentClip()->noteRows.getNumElements()) {
-				NoteRow* noteRow = getCurrentInstrumentClip()->noteRows.getElement(note);
+			if (note < KeyboardScreen::clip().noteRows.getNumElements()) {
+				NoteRow* noteRow = KeyboardScreen::clip().noteRows.getElement(note);
 				if (noteRow) {
-					colourOffset = noteRow->getColourOffset(getCurrentInstrumentClip());
+					colourOffset = noteRow->getColourOffset(&KeyboardScreen::clip());
 				}
 			}
 		}
 
-		return getCurrentInstrumentClip()->getMainColourFromY(note, colourOffset);
+		return KeyboardScreen::clip().getMainColourFromY(note, colourOffset);
 	}
 
 	inline NoteHighlightIntensity& getHighlightedNotes() { return keyboardScreen.highlightedNotes; }
 	inline NoteHighlightIntensity& getNornsNotes() { return keyboardScreen.nornsNotes; }
 	[[nodiscard]] inline bool isOverlayActive() const { return keyboardScreen.overlayActive; }
 	[[nodiscard]] inline deluge::overlay::OverlayNoteKind classifyOverlayNote(int32_t note) const {
-		if (!keyboardScreen.overlayActive || getCurrentOutput() == nullptr) {
+		if (!keyboardScreen.overlayActive || !currentOutput()) {
 			return deluge::overlay::OverlayNoteKind::NONE;
 		}
-		return keyboardScreen.overlayChordState.classifyNote(note, getCurrentOutput()->overlayMode);
+		return keyboardScreen.overlayChordState.classifyNote(note, (*currentOutput()).overlayMode);
 	}
 
-	inline KeyboardState& getState() { return getCurrentInstrumentClip()->keyboardState; }
+	inline KeyboardState& getState() { return KeyboardScreen::clip().keyboardState; }
 
 public:
 	uint8_t velocity = 64;

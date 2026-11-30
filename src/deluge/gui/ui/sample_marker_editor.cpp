@@ -57,25 +57,28 @@ MultisampleRange& getCurrentMultisampleRange() {
 	return *static_cast<MultisampleRange*>(soundEditor.currentMultiRange);
 }
 
+Clip& SampleMarkerEditor::clip() {
+	return currentSong->requireClip();
+}
+
 SampleHolder& getCurrentSampleHolder() {
-	AudioClip* current = getCurrentAudioClip();
-	if (current != nullptr) {
-		return current->sampleHolder;
+	if (auto current = currentAudioClip()) {
+		return (*current).sampleHolder;
 	}
 
 	return getCurrentMultisampleRange().sampleHolder;
 }
 
 SampleControls* getCurrentSampleControls() {
-	if (getCurrentClip()->type == ClipType::AUDIO) {
-		return &getCurrentAudioClip()->sampleControls;
+	if (currentAudioClip()) {
+		return &currentSong->requireAudioClip().sampleControls;
 	}
 
 	return &soundEditor.currentSource->sampleControls;
 }
 
 bool isLoopLocked() {
-	return getCurrentClip()->type != ClipType::AUDIO && getCurrentMultisampleRange().sampleHolder.loopLocked;
+	return currentInstrumentClip() && getCurrentMultisampleRange().sampleHolder.loopLocked;
 }
 
 MarkerType SampleMarkerEditor::reverseRemap(MarkerType type) const {
@@ -152,14 +155,14 @@ void SampleMarkerEditor::writeValue(uint32_t value, MarkerType markerTypeNow) {
 		markerTypeNow = markerType;
 	}
 
-	ClipType clipType = getCurrentClip()->type;
+	ClipType clipType = SampleMarkerEditor::clip().type;
 
 	bool audioClipActive;
 	if (clipType == ClipType::AUDIO) {
-		audioClipActive = (playbackHandler.isEitherClockActive() && currentSong->isClipActive(getCurrentClip())
-		                   && getCurrentAudioClip()->voiceSample);
+		audioClipActive = (playbackHandler.isEitherClockActive() && currentSong->isClipActive(&clip())
+		                   && currentSong->requireAudioClip().voiceSample);
 
-		getCurrentAudioClip()->unassignVoiceSample(false);
+		currentSong->requireAudioClip().unassignVoiceSample(false);
 	}
 
 	if (markerTypeNow == MarkerType::START) {
@@ -205,14 +208,14 @@ void SampleMarkerEditor::writeValue(uint32_t value, MarkerType markerTypeNow) {
 		if (audioClipActive) {
 			char modelStackMemory[MODEL_STACK_MAX_SIZE];
 			ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
-			getCurrentClip()->resumePlayback(modelStack, true);
+			clip().resumePlayback(modelStack, true);
 		}
 	}
 	else {
 		char modelStackMemory[MODEL_STACK_MAX_SIZE];
 		ModelStackWithSoundFlags* modelStack = soundEditor.getCurrentModelStack(modelStackMemory)->addSoundFlags();
 		soundEditor.currentSound->sampleZoneChanged(markerTypeNow, soundEditor.currentSourceIndex, modelStack);
-		getCurrentInstrument()->beenEdited(true);
+		currentSong->requireInstrument().beenEdited(true);
 	}
 }
 
@@ -239,7 +242,7 @@ void SampleMarkerEditor::getColsOnScreen(MarkerColumn* cols) {
 	cols[util::to_underlying(MarkerType::START)].colOnScreen =
 	    getStartColOnScreen(cols[util::to_underlying(MarkerType::START)].pos);
 
-	if (getCurrentClip()->type != ClipType::AUDIO) {
+	if (currentInstrumentClip()) {
 		cols[util::to_underlying(MarkerType::LOOP_START)].pos = getCurrentMultisampleRange().sampleHolder.loopStartPos;
 		cols[util::to_underlying(MarkerType::LOOP_START)].colOnScreen =
 		    cols[util::to_underlying(MarkerType::LOOP_START)].pos
@@ -357,7 +360,7 @@ ActionResult SampleMarkerEditor::padAction(int32_t x, int32_t y, int32_t on) {
 
 	// Audition pads - pass to UI beneath
 	if (x == kDisplayWidth + 1) {
-		if (getCurrentClip()->type == ClipType::INSTRUMENT) {
+		if (currentInstrumentClip()) {
 			instrumentClipView.padAction(x, y, on);
 		}
 		return ActionResult::DEALT_WITH;
@@ -404,7 +407,7 @@ ActionResult SampleMarkerEditor::padAction(int32_t x, int32_t y, int32_t on) {
 			// If already holding a marker down...
 			if (currentUIMode == UI_MODE_HOLDING_SAMPLE_MARKER) {
 
-				if (getCurrentClip()->type == ClipType::INSTRUMENT) {
+				if (currentInstrumentClip()) {
 					// See which one we were holding down
 					MarkerType markerHeld = MarkerType::NONE;
 					for (int32_t m = 0; m < kNumMarkerTypes; m++) {
@@ -890,8 +893,7 @@ ActionResult SampleMarkerEditor::timerCallback() {
 }
 
 ActionResult SampleMarkerEditor::verticalEncoderAction(int32_t offset, bool inCardRoutine) {
-	if (Buttons::isShiftButtonPressed() || Buttons::isButtonPressed(deluge::hid::button::X_ENC)
-	    || getCurrentClip()->type == ClipType::AUDIO) {
+	if (Buttons::isShiftButtonPressed() || Buttons::isButtonPressed(deluge::hid::button::X_ENC) || currentAudioClip()) {
 		return ActionResult::DEALT_WITH;
 	}
 
@@ -1019,7 +1021,7 @@ void SampleMarkerEditor::graphicsRoutine() {
 	SamplePlaybackGuide* guide = nullptr;
 
 	// InstrumentClips / Samples
-	if (getCurrentClip()->type == ClipType::INSTRUMENT) {
+	if (currentInstrumentClip()) {
 		if (soundEditor.currentSound->hasActiveVoices()) {
 			auto valid_voices_view =
 			    soundEditor.currentSound->voices() | std::views::filter([](const Sound::ActiveVoice& voice) {
@@ -1043,8 +1045,8 @@ void SampleMarkerEditor::graphicsRoutine() {
 
 	// AudioClips
 	else {
-		voiceSample = getCurrentAudioClip()->voiceSample;
-		guide = &getCurrentAudioClip()->guide;
+		voiceSample = currentSong->requireAudioClip().voiceSample;
+		guide = &currentSong->requireAudioClip().guide;
 	}
 
 	// The pad column a sample position falls in, or 255 if it's off screen
@@ -1078,7 +1080,7 @@ bool SampleMarkerEditor::shouldAllowExtraScrollRight() {
 		return false;
 	}
 
-	if (getCurrentClip()->type == ClipType::AUDIO) {
+	if (currentAudioClip()) {
 		return true;
 	}
 	else {

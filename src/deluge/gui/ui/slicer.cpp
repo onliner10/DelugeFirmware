@@ -54,6 +54,10 @@ PLACE_SDRAM_BSS Slicer slicer{};
 
 namespace params = deluge::modulation::params;
 
+InstrumentClip& Slicer::clip() {
+	return currentSong->requireInstrumentClip();
+}
+
 void Slicer::focusRegained() {
 
 	actionLogger.resetHistory(UndoBarrier::SAMPLE);
@@ -164,11 +168,12 @@ void Slicer::graphicsRoutine() {
 	SamplePlaybackGuide* guide = nullptr;
 
 	MultisampleRange* range;
-	Kit* kit = getCurrentKit();
-	if (kit == nullptr) {
+	auto maybeKit = currentKit();
+	if (!maybeKit) {
 		FREEZE_WITH_ERROR("E459");
 		return;
 	}
+	Kit* kit = &*maybeKit;
 	auto drum = static_cast<SoundDrum*>(kit->firstDrum);
 	if (drum == nullptr) {
 		FREEZE_WITH_ERROR("E459");
@@ -176,7 +181,7 @@ void Slicer::graphicsRoutine() {
 	}
 
 	// I think this is always gonna be true? Dunno if there's some non kit non drum way to get here
-	if (getCurrentClip()->type == ClipType::INSTRUMENT && drum->hasActiveVoices()) {
+	if (currentInstrumentClip() && drum->hasActiveVoices()) {
 		range = (MultisampleRange*)drum->sources[0].getOrCreateFirstRange();
 
 		auto valid_voices_view = drum->voices() | std::views::filter([&](const Sound::ActiveVoice& voice) {
@@ -327,7 +332,7 @@ ActionResult Slicer::buttonAction(deluge::hid::Button b, bool on, bool inCardRou
 			redraw();
 		}
 
-		getCurrentKit()->firstDrum->killAllVoices(); // stop
+		currentSong->requireKit().firstDrum->killAllVoices(); // stop
 		uiNeedsRendering(this, 0xFFFFFFFF, 0xFFFFFFFF);
 		return ActionResult::DEALT_WITH;
 	}
@@ -392,10 +397,10 @@ ActionResult Slicer::buttonAction(deluge::hid::Button b, bool on, bool inCardRou
 			doSlice();
 		}
 		else {
-			getCurrentKit()->firstDrum->killAllVoices(); // stop
+			currentSong->requireKit().firstDrum->killAllVoices(); // stop
 			numClips = numManualSlice;
 			doSlice();
-			Kit* kit = getCurrentKit();
+			Kit* kit = &currentSong->requireKit();
 			if (kit != nullptr) {
 				for (int32_t i = 0; i < numManualSlice; i++) {
 					Drum* drum = kit->getDrumFromIndex(i);
@@ -427,9 +432,9 @@ ActionResult Slicer::buttonAction(deluge::hid::Button b, bool on, bool inCardRou
 			waveformRenderer.renderFullScreen(waveformBasicNavigator.sample, waveformBasicNavigator.xScroll,
 			                                  waveformBasicNavigator.xZoom, PadLEDs::image,
 			                                  &waveformBasicNavigator.renderData);
-			getCurrentKit()->firstDrum->killAllVoices(); // stop
-			Kit* kit = getCurrentKit();
-			Drum* drum = kit->firstDrum;
+			currentSong->requireKit().firstDrum->killAllVoices(); // stop
+			Kit& kit = currentSong->requireKit();
+			Drum* drum = kit.firstDrum;
 			SoundDrum* soundDrum = (SoundDrum*)drum;
 			MultisampleRange* range = (MultisampleRange*)soundDrum->sources[0].getOrCreateFirstRange();
 			Sample* sample = (Sample*)range->sampleHolder.audioFile;
@@ -451,8 +456,8 @@ ActionResult Slicer::buttonAction(deluge::hid::Button b, bool on, bool inCardRou
 }
 
 void Slicer::stopAnyPreviewing() {
-	Kit* kit = getCurrentKit();
-	SoundDrum* drum = &static_cast<SoundDrum&>(*kit->firstDrum);
+	Kit& kit = currentSong->requireKit();
+	SoundDrum* drum = &static_cast<SoundDrum&>(*kit.firstDrum);
 	drum->killAllVoices();
 	if (drum->sources[0].ranges.getNumElements()) {
 		MultisampleRange* range = (MultisampleRange*)drum->sources[0].ranges.getElement(0);
@@ -461,8 +466,8 @@ void Slicer::stopAnyPreviewing() {
 }
 void Slicer::preview(int64_t startPoint, int64_t endPoint, int32_t transpose, int32_t on) {
 	if (on) {
-		Kit* kit = getCurrentKit();
-		SoundDrum* drum = &static_cast<SoundDrum&>(*kit->firstDrum);
+		Kit& kit = currentSong->requireKit();
+		SoundDrum* drum = &static_cast<SoundDrum&>(*kit.firstDrum);
 
 		char modelStackMemory[MODEL_STACK_MAX_SIZE];
 		ModelStackWithThreeMainThings* modelStack = soundEditor.getCurrentModelStack(modelStackMemory);
@@ -529,10 +534,10 @@ ActionResult Slicer::padAction(int32_t x, int32_t y, int32_t on) {
 			VoiceSample* voiceSample = nullptr;
 			SamplePlaybackGuide* guide = nullptr;
 			MultisampleRange* range;
-			Kit* kit = getCurrentKit();
-			SoundDrum* drum = &static_cast<SoundDrum&>(*kit->firstDrum);
+			Kit& kit = currentSong->requireKit();
+			SoundDrum* drum = &static_cast<SoundDrum&>(*kit.firstDrum);
 
-			if (getCurrentClip()->type == ClipType::INSTRUMENT && drum->hasActiveVoices()) {
+			if (currentInstrumentClip() && drum->hasActiveVoices()) {
 				auto valid_voices_view = drum->voices() | std::views::filter([&](const Sound::ActiveVoice& voice) {
 					                         // Ensure correct MultisampleRange.
 					                         return voice->guides[0].audioFileHolder == range->getAudioFileHolder();
@@ -604,7 +609,7 @@ getOut:
 		return;
 	}
 
-	Kit* kit = getCurrentKit();
+	Kit& kit = currentSong->requireKit();
 	Error loadError = Error::NONE; // A slice whose sample didn't load stays silent, but slicing carries on
 
 	// Do the first Drum
@@ -705,7 +710,7 @@ ramError:
 
 			Sound::initParams(&paramManager);
 
-			kit->addDrum(std::move(ownedDrum));
+			kit.addDrum(std::move(ownedDrum));
 			newDrum->setupAsSample(&paramManager);
 
 			range->sampleHolder.startPos = nextDrumStart;
@@ -731,17 +736,17 @@ ramError:
 			}
 
 			// I moved this here, from being earlier/above. Is this fine?
-			currentSong->backUpParamManager(newDrum, getCurrentClip(), &paramManager, true);
+			currentSong->backUpParamManager(newDrum, &Slicer::clip(), &paramManager, true);
 		}
 
 		// Make NoteRows for all these new Drums
-		getCurrentKit()->resetDrumTempValues();
+		currentSong->requireKit().resetDrumTempValues();
 		firstDrum->noteRowAssignedTemp = 1;
 	}
 	ModelStackWithTimelineCounter* modelStack = (ModelStackWithTimelineCounter*)modelStackMemory;
-	getCurrentInstrumentClip()->assignDrumsToNoteRows(modelStack);
+	Slicer::clip().assignDrumsToNoteRows(modelStack);
 
-	getCurrentInstrument()->beenEdited();
+	currentSong->requireInstrument().beenEdited();
 
 	// New NoteRows have probably been created, whose colours haven't been grabbed yet.
 	instrumentClipView.recalculateColours();

@@ -29,9 +29,14 @@ struct MarkerColumn;
 // This is just for when we're editing a Sample's loop points etc. It mostly makes use of WaveformBasicNavigator,
 // which itself makes use of WaveformRenderer. However, I've implemented this without any class inheritance
 
+class Clip;
+
 class SampleMarkerEditor final : public UI {
 public:
 	SampleMarkerEditor() = default;
+	/// The clip whose sample (an audio clip's, or a sound's in an instrument clip) is being edited: the editor only
+	/// opens from one. Freezes with an error if it isn't there. Don't keep the reference, the current clip changes.
+	static Clip& clip();
 
 	bool opened() override;
 	bool getGreyoutColsAndRows(uint32_t* cols, uint32_t* rows) override;

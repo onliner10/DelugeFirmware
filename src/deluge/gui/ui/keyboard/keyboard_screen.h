@@ -36,6 +36,9 @@ constexpr int32_t kMaxNumKeyboardPadPresses = 10;
 class KeyboardScreen final : public RootUI, public InstrumentClipMinder {
 public:
 	KeyboardScreen();
+	/// The clip the keyboard plays. Whenever the keyboard's code runs there is one and it's an instrument clip:
+	/// freezes with an error if not. Don't keep the reference, the current clip changes.
+	static InstrumentClip& clip();
 
 	ActionResult padAction(int32_t x, int32_t y, int32_t velocity) override;
 	ActionResult handleButton(deluge::gui::combos::ButtonInput const& in) override;
