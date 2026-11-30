@@ -2526,6 +2526,13 @@ ActionResult AutomationView::horizontalEncoderAction(int32_t offset) {
 		return result;
 	}
 
+	// Arranger automation shows the arrangement, not a clip: only scroll / zoom it. ClipView's edits (Shift + <> clip
+	// length, shifting contents) act on the current clip - which isn't on screen and may be null - and would mix that
+	// clip's length with the arranger's scroll and zoom.
+	else if (onArrangerView) {
+		return TimelineView::horizontalEncoderAction(offset);
+	}
+
 	// Or, let parent deal with it
 	else {
 		ActionResult result = ClipView::horizontalEncoderAction(offset);

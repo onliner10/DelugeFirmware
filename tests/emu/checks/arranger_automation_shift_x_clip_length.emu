@@ -1,0 +1,29 @@
+# sd: empty
+# Fuzz p3fuzz-33 (E427 in AutoParam::homogenizeRegion). In arranger automation view, Shift + turn <> fell
+# through to the ClipView clip-length edit: it changed the current clip (not on screen) using the arranger
+# scroll and zoom. With triplets on and the arranger scrolled past the end of the clip, the clip got a length
+# of about -2^30 and the arranger scroll went negative. The end of the arrangement (the length the automation
+# editor uses) went negative with it, and the next pad press asked AutoParam for a region of negative length.
+press SONG; wait 1
+press SONG; wait 1
+# arranger: clip instances at bar 1 and further right, then scroll right past the end of the clip
+press 0,7; wait 0.3
+turn X 2; wait 0.5
+press 14,7; wait 0.3
+turn X 4; wait 0.5
+# arranger automation: pick LPF frequency, then Shift + <> left with triplets on
+press CLIP; wait 1
+press 8,7; wait 0.5
+expect oled 'LPF FREQUENCY'
+press TRIPLETS; wait 0.3
+down SHIFT; turn X -1; up SHIFT; wait 0.5
+press 15,6; wait 0.3
+press 0,6; wait 0.3
+press TRIPLETS; wait 0.3
+# back in the arranger, scrolled to the start: the clip instance at bar 1 is still two squares long
+press CLIP; wait 1
+turn X -8; wait 0.5
+expect pad 0,7 on
+expect pad 1,7 on
+expect pad 2,7 off
+expect nolog 'FREEZE|\bE[0-9]{3}\b|HardFault'

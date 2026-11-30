@@ -321,7 +321,9 @@ doReRender:
 			newLength = oldLength - getLengthChopAmount(endSquare);
 		}
 
-		if (newLength > 0) {
+		// newLength is unsigned: a bad square position wraps it to a huge value rather than below zero, so also
+		// require it to actually be shorter.
+		if (newLength > 0 && newLength < oldLength) {
 
 			action = shortenClip(newLength);
 
