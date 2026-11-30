@@ -562,7 +562,8 @@ ActionResult KeyboardScreen::handleButton(deluge::gui::combos::ButtonInput const
 	}
 
 	// Shift + Clip view: toggle track overlay (or open Overlay menu if none set)
-	else if (in.is(gesture::keyboard::ToggleOverlay)) {
+	// Only where there's an overlay: on a kit this falls through to Clip view's own action below
+	else if (in.is(gesture::keyboard::ToggleOverlay) && deluge::overlay::isEligibleOutputType(currentOutputType())) {
 		if (on && currentUIMode == UI_MODE_NONE) {
 			if (inCardRoutine) {
 				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;

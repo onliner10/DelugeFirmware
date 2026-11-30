@@ -3965,7 +3965,11 @@ Clip* SessionView::gridCreateClip(uint32_t targetSection, Output* targetOutput, 
 
 	if (currentSong->sessionClips.insertClipAtIndex(newClip, 0) != Error::NONE) {
 		display->displayError(Error::INSUFFICIENT_RAM);
-		return nullptr; // ownedClip destroys the unattached clip on return
+		// ownedClip destroys the unattached clip on return. A track made for it mustn't keep it as its active clip
+		if (newClip->output != nullptr && newClip->output->getActiveClip() == newClip) {
+			newClip->output->detachActiveClip(currentSong);
+		}
+		return nullptr;
 	}
 	(void)ownedClip.release(); // Owned by currentSong->sessionClips from here on
 

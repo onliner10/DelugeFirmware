@@ -2125,10 +2125,9 @@ unknownTag:
 						}
 						if (guideOut != nullptr && deluge::overlay::isEligibleOutputType(guideOut->type)) {
 							overlayGuide.output = guideOut;
-							overlayGuide.clip = (guideClip != nullptr && guideClip->type == ClipType::INSTRUMENT
-							                     && guideClip->output == guideOut)
-							                        ? guideClip
-							                        : nullptr;
+							// Clips have no output until claimOutput(), below, which then checks the pin is on guideOut
+							overlayGuide.clip =
+							    (guideClip != nullptr && guideClip->type == ClipType::INSTRUMENT) ? guideClip : nullptr;
 						}
 					}
 					else if (!strcmp(tagName, "track")) {
@@ -2168,11 +2167,10 @@ unknownTag:
 							if (targetOut != nullptr && targetOut != owner
 							    && deluge::overlay::isEligibleOutputType(targetOut->type)) {
 								owner->overlayTarget.output = targetOut;
+								// As for the guide: checked against targetOut once the clips have their outputs
 								owner->overlayTarget.clip =
-								    (targetClip != nullptr && targetClip->type == ClipType::INSTRUMENT
-								     && targetClip->output == targetOut)
-								        ? targetClip
-								        : nullptr;
+								    (targetClip != nullptr && targetClip->type == ClipType::INSTRUMENT) ? targetClip
+								                                                                        : nullptr;
 							}
 						}
 					}
@@ -2482,6 +2480,9 @@ loadOutput:
 	}
 
 	AudioEngine::logAction("matched up");
+
+	// The overlay pins were read before the clips had outputs. A pinned clip has to be on the output it's pinned for.
+	dropOverlayPinsOffTheirOutput();
 
 	AudioEngine::routineWithClusterLoading();
 

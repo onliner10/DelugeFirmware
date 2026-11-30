@@ -276,6 +276,8 @@ public:
 	/// Deletes clip, which the caller has already taken out of sessionClips or arrangementOnlyClips (and whose
 	/// instances it removed). outputIfUnused: what happens to its output if no other clip of the song has it then.
 	void retireClip(Clip& clip, InstrumentRemoval outputIfUnused);
+	/// After a clip moved to another output on its own: an overlay pinned to it for its old output follows the track
+	void dropOverlayPinsOffTheirOutput();
 	/// Deletes or hibernates output, which is in the song's list of outputs, or (fate DELETE or DELETE_OR_HIBERNATE)
 	/// in no list at all (made or loaded, but never added). Free its voices first.
 	void retireOutput(Output& output, OutputFate fate);

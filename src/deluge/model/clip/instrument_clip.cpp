@@ -3858,6 +3858,8 @@ Instrument* InstrumentClip::changeOutputType(ModelStackWithTimelineCounter* mode
 	}
 
 	outputChanged(modelStack, newInstrument);
+	// If only this clip moved (its old instrument has other clips), an overlay pinned to it is for the old track
+	modelStack->song->dropOverlayPinsOffTheirOutput();
 	modelStack->song->ensureAllInstrumentsHaveAClipOrBackedUpParamManager("E062", "H062");
 
 	display->removeWorkingAnimation();
