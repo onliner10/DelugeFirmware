@@ -1,0 +1,21 @@
+# sd: empty
+# Sound > Overlay > Overlay Guide > Pin This Clip is saved in the song's <clipOverlays>. The reader only kept the pin
+# when the clip was already on the guide's output, but clips don't get their output until claimOutput(), after the
+# whole file has been read. So every pinned guide came back as Follow Track.
+down SHIFT; press CLIP_VIEW; up SHIFT; wait 0.7
+turn SELECT 2; wait 0.3
+expect oled '[OVERLAY GUIDE'
+press SELECT; wait 0.5
+turn SELECT 2; wait 0.3
+expect oled '[PIN THIS CLIP]'
+press BACK; wait 0.3; press BACK; wait 0.5
+# Save as SONG1 and load it back
+press SAVE; wait 1
+press SAVE; wait 1; idle
+load-song /SONGS/SONG1.XML
+wait 1
+down SHIFT; press CLIP_VIEW; up SHIFT; wait 0.7
+turn SELECT 2; wait 0.3
+press SELECT; wait 0.5
+expect oled '[PIN THIS CLIP]'
+expect nolog 'FREEZE|\bE[0-9]{3}\b|HardFault|invariant broken'
