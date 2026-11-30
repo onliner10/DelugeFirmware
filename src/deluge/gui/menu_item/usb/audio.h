@@ -87,8 +87,8 @@ public:
 class TrackBus final : public Selection {
 public:
 	using Selection::Selection;
-	void readCurrentValue() override { this->setValue(getCurrentOutput()->getUSBBus()); }
-	void writeCurrentValue() override { getCurrentOutput()->setUSBBus(this->getValue()); }
+	void readCurrentValue() override { this->setValue(currentSong->requireOutput().getUSBBus()); }
+	void writeCurrentValue() override { currentSong->requireOutput().setUSBBus(this->getValue()); }
 	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const override {
 		return usb_audio::multitrackActive() && !soundEditor.editingKitRow();
 	}

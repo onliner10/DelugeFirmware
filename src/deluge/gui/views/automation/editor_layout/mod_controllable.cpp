@@ -662,7 +662,7 @@ bool AutomationEditorLayoutModControllable::recordAutomationSinglePadPress(int32
 
 bool AutomationEditorLayoutModControllable::automationModEncoderActionForSelectedPad(
     ModelStackWithAutoParam* modelStackWithParam, int32_t whichModEncoder, int32_t offset, int32_t effectiveLength) {
-	Clip* clip = getCurrentClip();
+	Clip* clip = currentClip().orNull(); // Null in the arranger's automation
 
 	if (modelStackWithParam && modelStackWithParam->autoParam) {
 
@@ -743,7 +743,7 @@ bool AutomationEditorLayoutModControllable::automationModEncoderActionForSelecte
 
 void AutomationEditorLayoutModControllable::automationModEncoderActionForUnselectedPad(
     ModelStackWithAutoParam* modelStackWithParam, int32_t whichModEncoder, int32_t offset, int32_t effectiveLength) {
-	Clip* clip = getCurrentClip();
+	Clip* clip = currentClip().orNull(); // Null in the arranger's automation
 
 	if (modelStackWithParam && modelStackWithParam->autoParam) {
 

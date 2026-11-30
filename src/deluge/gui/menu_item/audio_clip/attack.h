@@ -25,10 +25,10 @@ public:
 	using Integer::Integer;
 
 	void readCurrentValue() override {
-		this->setValue(computeCurrentValueForStandardMenuItem(getCurrentAudioClip()->attack));
+		this->setValue(computeCurrentValueForStandardMenuItem(currentSong->requireAudioClip().attack));
 	}
 	void writeCurrentValue() override {
-		getCurrentAudioClip()->attack = computeCurrentValueForStandardMenuItem(this->getValue());
+		currentSong->requireAudioClip().attack = computeCurrentValueForStandardMenuItem(this->getValue());
 	}
 	[[nodiscard]] int32_t getMaxValue() const override { return kMaxMenuValue; }
 };

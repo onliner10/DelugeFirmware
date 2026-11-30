@@ -30,19 +30,18 @@ public:
 	using Toggle::Toggle;
 
 	void readCurrentValue() override {
-		MIDIInstrument* midiInstrument = (MIDIInstrument*)getCurrentOutput();
-		this->setValue(midiInstrument->hideUnlabeledCC);
+		MIDIInstrument& midiInstrument = *currentOutput().as<MIDIInstrument>();
+		this->setValue(midiInstrument.hideUnlabeledCC);
 	}
 	void writeCurrentValue() override {
 		t = this->getValue();
 
-		MIDIInstrument* midiInstrument = (MIDIInstrument*)getCurrentOutput();
-		midiInstrument->hideUnlabeledCC = t;
+		MIDIInstrument& midiInstrument = *currentOutput().as<MIDIInstrument>();
+		midiInstrument.hideUnlabeledCC = t;
 	}
 
 	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const {
-		Output* output = getCurrentOutput();
-		return (output && output->type == OutputType::MIDI_OUT);
+		return currentOutputType() == OutputType::MIDI_OUT;
 	}
 
 	void renderSubmenuItemTypeForOled(int32_t yPixel) final {

@@ -42,9 +42,9 @@ public:
 	ModelStackWithNoteRow* getIndividualNoteRow(ModelStackWithTimelineCounter* modelStack) {
 		auto* clip = static_cast<InstrumentClip*>(modelStack->getTimelineCounter());
 		if (!clip->affectEntire && clip->output->type == OutputType::KIT) {
-			Kit* kit = getCurrentKit();
-			if (kit->selectedDrum != nullptr) {
-				return clip->getNoteRowForDrum(modelStack, kit->selectedDrum); // Still might be NULL;
+			Kit& kit = *static_cast<Kit*>(clip->output);
+			if (kit.selectedDrum != nullptr) {
+				return clip->getNoteRowForDrum(modelStack, kit.selectedDrum); // Still might be NULL;
 			}
 		}
 		else if (clip->output->type != OutputType::KIT) {
@@ -71,7 +71,7 @@ public:
 			this->setValue(modelStackWithNoteRow->getNoteRow()->sequenceDirectionMode);
 		}
 		else {
-			this->setValue(getCurrentInstrumentClip()->sequenceDirectionMode);
+			this->setValue(currentSong->requireInstrumentClip().sequenceDirectionMode);
 		}
 	}
 
@@ -84,8 +84,8 @@ public:
 			modelStackWithNoteRow->getNoteRow()->setSequenceDirectionMode(modelStackWithNoteRow, current_value);
 		}
 		else {
-			getCurrentInstrumentClip()->setSequenceDirectionMode(modelStackWithNoteRow->toWithTimelineCounter(),
-			                                                     current_value);
+			currentSong->requireInstrumentClip().setSequenceDirectionMode(
+			    modelStackWithNoteRow->toWithTimelineCounter(), current_value);
 		}
 	}
 
@@ -109,9 +109,12 @@ public:
 
 	MenuPermission checkPermissionToBeginSession(ModControllableAudio* modControllable, int32_t whichThing,
 	                                             ::MultiRange** currentRange) override {
+		auto clip = currentInstrumentClip();
+		if (!clip) {
+			return MenuPermission::NO; // Only for instrument clips
+		}
 		OutputType outputType = currentOutputType();
-		if (!getCurrentInstrumentClip()->affectEntire && outputType == OutputType::KIT
-		    && (getCurrentKit()->selectedDrum == nullptr)) {
+		if (!(*clip).affectEntire && outputType == OutputType::KIT && (*currentKit()).selectedDrum == nullptr) {
 			return MenuPermission::NO;
 		}
 		else if (outputType != OutputType::KIT) {

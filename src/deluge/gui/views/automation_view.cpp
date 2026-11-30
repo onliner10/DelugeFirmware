@@ -516,10 +516,9 @@ void AutomationView::initializeView() {
 	setAutomationParamType();
 
 	if (!onArrangerView) {
-		InstrumentClip* clip = getCurrentInstrumentClip();
-
-		// only applies to instrument clips (not audio) - getCurrentInstrumentClip() is null for an audio clip
-		if (clip) {
+		// only applies to instrument clips (not audio) - currentInstrumentClip() is empty for an audio clip
+		if (auto maybeClip = currentInstrumentClip()) {
+			InstrumentClip* clip = &*maybeClip;
 			Output* output = clip->output;
 			OutputType outputType = output->type;
 
@@ -579,7 +578,7 @@ void AutomationView::focusRegained() {
 	else {
 		ClipView::focusRegained();
 
-		Clip* clip = getCurrentClip();
+		Clip* clip = &currentSong->requireClip(); // Not on the arranger: automating a clip
 		if (clip->type == ClipType::AUDIO) {
 			indicator_leds::setLedState(IndicatorLED::BACK, false);
 			indicator_leds::setLedState(IndicatorLED::AFFECT_ENTIRE, true);
@@ -629,9 +628,8 @@ void AutomationView::focusRegained() {
 }
 
 void AutomationView::openedInBackground() {
-	Clip* clip = getCurrentClip();
-
 	if (!onArrangerView) {
+		Clip* clip = &currentSong->requireClip();
 		// used when you're in song view / arranger view / keyboard view
 		//(so it knows to come back to automation view)
 		clip->onAutomationClipView = true;
@@ -657,8 +655,8 @@ void AutomationView::openedInBackground() {
 			                           &PadLEDs::occupancyMaskStore[kDisplayHeight]);
 		}
 		else {
-			clip->renderSidebar(0xFFFFFFFF, &PadLEDs::imageStore[kDisplayHeight],
-			                    &PadLEDs::occupancyMaskStore[kDisplayHeight]);
+			currentSong->requireClip().renderSidebar(0xFFFFFFFF, &PadLEDs::imageStore[kDisplayHeight],
+			                                         &PadLEDs::occupancyMaskStore[kDisplayHeight]);
 		}
 	}
 	else {
@@ -677,7 +675,7 @@ void AutomationView::graphicsRoutine() {
 		arrangerView.graphicsRoutine();
 	}
 	else {
-		if (getCurrentClip()->type == ClipType::AUDIO) {
+		if (currentAudioClip()) {
 			audioClipView.graphicsRoutine();
 		}
 		else {
@@ -696,12 +694,12 @@ void AutomationView::graphicsRoutine() {
 // used to return whether Automation View is in the AUTOMATION_ARRANGER_VIEW UI Type, AUTOMATION_INSTRUMENT_CLIP_VIEW or
 // AUTOMATION_AUDIO_CLIP_VIEW UI Type
 UIType AutomationView::getUIContextType() {
-	Clip* clip = getCurrentClip();
-	if (onArrangerView || clip == nullptr) {
+	auto clip = currentClip();
+	if (onArrangerView || !clip) {
 		return UIType::ARRANGER;
 	}
 	else {
-		if (clip->type == ClipType::AUDIO) {
+		if ((*clip).type == ClipType::AUDIO) {
 			return UIType::AUDIO_CLIP;
 		}
 		else {
@@ -711,10 +709,10 @@ UIType AutomationView::getUIContextType() {
 }
 
 // rendering
-bool AutomationView::possiblyRefreshAutomationEditorGrid(Clip* clip, params::Kind paramKind, int32_t paramID) {
+bool AutomationView::possiblyRefreshAutomationEditorGrid(Maybe<Clip> clip, params::Kind paramKind, int32_t paramID) {
 	bool doRefreshGrid = false;
 	if (clip && !automationView.onArrangerView) {
-		if ((clip->lastSelectedParamID == paramID) && (clip->lastSelectedParamKind == paramKind)) {
+		if (((*clip).lastSelectedParamID == paramID) && ((*clip).lastSelectedParamKind == paramKind)) {
 			doRefreshGrid = true;
 		}
 	}
@@ -750,8 +748,7 @@ bool AutomationView::renderMainPads(uint32_t whichRows, RGB image[][kDisplayWidt
 
 	PadLEDs::renderingLock = true;
 
-	Clip* clip = getCurrentClip();
-	if (!onArrangerView && clip->type == ClipType::INSTRUMENT) {
+	if (!onArrangerView && currentInstrumentClip()) {
 		instrumentClipView.recalculateColours();
 	}
 
@@ -772,9 +769,9 @@ void AutomationView::performActualRender(RGB image[][kDisplayWidth + kSideBarWid
                                          uint32_t xZoom, int32_t renderWidth, int32_t imageWidth,
                                          bool drawUndefinedArea) {
 
-	Clip* clip = getCurrentClip();
 	// in arranger automation the current clip is irrelevant and may be null (e.g. after it was deleted)
-	Output* output = (!onArrangerView && clip) ? clip->output : nullptr;
+	Clip* clip = onArrangerView ? nullptr : currentClip().orNull();
+	Output* output = clip ? clip->output : nullptr;
 	OutputType outputType = output ? output->type : OutputType::NONE;
 
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
@@ -1041,13 +1038,13 @@ bool AutomationView::renderSidebar(uint32_t whichRows, RGB image[][kDisplayWidth
 		return arrangerView.renderSidebar(whichRows, image, occupancyMask);
 	}
 	else {
-		return getCurrentClip()->renderSidebar(whichRows, image, occupancyMask);
+		return currentSong->requireClip().renderSidebar(whichRows, image, occupancyMask);
 	}
 }
 
 void AutomationView::clipNeedsReRendering(Clip* clip) {
 	// When on the arranger's automation, we're not displaying a Clip at all.
-	if (!onArrangerView && clip == getCurrentClip()) {
+	if (!onArrangerView && currentClip() == clip) {
 		uiNeedsRendering(this);
 	}
 }
@@ -1079,9 +1076,9 @@ void AutomationView::renderDisplay(int32_t knobPosLeft, int32_t knobPosRight, bo
 		return;
 	}
 
-	Clip* clip = getCurrentClip();
 	// in arranger automation the current clip is irrelevant and may be null (e.g. after it was deleted)
-	Output* output = (!onArrangerView && clip) ? clip->output : nullptr;
+	Clip* clip = onArrangerView ? nullptr : currentClip().orNull();
+	Output* output = clip ? clip->output : nullptr;
 	OutputType outputType = output ? output->type : OutputType::NONE;
 
 	// if you're not in a MIDI instrument clip, convert the knobPos to the same range as the menu (0-50)
@@ -1207,9 +1204,7 @@ void AutomationView::displayAutomation(bool padSelected, bool updateDisplay) {
 		else {
 			ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
 
-			Clip* clip = getCurrentClip();
-
-			modelStackWithParam = getModelStackWithParamForClip(modelStack, clip);
+			modelStackWithParam = getModelStackWithParamForClip(modelStack, &currentSong->requireClip());
 		}
 
 		if (modelStackWithParam && modelStackWithParam->autoParam) {
@@ -1254,9 +1249,9 @@ ActionResult AutomationView::handleButton(deluge::gui::combos::ButtonInput const
 
 	// Sean todo: need to refactor this to handle different automation view types more cleanly and safely
 
-	Clip* clip = getCurrentClip();
 	// in arranger automation the current clip is irrelevant and may be null (e.g. after it was deleted)
-	bool isAudioClip = !onArrangerView && clip && clip->type == ClipType::AUDIO;
+	Clip* clip = currentClip().orNull();
+	bool isAudioClip = !onArrangerView && currentAudioClip();
 
 	// these button actions are not used in the arranger or audio clip automation view
 	// (in arranger view the current clip is just whichever clip was last entered, so don't act on it)
@@ -1271,7 +1266,7 @@ ActionResult AutomationView::handleButton(deluge::gui::combos::ButtonInput const
 		}
 	}
 
-	OutputType outputType = (!onArrangerView && clip) ? clip->output->type : OutputType::NONE;
+	OutputType outputType = onArrangerView ? OutputType::NONE : currentOutputType();
 
 	// Scale mode button
 	if (in.is(gesture::instrumentClip::ScaleMode)) {
@@ -1300,7 +1295,7 @@ ActionResult AutomationView::handleButton(deluge::gui::combos::ButtonInput const
 	// Does not currently work for Automation
 	else if (in.is(gesture::instrumentClip::CrossScreen)) {
 		// Shift + cross screen: loop view, same as in the instrument clip view
-		if (!onArrangerView && Buttons::crossScreenPressedWithShift && getCurrentClip()->type == ClipType::INSTRUMENT) {
+		if (!onArrangerView && Buttons::crossScreenPressedWithShift && currentInstrumentClip()) {
 			if (!on && currentUIMode == UI_MODE_NONE && Buttons::considerCrossScreenReleaseForCrossScreenMode) {
 				if (inCardRoutine) {
 					return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
@@ -1540,8 +1535,8 @@ void AutomationView::handleCrossScreenButtonAction(bool on) {
 				}
 			}
 			else {
-				InstrumentClip* clip = getCurrentInstrumentClip();
-				if (clip) {
+				if (auto maybeClip = currentInstrumentClip()) {
+					InstrumentClip* clip = &*maybeClip;
 					if (clip->wrapEditing) {
 						clip->wrapEditing = false;
 					}
@@ -1634,8 +1629,9 @@ bool AutomationView::handleHorizontalEncoderButtonAction(deluge::gui::combos::Bu
 	// copy / paste automation (same shortcut used for notes)
 	if (in.is(gesture::automation::CopyAutomation)) {
 		if (inAutomationEditor()) {
-			Clip* clip = getCurrentClip();
-			OutputType outputType = (!onArrangerView && clip) ? clip->output->type : OutputType::NONE;
+			// in arranger automation the current clip is irrelevant and may be null (e.g. after it was deleted)
+			Clip* clip = onArrangerView ? nullptr : currentClip().orNull();
+			OutputType outputType = clip ? clip->output->type : OutputType::NONE;
 
 			char modelStackMemory[MODEL_STACK_MAX_SIZE];
 			ModelStackWithTimelineCounter* modelStackWithTimelineCounter = nullptr;
@@ -1835,7 +1831,7 @@ void AutomationView::handleSelectEncoderButtonAction(bool on) {
 		soundEditor.setupKitGlobalFXMenu = !onArrangerView && SoundEditor::shouldEditKitAffectEntire();
 
 		display->setNextTransitionDirection(1);
-		Clip* clip = onArrangerView ? nullptr : getCurrentClip();
+		Clip* clip = onArrangerView ? nullptr : currentClip().orNull();
 		if (soundEditor.setup(clip)) {
 			openUI(&soundEditor);
 		}
@@ -1850,7 +1846,7 @@ ActionResult AutomationView::padAction(int32_t x, int32_t y, int32_t velocity) {
 		return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 	}
 
-	Clip* clip = getCurrentClip();
+	Clip* clip = currentClip().orNull();
 
 	// in arranger automation the current clip is irrelevant and may be null (e.g. after it was deleted)
 	if (!onArrangerView && (!clip || clip->type == ClipType::AUDIO)) {
@@ -2471,8 +2467,8 @@ ActionResult AutomationView::horizontalEncoderAction(int32_t offset) {
 				                                                          currentSong->lastSelectedParamID);
 			}
 			else {
-				Clip* clip = getCurrentClip();
-				modelStackWithParam = getModelStackWithParamForClip(modelStackWithTimelineCounter, clip);
+				modelStackWithParam =
+				    getModelStackWithParamForClip(modelStackWithTimelineCounter, &currentSong->requireClip());
 			}
 
 			int32_t effectiveLength = getEffectiveLength(modelStackWithTimelineCounter);
@@ -2501,7 +2497,7 @@ ActionResult AutomationView::horizontalEncoderAction(int32_t offset) {
 	// fine tune velocity of the held steps in the folded velocity editor
 	else if (velocityFold().isFolded() && velocityFold().anyPadPresses()) {
 		deluge::gui::combos::used(deluge::gui::combos::gesture::automation::NoteVelocity);
-		velocityFold().adjustHeldVelocity(getCurrentInstrumentClip(), offset);
+		velocityFold().adjustHeldVelocity(&currentSong->requireInstrumentClip(), offset);
 		return ActionResult::DEALT_WITH;
 	}
 
@@ -2519,7 +2515,7 @@ ActionResult AutomationView::horizontalEncoderAction(int32_t offset) {
 			if (!instrumentClipView.shouldIgnoreHorizontalScrollKnobActionIfNotAlsoPressedForThisNotePress) {
 				deluge::gui::combos::used(deluge::gui::combos::gesture::automation::NoteVelocity);
 				instrumentClipView.adjustVelocity(offset);
-				renderDisplay(getCurrentInstrument()->defaultVelocity);
+				renderDisplay(currentSong->requireInstrument().defaultVelocity);
 				uiNeedsRendering(&automationView, 0xFFFFFFFF, 0);
 			}
 		}
@@ -2527,7 +2523,7 @@ ActionResult AutomationView::horizontalEncoderAction(int32_t offset) {
 	}
 
 	// Shift and x pressed - edit length of audio clip without timestretching
-	else if (!onArrangerView && getCurrentClip()->type == ClipType::AUDIO && isNoUIModeActive()
+	else if (!onArrangerView && currentAudioClip() && isNoUIModeActive()
 	         && deluge::gui::combos::kTurnX.is(deluge::gui::combos::gesture::audioClip::LengthNoStretch)) {
 		ActionResult result = audioClipView.editClipLengthWithoutTimestretching(offset);
 		return result;
@@ -2574,11 +2570,12 @@ ActionResult AutomationView::verticalEncoderAction(int32_t offset, bool inCardRo
 		return ActionResult::DEALT_WITH;
 	}
 
-	if (getCurrentClip()->type == ClipType::AUDIO) {
-		return ActionResult::DEALT_WITH;
+	auto maybeClip = currentInstrumentClip();
+	if (!maybeClip) {
+		return ActionResult::DEALT_WITH; // Audio clip (or none)
 	}
 
-	InstrumentClip* clip = getCurrentInstrumentClip();
+	InstrumentClip* clip = &*maybeClip;
 	OutputType outputType = clip->output->type;
 
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
@@ -2685,8 +2682,7 @@ void AutomationView::modEncoderAction(int32_t whichModEncoder, int32_t offset) {
 	}
 	else {
 		modelStackWithTimelineCounter = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
-		Clip* clip = getCurrentClip();
-		modelStackWithParam = getModelStackWithParamForClip(modelStackWithTimelineCounter, clip);
+		modelStackWithParam = getModelStackWithParamForClip(modelStackWithTimelineCounter, &currentSong->requireClip());
 	}
 
 	// if we don't have a model stack or auto param, then no parameter to edit, so return early
@@ -2761,8 +2757,8 @@ void AutomationView::modEncoderButtonAction(uint8_t whichModEncoder, bool on) {
 
 	// now we need to setup the model stack with param for the selected parameter in the selected context
 
-	Clip* clip = getCurrentClip();
-	OutputType outputType = (!onArrangerView && clip) ? clip->output->type : OutputType::NONE;
+	Clip* clip = onArrangerView ? nullptr : currentClip().orNull();
+	OutputType outputType = clip ? clip->output->type : OutputType::NONE;
 
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStackWithTimelineCounter* modelStackWithTimelineCounter = nullptr;
@@ -2833,9 +2829,9 @@ void AutomationView::selectEncoderAction(int8_t offset) {
 	}
 
 	// change midi CC or param ID
-	Clip* clip = getCurrentClip();
 	// in arranger automation the current clip is irrelevant and may be null (e.g. after it was deleted)
-	Output* output = (!onArrangerView && clip) ? clip->output : nullptr;
+	Clip* clip = onArrangerView ? nullptr : currentClip().orNull();
+	Output* output = clip ? clip->output : nullptr;
 	OutputType outputType = output ? output->type : OutputType::NONE;
 
 	// if you've selected a mod encoder (e.g. by pressing modEncoderButton) and you're in Automation
@@ -3182,7 +3178,12 @@ int32_t AutomationView::getNextSelectedParamArrayPosition(int32_t offset, int32_
 }
 
 // used with Select Encoder action to get the X, Y grid shortcut coordinates of the parameter selected
-void AutomationView::getLastSelectedParamShortcut(Clip* clip) {
+void AutomationView::getLastSelectedParamShortcut(Maybe<Clip> maybeClip) {
+	// In a clip's automation there must be a clip; in the arranger's it's irrelevant (and may be gone)
+	if (!onArrangerView && !maybeClip) {
+		return;
+	}
+	Clip* clip = maybeClip.orNull();
 	bool paramShortcutFound = false;
 	for (int32_t x = 0; x < kDisplayWidth; x++) {
 		for (int32_t y = 0; y < kDisplayHeight; y++) {
@@ -3234,7 +3235,17 @@ void AutomationView::getLastSelectedParamShortcut(Clip* clip) {
 	}
 }
 
-void AutomationView::getLastSelectedParamArrayPosition(Clip* clip) {
+void AutomationView::getLastSelectedParamArrayPosition(Maybe<Clip> maybeClip) {
+	// The arranger's automation has no clip, and the current one may be gone (it was read here before anything
+	// checked onArrangerView)
+	if (onArrangerView) {
+		getLastSelectedGlobalParamArrayPosition(nullptr);
+		return;
+	}
+	if (!maybeClip) {
+		return;
+	}
+	Clip* clip = &*maybeClip;
 	Output* output = clip->output;
 	OutputType outputType = output->type;
 
@@ -3293,7 +3304,7 @@ void AutomationView::noteRowChanged(InstrumentClip* clip, NoteRow* noteRow) {
 
 // called by playback_handler.cpp
 void AutomationView::notifyPlaybackBegun() {
-	if (!onArrangerView && getCurrentClip()->type != ClipType::AUDIO) {
+	if (!onArrangerView && currentInstrumentClip()) {
 		instrumentClipView.reassessAllAuditionStatus();
 	}
 }
@@ -3312,7 +3323,7 @@ void AutomationView::initParameterSelection(bool updateDisplay) {
 		currentSong->lastSelectedParamArrayPosition = 0;
 	}
 	else {
-		Clip* clip = getCurrentClip();
+		Clip* clip = &currentSong->requireClip();
 		clip->lastSelectedParamID = params::kNoParamID;
 		clip->lastSelectedParamKind = params::Kind::NONE;
 		clip->lastSelectedParamShortcutX = kNoSelection;
@@ -3408,8 +3419,8 @@ void AutomationView::setAutomationKnobIndicatorLevels(ModelStackWithAutoParam* m
 // if you're in a synth clip, kit clip with affect entire enabled or midi clip it returns clip length
 // if you're in a kit clip with affect entire disabled and a row selected, it returns kit row length
 int32_t AutomationView::getEffectiveLength(ModelStackWithTimelineCounter* modelStack) {
-	Clip* clip = getCurrentClip();
-	OutputType outputType = (!onArrangerView && clip) ? clip->output->type : OutputType::NONE;
+	Clip* clip = onArrangerView ? nullptr : currentClip().orNull();
+	OutputType outputType = clip ? clip->output->type : OutputType::NONE;
 
 	int32_t effectiveLength = 0;
 
@@ -3434,7 +3445,7 @@ uint32_t AutomationView::getMaxLength() {
 		return arrangerView.getMaxLength();
 	}
 	else {
-		return getCurrentClip()->getMaxLength();
+		return currentSong->requireClip().getMaxLength();
 	}
 }
 
@@ -3443,7 +3454,7 @@ uint32_t AutomationView::getMaxZoom() {
 		return arrangerView.getMaxZoom();
 	}
 	else {
-		return getCurrentClip()->getMaxZoom();
+		return currentSong->requireClip().getMaxZoom();
 	}
 }
 
@@ -3470,7 +3481,7 @@ bool AutomationView::inAutomationEditor() {
 			return false;
 		}
 	}
-	else if (getCurrentClip()->lastSelectedParamID == params::kNoParamID) {
+	else if (currentSong->requireClip().lastSelectedParamID == params::kNoParamID) {
 		return false;
 	}
 
@@ -3480,8 +3491,8 @@ bool AutomationView::inAutomationEditor() {
 void AutomationView::setAutomationParamType() {
 	automationParamType = AutomationParamType::PER_SOUND;
 	if (!onArrangerView && !inAutomationEditor()) {
-		Clip* clip = getCurrentClip();
-		if (isNoteVelocityEditorShortcut(clip->lastSelectedParamShortcutX, clip->lastSelectedParamShortcutY)) {
+		Clip& clip = currentSong->requireClip();
+		if (isNoteVelocityEditorShortcut(clip.lastSelectedParamShortcutX, clip.lastSelectedParamShortcutY)) {
 			automationParamType = AutomationParamType::NOTE_VELOCITY;
 		}
 	}
@@ -3512,9 +3523,9 @@ bool AutomationView::getAffectEntire() {
 		}
 	}
 	// otherwise if you're not in the kit sound menu, use the clip affect entire state (audio clips have none, and
-	// getCurrentInstrumentClip() is null for them)
-	InstrumentClip* clip = getCurrentInstrumentClip();
-	return clip != nullptr && clip->affectEntire;
+	// currentInstrumentClip() is empty for them)
+	auto clip = currentInstrumentClip();
+	return clip && (*clip).affectEntire;
 }
 
 void AutomationView::blinkShortcuts() {
@@ -3526,9 +3537,9 @@ void AutomationView::blinkShortcuts() {
 			lastSelectedParamShortcutY = currentSong->lastSelectedParamShortcutY;
 		}
 		else {
-			Clip* clip = getCurrentClip();
-			lastSelectedParamShortcutX = clip->lastSelectedParamShortcutX;
-			lastSelectedParamShortcutY = clip->lastSelectedParamShortcutY;
+			Clip& clip = currentSong->requireClip();
+			lastSelectedParamShortcutX = clip.lastSelectedParamShortcutX;
+			lastSelectedParamShortcutY = clip.lastSelectedParamShortcutY;
 		}
 		// if a Param has been selected for editing, blink its shortcut pad
 		if (lastSelectedParamShortcutX != kNoSelection) {

@@ -28,8 +28,7 @@ public:
 	using Submenu::Submenu;
 
 	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const override {
-		Output* output = getCurrentOutput();
-		return (output && output->type == OutputType::MIDI_OUT);
+		return currentOutputType() == OutputType::MIDI_OUT;
 	}
 };
 

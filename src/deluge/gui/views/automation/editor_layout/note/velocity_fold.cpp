@@ -79,8 +79,8 @@ bool VelocityFold::isFolded() {
 	if (getOnArrangerView() || !automationView.inNoteEditor()) {
 		return false;
 	}
-	InstrumentClip* clip = getCurrentInstrumentClip();
-	return clip->output->type == OutputType::KIT ? clip->affectEntire : foldedNonKit;
+	InstrumentClip& clip = currentSong->requireInstrumentClip(); // The note editor is only in an instrument clip
+	return clip.output->type == OutputType::KIT ? clip.affectEntire : foldedNonKit;
 }
 
 void VelocityFold::affectEntireChanged() {

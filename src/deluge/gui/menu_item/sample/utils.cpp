@@ -15,8 +15,8 @@ bool isSampleModeSample(ModControllableAudio* modControllable, int32_t whichThin
 }
 
 SampleControls& getCurrentSampleControls(int32_t whichThing) {
-	if (AudioClip* audioClip = getCurrentAudioClip(); audioClip != nullptr) {
-		return audioClip->sampleControls;
+	if (auto audioClip = currentAudioClip()) {
+		return (*audioClip).sampleControls;
 	}
 
 	Source& source = soundEditor.currentSound->sources[whichThing];

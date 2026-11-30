@@ -43,16 +43,16 @@ public:
 		// If affect-entire button held, do the whole kit
 		if (currentUIMode == UI_MODE_HOLDING_AFFECT_ENTIRE_IN_SOUND_EDITOR && soundEditor.editingKitRow()) {
 
-			Kit* kit = getCurrentKit();
+			Kit& kit = *currentKit();
 
 			// If was off, or is now becoming off...
 			if (soundEditor.currentArpSettings->mode == ArpMode::OFF || current_value == ArpPreset::OFF) {
-				if (getCurrentClip()->isActiveOnOutput() && !soundEditor.editingKitAffectEntire()) {
-					kit->cutAllSound();
+				if (currentSong->requireClip().isActiveOnOutput() && !soundEditor.editingKitAffectEntire()) {
+					kit.cutAllSound();
 				}
 			}
 
-			for (Drum* thisDrum = kit->firstDrum; thisDrum != nullptr; thisDrum = thisDrum->next) {
+			for (Drum* thisDrum = kit.firstDrum; thisDrum != nullptr; thisDrum = thisDrum->next) {
 				thisDrum->arpSettings.preset = current_value;
 				thisDrum->arpSettings.updateSettingsFromCurrentPreset();
 				thisDrum->arpSettings.flagForceArpRestart = true;
@@ -62,19 +62,20 @@ public:
 		else {
 			// If was off, or is now becoming off...
 			if (soundEditor.currentArpSettings->mode == ArpMode::OFF || current_value == ArpPreset::OFF) {
-				if (getCurrentClip()->isActiveOnOutput() && !soundEditor.editingKitAffectEntire()) {
+				if (currentSong->requireClip().isActiveOnOutput() && !soundEditor.editingKitAffectEntire()) {
 					char modelStackMemory[MODEL_STACK_MAX_SIZE];
 					ModelStackWithThreeMainThings* modelStack = soundEditor.getCurrentModelStack(modelStackMemory);
 
 					if (soundEditor.editingKit()) {
 						// Drum
-						Drum* currentDrum = ((Kit*)getCurrentClip()->output)->selectedDrum;
+						Drum* currentDrum = currentSong->requireKit().selectedDrum;
 						if (currentDrum != nullptr) {
 							currentDrum->killAllVoices();
 						}
 					}
 					else if (soundEditor.editingCVOrMIDIClip()) {
-						getCurrentInstrumentClip()->stopAllNotesForMIDIOrCV(modelStack->toWithTimelineCounter());
+						currentSong->requireInstrumentClip().stopAllNotesForMIDIOrCV(
+						    modelStack->toWithTimelineCounter());
 					}
 					else {
 						ModelStackWithSoundFlags* modelStackWithSoundFlags = modelStack->addSoundFlags();

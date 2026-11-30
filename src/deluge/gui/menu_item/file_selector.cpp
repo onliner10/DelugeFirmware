@@ -52,7 +52,7 @@ MenuItem* FileSelector::selectButtonPress() {
 }
 
 bool FileSelector::isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const {
-	if (getCurrentClip()->type == ClipType::AUDIO) {
+	if (currentAudioClip()) {
 		return true;
 	}
 
@@ -66,7 +66,7 @@ bool FileSelector::isRelevant(ModControllableAudio* modControllable, int32_t whi
 MenuPermission FileSelector::checkPermissionToBeginSession(ModControllableAudio* modControllable, int32_t whichThing,
                                                            ::MultiRange** currentRange) {
 
-	if (getCurrentClip()->type == ClipType::AUDIO) {
+	if (currentAudioClip()) {
 		return MenuPermission::YES;
 	}
 
@@ -85,8 +85,8 @@ void FileSelector::renderInHorizontalMenu(const SlotPosition& slot) {
 }
 
 void FileSelector::getColumnLabel(StringBuf& label) {
-	if (const auto audioClip = getCurrentAudioClip(); audioClip != nullptr) {
-		if (const auto audioFile = audioClip->sampleHolder.audioFile; audioFile != nullptr) {
+	if (const auto audioClip = currentAudioClip()) {
+		if (const auto audioFile = (*audioClip).sampleHolder.audioFile; audioFile != nullptr) {
 			label.append(getLastFolderFromPath(audioFile->filePath));
 			return;
 		}

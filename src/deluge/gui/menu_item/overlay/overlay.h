@@ -32,8 +32,7 @@
 namespace deluge::gui::menu_item::overlay {
 
 inline bool isOverlayMenuRelevant() {
-	Output* out = getCurrentOutput();
-	return out != nullptr && deluge::overlay::isEligibleOutputType(out->type) && !soundEditor.editingKitRow();
+	return deluge::overlay::isEligibleOutputType(currentOutputType()) && !soundEditor.editingKitRow();
 }
 
 /// Selects which track (or the song's Overlay Guide, or Off) is overlaid onto the current track.
@@ -50,12 +49,13 @@ public:
 		deluge::vector<std::string_view> opts;
 		opts.push_back(l10n::getView(STRING_FOR_OFF));
 
-		Output* currentOut = getCurrentOutput();
-		if (currentSong == nullptr || currentOut == nullptr) {
+		auto maybeOut = currentOutput();
+		if (currentSong == nullptr || !maybeOut) {
 			return opts;
 		}
+		Output& currentOut = *maybeOut;
 
-		if (hasGuideOption(currentOut)) {
+		if (hasGuideOption(&currentOut)) {
 			if (optType == OptType::SHORT) {
 				opts.push_back(l10n::getView(STRING_FOR_OVERLAY_GUIDE_SHORT));
 			}
@@ -69,7 +69,7 @@ public:
 		}
 
 		for (Output* o = currentSong->firstOutput; o != nullptr; o = o->next) {
-			if (o == currentOut || !deluge::overlay::isEligibleOutputType(o->type)) {
+			if (o == &currentOut || !deluge::overlay::isEligibleOutputType(o->type)) {
 				continue;
 			}
 			opts.push_back(!o->name.isEmpty() ? std::string_view{o->name.get()}
@@ -79,26 +79,27 @@ public:
 	}
 
 	void readCurrentValue() override {
-		Output* currentOut = getCurrentOutput();
-		if (currentSong == nullptr || currentOut == nullptr || !currentOut->overlayEnabled) {
+		auto maybeOut = currentOutput();
+		if (currentSong == nullptr || !maybeOut || !(*maybeOut).overlayEnabled) {
 			this->setValue(0);
 			return;
 		}
+		Output& currentOut = *maybeOut;
 
-		bool hasGuide = hasGuideOption(currentOut);
+		bool hasGuide = hasGuideOption(&currentOut);
 		int32_t firstTrackIdx = hasGuide ? 2 : 1;
 
-		if (currentOut->overlayTarget.empty()) {
+		if (currentOut.overlayTarget.empty()) {
 			this->setValue(hasGuide ? 1 : 0);
 			return;
 		}
 
 		int32_t idx = firstTrackIdx;
 		for (Output* o = currentSong->firstOutput; o != nullptr; o = o->next) {
-			if (o == currentOut || !deluge::overlay::isEligibleOutputType(o->type)) {
+			if (o == &currentOut || !deluge::overlay::isEligibleOutputType(o->type)) {
 				continue;
 			}
-			if (o == currentOut->overlayTarget.output) {
+			if (o == currentOut.overlayTarget.output) {
 				this->setValue(idx);
 				return;
 			}
@@ -108,33 +109,34 @@ public:
 	}
 
 	void writeCurrentValue() override {
-		Output* currentOut = getCurrentOutput();
-		if (currentSong == nullptr || currentOut == nullptr) {
+		auto maybeOut = currentOutput();
+		if (currentSong == nullptr || !maybeOut) {
 			return;
 		}
+		Output& currentOut = *maybeOut;
 
 		int32_t val = this->getValue();
-		bool hasGuide = hasGuideOption(currentOut);
+		bool hasGuide = hasGuideOption(&currentOut);
 		int32_t firstTrackIdx = hasGuide ? 2 : 1;
 
 		if (val <= 0) {
-			currentOut->overlayEnabled = false;
+			currentOut.overlayEnabled = false;
 		}
 		else if (hasGuide && val == 1) {
-			currentOut->overlayTarget.clear();
-			currentOut->overlayEnabled = true;
+			currentOut.overlayTarget.clear();
+			currentOut.overlayEnabled = true;
 		}
 		else {
 			int32_t targetIdx = val - firstTrackIdx;
 			int32_t cur = 0;
 			for (Output* o = currentSong->firstOutput; o != nullptr; o = o->next) {
-				if (o == currentOut || !deluge::overlay::isEligibleOutputType(o->type)) {
+				if (o == &currentOut || !deluge::overlay::isEligibleOutputType(o->type)) {
 					continue;
 				}
 				if (cur == targetIdx) {
-					currentOut->overlayTarget.output = o;
-					currentOut->overlayTarget.clip = nullptr;
-					currentOut->overlayEnabled = true;
+					currentOut.overlayTarget.output = o;
+					currentOut.overlayTarget.clip = nullptr;
+					currentOut.overlayEnabled = true;
 					break;
 				}
 				cur++;
@@ -168,16 +170,16 @@ public:
 	}
 
 	void readCurrentValue() override {
-		Output* currentOut = getCurrentOutput();
-		this->setValue(currentOut != nullptr ? static_cast<int32_t>(currentOut->overlayMode) : 0);
+		auto currentOut = currentOutput();
+		this->setValue(currentOut ? static_cast<int32_t>((*currentOut).overlayMode) : 0);
 	}
 
 	void writeCurrentValue() override {
-		Output* currentOut = getCurrentOutput();
-		if (currentOut == nullptr) {
+		auto currentOut = currentOutput();
+		if (!currentOut) {
 			return;
 		}
-		currentOut->overlayMode = static_cast<deluge::overlay::OverlayMode>(this->getValue());
+		(*currentOut).overlayMode = static_cast<deluge::overlay::OverlayMode>(this->getValue());
 		ClipOverlay::refreshViews();
 	}
 };
@@ -198,15 +200,14 @@ public:
 	}
 
 	void readCurrentValue() override {
-		Output* currentOut = getCurrentOutput();
-		Clip* currentClip = getCurrentClip();
-		if (currentSong == nullptr || currentOut == nullptr || currentSong->overlayGuide.output != currentOut) {
+		auto currentOut = currentOutput();
+		if (currentSong == nullptr || !currentOut || currentOut != currentSong->overlayGuide.output) {
 			this->setValue(0);
 		}
 		else if (currentSong->overlayGuide.clip == nullptr) {
 			this->setValue(1);
 		}
-		else if (currentSong->overlayGuide.clip == currentClip) {
+		else if (currentClip() == currentSong->overlayGuide.clip) {
 			this->setValue(2);
 		}
 		else {
@@ -215,11 +216,12 @@ public:
 	}
 
 	void writeCurrentValue() override {
-		Output* currentOut = getCurrentOutput();
-		Clip* currentClip = getCurrentClip();
-		if (currentSong == nullptr || currentOut == nullptr) {
+		auto maybeOut = currentOutput();
+		if (currentSong == nullptr || !maybeOut) {
 			return;
 		}
+		Output* currentOut = &*maybeOut;
+		auto clip = currentInstrumentClip();
 		int32_t val = this->getValue();
 		if (val == 0) {
 			if (currentSong->overlayGuide.output == currentOut) {
@@ -230,10 +232,9 @@ public:
 			currentSong->overlayGuide.output = currentOut;
 			currentSong->overlayGuide.clip = nullptr;
 		}
-		else if (val == 2 && currentClip != nullptr && currentClip->type == ClipType::INSTRUMENT
-		         && currentClip->output == currentOut) {
+		else if (val == 2 && clip && (*clip).output == currentOut) {
 			currentSong->overlayGuide.output = currentOut;
-			currentSong->overlayGuide.clip = currentClip;
+			currentSong->overlayGuide.clip = clip.orNull();
 		}
 		ClipOverlay::refreshViews();
 	}

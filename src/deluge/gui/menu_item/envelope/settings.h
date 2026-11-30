@@ -34,8 +34,8 @@ namespace deluge::gui::menu_item::envelope {
 template <typename Change>
 void changeEnvelopeConfig(uint8_t envelopeIndex, Change change) {
 	if (currentUIMode == UI_MODE_HOLDING_AFFECT_ENTIRE_IN_SOUND_EDITOR && soundEditor.editingKitRow()) {
-		Kit* kit = getCurrentKit();
-		for (Drum* thisDrum = kit->firstDrum; thisDrum != nullptr; thisDrum = thisDrum->next) {
+		Kit& kit = *currentKit();
+		for (Drum* thisDrum = kit.firstDrum; thisDrum != nullptr; thisDrum = thisDrum->next) {
 			if (thisDrum->type == DrumType::SOUND) {
 				change(static_cast<SoundDrum*>(thisDrum)->envelopeConfig[envelopeIndex]);
 			}

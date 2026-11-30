@@ -21,9 +21,9 @@ namespace deluge::gui::menu_item::midi {
 class Sub final : public Preset {
 public:
 	using Preset::Preset;
-	void readCurrentValue() { this->setValue(getCurrentInstrumentClip()->midiSub); }
+	void readCurrentValue() { this->setValue(currentSong->requireInstrumentClip().midiSub); }
 	void writeCurrentValue() {
-		auto& currentClip = *getCurrentInstrumentClip();
+		auto& currentClip = currentSong->requireInstrumentClip();
 		currentClip.midiSub = this->getValue();
 		if (currentClip.isActiveOnOutput()) {
 			currentClip.sendMIDIPGM();

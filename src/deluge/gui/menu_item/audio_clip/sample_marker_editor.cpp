@@ -26,7 +26,7 @@
 namespace deluge::gui::menu_item::audio_clip {
 
 bool SampleMarkerEditor::isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const {
-	return getCurrentAudioClip()->sampleHolder.audioFile != nullptr;
+	return currentSong->requireAudioClip().sampleHolder.audioFile != nullptr;
 }
 
 void SampleMarkerEditor::beginSession(MenuItem* navigatedBackwardFrom) {

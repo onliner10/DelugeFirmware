@@ -48,7 +48,7 @@ public:
 	void writeCurrentValue() override {
 		const auto current_value = getValue<SampleRepeatMode>();
 
-		Kit* kit = getCurrentKit();
+		Kit* kit = currentKit().orNull(); // Null unless editing a kit row
 
 		// If affect-entire button held, do whole kit
 		if (kit != nullptr && currentUIMode == UI_MODE_HOLDING_AFFECT_ENTIRE_IN_SOUND_EDITOR) {
@@ -138,11 +138,12 @@ private:
 
 	static void sendNoteOffForKitArpeggiator(Kit* kit) {
 		int32_t noteRowIndex;
-		NoteRow* noteRow = getCurrentInstrumentClip()->getNoteRowForDrum(kit->selectedDrum, &noteRowIndex);
+		InstrumentClip& clip = currentSong->requireInstrumentClip();
+		NoteRow* noteRow = clip.getNoteRowForDrum(kit->selectedDrum, &noteRowIndex);
 		char modelStackMemory[MODEL_STACK_MAX_SIZE];
 		ModelStack* modelStack = (ModelStack*)modelStackMemory;
 		ModelStackWithThreeMainThings* modelStackWithThreeMainThings =
-		    modelStack->addTimelineCounter(getCurrentClip())
+		    modelStack->addTimelineCounter(&clip)
 		        ->addNoteRow(noteRowIndex, noteRow)
 		        ->addOtherTwoThings(soundEditor.currentModControllable, soundEditor.currentParamManager);
 		kit->noteOffPreKitArp(modelStackWithThreeMainThings, kit->selectedDrum);

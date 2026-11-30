@@ -31,8 +31,8 @@ public:
 	using Toggle::Toggle;
 
 	void readCurrentValue() override {
-		MIDIInstrument* midiInstrument = (MIDIInstrument*)getCurrentOutput();
-		this->setValue(!midiInstrument->deviceDefinitionFileName.isEmpty());
+		MIDIInstrument& midiInstrument = *currentOutput().as<MIDIInstrument>();
+		this->setValue(!midiInstrument.deviceDefinitionFileName.isEmpty());
 	}
 	void writeCurrentValue() override {
 		t = this->getValue();
@@ -43,14 +43,13 @@ public:
 		}
 		// if you want to unlink a definition file, just clear the definition file name
 		else {
-			MIDIInstrument* midiInstrument = (MIDIInstrument*)getCurrentOutput();
-			midiInstrument->deviceDefinitionFileName.clear();
+			MIDIInstrument& midiInstrument = *currentOutput().as<MIDIInstrument>();
+			midiInstrument.deviceDefinitionFileName.clear();
 		}
 	}
 
 	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const {
-		Output* output = getCurrentOutput();
-		return (output && output->type == OutputType::MIDI_OUT);
+		return currentOutputType() == OutputType::MIDI_OUT;
 	}
 
 	void renderSubmenuItemTypeForOled(int32_t yPixel) final {
@@ -62,9 +61,9 @@ public:
 			image.drawGraphicMultiLine(deluge::hid::display::OLED::checkedBoxIcon, startX, yPixel,
 			                           kSubmenuIconSpacingX);
 
-			MIDIInstrument* midiInstrument = (MIDIInstrument*)getCurrentOutput();
+			MIDIInstrument& midiInstrument = *currentOutput().as<MIDIInstrument>();
 
-			char const* fullPath = midiInstrument->deviceDefinitionFileName.get();
+			char const* fullPath = midiInstrument.deviceDefinitionFileName.get();
 
 			// locate last occurence of "/" in string
 			char* fileName = strrchr((char*)fullPath, '/');

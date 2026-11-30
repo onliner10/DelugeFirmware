@@ -146,16 +146,17 @@ void Automation::selectAutomationViewParameter(bool clipMinder) {
 		int32_t p = modelStack->paramId;
 		modulation::params::Kind kind = modelStack->paramCollection->getParamKind();
 
-		Clip* clip = getCurrentClip();
+		Maybe<Clip> maybeClip = currentClip();
 
 		if (clipMinder) {
-			clip->lastSelectedParamID = p;
-			clip->lastSelectedParamKind = kind;
-			clip->lastSelectedOutputType = clip->output->type;
-			clip->lastSelectedPatchSource = getPatchSource();
-			clip->lastSelectedParamShortcutX = kNoSelection;
-			clip->lastSelectedParamShortcutY = kNoSelection;
-			clip->lastSelectedParamArrayPosition = 0;
+			Clip& clip = *maybeClip;
+			clip.lastSelectedParamID = p;
+			clip.lastSelectedParamKind = kind;
+			clip.lastSelectedOutputType = clip.output->type;
+			clip.lastSelectedPatchSource = getPatchSource();
+			clip.lastSelectedParamShortcutX = kNoSelection;
+			clip.lastSelectedParamShortcutY = kNoSelection;
+			clip.lastSelectedParamArrayPosition = 0;
 		}
 		else {
 			currentSong->lastSelectedParamID = p;
@@ -168,8 +169,8 @@ void Automation::selectAutomationViewParameter(bool clipMinder) {
 		// not blinking any shortcuts for patch cables
 		// no scroll selection for patch cables
 		if (kind != deluge::modulation::params::Kind::PATCH_CABLE) {
-			automationView.getLastSelectedParamShortcut(clip);
-			automationView.getLastSelectedParamArrayPosition(clip);
+			automationView.getLastSelectedParamShortcut(maybeClip);
+			automationView.getLastSelectedParamArrayPosition(maybeClip);
 		}
 
 		automationView.automationParamType = AutomationParamType::PER_SOUND;

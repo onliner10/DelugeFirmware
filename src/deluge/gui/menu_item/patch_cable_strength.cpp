@@ -245,7 +245,7 @@ void PatchCableStrength::writeCurrentValue() {
 	if (getRootUI() == &automationView) {
 		int32_t p = modelStackWithParam->paramId;
 		modulation::params::Kind kind = modelStackWithParam->paramCollection->getParamKind();
-		automationView.possiblyRefreshAutomationEditorGrid(getCurrentClip(), kind, p);
+		automationView.possiblyRefreshAutomationEditorGrid(currentClip(), kind, p);
 	}
 }
 

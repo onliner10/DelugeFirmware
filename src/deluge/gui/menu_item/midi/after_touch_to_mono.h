@@ -17,19 +17,17 @@
 #pragma once
 #include "gui/menu_item/toggle.h"
 #include "model/instrument/midi_instrument.h"
-
-extern Output* getCurrentOutput();
-extern Instrument* getCurrentInstrument();
+#include "model/song/song.h"
 
 namespace deluge::gui::menu_item::midi {
 class AftertouchToMono final : public Toggle {
 public:
 	using Toggle::Toggle;
 	// this is safe since it's only shown in midi clips
-	void readCurrentValue() override { this->setValue(((MIDIInstrument*)getCurrentOutput())->collapseAftertouch); }
+	void readCurrentValue() override { this->setValue((*currentOutput().as<MIDIInstrument>()).collapseAftertouch); }
 	void writeCurrentValue() override {
-		((MIDIInstrument*)getCurrentOutput())->collapseAftertouch = this->getValue();
-		getCurrentInstrument()->editedByUser = true;
+		(*currentOutput().as<MIDIInstrument>()).collapseAftertouch = this->getValue();
+		currentSong->requireInstrument().editedByUser = true;
 	}
 };
 } // namespace deluge::gui::menu_item::midi

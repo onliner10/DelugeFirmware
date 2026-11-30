@@ -8,6 +8,8 @@ than the caller assumes. The old getCurrentClip(), getCurrentInstrumentClip(), g
 getCurrentOutput(), getCurrentKit(), getCurrentInstrument() and getCurrentOutputType() hand back a raw pointer that
 nothing makes the caller check, and Song::getCurrentClip() is the same thing.
 
+Anywhere, `x.orNull()->` is an error: orNull() is for handing the pointer to code that checks it.
+
 In MIGRATED (directories, ending in "/", or single files, relative to src/deluge) none of them may be called. Use:
 
 - currentClip(), currentInstrumentClip(), currentAudioClip(), currentOutput(), currentKit(), currentInstrument()
@@ -27,9 +29,16 @@ from pathlib import Path
 root = Path(sys.argv[1])
 
 MIGRATED = [
+    "gui/menu_item/",
+    "gui/views/automation/",
+    "gui/views/automation_view.cpp",
+    "gui/views/automation_view.h",
     "model/song/",
     "util/maybe.h",
 ]
+
+# orNull() is for handing the pointer to code that checks it; dereferencing it on the spot is the old bug again
+DEREF_OR_NULL = re.compile(r"\.orNull\(\)\s*->")
 
 OLD_API = re.compile(
     r"\bgetCurrent(Clip|InstrumentClip|AudioClip|Output|Kit|Instrument|OutputType)\s*\("
@@ -80,11 +89,18 @@ for m in MIGRATED:
 files = sorted(p for p in root.rglob("*") if p.suffix in (".cpp", ".h", ".hpp", ".c"))
 for path in files:
     rel = path.relative_to(root).as_posix()
-    if not migrated(rel):
-        continue
     code = strip_comments_and_strings(
         path.read_text(encoding="utf-8", errors="replace")
     )
+    for lineno, line in enumerate(code.splitlines(), 1):
+        # Everywhere, migrated or not: orNull() is new
+        if DEREF_OR_NULL.search(line):
+            errors.append(
+                f"{path}:{lineno}: error: orNull()-> dereferences what may be null. Test the Maybe, or * it where it "
+                f"must be there [see scripts/check_current_clip_access.py]"
+            )
+    if not migrated(rel):
+        continue
     for lineno, line in enumerate(code.splitlines(), 1):
         for m in OLD_API.finditer(line):
             if rel in DEFINES_OLD_API and re.match(

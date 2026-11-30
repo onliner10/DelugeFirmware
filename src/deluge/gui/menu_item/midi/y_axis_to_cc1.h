@@ -19,9 +19,6 @@
 #include "model/instrument/midi_instrument.h"
 #include "model/song/song.h"
 
-extern Output* getCurrentOutput();
-extern Instrument* getCurrentInstrument();
-
 namespace deluge::gui::menu_item::midi {
 class MPEYToModWheel final : public Toggle {
 public:
@@ -29,12 +26,12 @@ public:
 	// this is safe since it's only shown in midi clips
 	void readCurrentValue() override {
 		// awkward but this avoids needing to branch every time we output a cc
-		this->setValue(((MIDIInstrument*)getCurrentOutput())->outputMPEY == CC_EXTERNAL_MOD_WHEEL);
+		this->setValue((*currentOutput().as<MIDIInstrument>()).outputMPEY == CC_EXTERNAL_MOD_WHEEL);
 	}
 	void writeCurrentValue() override {
-		((MIDIInstrument*)getCurrentOutput())->outputMPEY =
+		(*currentOutput().as<MIDIInstrument>()).outputMPEY =
 		    this->getValue() ? CC_EXTERNAL_MOD_WHEEL : CC_EXTERNAL_MPE_Y;
-		getCurrentInstrument()->editedByUser = true;
+		currentSong->requireInstrument().editedByUser = true;
 	}
 	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const override {
 		// not relevant for cv

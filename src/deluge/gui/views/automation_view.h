@@ -24,6 +24,7 @@
 #include "model/mod_controllable/mod_controllable_audio.h"
 #include "model/note/note_row.h"
 #include "modulation/automation/copied_param_automation.h"
+#include "util/maybe.h"
 
 class Action;
 class CopiedNoteRow;
@@ -75,7 +76,8 @@ public:
 	bool inNoteEditor();
 
 	// rendering
-	bool possiblyRefreshAutomationEditorGrid(Clip* clip, deluge::modulation::params::Kind paramKind, int32_t paramID);
+	bool possiblyRefreshAutomationEditorGrid(Maybe<Clip> clip, deluge::modulation::params::Kind paramKind,
+	                                         int32_t paramID);
 	bool renderMainPads(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth],
 	                    uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth], bool drawUndefinedArea = true) override;
 	void renderUndefinedArea(int32_t xScroll, uint32_t xZoom, int32_t lengthToDisplay,
@@ -119,9 +121,9 @@ public:
 
 	// Select encoder action
 	void selectEncoderAction(int8_t offset) override;
-	void getLastSelectedParamShortcut(Clip* clip);      // public so menu can access it
-	void getLastSelectedParamArrayPosition(Clip* clip); // public so menu can access it
-	bool multiPadPressSelected;                         // public so menu can access it
+	void getLastSelectedParamShortcut(Maybe<Clip> clip);      // public so menu can access it
+	void getLastSelectedParamArrayPosition(Maybe<Clip> clip); // public so menu can access it
+	bool multiPadPressSelected;                               // public so menu can access it
 
 	// called by melodic_instrument.cpp or kit.cpp
 	void noteRowChanged(InstrumentClip* clip, NoteRow* noteRow) override;

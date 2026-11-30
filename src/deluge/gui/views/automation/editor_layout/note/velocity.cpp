@@ -141,7 +141,7 @@ void AutomationEditorLayoutNoteVelocity::displayParameterValueOLED(deluge::hid::
 	}
 	else {
 		char buffer[5];
-		intToString(getCurrentInstrument()->defaultVelocity, buffer);
+		intToString(currentSong->requireInstrument().defaultVelocity, buffer);
 		canvas.drawStringCentred(buffer, yPos, kTextSpacingX, kTextSpacingY);
 	}
 }
@@ -177,7 +177,7 @@ void AutomationEditorLayoutNoteVelocity::velocityEditPadAction(ModelStackWithNot
 				if (instrumentClipView.editPadPresses[i].xDisplay == x) {
 					// the last pad press will have updated the default velocity
 					// so get it as it will be used to calculate average between previous and new velocity
-					int32_t previousVelocity = getCurrentInstrument()->defaultVelocity;
+					int32_t previousVelocity = currentSong->requireInstrument().defaultVelocity;
 
 					// calculate middle velocity (average of two pad presses in a column)
 					newVelocity = (newVelocity + previousVelocity) / 2;
@@ -264,7 +264,7 @@ void AutomationEditorLayoutNoteVelocity::velocityEditPadAction(ModelStackWithNot
 void AutomationEditorLayoutNoteVelocity::addNoteWithNewVelocity(int32_t x, int32_t velocity, int32_t newVelocity) {
 	if (velocity) {
 		// we change the instrument default velocity because it is used for new notes
-		getCurrentInstrument()->defaultVelocity = newVelocity;
+		currentSong->requireInstrument().defaultVelocity = newVelocity;
 	}
 
 	// record pad press and release

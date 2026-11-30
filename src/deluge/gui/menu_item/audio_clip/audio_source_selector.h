@@ -25,7 +25,7 @@ public:
 	using MenuItem::MenuItem;
 
 	MenuItem* selectButtonPress() override {
-		gui::context_menu::audioInputSelector.audioOutput = (AudioOutput*)getCurrentOutput();
+		gui::context_menu::audioInputSelector.audioOutput = &*currentOutput().as<AudioOutput>();
 		gui::context_menu::audioInputSelector.setupAndCheckAvailability();
 		openUI(&gui::context_menu::audioInputSelector);
 		return NO_NAVIGATION;

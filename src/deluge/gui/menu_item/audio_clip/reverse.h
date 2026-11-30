@@ -33,31 +33,31 @@ class Reverse final : public Toggle {
 public:
 	using Toggle::Toggle;
 
-	void readCurrentValue() override { this->setValue(getCurrentAudioClip()->sampleControls.reversed); }
+	void readCurrentValue() override { this->setValue(currentSong->requireAudioClip().sampleControls.reversed); }
 	void writeCurrentValue() override {
-		auto* clip = getCurrentAudioClip();
-		bool active = (playbackHandler.isEitherClockActive() && currentSong->isClipActive(clip) && clip->voiceSample);
+		AudioClip& clip = currentSong->requireAudioClip();
+		bool active = (playbackHandler.isEitherClockActive() && currentSong->isClipActive(&clip) && clip.voiceSample);
 
-		clip->unassignVoiceSample(false);
+		clip.unassignVoiceSample(false);
 
-		clip->sampleControls.reversed = this->getValue();
+		clip.sampleControls.reversed = this->getValue();
 
-		if (clip->sampleHolder.audioFile != nullptr) {
-			if (clip->sampleControls.isCurrentlyReversed()) {
-				uint64_t lengthInSamples = (static_cast<Sample*>(clip->sampleHolder.audioFile))->lengthInSamples;
-				if (clip->sampleHolder.endPos > lengthInSamples) {
-					clip->sampleHolder.endPos = lengthInSamples;
+		if (clip.sampleHolder.audioFile != nullptr) {
+			if (clip.sampleControls.isCurrentlyReversed()) {
+				uint64_t lengthInSamples = (static_cast<Sample*>(clip.sampleHolder.audioFile))->lengthInSamples;
+				if (clip.sampleHolder.endPos > lengthInSamples) {
+					clip.sampleHolder.endPos = lengthInSamples;
 				}
 			}
 
-			clip->sampleHolder.claimClusterReasons(clip->sampleControls.isCurrentlyReversed());
+			clip.sampleHolder.claimClusterReasons(clip.sampleControls.isCurrentlyReversed());
 
 			if (active) {
 				char modelStackMemory[MODEL_STACK_MAX_SIZE];
 				ModelStackWithTimelineCounter* modelStack =
 				    currentSong->setupModelStackWithCurrentClip(modelStackMemory);
 
-				clip->resumePlayback(modelStack, true);
+				clip.resumePlayback(modelStack, true);
 			}
 
 			uiNeedsRendering(&audioClipView, 0xFFFFFFFF, 0);

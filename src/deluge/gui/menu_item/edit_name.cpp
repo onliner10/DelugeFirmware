@@ -32,20 +32,16 @@ bool EditName::isRelevant(ModControllableAudio* modControllable, int32_t whichTh
 	if (target_ != Target::DRUM) {
 		return true;
 	}
-	if (currentSong->getCurrentClip() == nullptr) {
-		return false;
-	}
-	Kit* kit = getCurrentKit();
-	return kit != nullptr && kit->selectedDrum != nullptr;
+	auto kit = currentKit();
+	return kit && (*kit).selectedDrum != nullptr;
 }
 
 void EditName::beginSession(MenuItem* navigatedBackwardFrom) {
-	Clip* clip = getCurrentClip();
 	RenameUI* ui = nullptr;
 
 	switch (target_) {
 	case Target::CLIP:
-		renameClipUI.clip = clip;
+		renameClipUI.clip = &currentSong->requireClip();
 		ui = &renameClipUI;
 		break;
 
@@ -54,14 +50,14 @@ void EditName::beginSession(MenuItem* navigatedBackwardFrom) {
 		break;
 
 	case Target::AUDIO_OUTPUT:
-		renameOutputUI.output = getCurrentOutput();
+		renameOutputUI.output = &currentSong->requireOutput();
 		ui = &renameOutputUI;
 		break;
 	}
 
 	// Done, go for it.
 	soundEditor.shouldGoUpOneLevelOnBegin = true;
-	if (clip->type == ClipType::INSTRUMENT) {
+	if (currentInstrumentClip()) {
 		instrumentClipView.cancelAllAuditioning();
 	}
 	openUI(ui);

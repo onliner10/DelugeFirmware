@@ -421,7 +421,7 @@ static void renderScaling(uint8_t* params, int op, int idx) {
 	}
 
 	int noteCode = val + 17;
-	ui::keyboard::KeyboardState& state = getCurrentInstrumentClip()->keyboardState;
+	ui::keyboard::KeyboardState& state = currentSong->requireInstrumentClip().keyboardState;
 	if (getRootUI() == &keyboardScreen && state.currentLayout == KeyboardLayoutType::KeyboardLayoutTypeIsomorphic) {
 		int notedisp = noteCode - state.isomorphic.scrollOffset;
 		int x = notedisp;
@@ -596,7 +596,7 @@ void DxParam::drawValue() {
 void DxParam::openForOpOrGlobal(int op) {
 	bool was_focused = true; // was already in DxParam
 	if (!isUIOpen(&soundEditor) || soundEditor.getCurrentMenuItem() != this) {
-		bool success = soundEditor.setup(getCurrentClip(), this, 0);
+		bool success = soundEditor.setup(currentClip().orNull(), this, 0);
 		if (!success) {
 			return;
 		}

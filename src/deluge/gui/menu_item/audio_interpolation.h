@@ -12,13 +12,13 @@ public:
 	using Selection::Selection;
 
 	void readCurrentValue() override {
-		const auto& sampleControls = getCurrentAudioClip()->sampleControls;
+		const auto& sampleControls = currentSong->requireAudioClip().sampleControls;
 		setValue(sampleControls.interpolationMode);
 	}
 
 	bool usesAffectEntire() override { return true; }
 	void writeCurrentValue() override {
-		auto& sampleControls = getCurrentAudioClip()->sampleControls;
+		auto& sampleControls = currentSong->requireAudioClip().sampleControls;
 		sampleControls.interpolationMode = getValue<InterpolationMode>();
 	}
 

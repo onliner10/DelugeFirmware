@@ -28,7 +28,7 @@ public:
 	using MenuItem::MenuItem;
 
 	void beginSession(MenuItem* navigatedBackwardFrom) override {
-		audioOutputBeingEdited = (AudioOutput*)getCurrentOutput();
+		audioOutputBeingEdited = &*currentOutput().as<AudioOutput>();
 		numOutputs = currentSong->getNumOutputs();
 
 		Output* selectedOutput = audioOutputBeingEdited->getOutputRecordingFrom();
@@ -116,9 +116,8 @@ public:
 	}
 
 	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const override {
-		auto* output = getCurrentOutput();
-		return output and output->type == OutputType::AUDIO
-		       and ((AudioOutput*)output)->inputChannel == AudioInputChannel::SPECIFIC_OUTPUT;
+		auto output = currentOutput().as<AudioOutput>();
+		return output and (*output).inputChannel == AudioInputChannel::SPECIFIC_OUTPUT;
 	}
 
 	bool shouldEnterSubmenu() override { return true; }

@@ -37,9 +37,9 @@ public:
 		// If affect-entire button held, do whole kit
 		if (currentUIMode == UI_MODE_HOLDING_AFFECT_ENTIRE_IN_SOUND_EDITOR && soundEditor.editingKitRow()) {
 
-			Kit* kit = getCurrentKit();
+			Kit& kit = *currentKit();
 
-			for (Drum* thisDrum = kit->firstDrum; thisDrum != nullptr; thisDrum = thisDrum->next) {
+			for (Drum* thisDrum = kit.firstDrum; thisDrum != nullptr; thisDrum = thisDrum->next) {
 				// Note: we need to apply the same filtering as stated in the isRelevant() function
 				if (thisDrum->type != DrumType::GATE) {
 					thisDrum->arpSettings.noteMode = current_value;

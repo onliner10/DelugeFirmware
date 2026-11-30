@@ -29,7 +29,7 @@ public:
 	using Selection::Selection;
 	void readCurrentValue() override {
 
-		auto currentSettings = ((CVInstrument*)getCurrentOutput())->getCV2Mode();
+		auto currentSettings = (*currentOutput().as<CVInstrument>()).getCV2Mode();
 		int index = static_cast<int>(currentSettings);
 		if (index != 0) {
 			index -= 1;
@@ -43,7 +43,7 @@ public:
 		}
 		auto newSetting = static_cast<CVMode>(current_value);
 
-		((CVInstrument*)getCurrentOutput())->setCV2Mode(newSetting);
+		(*currentOutput().as<CVInstrument>()).setCV2Mode(newSetting);
 	}
 
 	deluge::vector<std::string_view> getOptions(OptType optType) override {
@@ -59,7 +59,7 @@ public:
 	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const override {
 		// not relevant for cv
 		const auto type = currentOutputType();
-		return (type == OutputType::CV && ((CVInstrument*)getCurrentOutput())->getChannel() == both);
+		return (type == OutputType::CV && (*currentOutput().as<CVInstrument>()).getChannel() == both);
 	}
 	//	MenuItem* selectButtonPress() override {
 	//		return Selection::selectButtonPress();

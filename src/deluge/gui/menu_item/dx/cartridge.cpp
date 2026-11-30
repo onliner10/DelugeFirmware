@@ -104,15 +104,15 @@ void DxCartridge::loadPatch() {
 	}
 	pd->unpackProgram(patch->params, currentValue);
 	soundEditor.currentSound->killAllVoices();
-	Instrument* instrument = getCurrentInstrument();
-	if (instrument->type == OutputType::SYNTH && !instrument->mightExistOnCard) {
+	Instrument& instrument = *currentInstrument();
+	if (instrument.type == OutputType::SYNTH && !instrument.mightExistOnCard) {
 		char name[11];
 		pd->getProgramName(currentValue, name);
 		if (name[0] != 0) {
 			// Build it first: a failed set() would leave the synth with no name, rather than its old one
 			String newName;
 			if (newName.set(name) == Error::NONE) {
-				instrument->name.set(&newName); // Shares newName's memory, so can't fail
+				instrument.name.set(&newName); // Shares newName's memory, so can't fail
 			}
 		}
 	}

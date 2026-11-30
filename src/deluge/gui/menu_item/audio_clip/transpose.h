@@ -26,14 +26,14 @@ class Transpose final : public Decimal, public MenuItemWithCCLearning {
 public:
 	using Decimal::Decimal;
 	void readCurrentValue() override {
-		auto& sampleHolder = getCurrentAudioClip()->sampleHolder;
+		auto& sampleHolder = currentSong->requireAudioClip().sampleHolder;
 		this->setValue(computeCurrentValueForTranspose(sampleHolder.transpose, sampleHolder.cents));
 	}
 	void writeCurrentValue() override {
 		int32_t transpose, cents;
 		computeFinalValuesForTranspose(this->getValue(), &transpose, &cents);
 
-		auto& sampleHolder = getCurrentAudioClip()->sampleHolder;
+		auto& sampleHolder = currentSong->requireAudioClip().sampleHolder;
 		sampleHolder.transpose = transpose;
 		sampleHolder.cents = cents;
 		sampleHolder.recalculateNeutralPhaseIncrement();

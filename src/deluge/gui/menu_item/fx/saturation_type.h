@@ -41,8 +41,8 @@ public:
 	void writeCurrentValue() override {
 		auto type = static_cast<dsp::SaturationType>(this->getValue());
 		if (currentUIMode == UI_MODE_HOLDING_AFFECT_ENTIRE_IN_SOUND_EDITOR && soundEditor.editingKitRow()) {
-			Kit* kit = getCurrentKit();
-			for (Drum* thisDrum = kit->firstDrum; thisDrum != nullptr; thisDrum = thisDrum->next) {
+			Kit& kit = *currentKit();
+			for (Drum* thisDrum = kit.firstDrum; thisDrum != nullptr; thisDrum = thisDrum->next) {
 				if (thisDrum->type == DrumType::SOUND) {
 					static_cast<SoundDrum*>(thisDrum)->saturationType = type;
 				}
