@@ -152,10 +152,7 @@ constexpr T clearTopBit(T b) {
 
 // For details on the DX7 SYSEX specification, please see contrib/sysex-format.txt
 
-void DX7Cartridge::sanitizeUnpackedPatch(std::span<std::uint8_t> patch) {
-	if (patch.size() < 155) {
-		return;
-	}
+void DX7Cartridge::sanitizeUnpackedPatch(std::span<std::uint8_t, kDx7VoiceParamCount> patch) {
 	for (size_t op = 0; op < 6; ++op) {
 		std::uint8_t* op_p = &patch[op * 21];
 		for (size_t i = 0; i < 11; ++i) { // EG rates/levels, brk pt, left/right depth
@@ -191,13 +188,16 @@ void DX7Cartridge::sanitizeUnpackedPatch(std::span<std::uint8_t> patch) {
 	}
 }
 
-void DX7Cartridge::unpackProgram(std::span<std::uint8_t> unpackPgm, size_t idx) {
+void DX7Cartridge::unpackProgram(std::span<std::uint8_t, kDx7UnpackedPatchSize> unpackPgm, size_t idx) {
 	if (!isCartridge()) {
-		std::memcpy(unpackPgm.data(), &voiceData[6], 155);
+		std::memcpy(unpackPgm.data(), &voiceData[6], kDx7VoiceParamCount);
 		sanitizeUnpackedPatch(unpackPgm);
 		return;
 	}
 
+	if (idx >= kDx7CartridgeVoiceCount) {
+		idx = 0;
+	}
 	auto* bulk = reinterpret_cast<uint8_t*>(&voiceData[6 + (idx * 128)]);
 
 	for (size_t op = 0; op < 6; ++op) {

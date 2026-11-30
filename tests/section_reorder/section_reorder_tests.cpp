@@ -32,12 +32,13 @@ uint8_t moved(uint8_t value, uint8_t first, uint8_t second) {
 void roundTrip(uint8_t first, uint8_t second, uint8_t armed) {
 	Song song{};
 	std::array<Clip, 50> clips{};
-	for (size_t index = 0; index < song.sections.size(); ++index) {
-		song.sections.at(index) = {.repeats = static_cast<int16_t>(static_cast<int>(index) - 1),
-		                           .midi_command = static_cast<int32_t>(100 + index),
-		                           .colour = static_cast<uint8_t>(23 - index)};
-		clips.at(index * 2).section = static_cast<uint8_t>(index);
-		clips.at((index * 2) + 1).section = static_cast<uint8_t>(index);
+	for (auto sec : SectionId::all()) {
+		size_t index = sec.index();
+		song.sections[sec] = {.repeats = static_cast<int16_t>(static_cast<int>(index) - 1),
+		                      .midi_command = static_cast<int32_t>(100 + index),
+		                      .colour = static_cast<uint8_t>(23 - index)};
+		clips.at(index * 2).section = sec.raw();
+		clips.at((index * 2) + 1).section = sec.raw();
 		song.sessionClips.clips.push_back(&clips.at(index * 2));
 		song.sessionClips.clips.push_back(&clips.at((index * 2) + 1));
 	}
@@ -60,8 +61,9 @@ void roundTrip(uint8_t first, uint8_t second, uint8_t armed) {
 	ModelStack stack{.song = &song};
 	ConsequenceSectionReorder change(first, second);
 	ConsequenceSectionReorder::moveSection(song, first, second);
-	for (size_t index = 0; index < song.sections.size(); ++index) {
-		check(song.sections.at(moved(static_cast<uint8_t>(index), first, second)) == original_sections.at(index));
+	for (auto sec : SectionId::all()) {
+		auto movedSec = SectionId::tryFrom(moved(sec.raw(), first, second));
+		check(movedSec.has_value() && song.sections[*movedSec] == original_sections[sec]);
 	}
 	for (size_t index = 0; index < clips.size(); ++index) {
 		const auto before = original_clips.at(index).section;
@@ -95,8 +97,8 @@ void roundTrip(uint8_t first, uint8_t second, uint8_t armed) {
 
 void successiveMoves() {
 	Song song{};
-	for (size_t index = 0; index < song.sections.size(); ++index) {
-		song.sections.at(index).colour = static_cast<uint8_t>(index);
+	for (auto sec : SectionId::all()) {
+		song.sections[sec].colour = sec.raw();
 	}
 	const auto original = song.sections;
 	ModelStack stack{.song = &song};
@@ -114,8 +116,8 @@ void successiveMoves() {
 }
 void reversedPreview() {
 	Song song{};
-	for (size_t index = 0; index < song.sections.size(); ++index) {
-		song.sections.at(index).colour = static_cast<uint8_t>(index);
+	for (auto sec : SectionId::all()) {
+		song.sections[sec].colour = sec.raw();
 	}
 	const auto original = song.sections;
 	// Preview 3 -> 7 -> 1 -> 5, then confirm just the final placement.

@@ -370,15 +370,13 @@ void RuntimeFeatureSettings::readSettingsFromFile() {
 }
 
 void RuntimeFeatureSettings::writeSettingsToFile() {
-	String pathDuringWrite;
-	Error error = StorageManager::createXMLFileForSafeOverwrite(RUNTIME_FEATURE_SETTINGS_FILE, smSerializer, true,
-	                                                            &pathDuringWrite);
-	if (error != Error::NONE) {
+	auto file = StorageManager::openSafeXMLWrite(RUNTIME_FEATURE_SETTINGS_FILE, smSerializer, true);
+	if (!file) {
 		display->removeWorkingAnimation();
-		display->displayError(error);
+		display->displayError(file.error());
 		return;
 	}
-	Serializer& writer = GetSerializer();
+	Serializer& writer = file->writer();
 	writer.writeOpeningTagBeginning(TAG_RUNTIME_FEATURE_SETTINGS);
 	writer.writeFirmwareVersion();
 	writer.writeEarliestCompatibleFirmwareVersion("4.1.3");
@@ -404,8 +402,7 @@ void RuntimeFeatureSettings::writeSettingsToFile() {
 	}
 
 	writer.writeClosingTag(TAG_RUNTIME_FEATURE_SETTINGS);
-	error = writer.closeFileAfterWriting(pathDuringWrite.get());
-	error = StorageManager::finishSafeOverwrite(error, pathDuringWrite.get(), RUNTIME_FEATURE_SETTINGS_FILE);
+	Error error = file->commit();
 	if (error != Error::NONE) {
 		display->displayError(error);
 	}

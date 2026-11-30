@@ -3615,8 +3615,8 @@ Error Sound::readSourceFromFile(Deserializer& reader, int32_t s, ParamManagerFor
 			if (patch == nullptr) {
 				return Error::INSUFFICIENT_RAM;
 			}
-			(void)reader.readTagOrAttributeValueHexBytes(patch->params, 156);
-			DX7Cartridge::sanitizeUnpackedPatch({patch->params, 155});
+			(void)reader.readTagOrAttributeValueHexBytes(patch->params, kDx7UnpackedPatchSize);
+			DX7Cartridge::sanitizeUnpackedPatch(std::span<uint8_t, kDx7UnpackedPatchSize>{patch->params});
 			reader.exitTag("dx7patch");
 		}
 		else if (!strcmp(tagName, "dx7randomdetune")) {

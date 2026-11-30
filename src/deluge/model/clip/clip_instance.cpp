@@ -30,12 +30,16 @@ ClipInstance::ClipInstance() {
 }
 
 RGB ClipInstance::getColour() {
-	if (!clip || clip->isArrangementOnlyClip()) {
+	if (!clip) {
+		return RGB::monochrome(128);
+	}
+	auto sec = clip->sectionId();
+	if (!sec) {
 		return RGB::monochrome(128);
 	}
 
 	// Arranger instances retain their section's colour when that section changes position.
-	return currentSong->sections[clip->section].getColour();
+	return currentSong->sections[*sec].getColour();
 }
 
 void ClipInstance::change(Action* action, Output* output, int32_t newPos, int32_t newLength, Clip* newClip) {

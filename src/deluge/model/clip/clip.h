@@ -26,10 +26,12 @@
 #include "model/sample/sample_controls.h"
 #include "model/sample/sample_holder_for_clip.h"
 #include "model/sample/sample_playback_guide.h"
+#include "model/song/section_id.h"
 #include "model/timeline_counter.h"
 #include "modulation/params/param.h"
 #include "util/d_string.h"
 #include <cstdint>
+#include <optional>
 
 class Song;
 class ParamManagerForTimeline;
@@ -79,6 +81,9 @@ public:
 	Clip* getClipBeingRecordedFrom();
 	Clip* getClipToRecordTo();
 	[[nodiscard]] bool isArrangementOnlyClip() const;
+	[[nodiscard]] std::optional<SectionId> sectionId() const noexcept {
+		return isArrangementOnlyClip() ? std::nullopt : SectionId::tryFrom(section);
+	}
 	bool isActiveOnOutput();
 	virtual bool deleteSoundsWhichWontSound(Song* song);
 	virtual Error appendClip(ModelStackWithTimelineCounter* thisModelStack,

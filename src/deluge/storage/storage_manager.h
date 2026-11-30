@@ -22,9 +22,11 @@
 #include "fatfs/fatfs.hpp"
 #include "model/lifetime.h"
 #include "model/sync.h"
+#include "util/d_string.h"
 #include "util/firmware_version.h"
 
 #include <cstdint>
+#include <expected>
 #include <optional>
 
 extern "C" {
@@ -391,19 +393,44 @@ extern FileDeserializer* activeDeserializer;
 namespace StorageManager {
 
 std::expected<FatFS::File, Error> createFile(char const* filePath, bool mayOverwrite);
-// Never truncates an existing file; to overwrite safely, use createXMLFileForSafeOverwrite() + finishSafeOverwrite().
+// Never truncates an existing file; to overwrite safely, use openSafeXMLWrite().
 Error createXMLFile(char const* pathName, XMLSerializer& writer, bool displayErrors = true);
 Error createJsonFile(char const* pathName, JsonSerializer& writer, bool mayOverwrite = false,
                      bool displayErrors = true);
-/// Like createXMLFile() without displaying errors, but never truncates an existing file: if pathName exists (and
-/// mayOverwrite), the new one is written to a temporary file in the same folder instead, so a failed write leaves the
-/// old one intact. The path actually being written goes in pathDuringWrite - pass that to closeFileAfterWriting(), then
-/// call finishSafeOverwrite().
-Error createXMLFileForSafeOverwrite(char const* pathName, XMLSerializer& writer, bool mayOverwrite,
-                                    String* pathDuringWrite);
-/// After createXMLFileForSafeOverwrite() and closing the file, whose result is writeError: if that succeeded, puts the
-/// file written in place of pathName; if not, deletes a temporary file. Returns the error to report.
-Error finishSafeOverwrite(Error writeError, char const* pathDuringWrite, char const* pathName);
+
+/// RAII transaction for atomic XML writes.
+///
+/// Can only be created by openSafeXMLWrite(). If overwriting an existing file, writes to a sibling TEMP#### file
+/// first and atomically swaps it into place on commit(). If destroyed without calling commit() (e.g. on an early
+/// return or error path), the destructor closes the handle and unlinks the partial file, leaving any original intact.
+class SafeXMLWrite {
+public:
+	SafeXMLWrite() = delete;
+	SafeXMLWrite(SafeXMLWrite const&) = delete;
+	SafeXMLWrite& operator=(SafeXMLWrite const&) = delete;
+	SafeXMLWrite(SafeXMLWrite&& other) noexcept;
+	SafeXMLWrite& operator=(SafeXMLWrite&& other) noexcept;
+	~SafeXMLWrite();
+
+	[[nodiscard]] Serializer& writer() noexcept { return *writer_; }
+	[[nodiscard]] Error commit(char const* beginningString = nullptr, char const* endString = nullptr);
+
+private:
+	friend std::expected<SafeXMLWrite, Error> openSafeXMLWrite(char const* pathName, XMLSerializer& writer,
+	                                                           bool mayOverwrite);
+	SafeXMLWrite(XMLSerializer& writer, String&& pathDuringWrite, String&& targetPath) noexcept;
+	void abort() noexcept;
+
+	XMLSerializer* writer_ = nullptr;
+	String pathDuringWrite_;
+	String targetPath_;
+	bool active_ = false;
+};
+
+/// Opens an XML file for writing without ever truncating an existing file. If pathName already exists and
+/// mayOverwrite is true, writes to a temporary file in the same folder and swaps it in on SafeXMLWrite::commit().
+[[nodiscard]] std::expected<SafeXMLWrite, Error> openSafeXMLWrite(char const* pathName, XMLSerializer& writer,
+                                                                  bool mayOverwrite);
 Error openXMLFile(FilePointer* filePointer, XMLDeserializer& reader, char const* firstTagName,
                   char const* altTagName = "", bool ignoreIncorrectFirmware = false);
 Error openJsonFile(FilePointer* filePointer, JsonDeserializer& reader, char const* firstTagName,

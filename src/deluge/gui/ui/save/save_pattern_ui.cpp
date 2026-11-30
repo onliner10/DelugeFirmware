@@ -160,27 +160,25 @@ fail:
 	}
 
 	// Overwriting writes a temp file first, so a failed write can't destroy the existing file
-	String filePathDuringWrite;
-	error =
-	    StorageManager::createXMLFileForSafeOverwrite(filePath.get(), smSerializer, mayOverwrite, &filePathDuringWrite);
+	auto file = StorageManager::openSafeXMLWrite(filePath.get(), smSerializer, mayOverwrite);
 
-	if (error == Error::FILE_ALREADY_EXISTS) {
-		gui::context_menu::overwriteFile.currentSaveUI = this;
+	if (!file) {
+		error = file.error();
+		if (error == Error::FILE_ALREADY_EXISTS) {
+			gui::context_menu::overwriteFile.currentSaveUI = this;
 
-		bool available = gui::context_menu::overwriteFile.setupAndCheckAvailability();
+			bool available = gui::context_menu::overwriteFile.setupAndCheckAvailability();
 
-		if (available) { // Will always be true.
-			display->setNextTransitionDirection(1);
-			openUI(&gui::context_menu::overwriteFile);
-			return true;
+			if (available) { // Will always be true.
+				display->setNextTransitionDirection(1);
+				openUI(&gui::context_menu::overwriteFile);
+				return true;
+			}
+			else {
+				error = Error::UNSPECIFIED;
+				goto fail;
+			}
 		}
-		else {
-			error = Error::UNSPECIFIED;
-			goto fail;
-		}
-	}
-
-	else if (error != Error::NONE) {
 		goto fail;
 	}
 
@@ -188,12 +186,9 @@ fail:
 		deluge::hid::display::OLED::displayWorkingAnimation("Saving");
 	}
 
-	Serializer& writer = GetSerializer();
+	instrumentClipView.copyNotesToFile(file->writer(), selectedDrumOnly);
 
-	instrumentClipView.copyNotesToFile(writer, selectedDrumOnly);
-
-	error = writer.closeFileAfterWriting();
-	error = StorageManager::finishSafeOverwrite(error, filePathDuringWrite.get(), filePath.get());
+	error = file->commit();
 
 	display->removeWorkingAnimation();
 	if (error != Error::NONE) {

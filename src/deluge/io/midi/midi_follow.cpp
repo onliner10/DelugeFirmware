@@ -143,9 +143,9 @@ void MidiFollow::factoryReset(bool showPopup) {
 
 void MidiFollow::initState() {
 	successfullyReadDefaultsFromFile = false;
-	for (int32_t i = 0; i < (kMaxMIDIValue + 1); i++) {
-		timeLastCCSent[i] = 0;
-		previousKnobPos[i] = kNoSelection;
+	for (MidiCC cc : MidiCC::all()) {
+		timeLastCCSent[cc] = 0;
+		previousKnobPos[cc] = kNoSelection;
 	}
 
 	timeAutomationFeedbackLastSent = 0;
@@ -162,228 +162,134 @@ void MidiFollow::clearMappings() {
 void MidiFollow::initDefaultMappings() {
 	clearMappings();
 
+	auto bindSound = [this](MidiCC cc, uint8_t param) {
+		ccToSoundParam[cc] = param;
+		soundParamToCC[param] = cc.raw();
+	};
+	auto bindGlobal = [this](MidiCC cc, uint8_t param) {
+		ccToGlobalParam[cc] = param;
+		globalParamToCC[param] = cc.raw();
+	};
+
 	// SOUND PARAMS
 	// NOTE: when adding an UNPATCHED param, make sure you add params::UNPATCHED_START to it for the indexes
 
-	ccToSoundParam[3] = params::LOCAL_PITCH_ADJUST;
-	soundParamToCC[params::LOCAL_PITCH_ADJUST] = 3;
-	ccToSoundParam[5] = params::UNPATCHED_START + params::UNPATCHED_PORTAMENTO;
-	soundParamToCC[params::UNPATCHED_START + params::UNPATCHED_PORTAMENTO] = 5;
-	ccToSoundParam[7] = params::GLOBAL_VOLUME_POST_FX;
-	soundParamToCC[params::GLOBAL_VOLUME_POST_FX] = 7;
-	ccToSoundParam[10] = params::LOCAL_PAN;
-	soundParamToCC[params::LOCAL_PAN] = 10;
-	ccToSoundParam[12] = params::LOCAL_OSC_A_PITCH_ADJUST;
-	soundParamToCC[params::LOCAL_OSC_A_PITCH_ADJUST] = 12;
-	ccToSoundParam[13] = params::LOCAL_OSC_B_PITCH_ADJUST;
-	soundParamToCC[params::LOCAL_OSC_B_PITCH_ADJUST] = 13;
-	ccToSoundParam[14] = params::LOCAL_MODULATOR_0_PITCH_ADJUST;
-	soundParamToCC[params::LOCAL_MODULATOR_0_PITCH_ADJUST] = 14;
-	ccToSoundParam[15] = params::LOCAL_MODULATOR_1_PITCH_ADJUST;
-	soundParamToCC[params::LOCAL_MODULATOR_1_PITCH_ADJUST] = 15;
-	ccToSoundParam[16] = params::GLOBAL_MOD_FX_RATE;
-	soundParamToCC[params::GLOBAL_MOD_FX_RATE] = 16;
-	ccToSoundParam[17] = params::UNPATCHED_START + params::UNPATCHED_MOD_FX_FEEDBACK;
-	soundParamToCC[params::UNPATCHED_START + params::UNPATCHED_MOD_FX_FEEDBACK] = 17;
-	ccToSoundParam[18] = params::UNPATCHED_START + params::UNPATCHED_MOD_FX_OFFSET;
-	soundParamToCC[params::UNPATCHED_START + params::UNPATCHED_MOD_FX_OFFSET] = 18;
-	ccToSoundParam[19] = params::LOCAL_FOLD;
-	soundParamToCC[params::LOCAL_FOLD] = 19;
-	ccToSoundParam[20] = params::UNPATCHED_START + params::UNPATCHED_STUTTER_RATE;
-	soundParamToCC[params::UNPATCHED_START + params::UNPATCHED_STUTTER_RATE] = 20;
-	ccToSoundParam[21] = params::LOCAL_OSC_A_VOLUME;
-	soundParamToCC[params::LOCAL_OSC_A_VOLUME] = 21;
-	ccToSoundParam[23] = params::LOCAL_OSC_A_PHASE_WIDTH;
-	soundParamToCC[params::LOCAL_OSC_A_PHASE_WIDTH] = 23;
-	ccToSoundParam[24] = params::LOCAL_CARRIER_0_FEEDBACK;
-	soundParamToCC[params::LOCAL_CARRIER_0_FEEDBACK] = 24;
-	ccToSoundParam[25] = params::LOCAL_OSC_A_WAVE_INDEX;
-	soundParamToCC[params::LOCAL_OSC_A_WAVE_INDEX] = 25;
-	ccToSoundParam[26] = params::LOCAL_OSC_B_VOLUME;
-	soundParamToCC[params::LOCAL_OSC_B_VOLUME] = 26;
-	ccToSoundParam[27] = params::UNPATCHED_START + params::UNPATCHED_COMPRESSOR_THRESHOLD;
-	soundParamToCC[params::UNPATCHED_START + params::UNPATCHED_COMPRESSOR_THRESHOLD] = 27;
-	ccToSoundParam[28] = params::LOCAL_OSC_B_PHASE_WIDTH;
-	soundParamToCC[params::LOCAL_OSC_B_PHASE_WIDTH] = 28;
-	ccToSoundParam[29] = params::LOCAL_CARRIER_1_FEEDBACK;
-	soundParamToCC[params::LOCAL_CARRIER_1_FEEDBACK] = 29;
-	ccToSoundParam[30] = params::LOCAL_OSC_B_WAVE_INDEX;
-	soundParamToCC[params::LOCAL_OSC_B_WAVE_INDEX] = 30;
-	ccToSoundParam[36] = params::UNPATCHED_START + params::UNPATCHED_REVERSE_PROBABILITY;
-	soundParamToCC[params::UNPATCHED_START + params::UNPATCHED_REVERSE_PROBABILITY] = 36;
-	ccToSoundParam[37] = params::UNPATCHED_START + params::UNPATCHED_SPREAD_VELOCITY;
-	soundParamToCC[params::UNPATCHED_START + params::UNPATCHED_SPREAD_VELOCITY] = 37;
-	ccToSoundParam[39] = params::UNPATCHED_START + params::UNPATCHED_ARP_SPREAD_OCTAVE;
-	soundParamToCC[params::UNPATCHED_START + params::UNPATCHED_ARP_SPREAD_OCTAVE] = 39;
-	ccToSoundParam[40] = params::UNPATCHED_START + params::UNPATCHED_ARP_SPREAD_GATE;
-	soundParamToCC[params::UNPATCHED_START + params::UNPATCHED_ARP_SPREAD_GATE] = 40;
-	ccToSoundParam[41] = params::LOCAL_NOISE_VOLUME;
-	soundParamToCC[params::LOCAL_NOISE_VOLUME] = 41;
-	ccToSoundParam[42] = params::UNPATCHED_START + params::UNPATCHED_ARP_RHYTHM;
-	soundParamToCC[params::UNPATCHED_START + params::UNPATCHED_ARP_RHYTHM] = 42;
-	ccToSoundParam[43] = params::UNPATCHED_START + params::UNPATCHED_ARP_SEQUENCE_LENGTH;
-	soundParamToCC[params::UNPATCHED_START + params::UNPATCHED_ARP_SEQUENCE_LENGTH] = 43;
-	ccToSoundParam[44] = params::UNPATCHED_START + params::UNPATCHED_ARP_CHORD_POLYPHONY;
-	soundParamToCC[params::UNPATCHED_START + params::UNPATCHED_ARP_CHORD_POLYPHONY] = 44;
-	ccToSoundParam[45] = params::UNPATCHED_START + params::UNPATCHED_ARP_RATCHET_AMOUNT;
-	soundParamToCC[params::UNPATCHED_START + params::UNPATCHED_ARP_RATCHET_AMOUNT] = 45;
-	ccToSoundParam[46] = params::UNPATCHED_START + params::UNPATCHED_NOTE_PROBABILITY;
-	soundParamToCC[params::UNPATCHED_START + params::UNPATCHED_NOTE_PROBABILITY] = 46;
-	ccToSoundParam[47] = params::UNPATCHED_START + params::UNPATCHED_ARP_BASS_PROBABILITY;
-	soundParamToCC[params::UNPATCHED_START + params::UNPATCHED_ARP_BASS_PROBABILITY] = 47;
-	ccToSoundParam[48] = params::UNPATCHED_START + params::UNPATCHED_ARP_CHORD_PROBABILITY;
-	soundParamToCC[params::UNPATCHED_START + params::UNPATCHED_ARP_CHORD_PROBABILITY] = 48;
-	ccToSoundParam[49] = params::UNPATCHED_START + params::UNPATCHED_ARP_RATCHET_PROBABILITY;
-	soundParamToCC[params::UNPATCHED_START + params::UNPATCHED_ARP_RATCHET_PROBABILITY] = 49;
-	ccToSoundParam[50] = params::UNPATCHED_START + params::UNPATCHED_ARP_GATE;
-	soundParamToCC[params::UNPATCHED_START + params::UNPATCHED_ARP_GATE] = 50;
-	ccToSoundParam[51] = params::GLOBAL_ARP_RATE;
-	soundParamToCC[params::GLOBAL_ARP_RATE] = 51;
-	ccToSoundParam[52] = params::GLOBAL_DELAY_FEEDBACK;
-	soundParamToCC[params::GLOBAL_DELAY_FEEDBACK] = 52;
-	ccToSoundParam[53] = params::GLOBAL_DELAY_RATE;
-	soundParamToCC[params::GLOBAL_DELAY_RATE] = 53;
-	ccToSoundParam[54] = params::LOCAL_MODULATOR_0_VOLUME;
-	soundParamToCC[params::LOCAL_MODULATOR_0_VOLUME] = 54;
-	ccToSoundParam[55] = params::LOCAL_MODULATOR_0_FEEDBACK;
-	soundParamToCC[params::LOCAL_MODULATOR_0_FEEDBACK] = 55;
-	ccToSoundParam[56] = params::LOCAL_MODULATOR_1_VOLUME;
-	soundParamToCC[params::LOCAL_MODULATOR_1_VOLUME] = 56;
-	ccToSoundParam[57] = params::LOCAL_MODULATOR_1_FEEDBACK;
-	soundParamToCC[params::LOCAL_MODULATOR_1_FEEDBACK] = 57;
-	ccToSoundParam[58] = params::GLOBAL_LFO_FREQ_1;
-	soundParamToCC[params::GLOBAL_LFO_FREQ_1] = 58;
-	ccToSoundParam[59] = params::LOCAL_LFO_LOCAL_FREQ_1;
-	soundParamToCC[params::LOCAL_LFO_LOCAL_FREQ_1] = 59;
-	ccToSoundParam[60] = params::UNPATCHED_START + params::UNPATCHED_SIDECHAIN_SHAPE;
-	soundParamToCC[params::UNPATCHED_START + params::UNPATCHED_SIDECHAIN_SHAPE] = 60;
+	bindSound(MidiCC::literal<3>(), params::LOCAL_PITCH_ADJUST);
+	bindSound(MidiCC::literal<5>(), params::UNPATCHED_START + params::UNPATCHED_PORTAMENTO);
+	bindSound(MidiCC::literal<7>(), params::GLOBAL_VOLUME_POST_FX);
+	bindSound(MidiCC::literal<10>(), params::LOCAL_PAN);
+	bindSound(MidiCC::literal<12>(), params::LOCAL_OSC_A_PITCH_ADJUST);
+	bindSound(MidiCC::literal<13>(), params::LOCAL_OSC_B_PITCH_ADJUST);
+	bindSound(MidiCC::literal<14>(), params::LOCAL_MODULATOR_0_PITCH_ADJUST);
+	bindSound(MidiCC::literal<15>(), params::LOCAL_MODULATOR_1_PITCH_ADJUST);
+	bindSound(MidiCC::literal<16>(), params::GLOBAL_MOD_FX_RATE);
+	bindSound(MidiCC::literal<17>(), params::UNPATCHED_START + params::UNPATCHED_MOD_FX_FEEDBACK);
+	bindSound(MidiCC::literal<18>(), params::UNPATCHED_START + params::UNPATCHED_MOD_FX_OFFSET);
+	bindSound(MidiCC::literal<19>(), params::LOCAL_FOLD);
+	bindSound(MidiCC::literal<20>(), params::UNPATCHED_START + params::UNPATCHED_STUTTER_RATE);
+	bindSound(MidiCC::literal<21>(), params::LOCAL_OSC_A_VOLUME);
+	bindSound(MidiCC::literal<23>(), params::LOCAL_OSC_A_PHASE_WIDTH);
+	bindSound(MidiCC::literal<24>(), params::LOCAL_CARRIER_0_FEEDBACK);
+	bindSound(MidiCC::literal<25>(), params::LOCAL_OSC_A_WAVE_INDEX);
+	bindSound(MidiCC::literal<26>(), params::LOCAL_OSC_B_VOLUME);
+	bindSound(MidiCC::literal<27>(), params::UNPATCHED_START + params::UNPATCHED_COMPRESSOR_THRESHOLD);
+	bindSound(MidiCC::literal<28>(), params::LOCAL_OSC_B_PHASE_WIDTH);
+	bindSound(MidiCC::literal<29>(), params::LOCAL_CARRIER_1_FEEDBACK);
+	bindSound(MidiCC::literal<30>(), params::LOCAL_OSC_B_WAVE_INDEX);
+	bindSound(MidiCC::literal<36>(), params::UNPATCHED_START + params::UNPATCHED_REVERSE_PROBABILITY);
+	bindSound(MidiCC::literal<37>(), params::UNPATCHED_START + params::UNPATCHED_SPREAD_VELOCITY);
+	bindSound(MidiCC::literal<39>(), params::UNPATCHED_START + params::UNPATCHED_ARP_SPREAD_OCTAVE);
+	bindSound(MidiCC::literal<40>(), params::UNPATCHED_START + params::UNPATCHED_ARP_SPREAD_GATE);
+	bindSound(MidiCC::literal<41>(), params::LOCAL_NOISE_VOLUME);
+	bindSound(MidiCC::literal<42>(), params::UNPATCHED_START + params::UNPATCHED_ARP_RHYTHM);
+	bindSound(MidiCC::literal<43>(), params::UNPATCHED_START + params::UNPATCHED_ARP_SEQUENCE_LENGTH);
+	bindSound(MidiCC::literal<44>(), params::UNPATCHED_START + params::UNPATCHED_ARP_CHORD_POLYPHONY);
+	bindSound(MidiCC::literal<45>(), params::UNPATCHED_START + params::UNPATCHED_ARP_RATCHET_AMOUNT);
+	bindSound(MidiCC::literal<46>(), params::UNPATCHED_START + params::UNPATCHED_NOTE_PROBABILITY);
+	bindSound(MidiCC::literal<47>(), params::UNPATCHED_START + params::UNPATCHED_ARP_BASS_PROBABILITY);
+	bindSound(MidiCC::literal<48>(), params::UNPATCHED_START + params::UNPATCHED_ARP_CHORD_PROBABILITY);
+	bindSound(MidiCC::literal<49>(), params::UNPATCHED_START + params::UNPATCHED_ARP_RATCHET_PROBABILITY);
+	bindSound(MidiCC::literal<50>(), params::UNPATCHED_START + params::UNPATCHED_ARP_GATE);
+	bindSound(MidiCC::literal<51>(), params::GLOBAL_ARP_RATE);
+	bindSound(MidiCC::literal<52>(), params::GLOBAL_DELAY_FEEDBACK);
+	bindSound(MidiCC::literal<53>(), params::GLOBAL_DELAY_RATE);
+	bindSound(MidiCC::literal<54>(), params::LOCAL_MODULATOR_0_VOLUME);
+	bindSound(MidiCC::literal<55>(), params::LOCAL_MODULATOR_0_FEEDBACK);
+	bindSound(MidiCC::literal<56>(), params::LOCAL_MODULATOR_1_VOLUME);
+	bindSound(MidiCC::literal<57>(), params::LOCAL_MODULATOR_1_FEEDBACK);
+	bindSound(MidiCC::literal<58>(), params::GLOBAL_LFO_FREQ_1);
+	bindSound(MidiCC::literal<59>(), params::LOCAL_LFO_LOCAL_FREQ_1);
+	bindSound(MidiCC::literal<60>(), params::UNPATCHED_START + params::UNPATCHED_SIDECHAIN_SHAPE);
 	// TODO: replace this with the patch cable from sidechain to volume, once midi follow supports patch cables
-	// ccToSoundParam[61] = params::GLOBAL_VOLUME_POST_REVERB_SEND;
-	// soundParamToCC[params::GLOBAL_VOLUME_POST_REVERB_SEND] = 61;
-	ccToSoundParam[62] = params::UNPATCHED_START + params::UNPATCHED_BITCRUSHING;
-	soundParamToCC[params::UNPATCHED_START + params::UNPATCHED_BITCRUSHING] = 62;
-	ccToSoundParam[63] = params::UNPATCHED_START + params::UNPATCHED_SAMPLE_RATE_REDUCTION;
-	soundParamToCC[params::UNPATCHED_START + params::UNPATCHED_SAMPLE_RATE_REDUCTION] = 63;
-	ccToSoundParam[70] = params::LOCAL_LPF_MORPH;
-	soundParamToCC[params::LOCAL_LPF_MORPH] = 70;
-	ccToSoundParam[71] = params::LOCAL_LPF_RESONANCE;
-	soundParamToCC[params::LOCAL_LPF_RESONANCE] = 71;
-	ccToSoundParam[72] = params::LOCAL_ENV_0_RELEASE;
-	soundParamToCC[params::LOCAL_ENV_0_RELEASE] = 72;
-	ccToSoundParam[73] = params::LOCAL_ENV_0_ATTACK;
-	soundParamToCC[params::LOCAL_ENV_0_ATTACK] = 73;
-	ccToSoundParam[74] = params::LOCAL_LPF_FREQ;
-	soundParamToCC[params::LOCAL_LPF_FREQ] = 74;
-	ccToSoundParam[75] = params::LOCAL_ENV_0_DECAY;
-	soundParamToCC[params::LOCAL_ENV_0_DECAY] = 75;
-	ccToSoundParam[76] = params::LOCAL_ENV_0_SUSTAIN;
-	soundParamToCC[params::LOCAL_ENV_0_SUSTAIN] = 76;
-	ccToSoundParam[77] = params::LOCAL_ENV_1_ATTACK;
-	soundParamToCC[params::LOCAL_ENV_1_ATTACK] = 77;
-	ccToSoundParam[78] = params::LOCAL_ENV_1_DECAY;
-	soundParamToCC[params::LOCAL_ENV_1_DECAY] = 78;
-	ccToSoundParam[79] = params::LOCAL_ENV_1_SUSTAIN;
-	soundParamToCC[params::LOCAL_ENV_1_SUSTAIN] = 79;
-	ccToSoundParam[80] = params::LOCAL_ENV_1_RELEASE;
-	soundParamToCC[params::LOCAL_ENV_1_RELEASE] = 80;
-	ccToSoundParam[81] = params::LOCAL_HPF_FREQ;
-	soundParamToCC[params::LOCAL_HPF_FREQ] = 81;
-	ccToSoundParam[82] = params::LOCAL_HPF_RESONANCE;
-	soundParamToCC[params::LOCAL_HPF_RESONANCE] = 82;
-	ccToSoundParam[83] = params::LOCAL_HPF_MORPH;
-	soundParamToCC[params::LOCAL_HPF_MORPH] = 83;
-	ccToSoundParam[84] = params::UNPATCHED_START + params::UNPATCHED_BASS_FREQ;
-	soundParamToCC[params::UNPATCHED_START + params::UNPATCHED_BASS_FREQ] = 84;
-	ccToSoundParam[85] = params::UNPATCHED_START + params::UNPATCHED_TREBLE_FREQ;
-	soundParamToCC[params::UNPATCHED_START + params::UNPATCHED_TREBLE_FREQ] = 85;
-	ccToSoundParam[86] = params::UNPATCHED_START + params::UNPATCHED_BASS;
-	soundParamToCC[params::UNPATCHED_START + params::UNPATCHED_BASS] = 86;
-	ccToSoundParam[87] = params::UNPATCHED_START + params::UNPATCHED_TREBLE;
-	soundParamToCC[params::UNPATCHED_START + params::UNPATCHED_TREBLE] = 87;
-	ccToSoundParam[91] = params::GLOBAL_REVERB_AMOUNT;
-	soundParamToCC[params::GLOBAL_REVERB_AMOUNT] = 91;
-	ccToSoundParam[93] = params::GLOBAL_MOD_FX_DEPTH;
-	soundParamToCC[params::GLOBAL_MOD_FX_DEPTH] = 93;
-	ccToSoundParam[102] = params::LOCAL_ENV_2_ATTACK;
-	soundParamToCC[params::LOCAL_ENV_2_ATTACK] = 102;
-	ccToSoundParam[103] = params::LOCAL_ENV_2_DECAY;
-	soundParamToCC[params::LOCAL_ENV_2_DECAY] = 103;
-	ccToSoundParam[104] = params::LOCAL_ENV_2_SUSTAIN;
-	soundParamToCC[params::LOCAL_ENV_2_SUSTAIN] = 104;
-	ccToSoundParam[105] = params::LOCAL_ENV_2_RELEASE;
-	soundParamToCC[params::LOCAL_ENV_2_RELEASE] = 105;
-	ccToSoundParam[106] = params::LOCAL_ENV_3_ATTACK;
-	soundParamToCC[params::LOCAL_ENV_3_ATTACK] = 106;
-	ccToSoundParam[107] = params::LOCAL_ENV_3_DECAY;
-	soundParamToCC[params::LOCAL_ENV_3_DECAY] = 107;
-	ccToSoundParam[108] = params::LOCAL_ENV_3_SUSTAIN;
-	soundParamToCC[params::LOCAL_ENV_3_SUSTAIN] = 108;
-	ccToSoundParam[109] = params::LOCAL_ENV_3_RELEASE;
-	soundParamToCC[params::LOCAL_ENV_3_RELEASE] = 109;
-	ccToSoundParam[110] = params::GLOBAL_LFO_FREQ_2;
-	soundParamToCC[params::GLOBAL_LFO_FREQ_2] = 110;
-	ccToSoundParam[111] = params::LOCAL_LFO_LOCAL_FREQ_2;
-	soundParamToCC[params::LOCAL_LFO_LOCAL_FREQ_2] = 111;
-	ccToSoundParam[112] = params::UNPATCHED_START + params::UNPATCHED_ARP_SWAP_PROBABILITY;
-	soundParamToCC[params::UNPATCHED_START + params::UNPATCHED_ARP_SWAP_PROBABILITY] = 112;
-	ccToSoundParam[113] = params::UNPATCHED_START + params::UNPATCHED_ARP_GLIDE_PROBABILITY;
-	soundParamToCC[params::UNPATCHED_START + params::UNPATCHED_ARP_GLIDE_PROBABILITY] = 113;
+	// bindSound(MidiCC::literal<61>(), params::GLOBAL_VOLUME_POST_REVERB_SEND);
+	bindSound(MidiCC::literal<62>(), params::UNPATCHED_START + params::UNPATCHED_BITCRUSHING);
+	bindSound(MidiCC::literal<63>(), params::UNPATCHED_START + params::UNPATCHED_SAMPLE_RATE_REDUCTION);
+	bindSound(MidiCC::literal<70>(), params::LOCAL_LPF_MORPH);
+	bindSound(MidiCC::literal<71>(), params::LOCAL_LPF_RESONANCE);
+	bindSound(MidiCC::literal<72>(), params::LOCAL_ENV_0_RELEASE);
+	bindSound(MidiCC::literal<73>(), params::LOCAL_ENV_0_ATTACK);
+	bindSound(MidiCC::literal<74>(), params::LOCAL_LPF_FREQ);
+	bindSound(MidiCC::literal<75>(), params::LOCAL_ENV_0_DECAY);
+	bindSound(MidiCC::literal<76>(), params::LOCAL_ENV_0_SUSTAIN);
+	bindSound(MidiCC::literal<77>(), params::LOCAL_ENV_1_ATTACK);
+	bindSound(MidiCC::literal<78>(), params::LOCAL_ENV_1_DECAY);
+	bindSound(MidiCC::literal<79>(), params::LOCAL_ENV_1_SUSTAIN);
+	bindSound(MidiCC::literal<80>(), params::LOCAL_ENV_1_RELEASE);
+	bindSound(MidiCC::literal<81>(), params::LOCAL_HPF_FREQ);
+	bindSound(MidiCC::literal<82>(), params::LOCAL_HPF_RESONANCE);
+	bindSound(MidiCC::literal<83>(), params::LOCAL_HPF_MORPH);
+	bindSound(MidiCC::literal<84>(), params::UNPATCHED_START + params::UNPATCHED_BASS_FREQ);
+	bindSound(MidiCC::literal<85>(), params::UNPATCHED_START + params::UNPATCHED_TREBLE_FREQ);
+	bindSound(MidiCC::literal<86>(), params::UNPATCHED_START + params::UNPATCHED_BASS);
+	bindSound(MidiCC::literal<87>(), params::UNPATCHED_START + params::UNPATCHED_TREBLE);
+	bindSound(MidiCC::literal<91>(), params::GLOBAL_REVERB_AMOUNT);
+	bindSound(MidiCC::literal<93>(), params::GLOBAL_MOD_FX_DEPTH);
+	bindSound(MidiCC::literal<102>(), params::LOCAL_ENV_2_ATTACK);
+	bindSound(MidiCC::literal<103>(), params::LOCAL_ENV_2_DECAY);
+	bindSound(MidiCC::literal<104>(), params::LOCAL_ENV_2_SUSTAIN);
+	bindSound(MidiCC::literal<105>(), params::LOCAL_ENV_2_RELEASE);
+	bindSound(MidiCC::literal<106>(), params::LOCAL_ENV_3_ATTACK);
+	bindSound(MidiCC::literal<107>(), params::LOCAL_ENV_3_DECAY);
+	bindSound(MidiCC::literal<108>(), params::LOCAL_ENV_3_SUSTAIN);
+	bindSound(MidiCC::literal<109>(), params::LOCAL_ENV_3_RELEASE);
+	bindSound(MidiCC::literal<110>(), params::GLOBAL_LFO_FREQ_2);
+	bindSound(MidiCC::literal<111>(), params::LOCAL_LFO_LOCAL_FREQ_2);
+	bindSound(MidiCC::literal<112>(), params::UNPATCHED_START + params::UNPATCHED_ARP_SWAP_PROBABILITY);
+	bindSound(MidiCC::literal<113>(), params::UNPATCHED_START + params::UNPATCHED_ARP_GLIDE_PROBABILITY);
 
 	// GLOBAL PARAMS
 	// NOTE: Here you add the global param, assigning the same CC as its relative sound param
 
-	ccToGlobalParam[3] = params::UNPATCHED_PITCH_ADJUST;
-	globalParamToCC[params::UNPATCHED_PITCH_ADJUST] = 3;
-	ccToGlobalParam[7] = params::UNPATCHED_VOLUME;
-	globalParamToCC[params::UNPATCHED_VOLUME] = 7;
-	ccToGlobalParam[10] = params::UNPATCHED_PAN;
-	globalParamToCC[params::UNPATCHED_PAN] = 10;
-	ccToGlobalParam[16] = params::UNPATCHED_MOD_FX_RATE;
-	globalParamToCC[params::UNPATCHED_MOD_FX_RATE] = 16;
-	ccToGlobalParam[17] = params::UNPATCHED_MOD_FX_FEEDBACK;
-	globalParamToCC[params::UNPATCHED_MOD_FX_FEEDBACK] = 17;
-	ccToGlobalParam[18] = params::UNPATCHED_MOD_FX_OFFSET;
-	globalParamToCC[params::UNPATCHED_MOD_FX_OFFSET] = 18;
-	ccToGlobalParam[20] = params::UNPATCHED_STUTTER_RATE;
-	globalParamToCC[params::UNPATCHED_STUTTER_RATE] = 20;
-	ccToGlobalParam[51] = params::UNPATCHED_ARP_RATE;
-	globalParamToCC[params::UNPATCHED_ARP_RATE] = 51;
-	ccToGlobalParam[52] = params::UNPATCHED_DELAY_AMOUNT;
-	globalParamToCC[params::UNPATCHED_DELAY_AMOUNT] = 52;
-	ccToGlobalParam[53] = params::UNPATCHED_DELAY_RATE;
-	globalParamToCC[params::UNPATCHED_DELAY_RATE] = 53;
-	ccToGlobalParam[60] = params::UNPATCHED_SIDECHAIN_SHAPE;
-	globalParamToCC[params::UNPATCHED_SIDECHAIN_SHAPE] = 60;
-	ccToGlobalParam[61] = params::UNPATCHED_SIDECHAIN_VOLUME;
-	globalParamToCC[params::UNPATCHED_SIDECHAIN_VOLUME] = 61;
-	ccToGlobalParam[62] = params::UNPATCHED_BITCRUSHING;
-	globalParamToCC[params::UNPATCHED_BITCRUSHING] = 62;
-	ccToGlobalParam[63] = params::UNPATCHED_SAMPLE_RATE_REDUCTION;
-	globalParamToCC[params::UNPATCHED_SAMPLE_RATE_REDUCTION] = 63;
-	ccToGlobalParam[70] = params::UNPATCHED_LPF_MORPH;
-	globalParamToCC[params::UNPATCHED_LPF_MORPH] = 70;
-	ccToGlobalParam[71] = params::UNPATCHED_LPF_RES;
-	globalParamToCC[params::UNPATCHED_LPF_RES] = 71;
-	ccToGlobalParam[74] = params::UNPATCHED_LPF_FREQ;
-	globalParamToCC[params::UNPATCHED_LPF_FREQ] = 74;
-	ccToGlobalParam[81] = params::UNPATCHED_HPF_FREQ;
-	globalParamToCC[params::UNPATCHED_HPF_FREQ] = 81;
-	ccToGlobalParam[82] = params::UNPATCHED_HPF_RES;
-	globalParamToCC[params::UNPATCHED_HPF_RES] = 82;
-	ccToGlobalParam[83] = params::UNPATCHED_HPF_MORPH;
-	globalParamToCC[params::UNPATCHED_HPF_MORPH] = 83;
-	ccToGlobalParam[84] = params::UNPATCHED_BASS_FREQ;
+	bindGlobal(MidiCC::literal<3>(), params::UNPATCHED_PITCH_ADJUST);
+	bindGlobal(MidiCC::literal<7>(), params::UNPATCHED_VOLUME);
+	bindGlobal(MidiCC::literal<10>(), params::UNPATCHED_PAN);
+	bindGlobal(MidiCC::literal<16>(), params::UNPATCHED_MOD_FX_RATE);
+	bindGlobal(MidiCC::literal<17>(), params::UNPATCHED_MOD_FX_FEEDBACK);
+	bindGlobal(MidiCC::literal<18>(), params::UNPATCHED_MOD_FX_OFFSET);
+	bindGlobal(MidiCC::literal<20>(), params::UNPATCHED_STUTTER_RATE);
+	bindGlobal(MidiCC::literal<51>(), params::UNPATCHED_ARP_RATE);
+	bindGlobal(MidiCC::literal<52>(), params::UNPATCHED_DELAY_AMOUNT);
+	bindGlobal(MidiCC::literal<53>(), params::UNPATCHED_DELAY_RATE);
+	bindGlobal(MidiCC::literal<60>(), params::UNPATCHED_SIDECHAIN_SHAPE);
+	bindGlobal(MidiCC::literal<61>(), params::UNPATCHED_SIDECHAIN_VOLUME);
+	bindGlobal(MidiCC::literal<62>(), params::UNPATCHED_BITCRUSHING);
+	bindGlobal(MidiCC::literal<63>(), params::UNPATCHED_SAMPLE_RATE_REDUCTION);
+	bindGlobal(MidiCC::literal<70>(), params::UNPATCHED_LPF_MORPH);
+	bindGlobal(MidiCC::literal<71>(), params::UNPATCHED_LPF_RES);
+	bindGlobal(MidiCC::literal<74>(), params::UNPATCHED_LPF_FREQ);
+	bindGlobal(MidiCC::literal<81>(), params::UNPATCHED_HPF_FREQ);
+	bindGlobal(MidiCC::literal<82>(), params::UNPATCHED_HPF_RES);
+	bindGlobal(MidiCC::literal<83>(), params::UNPATCHED_HPF_MORPH);
+	ccToGlobalParam[MidiCC::literal<84>()] = params::UNPATCHED_BASS_FREQ;
 	globalParamToCC[params::UNPATCHED_BASS_FREQ] = 74;
-	ccToGlobalParam[85] = params::UNPATCHED_TREBLE_FREQ;
+	ccToGlobalParam[MidiCC::literal<85>()] = params::UNPATCHED_TREBLE_FREQ;
 	globalParamToCC[params::UNPATCHED_TREBLE_FREQ] = 81;
-	ccToGlobalParam[86] = params::UNPATCHED_BASS;
+	ccToGlobalParam[MidiCC::literal<86>()] = params::UNPATCHED_BASS;
 	globalParamToCC[params::UNPATCHED_BASS] = 71;
-	ccToGlobalParam[87] = params::UNPATCHED_TREBLE;
+	ccToGlobalParam[MidiCC::literal<87>()] = params::UNPATCHED_TREBLE;
 	globalParamToCC[params::UNPATCHED_TREBLE] = 82;
-	ccToGlobalParam[91] = params::UNPATCHED_REVERB_SEND_AMOUNT;
-	globalParamToCC[params::UNPATCHED_REVERB_SEND_AMOUNT] = 91;
-	ccToGlobalParam[93] = params::UNPATCHED_MOD_FX_DEPTH;
-	globalParamToCC[params::UNPATCHED_MOD_FX_DEPTH] = 93;
+	bindGlobal(MidiCC::literal<91>(), params::UNPATCHED_REVERB_SEND_AMOUNT);
+	bindGlobal(MidiCC::literal<93>(), params::UNPATCHED_MOD_FX_DEPTH);
 }
 
 /// checks to see if there is an active clip for the current context
@@ -938,11 +844,11 @@ Output* MidiFollow::midiCCReceivedForSelectedOrActiveClip(MIDICable& cable, uint
 			// check time elapsed since last midi cc was sent with midi feedback for this same ccNumber
 			// if it was greater or equal than 1 second ago, allow received midi cc to go through
 			// this helps avoid additional processing of midi cc's received
-			if (!isFeedbackEnabled()
-			    || (isFeedbackEnabled()
-			        && (!midiEngine.midiFollowFeedbackFilter
-			            || (midiEngine.midiFollowFeedbackFilter
-			                && ((AudioEngine::audioSampleTimer - timeLastCCSent[ccNumber]) >= kSampleRate))))) {
+			auto cc = MidiCC::tryFrom(ccNumber);
+			if (cc
+			    && (!isFeedbackEnabled()
+			        || (!midiEngine.midiFollowFeedbackFilter
+			            || ((AudioEngine::audioSampleTimer - timeLastCCSent[*cc]) >= kSampleRate)))) {
 				// setup model stack for the active context
 				if (modelStack) {
 					auto modelStackWithTimelineCounter = modelStack->addTimelineCounter(clip);
@@ -1017,11 +923,11 @@ void MidiFollow::midiCCReceivedForSpecificTrack(MIDICable& cable, uint8_t channe
 				// check time elapsed since last midi cc was sent with midi feedback for this same ccNumber
 				// if it was greater or equal than 1 second ago, allow received midi cc to go through
 				// this helps avoid additional processing of midi cc's received
-				if (!isFeedbackEnabled()
-				    || (isFeedbackEnabled()
-				        && (!midiEngine.midiFollowFeedbackFilter
-				            || (midiEngine.midiFollowFeedbackFilter
-				                && ((AudioEngine::audioSampleTimer - timeLastCCSent[ccNumber]) >= kSampleRate))))) {
+				auto cc = MidiCC::tryFrom(ccNumber);
+				if (cc
+				    && (!isFeedbackEnabled()
+				        || (!midiEngine.midiFollowFeedbackFilter
+				            || ((AudioEngine::audioSampleTimer - timeLastCCSent[*cc]) >= kSampleRate)))) {
 					// setup model stack for the active context
 					if (modelStack) {
 						auto modelStackWithTimelineCounter = modelStack->addTimelineCounter(clip);
@@ -1058,6 +964,10 @@ void MidiFollow::midiCCReceivedForSpecificTrack(MIDICable& cable, uint8_t channe
 /// to determine if the cc intends to control a song level or clip level parameter
 void MidiFollow::handleReceivedCC(MIDICable& cable, ModelStackWithTimelineCounter& modelStackWithTimelineCounter,
                                   Clip* clip, int32_t ccNumber, int32_t ccValue) {
+	auto cc = MidiCC::tryFrom(ccNumber);
+	if (!cc) {
+		return;
+	}
 
 	int32_t modPos = 0;
 	int32_t modLength = 0;
@@ -1078,8 +988,8 @@ void MidiFollow::handleReceivedCC(MIDICable& cable, ModelStackWithTimelineCounte
 	}
 
 	// directly access the parameter from the CC number
-	uint8_t soundParamId = ccToSoundParam[ccNumber];
-	uint8_t globalParamId = ccToGlobalParam[ccNumber];
+	uint8_t soundParamId = ccToSoundParam[*cc];
+	uint8_t globalParamId = ccToGlobalParam[*cc];
 	if (soundParamId == PARAM_ID_NONE && globalParamId == PARAM_ID_NONE) {
 		// Abort
 		return;
@@ -1349,9 +1259,9 @@ void MidiFollow::sendCCWithoutModelStackForMidiFollowFeedback(bool isAutomation)
 		}
 
 		// loop through all params to see if any parameters have been learned
-		for (int32_t ccNumber = 0; ccNumber <= kMaxMIDIValue; ccNumber++) {
-			uint8_t soundParamId = ccToSoundParam[ccNumber];
-			uint8_t globalParamId = ccToGlobalParam[ccNumber];
+		for (MidiCC cc : MidiCC::all()) {
+			uint8_t soundParamId = ccToSoundParam[cc];
+			uint8_t globalParamId = ccToGlobalParam[cc];
 			// obtain the model stack for the parameter that has been learned
 			ModelStackWithAutoParam* modelStackWithParam =
 			    getModelStackWithParam(modelStackWithTimelineCounter, clip, soundParamId, globalParamId, false);
@@ -1379,7 +1289,7 @@ void MidiFollow::sendCCWithoutModelStackForMidiFollowFeedback(bool isAutomation)
 
 					// send midi feedback to the ccNumber learned to the param with the current knob
 					// position
-					sendCCForMidiFollowFeedback(feedbackChannelTypes, numChannelTypes, ccNumber, knobPos);
+					sendCCForMidiFollowFeedback(feedbackChannelTypes, numChannelTypes, cc.raw(), knobPos);
 				}
 			}
 		}
@@ -1409,6 +1319,10 @@ void MidiFollow::sendCCForMidiFollowFeedback(FeedbackChannelTypes const& feedbac
 /// MPE zones send on their master channel while keeping the original channel/zone as the output filter.
 void MidiFollow::sendCCForMidiFollowFeedback(MIDIFollowChannelType feedbackChannelType, int32_t ccNumber,
                                              int32_t knobPos) {
+	auto cc = MidiCC::tryFrom(ccNumber);
+	if (!cc) {
+		return;
+	}
 	LearnedMIDI& midiInput = midiEngine.midiFollowChannelType[util::to_underlying(feedbackChannelType)];
 
 	int32_t channel = midiInput.channelOrZone;
@@ -1418,9 +1332,9 @@ void MidiFollow::sendCCForMidiFollowFeedback(MIDIFollowChannelType feedbackChann
 
 	int32_t midiOutputFilter = midiInput.channelOrZone;
 
-	midiEngine.sendCC(this, channel, ccNumber, knobPos + kKnobPosOffset, midiOutputFilter);
+	midiEngine.sendCC(this, channel, cc->raw(), knobPos + kKnobPosOffset, midiOutputFilter);
 
-	timeLastCCSent[ccNumber] = AudioEngine::audioSampleTimer;
+	timeLastCCSent[*cc] = AudioEngine::audioSampleTimer;
 }
 
 /// called from playback handler
@@ -1660,14 +1574,13 @@ bool MidiFollow::isFeedbackEnabled() {
 /// I should check if file exists before creating one
 bool MidiFollow::writeDefaultsToFile() {
 	// MidiFollow.xml
-	String pathDuringWrite;
-	Error error = StorageManager::createXMLFileForSafeOverwrite(MIDI_FOLLOW_XML, smSerializer, true, &pathDuringWrite);
-	if (error != Error::NONE) {
+	auto file = StorageManager::openSafeXMLWrite(MIDI_FOLLOW_XML, smSerializer, true);
+	if (!file) {
 		display->removeWorkingAnimation();
-		display->displayError(error);
+		display->displayError(file.error());
 		return false;
 	}
-	Serializer& writer = GetSerializer();
+	Serializer& writer = file->writer();
 
 	//<defaults>
 	writer.writeOpeningTagBeginning(MIDI_DEFAULTS_TAG);
@@ -1687,16 +1600,14 @@ bool MidiFollow::writeDefaultsToFile() {
 
 	writer.writeClosingTag(MIDI_DEFAULTS_TAG);
 
-	error = writer.closeFileAfterWriting(pathDuringWrite.get());
-	error = StorageManager::finishSafeOverwrite(error, pathDuringWrite.get(), MIDI_FOLLOW_XML);
-	return error == Error::NONE;
+	return file->commit() == Error::NONE;
 }
 
 /// convert paramID to a paramName to write to XML
 void MidiFollow::writeDefaultMappingsToFile(Serializer& writer) {
-	for (int32_t ccNumber = 0; ccNumber <= kMaxMIDIValue; ccNumber++) {
-		uint8_t soundParamId = ccToSoundParam[ccNumber];
-		uint8_t globalParamId = ccToGlobalParam[ccNumber];
+	for (MidiCC cc : MidiCC::all()) {
+		uint8_t soundParamId = ccToSoundParam[cc];
+		uint8_t globalParamId = ccToGlobalParam[cc];
 
 		bool writeTag = false;
 		char const* paramNameSound = nullptr;
@@ -1711,7 +1622,7 @@ void MidiFollow::writeDefaultMappingsToFile(Serializer& writer) {
 		}
 		if (writeTag) {
 			char buffer[10];
-			intToString(ccNumber, buffer);
+			intToString(cc.raw(), buffer);
 			writer.writeTag(paramNameSound, buffer);
 		}
 		else {
@@ -1725,7 +1636,7 @@ void MidiFollow::writeDefaultMappingsToFile(Serializer& writer) {
 			}
 			if (writeTag) {
 				char buffer[10];
-				intToString(ccNumber, buffer);
+				intToString(cc.raw(), buffer);
 				writer.writeTag(paramNameGlobal, buffer);
 			}
 		}
@@ -1914,16 +1825,16 @@ void MidiFollow::readDefaultMappingsFromFile(Deserializer& reader) {
 	bool foundParam;
 	while (*(tag_name = reader.readNextTagOrAttributeName())) {
 		foundParam = false;
-		int32_t value = reader.readTagOrAttributeValueInt();
-		if (value < 0 || value > kMaxMIDIValue) {
+		auto cc = MidiCC::tryFrom(reader.readTagOrAttributeValueInt());
+		if (!cc) {
 			reader.exitTag();
 			continue;
 		}
 		// Loop through patched sound params
 		for (uint8_t paramId = 0; paramId < params::GLOBAL_NONE; paramId++) {
 			if (!strcmp(tag_name, params::paramNameForFile(params::Kind::PATCHED, paramId, true))) {
-				soundParamToCC[paramId] = value;
-				ccToSoundParam[value] = paramId;
+				soundParamToCC[paramId] = cc->raw();
+				ccToSoundParam[*cc] = paramId;
 				foundParam = true;
 				break;
 			}
@@ -1933,8 +1844,8 @@ void MidiFollow::readDefaultMappingsFromFile(Deserializer& reader) {
 			for (uint8_t paramId = 0; paramId < params::UNPATCHED_SOUND_MAX_NUM; paramId++) {
 				if (!strcmp(tag_name, params::paramNameForFile(params::Kind::UNPATCHED_SOUND,
 				                                               params::UNPATCHED_START + paramId, true))) {
-					soundParamToCC[params::UNPATCHED_START + paramId] = value;
-					ccToSoundParam[value] = params::UNPATCHED_START + paramId;
+					soundParamToCC[params::UNPATCHED_START + paramId] = cc->raw();
+					ccToSoundParam[*cc] = params::UNPATCHED_START + paramId;
 					foundParam = true;
 					break;
 				}
@@ -1944,8 +1855,8 @@ void MidiFollow::readDefaultMappingsFromFile(Deserializer& reader) {
 		for (uint8_t paramId = 0; paramId < params::UNPATCHED_GLOBAL_MAX_NUM; paramId++) {
 			if (!strcmp(tag_name, params::paramNameForFile(params::Kind::UNPATCHED_GLOBAL,
 			                                               params::UNPATCHED_START + paramId, true))) {
-				globalParamToCC[paramId] = value;
-				ccToGlobalParam[value] = paramId;
+				globalParamToCC[paramId] = cc->raw();
+				ccToGlobalParam[*cc] = paramId;
 				break;
 			}
 		}

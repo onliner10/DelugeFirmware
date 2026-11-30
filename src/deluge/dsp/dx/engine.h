@@ -53,7 +53,7 @@ public:
 
 	static gsl::owner<DxVoice*> solicitDxVoice();
 	static void dxVoiceUnassigned(gsl::owner<DxVoice*> dxVoice);
-	DxPatch* newPatch();
+	[[nodiscard]] DxPatch* newPatch();
 };
 
 extern DxEngine* dxEngine;

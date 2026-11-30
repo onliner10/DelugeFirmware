@@ -1761,15 +1761,13 @@ bool PerformanceView::savePerformanceViewLayout() {
 /// I should check if file exists before creating one
 Error PerformanceView::writeDefaultsToFile() {
 	// PerformanceView.xml
-	String pathDuringWrite;
-	Error error =
-	    StorageManager::createXMLFileForSafeOverwrite(PERFORM_DEFAULTS_XML, smSerializer, true, &pathDuringWrite);
-	if (error != Error::NONE) {
+	auto file = StorageManager::openSafeXMLWrite(PERFORM_DEFAULTS_XML, smSerializer, true);
+	if (!file) {
 		display->removeWorkingAnimation();
-		display->displayError(error);
-		return error;
+		display->displayError(file.error());
+		return file.error();
 	}
-	Serializer& writer = GetSerializer();
+	Serializer& writer = file->writer();
 	//<defaults>
 	writer.writeOpeningTagBeginning(PERFORM_DEFAULTS_TAG);
 	writer.writeOpeningTagEnd();
@@ -1784,8 +1782,7 @@ Error PerformanceView::writeDefaultsToFile() {
 
 	writer.writeClosingTag(PERFORM_DEFAULTS_TAG);
 
-	error = writer.closeFileAfterWriting(pathDuringWrite.get());
-	error = StorageManager::finishSafeOverwrite(error, pathDuringWrite.get(), PERFORM_DEFAULTS_XML);
+	Error error = file->commit();
 	if (error != Error::NONE) {
 		return error;
 	}
