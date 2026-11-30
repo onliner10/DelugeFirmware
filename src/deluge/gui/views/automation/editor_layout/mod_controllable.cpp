@@ -743,8 +743,6 @@ bool AutomationEditorLayoutModControllable::automationModEncoderActionForSelecte
 
 void AutomationEditorLayoutModControllable::automationModEncoderActionForUnselectedPad(
     ModelStackWithAutoParam* modelStackWithParam, int32_t whichModEncoder, int32_t offset, int32_t effectiveLength) {
-	Clip* clip = currentClip().orNull(); // Null in the arranger's automation
-
 	if (modelStackWithParam && modelStackWithParam->autoParam) {
 
 		if (modelStackWithParam->getTimelineCounter()

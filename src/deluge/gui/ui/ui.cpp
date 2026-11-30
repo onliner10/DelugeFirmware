@@ -388,7 +388,7 @@ void doAnyPendingOLEDRendering() {
 		}
 
 		OLED::clearMainImage();
-		u = std::max(u, 0L);
+		u = std::max<int32_t>(u, 0);
 		try {
 			for (; u < numUIsOpen; u++) {
 				OLED::stopScrollingAnimation();

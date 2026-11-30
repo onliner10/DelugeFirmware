@@ -1629,7 +1629,6 @@ bool AutomationView::handleHorizontalEncoderButtonAction(deluge::gui::combos::Bu
 		if (inAutomationEditor()) {
 			// in arranger automation the current clip is irrelevant and may be null (e.g. after it was deleted)
 			Clip* clip = onArrangerView ? nullptr : currentClip().orNull();
-			OutputType outputType = clip ? clip->output->type : OutputType::NONE;
 
 			char modelStackMemory[MODEL_STACK_MAX_SIZE];
 			ModelStackWithTimelineCounter* modelStackWithTimelineCounter = nullptr;
@@ -2756,7 +2755,6 @@ void AutomationView::modEncoderButtonAction(uint8_t whichModEncoder, bool on) {
 	// now we need to setup the model stack with param for the selected parameter in the selected context
 
 	Clip* clip = onArrangerView ? nullptr : currentClip().orNull();
-	OutputType outputType = clip ? clip->output->type : OutputType::NONE;
 
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStackWithTimelineCounter* modelStackWithTimelineCounter = nullptr;

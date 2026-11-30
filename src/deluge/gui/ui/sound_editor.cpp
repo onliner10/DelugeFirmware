@@ -2434,7 +2434,7 @@ ModelStackWithThreeMainThings* SoundEditor::getCurrentModelStack(void* memory) {
 	}
 	else {
 		NoteRow* noteRow = nullptr;
-		int32_t noteRowIndex;
+		int32_t noteRowIndex = 0; // Not read without a noteRow
 		if (isKit) {
 			Drum* selectedDrum = currentSong->requireKit().selectedDrum;
 			if (selectedDrum) {
