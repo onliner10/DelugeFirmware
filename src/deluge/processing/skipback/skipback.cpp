@@ -636,7 +636,11 @@ int32_t makeAudioClip(String const& filePath, int32_t loopLength) {
 		ownedClip->section = 0;
 		if (currentSong->sessionClips.insertClipAtIndex(ownedClip.get(), index) != Error::NONE) {
 			display->displayError(Error::INSUFFICIENT_RAM);
-			return -1; // ownedClip destroys the unattached clip automatically; its track stays empty
+			// ownedClip destroys the unattached clip on return. Its track stays, empty, and mustn't keep the clip
+			if (ownedClip->output != nullptr && ownedClip->output->getActiveClip() == ownedClip.get()) {
+				ownedClip->output->detachActiveClip(currentSong);
+			}
+			return -1;
 		}
 		clip = ownedClip.release();
 	}
