@@ -92,12 +92,6 @@ class Unattached;
 /// doesn't compile); only the lifecycle code can make a key: the song (Song::retireClip() and friends, deleting
 /// itself), a kit (Kit::retireDrum(), deleting itself), Clip (for Clip::cloneUnattached()) and Unattached<T>.
 class LifetimeKey {
-public:
-	/// Escape hatch for code that deletes something without having been converted to Unattached<T> (or to one of the
-	/// entry points above) yet. Every use is counted in scripts/check_banned_patterns.py, which fails the build on a
-	/// new one: convert the code instead.
-	[[nodiscard]] static LifetimeKey escapeHatch() { return {}; }
-
 private:
 	LifetimeKey() = default;
 	friend class ::Song;

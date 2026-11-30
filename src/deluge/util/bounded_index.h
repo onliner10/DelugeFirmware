@@ -1,0 +1,131 @@
+/*
+ * Copyright © 2026 Synthstrom Audible Limited
+ *
+ * This file is part of The Synthstrom Audible Deluge Firmware.
+ *
+ * The Synthstrom Audible Deluge Firmware is free software: you can redistribute it and/or modify it under the
+ * terms of the GNU General Public License as published by the Free Software Foundation,
+ * either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program.
+ * If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#pragma once
+
+#include <array>
+#include <concepts>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <utility>
+
+namespace util {
+
+/// A zero-overhead strongly-typed index guaranteed to be in [0, Limit).
+///
+/// Cannot be default-constructed or created from an unchecked integer; callers must go through:
+///   - `literal<V>()` (compile-time checked via `requires (V < Limit)`),
+///   - `tryFrom(v)` (returns `std::optional<BoundedIndex>`), or
+///   - `all()` (range-based iteration over all valid indices [0, Limit)).
+///
+/// Combined with `IndexedArray<T, Index>`, indexing with a raw integer (such as an unvalidated XML value
+/// or a sentinel like 255 / -1 / 128) or with a different domain's index becomes a compile-time error.
+template <typename Tag, std::size_t Limit, std::unsigned_integral Rep = std::uint8_t>
+requires(Limit > 0 && Limit - 1 <= static_cast<std::size_t>(static_cast<Rep>(-1)))
+class BoundedIndex {
+public:
+	using tag_type = Tag;
+	using value_type = Rep;
+	static constexpr std::size_t kLimit = Limit;
+
+	BoundedIndex() = delete;
+
+	template <std::size_t V>
+	requires(V < Limit)
+	[[nodiscard]] static consteval BoundedIndex literal() noexcept {
+		return BoundedIndex{static_cast<Rep>(V)};
+	}
+
+	template <std::integral Int>
+	[[nodiscard]] static constexpr std::optional<BoundedIndex> tryFrom(Int value) noexcept {
+		if (std::cmp_greater_equal(value, 0) && std::cmp_less(value, Limit)) {
+			return BoundedIndex{static_cast<Rep>(value)};
+		}
+		return std::nullopt;
+	}
+
+	[[nodiscard]] constexpr Rep raw() const noexcept { return value_; }
+	[[nodiscard]] constexpr std::size_t index() const noexcept { return static_cast<std::size_t>(value_); }
+
+	constexpr bool operator==(BoundedIndex const&) const noexcept = default;
+	constexpr auto operator<=>(BoundedIndex const&) const noexcept = default;
+
+	class Iterator {
+	public:
+		constexpr explicit Iterator(std::size_t pos) noexcept : pos_(pos) {}
+		[[nodiscard]] constexpr BoundedIndex operator*() const noexcept { return BoundedIndex{static_cast<Rep>(pos_)}; }
+		constexpr Iterator& operator++() noexcept {
+			++pos_;
+			return *this;
+		}
+		constexpr bool operator==(Iterator const&) const noexcept = default;
+
+	private:
+		std::size_t pos_;
+	};
+
+	struct Range {
+		[[nodiscard]] constexpr Iterator begin() const noexcept { return Iterator{0}; }
+		[[nodiscard]] constexpr Iterator end() const noexcept { return Iterator{Limit}; }
+	};
+
+	/// Iterates over every valid index in [0, Limit) without ever producing an out-of-range value.
+	[[nodiscard]] static constexpr Range all() noexcept { return {}; }
+
+private:
+	constexpr explicit BoundedIndex(Rep value) noexcept : value_(value) {}
+	Rep value_;
+};
+
+/// Fixed-size array that can ONLY be indexed by its matching `BoundedIndex` type.
+/// Raw integers (`int`, `uint8_t`, `size_t`) and other `BoundedIndex` tags are rejected at compile time.
+template <typename T, typename Index>
+class IndexedArray {
+public:
+	using value_type = T;
+	using index_type = Index;
+	static constexpr std::size_t kSize = Index::kLimit;
+
+	[[nodiscard]] constexpr T& operator[](Index i) noexcept { return data_[i.index()]; }
+	[[nodiscard]] constexpr T const& operator[](Index i) const noexcept { return data_[i.index()]; }
+
+	// Explicitly delete unchecked integer indexing for a clear compile error message.
+	template <std::integral Int>
+	T& operator[](Int) = delete;
+	template <std::integral Int>
+	T const& operator[](Int) const = delete;
+
+	[[nodiscard]] constexpr auto begin() noexcept { return data_.begin(); }
+	[[nodiscard]] constexpr auto end() noexcept { return data_.end(); }
+	[[nodiscard]] constexpr auto begin() const noexcept { return data_.begin(); }
+	[[nodiscard]] constexpr auto end() const noexcept { return data_.end(); }
+	[[nodiscard]] constexpr std::size_t size() const noexcept { return kSize; }
+
+	constexpr void fill(T const& value) { data_.fill(value); }
+
+	constexpr bool operator==(IndexedArray const& other) const
+	requires std::equality_comparable<T>
+	{
+		return data_ == other.data_;
+	}
+
+private:
+	std::array<T, kSize> data_{};
+};
+
+} // namespace util

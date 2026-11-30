@@ -36,6 +36,7 @@
 #include "storage/storage_manager.h"
 #include "storage/wave_table/wave_table.h"
 #include "storage/wave_table/wave_table_reader.h"
+#include "util/scoped_value.h"
 #include "util/try.h"
 
 #include <algorithm>
@@ -1531,9 +1532,11 @@ bool AudioFileManager::loadEnqueuedClusterNow(Cluster& cluster) {
 		return false;
 	}
 
-	allowSomeUserActionsEvenWhenInCardRoutine = true; // Sorry!!
-	bool success = loadCluster(cluster, 1);
-	allowSomeUserActionsEvenWhenInCardRoutine = false;
+	bool success = false;
+	{
+		util::ScopedValue allowGuard{allowSomeUserActionsEvenWhenInCardRoutine, true}; // Sorry!!
+		success = loadCluster(cluster, 1);
+	}
 
 	// The caller's reason means it can't have been let go of meanwhile, so it's safe to put back
 	if (!success) {

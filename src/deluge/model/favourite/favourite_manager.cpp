@@ -146,15 +146,14 @@ void FavouritesManager::saveFavouriteBank() const {
 	}
 
 	FilePath filePath = getFilenameForSave();
-	String pathDuringWrite;
-	Error error = StorageManager::createXMLFileForSafeOverwrite(filePath.chars, smSerializer, true, &pathDuringWrite);
-	if (error != Error::NONE) {
+	auto file = StorageManager::openSafeXMLWrite(filePath.chars, smSerializer, true);
+	if (!file) {
 		display->removeWorkingAnimation();
-		display->displayError(error);
+		display->displayError(file.error());
 		return;
 	}
 
-	Serializer& writer = GetSerializer();
+	Serializer& writer = file->writer();
 
 	writer.writeArrayStart("favourites");
 	for (const auto& fav : favourites) {
@@ -167,9 +166,7 @@ void FavouritesManager::saveFavouriteBank() const {
 		}
 	}
 	writer.writeArrayEnding("favourites");
-	error = writer.closeFileAfterWriting(pathDuringWrite.get());
-	error = StorageManager::finishSafeOverwrite(error, pathDuringWrite.get(), filePath.chars);
-	if (error == Error::NONE) {
+	if (file->commit() == Error::NONE) {
 		unsavedChanges = false;
 	}
 }

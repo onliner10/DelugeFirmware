@@ -457,15 +457,14 @@ void writeDevicesToFile() {
 		return;
 	}
 
-	String pathDuringWrite;
-	Error error = StorageManager::createXMLFileForSafeOverwrite(MIDI_DEVICES_XML, smSerializer, true, &pathDuringWrite);
-	if (error != Error::NONE) {
+	auto file = StorageManager::openSafeXMLWrite(MIDI_DEVICES_XML, smSerializer, true);
+	if (!file) {
 		display->removeWorkingAnimation();
-		display->displayError(error);
+		display->displayError(file.error());
 		return;
 	}
 
-	Serializer& writer = GetSerializer();
+	Serializer& writer = file->writer();
 	writer.writeOpeningTagBeginning("midiDevices");
 	writer.writeFirmwareVersion();
 	writer.writeEarliestCompatibleFirmwareVersion("4.0.0");
@@ -492,8 +491,7 @@ void writeDevicesToFile() {
 
 	writer.writeClosingTag("midiDevices");
 
-	error = writer.closeFileAfterWriting(pathDuringWrite.get());
-	error = StorageManager::finishSafeOverwrite(error, pathDuringWrite.get(), MIDI_DEVICES_XML);
+	Error error = file->commit();
 	if (error != Error::NONE) {
 		// Try again next time rather than lose the settings at the next boot
 		anyChangesToSave = true;

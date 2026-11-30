@@ -119,6 +119,7 @@ add_executable(UnitTests
         delay_feedback_tests.cpp
         host_sync_tests.cpp
         dx7_cartridge_tests.cpp
+        type_safety_tests.cpp
 )
 add_test(NAME UnitTests
         COMMAND UnitTests)

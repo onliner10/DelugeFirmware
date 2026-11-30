@@ -157,8 +157,8 @@ namespace {
 // Restore the default palette mapping for new songs and old song files.
 void resetSectionColours(Song& song) {
 	// Start with the original section-number-to-colour mapping before any sections are moved.
-	for (int32_t s = 0; s < kMaxNumSections; s++) {
-		song.sections[s].colour_index = static_cast<uint8_t>(s);
+	for (auto sec : SectionId::all()) {
+		song.sections[sec].colour_index = sec.raw();
 	}
 }
 
@@ -1350,20 +1350,21 @@ weAreInArrangementEditorOrInClipInstance:
 	}
 	writer.writeArrayEnding("instruments");
 	writer.writeArrayStart("sections");
-	for (int32_t s = 0; s < kMaxNumSections; s++) {
+	for (auto sec : SectionId::all()) {
+		Section& section = sections[sec];
 		writer.writeOpeningTagBeginning("section", true);
-		writer.writeAttribute("id", s, false);
-		writer.writeAttribute("numRepeats", sections[s].num_repetitions, false);
+		writer.writeAttribute("id", sec.raw(), false);
+		writer.writeAttribute("numRepeats", section.num_repetitions, false);
 		// Persist the colour independently of the section ID so reordering survives a reload.
-		writer.writeAttribute("colour", sections[s].colour_index, false);
-		if (sections[s].launchMIDICommand.containsSomething()) {
+		writer.writeAttribute("colour", section.colour_index, false);
+		if (section.launchMIDICommand.containsSomething()) {
 			// Annoyingly, I used one-off tag names here, rather than it conforming to what the LearnedMIDI
 			// class now uses.
-			writer.writeAttribute("midiCommandChannel", sections[s].launchMIDICommand.channelOrZone, false);
-			writer.writeAttribute("midiCommandNote", sections[s].launchMIDICommand.noteOrCC, false);
-			if (sections[s].launchMIDICommand.cable != nullptr) {
+			writer.writeAttribute("midiCommandChannel", section.launchMIDICommand.channelOrZone, false);
+			writer.writeAttribute("midiCommandNote", section.launchMIDICommand.noteOrCC, false);
+			if (section.launchMIDICommand.cable != nullptr) {
 				writer.writeOpeningTagEnd();
-				sections[s].launchMIDICommand.cable->writeReferenceToFile(writer, "midiCommandDevice");
+				section.launchMIDICommand.cable->writeReferenceToFile(writer, "midiCommandDevice");
 				writer.writeClosingTag("section", true, true);
 				continue; // We now don't need to close the tag.
 			}
@@ -1489,8 +1490,8 @@ Error Song::readFromFile(Deserializer& reader) {
 
 	char const* tagName;
 
-	for (int32_t s = 0; s < kMaxNumSections; s++) {
-		sections[s].num_repetitions = 0;
+	for (auto sec : SectionId::all()) {
+		sections[sec].num_repetitions = 0;
 	}
 	// Songs saved before section colours were stored use each section's default colour
 	resetSectionColours(*this);
@@ -2050,18 +2051,19 @@ unknownTag:
 							reader.exitTag(tagName); // exit undefined tag.
 						}
 
-						if (id < kMaxNumSections) {
+						if (auto sec = SectionId::tryFrom(id)) {
+							Section& section = sections[*sec];
 							// channel may be a plain channel (0-15), an MPE zone (16-17), or CC-encoded
 							// (channel + IS_A_CC) — see LearnedMIDI::channelOrZone.
 							if (channel < IS_A_PC && note < 128) {
-								sections[id].launchMIDICommand.cable = cable;
-								sections[id].launchMIDICommand.channelOrZone = channel;
-								sections[id].launchMIDICommand.noteOrCC = note;
+								section.launchMIDICommand.cable = cable;
+								section.launchMIDICommand.channelOrZone = channel;
+								section.launchMIDICommand.noteOrCC = note;
 							}
-							sections[id].num_repetitions = numRepeats;
+							section.num_repetitions = numRepeats;
 							// Only replace the default with a valid palette index from the song file.
 							if (colour_index >= 0 && colour_index < kMaxNumSections) {
-								sections[id].colour_index = static_cast<uint8_t>(colour_index);
+								section.colour_index = static_cast<uint8_t>(colour_index);
 							}
 						}
 						reader.match('}');               // leave values object
@@ -3458,8 +3460,9 @@ void Song::turnSoloingIntoJustPlaying(bool getRidOfArmingToo) {
 			// Just get rid of arming
 			for (int32_t l = 0; l < sessionClips.getNumElements(); l++) {
 				Clip* loopable = sessionClips.getClipAtIndex(l);
+				auto sec = loopable->sectionId();
 				if (loopable->launchStyle == LaunchStyle::DEFAULT
-				    && currentSong->sections[loopable->section].num_repetitions != -2) {
+				    && (!sec || currentSong->sections[*sec].num_repetitions != -2)) {
 					loopable->armState = ArmState::OFF;
 				}
 			}

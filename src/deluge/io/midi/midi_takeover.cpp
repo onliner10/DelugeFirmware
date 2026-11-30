@@ -185,7 +185,9 @@ void saveKnobPos(int32_t knobPos, MIDIKnob* knob) {
 
 // save previous knob position if midi follow is being used
 void saveKnobPos(int32_t knobPos, int32_t ccNumber) {
-	midiFollow.previousKnobPos[ccNumber] = knobPos;
+	if (auto cc = MidiCC::tryFrom(ccNumber)) {
+		midiFollow.previousKnobPos[*cc] = knobPos;
+	}
 }
 
 // returns previous knob position saved
@@ -198,10 +200,12 @@ int32_t getPreviousKnobPos(int32_t knobPos, MIDIKnob* knob, bool doingMidiFollow
 		return knob->previousPosition;
 	}
 	else if (doingMidiFollow) {
-		if (midiFollow.previousKnobPos[ccNumber] == kNoSelection) {
-			saveKnobPos(knobPos, ccNumber);
+		if (auto cc = MidiCC::tryFrom(ccNumber)) {
+			if (midiFollow.previousKnobPos[*cc] == kNoSelection) {
+				midiFollow.previousKnobPos[*cc] = knobPos;
+			}
+			return midiFollow.previousKnobPos[*cc];
 		}
-		return midiFollow.previousKnobPos[ccNumber];
 	}
 	return knobPos;
 }

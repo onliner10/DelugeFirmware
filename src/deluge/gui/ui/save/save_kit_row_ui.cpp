@@ -131,27 +131,25 @@ fail:
 	}
 
 	// Overwriting writes a temp file first, so a failed write can't destroy the existing file
-	String filePathDuringWrite;
-	error =
-	    StorageManager::createXMLFileForSafeOverwrite(filePath.get(), smSerializer, mayOverwrite, &filePathDuringWrite);
+	auto file = StorageManager::openSafeXMLWrite(filePath.get(), smSerializer, mayOverwrite);
 
-	if (error == Error::FILE_ALREADY_EXISTS) {
-		gui::context_menu::overwriteFile.currentSaveUI = this;
+	if (!file) {
+		error = file.error();
+		if (error == Error::FILE_ALREADY_EXISTS) {
+			gui::context_menu::overwriteFile.currentSaveUI = this;
 
-		bool available = gui::context_menu::overwriteFile.setupAndCheckAvailability();
+			bool available = gui::context_menu::overwriteFile.setupAndCheckAvailability();
 
-		if (available) { // Will always be true.
-			display->setNextTransitionDirection(1);
-			openUI(&gui::context_menu::overwriteFile);
-			return true;
+			if (available) { // Will always be true.
+				display->setNextTransitionDirection(1);
+				openUI(&gui::context_menu::overwriteFile);
+				return true;
+			}
+			else {
+				error = Error::UNSPECIFIED;
+				goto fail;
+			}
 		}
-		else {
-			error = Error::UNSPECIFIED;
-			goto fail;
-		}
-	}
-
-	else if (error != Error::NONE) {
 		goto fail;
 	}
 
@@ -161,11 +159,7 @@ fail:
 
 	soundDrumToSave->writeToFileAsInstrument(false, paramManagerToSave);
 
-	char const* endString = "\n</sound>\n";
-
-	error = GetSerializer().closeFileAfterWriting(filePathDuringWrite.get(),
-	                                              "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n", endString);
-	error = StorageManager::finishSafeOverwrite(error, filePathDuringWrite.get(), filePath.get());
+	error = file->commit("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n", "\n</sound>\n");
 	display->removeWorkingAnimation();
 	if (error != Error::NONE) {
 		goto fail;

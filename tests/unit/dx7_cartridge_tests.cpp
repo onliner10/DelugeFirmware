@@ -87,7 +87,7 @@ TEST(DX7CartridgeTests, SingleVoiceSysexSanitizesOutOfRangeFields) {
 TEST(DX7CartridgeTests, SanitizeUnpackedPatchClampsAllFields) {
 	std::array<uint8_t, 156> patch{};
 	std::memset(patch.data(), 0xFF, patch.size());
-	DX7Cartridge::sanitizeUnpackedPatch({patch.data(), 155});
+	DX7Cartridge::sanitizeUnpackedPatch(std::span<uint8_t, kDx7VoiceParamCount>{patch.data(), kDx7VoiceParamCount});
 	assertPatchInBounds(patch);
 }
 
