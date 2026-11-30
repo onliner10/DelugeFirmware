@@ -55,4 +55,4 @@ runs:
           -o Acquire::Retries=3 \
           -o Acquire::http::Timeout=30 \
           "${package_list[@]}"
-        cp /var/cache/apt/archives/*.deb ~/apt-cache/
+        cp /var/cache/apt/archives/*.deb ~/apt-cache/ 2>/dev/null || true

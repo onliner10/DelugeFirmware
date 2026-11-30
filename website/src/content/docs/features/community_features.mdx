@@ -581,15 +581,14 @@ Here is a list of general improvements that have been made, ordered from newest 
 
 - Keeps the last few seconds of what you played - the selected clip's track (or the master output), the line input
   while something is plugged into it, and the notes played live - so a good moment can be saved after it happened.
-  `RECORD` + `SELECT` opens a screen to pick, audition and save a range, as WAV files, audio clips and note clips.
-  <Badge text="c1.4" variant="tip" />
+  `RECORD` + `SELECT` opens a screen to pick, audition and save a range, as WAV files, audio clips and note clips. <Badge text="c1.4" variant="tip" />
   - See [Skipback](/features/skipback) for how to use it.
   - This feature is `OFF` by default. Set how many seconds to keep via `SETTINGS > COMMUNITY FEATURES > SKIPBACK`,
     whose audio via `SKIPBACK SOURCE`, and when via `SKIPBACK RECORD`.
 
 ### 3.43 - Safe Delay Feedback
 
-- <Badge text="c1.4" variant="tip" /> Delay feedback that can still self-oscillate, but can't blow up into a feedback loop much louder than what you're playing.
+- Delay feedback that can still self-oscillate, but can't blow up into a feedback loop much louder than what you're playing. <Badge text="c1.4" variant="tip" />
   - `DELAY AMOUNT` does what it always did up to 22. From there to 45 it gives finer control over long tails, and reaches the point where repeats stop dying away (feedback of 1) at 45 instead of 25. The last few steps self-oscillate, each repeat at most 2.3 dB louder than the last, instead of up to 6 dB.
   - Once a delay self-oscillates, its repeats are held to about 3 dB above the loudest thing played into it, or above what was already going round when you turned it up, instead of growing until they saturate. Turning the knob up never makes the echo quieter. Dub throws, sirens and endless repeats still work - they carry on at the level you fed in, and follow you if you play louder. Turning the feedback up after you've stopped playing remembers what you played, forgetting it at about 6 dB a second.
   - Songs saved with `DELAY AMOUNT` above 22 sound different: their tails are a little shorter, and above 45 they self-oscillate at the level of what was played rather than running away.
@@ -597,7 +596,7 @@ Here is a list of general improvements that have been made, ordered from newest 
 
 ### 3.44 - Arranger Editing: Move, Copy, Loop, Parts and Versions
 
-- <Badge text="c1.4" variant="tip" /> Change a song's structure in the arranger a stretch of time at a time, across all tracks. See [Arranger Editing](/features/arranger_editing) for how to use it.
+- Change a song's structure in the arranger a stretch of time at a time, across all tracks. See [Arranger Editing](/features/arranger_editing) for how to use it. <Badge text="c1.4" variant="tip" />
   - Select time with `LEARN` + pads; `SELECT` then opens its actions (cut out, clear, insert gap, duplicate, loop, name as part, deselect), and `BACK` right after selecting ends it. Cut out, clear and insert gap end the selection and say what they did where; undo brings it back.
   - Holding `SHIFT` lights the column where `SHIFT` + turn `◀︎▶︎` adds or removes time, a column per detent.
   - Hold a pad in the selection and press another pad to move it there, or `SHIFT` + another pad to copy it there. Hold a pad in it and press `PLAY` to loop it; while it loops, a tap on a clip in it opens the clip and the loop keeps playing.
