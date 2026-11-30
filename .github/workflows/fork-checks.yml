@@ -1,0 +1,66 @@
+# Fork only: strict bug gates for `next`. The Release build (fork-next.yml) already fails on the compiler's -Werror
+# flags and scripts/check_banned_patterns.py; this adds the Debug build (D_PRINTLN formats are only compiled there)
+# and a clang-tidy gate with a few high-signal checks, as errors, on the lines each push or PR changes.
+name: Fork checks
+
+on:
+  push:
+    branches: [next]
+  pull_request:
+    branches: [next]
+  workflow_dispatch:
+
+jobs:
+  debug-build:
+    if: github.repository != 'SynthstromAudible/DelugeFirmware'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build Debug
+        run: |
+          docker run --rm \
+            --user="$(id --user):$(id --group)" \
+            -e DBT_NO_PYTHON_UPGRADE=1 \
+            -v "$(pwd)":/src \
+            "ghcr.io/synthstromaudible/dbt-toolchain:v$(cat toolchain/REQUIRED_VERSION)" \
+            build Debug
+
+  tidy-gate:
+    if: github.repository != 'SynthstromAudible/DelugeFirmware'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Install clang-tidy
+        uses: ./.github/actions/apt-install
+        with:
+          cache-name: clang-tidy-18
+          packages: clang-tidy-18
+
+      - name: Configure (compile database)
+        run: ./dbt configure
+
+      - name: Pick the base to diff against
+        id: base
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            base="$(git merge-base "$PR_BASE" HEAD)"
+          elif [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ] \
+              && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            base="$BEFORE"
+          else
+            base="$(git rev-parse HEAD~1)"
+          fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+
+      - name: clang-tidy gate on changed lines
+        run: python3 scripts/tidy_gate.py --base "${{ steps.base.outputs.base }}" --clang-tidy clang-tidy-18
