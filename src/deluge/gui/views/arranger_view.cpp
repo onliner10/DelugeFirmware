@@ -48,6 +48,7 @@
 #include "io/midi/midi_engine.h"
 #include "memory/general_memory_allocator.h"
 #include "model/action/action_logger.h"
+#include "model/clip/arranger_clip_helpers.h"
 #include "model/clip/audio_clip.h"
 #include "model/clip/clip_instance.h"
 #include "model/clip/instrument_clip.h"
@@ -561,7 +562,12 @@ ActionResult ArrangerView::handleButton(deluge::gui::combos::ButtonInput const& 
 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 		}
 		if (on) {
-			deleteOutput();
+			if (currentUIMode == UI_MODE_HOLDING_ARRANGEMENT_ROW) {
+				deleteHeldClipInstance();
+			}
+			else {
+				deleteOutput();
+			}
 		}
 	}
 
@@ -867,7 +873,7 @@ void ArrangerView::renderHeldInstanceOLED(deluge::hid::display::oled_canvas::Can
 	char const* lines[3] = {
 	    line0,
 	    "Select: clip actions",
-	    singlePad ? "Tap / Clip: open" : "Pad: size  <>: move",
+	    singlePad ? "Tap: del  Clip: open" : "Pad: size  <>: move",
 	};
 	for (char const* line : lines) {
 		canvas.drawString(line, 0, yPos, kTextSpacingX, kTextSpacingY);
@@ -922,6 +928,21 @@ void ArrangerView::openHeldClipInstance() {
 	if (clipInstance->clip) {
 		transitionToClipView(clipInstance);
 	}
+}
+
+void ArrangerView::deleteHeldClipInstance() {
+	if (!pressedClipInstanceIsInValidPosition || pressedClipInstanceOutput == nullptr || pressedClipInstanceIndex < 0
+	    || pressedClipInstanceIndex >= pressedClipInstanceOutput->clipInstances.getNumElements()) {
+		return;
+	}
+	Output* output = pressedClipInstanceOutput;
+	ClipInstance* clipInstance = output->clipInstances.getElement(pressedClipInstanceIndex);
+	if (clipInstance == nullptr) {
+		return;
+	}
+	actionOnDepress = false;
+	deleteClipInstance(output, clipInstance);
+	display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_ARRANGER_CLIP_DELETED));
 }
 
 void ArrangerView::openInstanceMenu() {
@@ -2042,11 +2063,8 @@ void ArrangerView::editPadAction(int32_t x, int32_t y, bool on) {
 						ClipInstance* clipInstance =
 						    output->clipInstances.getElement(pressedClipInstanceIndex); // Can't fail, I think?
 
-						// If pressed head of a multi-pad instance, delete. A 1-pad-wide instance has no tail
-						// pad to tap, so tapping it opens the clip (hold + Select -> Delete removes it).
-						bool singlePad = clipInstance->pos >= getPosFromSquare(x)
-						                 && clipInstance->pos + clipInstance->length <= getPosFromSquare(x + 1);
-						if (pressedHead && !singlePad) {
+						// If pressed head, delete (including 1-pad-wide instances; hold + Clip or Select opens them)
+						if (pressedHead) {
 							deleteClipInstance(output, clipInstance);
 							display->displayPopup(
 							    deluge::l10n::get(deluge::l10n::String::STRING_FOR_ARRANGER_CLIP_DELETED));
@@ -2208,7 +2226,7 @@ ClipInstance* ArrangerView::createClipInstance(Output* output, int32_t y, int32_
 		}
 	}
 
-	newClip = getClipForNewClipInstance(output, lastOutputInteractedWith, lastClipInstance);
+	newClip = getClipForNewClipInstance(output, squareStart, lastOutputInteractedWith, lastClipInstance);
 
 	// Make the actual new ClipInstance. Do it now, after potentially looking at existing ones above, so
 	// that we don't look at this new one above
@@ -2282,11 +2300,29 @@ ClipInstance* ArrangerView::createClipInstance(Output* output, int32_t y, int32_
 	return clipInstance;
 }
 
+/// Finds the section clip of the nearest preceding ClipInstance on `output` before `pos`.
+/// Skips empty and white (arrangement-only) instances. Returns nullptr if none precedes `pos`.
+Clip* ArrangerView::getLastUsedSectionClipForOutput(Output* output, int32_t pos) {
+	int32_t i = deluge::arranger::findPrecedingSectionClipInstance(
+	    output->clipInstances.getNumElements(), pos,
+	    [&](int32_t idx) { return output->clipInstances.getElement(idx)->pos; },
+	    [&](int32_t idx) {
+		    Clip* clip = output->clipInstances.getElement(idx)->clip;
+		    return clip != nullptr && !clip->isArrangementOnlyClip();
+	    });
+	return (i >= 0) ? output->clipInstances.getElement(i)->clip : nullptr;
+}
+
 /// called from ArrangerView::createClipInstance
 /// get clip to assign to new clip instance being created
 /// will not create a new clip, only retrieves existing clips
-Clip* ArrangerView::getClipForNewClipInstance(Output* output, Output* lastOutputInteractedWith,
+Clip* ArrangerView::getClipForNewClipInstance(Output* output, int32_t pos, Output* lastOutputInteractedWith,
                                               ClipInstance* lastClipInstance) {
+	// Prefer the nearest preceding section clip on this track before the insertion position
+	if (Clip* precedingClip = getLastUsedSectionClipForOutput(output, pos)) {
+		return precedingClip;
+	}
+
 	bool last_was_section_clip = lastClipInstance != nullptr && lastClipInstance->pos == lastInteractedPos
 	                             && lastClipInstance->clip != nullptr
 	                             && !lastClipInstance->clip->isArrangementOnlyClip();
@@ -2296,7 +2332,7 @@ Clip* ArrangerView::getClipForNewClipInstance(Output* output, Output* lastOutput
 		return lastClipInstance->clip;
 	}
 
-	// Otherwise this track's clip in the last section touched, or any of its section clips. A white or empty last
+	// Otherwise this track's clip in the last section touched, or its lowest-section clip. A white or empty last
 	// instance doesn't count (rememberInteractionWithClipInstance() keeps the section from before it).
 	if (last_was_section_clip) {
 		lastInteractedSection = lastClipInstance->clip->section;
@@ -2310,11 +2346,10 @@ Clip* ArrangerView::getClipFromSection(Output* output) {
 	Clip* newClip = nullptr;
 	if (lastInteractedSection != 255) {
 		newClip = currentSong->getSessionClipWithOutput(output, lastInteractedSection);
-
-		// If that section had none, just get any old one (still might return NULL - that's fine)
-		if (!newClip) {
-			newClip = currentSong->getSessionClipWithOutput(output);
-		}
+	}
+	// If that section had none, start from this track's lowest-section clip (still might return NULL - that's fine)
+	if (!newClip) {
+		newClip = currentSong->getNextSessionClipWithOutput(1, output, nullptr);
 	}
 	return newClip;
 }
@@ -2354,40 +2389,58 @@ void ArrangerView::adjustClipInstanceLength(Output* output, int32_t x, int32_t y
 		changed = true;
 	}
 
-	// Lengthen
+	// Lengthen (pushing subsequent instances right on collision)
 	else {
+		if (clipInstance->clip != nullptr && clipInstance->clip->getCurrentlyRecordingLinearly()) {
+			return;
+		}
 
+		int32_t oldPos = clipInstance->pos;
 		int32_t oldLength = clipInstance->length;
+		int32_t oldEnd = oldPos + oldLength;
 
-		int32_t newLength = squareEnd - clipInstance->pos;
+		deluge::arranger::PushRightPlan plan = deluge::arranger::planPushRight(
+		    pressedClipInstanceIndex, output->clipInstances.getNumElements(), squareEnd, kMaxSequenceLength,
+		    [&](int32_t k) -> deluge::arranger::InstanceSpan {
+			    ClipInstance* ci = output->clipInstances.getElement(k);
+			    return {ci->pos, ci->length, ci->clip != nullptr && ci->clip->getCurrentlyRecordingLinearly()};
+		    });
 
-		// Make sure it doesn't collide with next ClipInstance
-		ClipInstance* nextClipInstance = output->clipInstances.getElement(pressedClipInstanceIndex + 1);
-		if (nextClipInstance) {
-			int32_t maxLength = nextClipInstance->pos - clipInstance->pos;
-			if (newLength > maxLength) {
-				newLength = maxLength;
-			}
-		}
-
-		if (newLength > kMaxSequenceLength - clipInstance->pos) {
-			newLength = kMaxSequenceLength - clipInstance->pos;
-		}
-
-		if (newLength < squareEnd - clipInstance->pos) {
+		if (plan.clamped) {
 			display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_ARRANGER_NO_SPACE));
 			showedNoSpace = true;
 		}
 
 		// If we are in fact able to lengthen it...
-		if (newLength > oldLength) {
-
+		if (plan.newEnd > oldEnd) {
 			ActionScope actionScope(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::ALLOWED);
 			ActionRef action = actionScope.ref();
 
-			clipInstance->change(action, output, clipInstance->pos, newLength, clipInstance->clip);
-			arrangement.rowEdited(output, clipInstance->pos + oldLength, clipInstance->pos + clipInstance->length,
-			                      nullptr, clipInstance);
+			for (int32_t k = pressedClipInstanceIndex + 1; k <= plan.lastPushed; k++) {
+				ClipInstance* ci = output->clipInstances.getElement(k);
+				if (ci->clip) {
+					arrangement.rowEdited(output, ci->pos, ci->pos + ci->length, ci->clip, nullptr);
+				}
+			}
+
+			// Move pushed instances right-to-left so clipInstances stays sorted during forward, undo, and redo
+			int32_t applyCursor = plan.endCursor;
+			for (int32_t k = plan.lastPushed; k >= pressedClipInstanceIndex + 1; k--) {
+				ClipInstance* ci = output->clipInstances.getElement(k);
+				applyCursor -= ci->length;
+				ci->change(action, output, applyCursor, ci->length, ci->clip);
+			}
+
+			int32_t newLength = plan.newEnd - oldPos;
+			clipInstance->change(action, output, oldPos, newLength, clipInstance->clip);
+			arrangement.rowEdited(output, oldPos + oldLength, oldPos + clipInstance->length, nullptr, clipInstance);
+
+			for (int32_t k = pressedClipInstanceIndex + 1; k <= plan.lastPushed; k++) {
+				ClipInstance* ci = output->clipInstances.getElement(k);
+				if (ci->clip) {
+					arrangement.rowEdited(output, ci->pos, ci->pos + ci->length, nullptr, ci);
+				}
+			}
 			changed = true;
 		}
 	}
@@ -2438,28 +2491,60 @@ void ArrangerView::moveClipInstanceEdgeToSquare(Output* output, int32_t y, int32
 		clipInstance->change(action, output, oldPos, newLength, clip);
 	}
 
-	// Pressed pad is before the instance: start it there, up to the previous instance
+	// Pressed pad is before the instance: start it there, pushing preceding instances left on collision
 	else {
 		if (clip != nullptr && clip->getCurrentlyRecordingLinearly()) {
 			return;
 		}
 
-		int32_t newPos = squareStart;
-		ClipInstance* prevInstance = output->clipInstances.getElement(pressedClipInstanceIndex - 1);
-		if (prevInstance != nullptr && prevInstance->pos + prevInstance->length > newPos) {
-			newPos = prevInstance->pos + prevInstance->length;
+		deluge::arranger::PushLeftPlan plan = deluge::arranger::planPushLeft(
+		    pressedClipInstanceIndex, squareStart, 0, [&](int32_t k) -> deluge::arranger::InstanceSpan {
+			    ClipInstance* ci = output->clipInstances.getElement(k);
+			    bool recording = ci->clip != nullptr && ci->clip->getCurrentlyRecordingLinearly();
+			    int32_t len = ci->length;
+			    if (recording && output->recordingInArrangement && arrangement.hasPlaybackActive()) {
+				    len = std::max(len, arrangement.getLivePos() - ci->pos);
+			    }
+			    return {ci->pos, len, recording};
+		    });
+
+		if (plan.clamped) {
 			display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_ARRANGER_NO_SPACE));
 			showedNoSpace = true;
 		}
-		if (newPos >= oldPos) {
+		if (plan.newPos >= oldPos) {
 			return;
 		}
 
 		ActionScope actionScope(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::ALLOWED);
 		ActionRef action = actionScope.ref();
+
+		for (int32_t k = plan.firstPushed; k <= pressedClipInstanceIndex - 1; k++) {
+			ClipInstance* ci = output->clipInstances.getElement(k);
+			if (ci->clip) {
+				arrangement.rowEdited(output, ci->pos, ci->pos + ci->length, ci->clip, nullptr);
+			}
+		}
 		arrangement.rowEdited(output, oldPos, oldEnd, clip, nullptr);
-		clipInstance->change(action, output, newPos, oldEnd - newPos, clip);
-		arrangement.rowEdited(output, newPos, oldEnd, nullptr, clipInstance);
+
+		// Move pushed instances left-to-right so clipInstances stays sorted during forward, undo, and redo
+		int32_t applyCursor = plan.startCursor;
+		for (int32_t k = plan.firstPushed; k <= pressedClipInstanceIndex - 1; k++) {
+			ClipInstance* ci = output->clipInstances.getElement(k);
+			ci->change(action, output, applyCursor, ci->length, ci->clip);
+			applyCursor += ci->length;
+		}
+
+		clipInstance->change(action, output, plan.newPos, oldEnd - plan.newPos, clip);
+		arrangement.rowEdited(output, plan.newPos, oldEnd, nullptr, clipInstance);
+
+		for (int32_t k = plan.firstPushed; k <= pressedClipInstanceIndex - 1; k++) {
+			ClipInstance* ci = output->clipInstances.getElement(k);
+			if (ci->clip) {
+				arrangement.rowEdited(output, ci->pos, ci->pos + ci->length, nullptr, ci);
+			}
+		}
+		rememberInteractionWithClipInstance(y, clipInstance);
 	}
 
 	desiredLength = clipInstance->length;
@@ -2668,6 +2753,7 @@ void ArrangerView::recordEditPadPress(Output* output, ClipInstance* clipInstance
 	desiredLength = clipInstance->length;
 	pressedClipInstanceXScrollWhenLastInValidPosition = xScroll;
 	pressedClipInstanceIsInValidPosition = true;
+	pressedInstanceWasEmptyOnPress = (clipInstance->clip == nullptr);
 	pressedClipInstanceOutput = output;
 
 	interactWithClipInstance(output, y, clipInstance);
@@ -3466,7 +3552,7 @@ void ArrangerView::selectEncoderAction(int8_t offset) {
 
 		actionOnDepress = false;
 
-		if (!pressedClipInstanceIsInValidPosition) {
+		if (!pressedClipInstanceIsInValidPosition || offset == 0) {
 			return;
 		}
 
@@ -3478,9 +3564,25 @@ void ArrangerView::selectEncoderAction(int8_t offset) {
 			return;
 		}
 
-		// Picks next clip, scroll direction is passed by "offset"
-		// Returns NULL at either end of the list of clips, which indicates the need for a white clip
-		Clip* newClip = currentSong->getNextSessionClipWithOutput(offset, output, clipInstance->clip);
+		// Picks next clip in sorted section order, scroll direction is passed by "offset".
+		// When starting from an initially-empty instance, start at the last used section clip on this track before
+		// this position; otherwise wrap through NULL (white clip) at the ends of the sorted section list.
+		Clip* newClip = nullptr;
+		if (clipInstance->clip == nullptr && pressedInstanceWasEmptyOnPress) {
+			pressedInstanceWasEmptyOnPress = false;
+			if (Clip* refClip = getLastUsedSectionClipForOutput(output, clipInstance->pos)) {
+				int32_t remaining = (offset > 0) ? (offset - 1) : (offset + 1);
+				newClip =
+				    (remaining != 0) ? currentSong->getNextSessionClipWithOutput(remaining, output, refClip) : refClip;
+			}
+			else {
+				newClip = currentSong->getNextSessionClipWithOutput(offset, output, nullptr);
+			}
+		}
+		else {
+			pressedInstanceWasEmptyOnPress = false;
+			newClip = currentSong->getNextSessionClipWithOutput(offset, output, clipInstance->clip);
+		}
 
 		// If no other Clips to switch to...
 		if (newClip == clipInstance->clip) {

@@ -108,6 +108,7 @@ public:
 	Output* pressedClipInstanceOutput{};
 	int32_t pressedClipInstanceXScrollWhenLastInValidPosition{};
 	bool pressedClipInstanceIsInValidPosition{};
+	bool pressedInstanceWasEmptyOnPress{};
 
 	bool blinkOn{};
 
@@ -303,6 +304,7 @@ private:
 
 	// Single-instance menu / actions
 	void openHeldClipInstance();
+	void deleteHeldClipInstance();
 	void openInstanceMenu();
 	bool splitClipInstanceAt(Output* output, int32_t instancePos, int32_t splitPos);
 	void toggleClipInstanceUnique(Output* output, int32_t instancePos, int8_t yDisplay);
@@ -388,7 +390,9 @@ private:
 	void createNewClipInstance(Output* output, int32_t x, int32_t y, int32_t squareStart, int32_t squareEnd,
 	                           int32_t xScroll);
 	ClipInstance* createClipInstance(Output* output, int32_t y, int32_t squareStart);
-	Clip* getClipForNewClipInstance(Output* output, Output* lastOutputInteractedWith, ClipInstance* lastClipInstance);
+	Clip* getLastUsedSectionClipForOutput(Output* output, int32_t pos);
+	Clip* getClipForNewClipInstance(Output* output, int32_t pos, Output* lastOutputInteractedWith,
+	                                ClipInstance* lastClipInstance);
 	Clip* getClipFromSection(Output* output);
 	void adjustClipInstanceLength(Output* output, int32_t x, int32_t y, int32_t squareStart, int32_t squareEnd);
 	void moveClipInstanceEdgeToSquare(Output* output, int32_t y, int32_t squareStart, int32_t squareEnd);

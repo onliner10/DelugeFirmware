@@ -122,6 +122,7 @@ add_executable(UnitTests
         type_safety_tests.cpp
         maybe_tests.cpp
         overlay_tests.cpp
+        arranger_clip_helpers_tests.cpp
 )
 add_test(NAME UnitTests
         COMMAND UnitTests)

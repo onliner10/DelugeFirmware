@@ -38,6 +38,7 @@
 #include "io/midi/midi_engine.h"
 #include "memory/general_memory_allocator.h"
 #include "model/action/action_logger.h"
+#include "model/clip/arranger_clip_helpers.h"
 #include "model/clip/audio_clip.h"
 #include "model/clip/clip_instance.h"
 #include "model/clip/instrument_clip.h"
@@ -1175,36 +1176,12 @@ Clip* Song::getSessionClipWithOutput(Output* output, int32_t requireSection, Cli
 }
 
 Clip* Song::getNextSessionClipWithOutput(int32_t offset, Output* output, Clip* prevClip) {
-
-	int32_t oldIndex = -1;
-	if (prevClip) {
-		// retrieve clip index
-		oldIndex = sessionClips.getIndexForClip(prevClip);
-	}
-	// if we didn't retrieve a clip index, this is an arranger-only clip
-	if (oldIndex == -1) {
-		// turning select knob left
-		if (offset < 0) {
-			// use the highest available index
-			// NOTE: resulting index is one-based
-			oldIndex = sessionClips.getNumElements();
-		}
-	}
-
-	int32_t newIndex = oldIndex;
-	while (true) {
-		// iterate index according to select knob direction
-		newIndex += offset;
-		// index out of bounds on either side returns NULL
-		if (newIndex == -1 || newIndex == sessionClips.getNumElements()) {
-			return nullptr;
-		}
-		// retrieve clip and return
-		Clip* clip = sessionClips.getClipAtIndex(newIndex);
-		if (clip->output == output) {
-			return clip;
-		}
-	}
+	int32_t oldIndex = prevClip ? sessionClips.getIndexForClip(prevClip) : -1;
+	int32_t newIndex = deluge::arranger::stepSessionClipBySection(
+	    sessionClips.getNumElements(), oldIndex, offset,
+	    [&](int32_t i) { return sessionClips.getClipAtIndex(i)->output == output; },
+	    [&](int32_t i) { return sessionClips.getClipAtIndex(i)->section; });
+	return (newIndex >= 0) ? sessionClips.getClipAtIndex(newIndex) : nullptr;
 }
 
 void Song::writeTemplateSong(const char* templatePath) {
