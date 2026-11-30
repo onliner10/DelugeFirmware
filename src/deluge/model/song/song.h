@@ -143,6 +143,7 @@ public:
 
 	// Resolve this section's colour independently of its current position in the song.
 	[[nodiscard]] RGB getColour() const;
+	[[nodiscard]] int16_t getHue() const;
 };
 
 struct BackedUpParamManager {

@@ -187,6 +187,10 @@ public:
 	bool activeIfNoSolo;
 
 	int16_t colourOffset;
+	int16_t sectionColourOffset;
+
+	[[nodiscard]] bool usesSectionColour() const;
+	void shiftColourOffset(int32_t offset);
 
 	const ClipType type;
 	uint8_t section;

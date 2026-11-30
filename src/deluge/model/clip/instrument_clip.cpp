@@ -17,6 +17,7 @@
 
 #include "model/clip/instrument_clip.h"
 #include "definitions_cxx.hpp"
+#include "gui/colour/section_colour.h"
 #include "gui/l10n/l10n.h"
 #include "gui/ui/browser/browser.h"
 #include "gui/ui/load/load_instrument_preset_ui.h"
@@ -1240,6 +1241,14 @@ NoteRow* InstrumentClip::createNewNoteRowForKit(ModelStackWithTimelineCounter* m
 }
 
 RGB InstrumentClip::getMainColourFromY(int32_t yNote, int8_t noteRowColourOffset) {
+	if (usesSectionColour() && currentSong != nullptr) {
+		if (auto sec = sectionId()) {
+			int32_t sectionHue = currentSong->sections[*sec].getHue();
+			int32_t hue =
+			    deluge::gui::colours::sectionNoteHue(sectionHue, yNote, currentSong->key.rootNote, sectionColourOffset);
+			return RGB::fromHue(hue);
+		}
+	}
 	return RGB::fromHue((yNote + colourOffset + noteRowColourOffset) * -8 / 3);
 }
 

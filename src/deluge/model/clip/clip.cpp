@@ -68,6 +68,7 @@ Clip::Clip(ClipType newType) : type(newType) {
 	isPendingOverdub = false;
 	isUnfinishedAutoOverdub = false;
 	colourOffset = -60;
+	sectionColourOffset = 0;
 	overdubNature = OverDubType::Normal;
 	originalLength = 0;
 	armedForRecording = true;
@@ -86,6 +87,25 @@ Clip::Clip(ClipType newType) : type(newType) {
 	// end initialize of automation clip view variables
 
 	sequenceDirectionMode = SequenceDirection::FORWARD;
+}
+
+bool Clip::usesSectionColour() const {
+	if (!sectionId()) {
+		return false;
+	}
+	if (output != nullptr && output->type == OutputType::KIT) {
+		return false;
+	}
+	return true;
+}
+
+void Clip::shiftColourOffset(int32_t offset) {
+	if (usesSectionColour()) {
+		sectionColourOffset = static_cast<int16_t>(((sectionColourOffset + offset) % 72 + 72) % 72);
+	}
+	else {
+		colourOffset += offset;
+	}
 }
 
 Clip::~Clip() {
@@ -125,6 +145,7 @@ void Clip::cloneFrom(Clip const* otherClip) {
 void Clip::copyBasicsFrom(Clip const* otherClip) {
 	loopLength = otherClip->loopLength;
 	colourOffset = otherClip->colourOffset;
+	sectionColourOffset = otherClip->sectionColourOffset;
 	// modKnobMode = otherClip->modKnobMode;
 	section = otherClip->section;
 	launchStyle = otherClip->launchStyle;
@@ -742,6 +763,9 @@ void Clip::writeDataToFile(Serializer& writer, Song* song) {
 		writer.writeAttribute("sequenceDirection", sequenceDirectionModeToString(sequenceDirectionMode));
 	}
 	writer.writeAttribute("colourOffset", colourOffset);
+	if (sectionColourOffset != 0) {
+		writer.writeAttribute("sectionColourOffset", sectionColourOffset);
+	}
 	if (section != 255) {
 		writer.writeAttribute("section", section);
 	}
@@ -802,6 +826,10 @@ void Clip::readTagFromFile(Deserializer& reader, char const* tagName, Song* song
 
 	else if (!strcmp(tagName, "colourOffset")) {
 		colourOffset = reader.readTagOrAttributeValueInt();
+	}
+
+	else if (!strcmp(tagName, "sectionColourOffset")) {
+		sectionColourOffset = reader.readTagOrAttributeValueInt();
 	}
 
 	else if (!strcmp(tagName, "beingEdited")) {

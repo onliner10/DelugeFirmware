@@ -124,6 +124,7 @@ add_executable(UnitTests
         overlay_tests.cpp
         arranger_clip_helpers_tests.cpp
         arranger_viewport_tests.cpp
+        section_colour_tests.cpp
 )
 add_test(NAME UnitTests
         COMMAND UnitTests)

@@ -7412,7 +7412,7 @@ void InstrumentClipView::commandShiftColour(int32_t offset) {
 	else if (currentUIMode == UI_MODE_NONE) {
 shiftAllColour:
 		deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::ClipColour);
-		clip().colourOffset += offset;
+		clip().shiftColourOffset(offset);
 		recalculateColours();
 		whichRowsToRender = 0xFFFFFFFF;
 	}

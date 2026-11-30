@@ -20,6 +20,7 @@
 #include "drivers/usb/usb_audio.h"
 #include "dsp/reverb/gate.h"
 #include "dsp/reverb/reverb.hpp"
+#include "gui/colour/section_colour.h"
 #include "gui/l10n/l10n.h"
 #include "gui/ui/browser/browser.h"
 #include "gui/ui/load/load_instrument_preset_ui.h"
@@ -174,6 +175,10 @@ using deluge::accidentals::AccidentalHandling;
 RGB Section::getColour() const {
 	// Resolve the stored palette index, falling back safely if it is outside the palette.
 	return defaultClipSectionColours[colour_index < kMaxNumSections ? colour_index : 0];
+}
+
+int16_t Section::getHue() const {
+	return deluge::gui::colours::kSectionHues[colour_index < kMaxNumSections ? colour_index : 0];
 }
 
 namespace {
@@ -6173,6 +6178,7 @@ Clip* Song::replaceInstrumentClipWithAudioClip(Clip* oldClip, int32_t clipIndex)
 	// Give the new clip its stuff
 	newClip->cloneFrom(oldClip);
 	newClip->colourOffset = random(72);
+	newClip->sectionColourOffset = 0;
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, this);
 	if (newClip->setOutput(modelStack->addTimelineCounter(newClip), newOutput) != Error::NONE) {

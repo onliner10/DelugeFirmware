@@ -19,6 +19,7 @@
 #include "clip.h"
 #include "definitions_cxx.hpp"
 #include "dsp/timestretch/time_stretcher.h"
+#include "gui/colour/section_colour.h"
 #include "gui/views/automation_view.h"
 #include "gui/waveform/waveform_renderer.h"
 #include "io/debug/log.h"
@@ -1379,6 +1380,16 @@ Error AudioClip::setOutput(ModelStackWithTimelineCounter* modelStack, Output* ne
 }
 
 RGB AudioClip::getColour() {
+	if (usesSectionColour() && currentSong != nullptr) {
+		if (auto sec = sectionId()) {
+			if (sectionColourOffset == 0) {
+				return currentSong->sections[*sec].getColour();
+			}
+			int32_t hue =
+			    deluge::gui::colours::sectionClipHue(currentSong->sections[*sec].getHue(), sectionColourOffset);
+			return RGB::fromHue(hue);
+		}
+	}
 	return RGB::fromHuePastel(colourOffset * -8 / 3);
 }
 

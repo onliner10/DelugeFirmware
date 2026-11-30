@@ -17,6 +17,7 @@
 
 #include "playback/mode/session.h"
 #include "definitions_cxx.hpp"
+#include "gui/colour/section_colour.h"
 #include "gui/ui/audio_recorder.h"
 #include "gui/views/arranger_view.h"
 #include "gui/views/automation_view.h"
@@ -59,30 +60,33 @@ enum class LaunchStatus {
 };
 
 using namespace deluge::gui::colours;
-const Colour defaultClipSectionColours[] = {RGB::fromHue(102), // bright light blue
-                                            RGB::fromHue(168), // bright dark pink
-                                            RGB::fromHue(24),  // bright light orange
-                                            RGB::fromHue(84),  // bright turquoise
-                                            red,
-                                            lime,
-                                            blue,
-                                            RGB::fromHue(12),  // bright dark orange
-                                            RGB::fromHue(147), // bright purple
-                                            yellow,
-                                            green,
-                                            RGB::fromHue(157), // bright magenta
-                                            pastel::blue,
-                                            pink_full,
-                                            pastel::orange,
-                                            pastel::green,
-                                            pink.forTail(),
-                                            lime.forTail(),
-                                            cyan.forTail(),
-                                            orange.forTail(),
-                                            purple.forTail(),
-                                            pastel::yellow.forTail(),
-                                            green.forTail(),
-                                            magenta.forTail()};
+static_assert(kMaxNumSections == kNumSectionPaletteEntries);
+const Colour defaultClipSectionColours[] = {
+    RGB::fromHue(kSectionHues[0]),  // cyan
+    RGB::fromHue(kSectionHues[1]),  // pink / magenta
+    RGB::fromHue(kSectionHues[2]),  // yellow
+    RGB::fromHue(kSectionHues[3]),  // green
+    RGB::fromHue(kSectionHues[4]),  // blue
+    RGB::fromHue(kSectionHues[5]),  // red
+    RGB::fromHue(kSectionHues[6]),  // purple / violet
+    RGB::fromHue(kSectionHues[7]),  // orange
+    RGB::fromHue(kSectionHues[8]),  // turquoise
+    RGB::fromHue(kSectionHues[9]),  // sky blue
+    RGB::fromHue(kSectionHues[10]), // lime
+    RGB::fromHue(kSectionHues[11]), // rose / crimson
+    RGB::fromHuePastel(kSectionHues[12]),
+    RGB::fromHuePastel(kSectionHues[13]),
+    RGB::fromHuePastel(kSectionHues[14]),
+    RGB::fromHuePastel(kSectionHues[15]),
+    RGB::fromHue(kSectionHues[16]).forTail(),
+    RGB::fromHue(kSectionHues[17]).forTail(),
+    RGB::fromHue(kSectionHues[18]).forTail(),
+    RGB::fromHue(kSectionHues[19]).forTail(),
+    RGB::fromHue(kSectionHues[20]).forTail(),
+    RGB::fromHue(kSectionHues[21]).forTail(),
+    RGB::fromHue(kSectionHues[22]).forTail(),
+    RGB::fromHue(kSectionHues[23]).forTail(),
+};
 
 // Manual clip launch doesn't pre-arm an outgoing active audio clip when another clip is launching on the same output;
 // doLaunch() stops it when the incoming clip takes that output. Section launch keeps the same pre-launch state for

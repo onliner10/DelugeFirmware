@@ -17,6 +17,7 @@
 
 #include "model/note/note_row.h"
 #include "definitions_cxx.hpp"
+#include "gui/colour/section_colour.h"
 #include "gui/views/automation_view.h"
 #include "gui/views/instrument_clip_view.h"
 #include "gui/views/view.h"
@@ -55,9 +56,10 @@ extern "C" {
 }
 
 NoteRow::NoteRow(int16_t newY) {
+	static int32_t nextColourIndex = 0;
 	y = newY;
 	muted = false;
-	colourOffset = random(71);
+	colourOffset = deluge::gui::colours::kitNoteRowColourOffset(nextColourIndex++);
 	drum = nullptr;
 	firstOldDrumName = nullptr;
 	sequenced = false;

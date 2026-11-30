@@ -690,7 +690,7 @@ ActionResult KeyboardScreen::verticalEncoderAction(int32_t offset, bool inCardRo
 
 	if (deluge::gui::combos::kTurnY.is(deluge::gui::combos::gesture::keyboard::Colours)
 	    && currentUIMode == UI_MODE_NONE) {
-		clip().colourOffset += offset;
+		clip().shiftColourOffset(offset);
 		layout_list[clip().keyboardState.currentLayout]->precalculate();
 	}
 	else {

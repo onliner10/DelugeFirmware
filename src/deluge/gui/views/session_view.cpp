@@ -1272,7 +1272,7 @@ void SessionView::sectionPadAction(uint8_t y, bool on) {
 				clip->section = oldSection;
 
 				// use root UI in case this is called from performanceView
-				requestRendering(getRootUI(), 0, 1 << y);
+				requestRendering(getRootUI(), 1 << y, 1 << y);
 			}
 
 			else {
@@ -1553,7 +1553,7 @@ ActionResult SessionView::verticalEncoderAction(int32_t offset, bool inCardRouti
 			if (!clip)
 				return ActionResult::NOT_DEALT_WITH;
 
-			clip->colourOffset += offset;
+			clip->shiftColourOffset(offset);
 
 			requestRendering(this, 1 << selectedClipYDisplay, 0);
 
@@ -1790,9 +1790,6 @@ Error setPresetOrNextUnlaunchedOne(InstrumentClip* clip, OutputType outputType, 
 
 	return Error::NONE;
 }
-
-constexpr float colourStep = 22.5882352941;
-static float lastColour = 192 - colourStep + 1;
 
 lifetime::Unattached<Clip> SessionView::gridCreateClipWithNewTrack(OutputType outputType) {
 	if (outputType == OutputType::AUDIO) {
@@ -3542,6 +3539,15 @@ bool SessionView::gridRenderMainPads(uint32_t whichRows, RGB image[][kDisplayWid
 	return true;
 }
 
+namespace {
+RGB gridClipBaseColour(Clip const* clip) {
+	if (auto sec = clip->sectionId()) {
+		return currentSong->sections[*sec].getColour();
+	}
+	return RGB::monochrome(128);
+}
+} // namespace
+
 RGB SessionView::gridRenderClipColor(Clip* clip, int32_t x, int32_t y, bool renderPulse) {
 	// Greyout all clips during record button pressed or soloing, overwrite for clips that shouldn't be greyed out
 	bool greyout = (viewingRecordArmingActive || currentSong->getAnyClipsSoloing());
@@ -3595,13 +3601,7 @@ RGB SessionView::gridRenderClipColor(Clip* clip, int32_t x, int32_t y, bool rend
 		}
 	}
 
-	// Set a random colour if unset and convert to result colour
-	if (clip->output->colour == 0) {
-		lastColour = std::fmod(lastColour + colourStep + 192, 192);
-		clip->output->colour = lastColour;
-	}
-
-	RGB resultColour = RGB::fromHue(clip->output->colour);
+	RGB resultColour = gridClipBaseColour(clip);
 
 	// Black phase of arm flashing
 	if (view.clipArmFlashOn && clip->armState != ArmState::OFF) {
@@ -3630,7 +3630,7 @@ RGB SessionView::gridRenderClipColor(Clip* clip, int32_t x, int32_t y, bool rend
 			resultColour = RGB(255, 255, 255);
 		}
 		else {
-			resultColour = RGB::fromHue(clip->output->colour);
+			resultColour = gridClipBaseColour(clip);
 		}
 	}
 
@@ -3811,6 +3811,7 @@ lifetime::Unattached<InstrumentClip> SessionView::gridCreateInstrumentClipWithNe
 // For safety we set it up the new clip exactly as we want it
 void SessionView::setupNewClip(Clip* newClip) {
 	newClip->colourOffset = random(72);
+	newClip->sectionColourOffset = 0;
 	newClip->soloingInSessionMode = false;
 	newClip->wasActiveBefore = false;
 	newClip->isPendingOverdub = false;
@@ -4979,16 +4980,18 @@ Output* SessionView::gridHeldTrack() {
 }
 
 void SessionView::gridColourHeldTrack(int32_t offset) {
-	Output* track = gridHeldTrack();
-	if (track == nullptr) {
+	Clip* clip = gridMoveClip ? gridMoveClip : gridClipFromCoords(gridFirstPressedX, gridFirstPressedY);
+	if (clip == nullptr) {
 		return;
 	}
-	track->colour = static_cast<int16_t>(track->colour + (colourStep * offset) + 192) % 192;
-	// 0 means "no colour yet" and would be replaced by a random one
-	if (track->colour == 0) {
-		track->colour = 1;
+	auto sec = clip->sectionId();
+	if (!sec) {
+		return;
 	}
-	requestRendering(this);
+	Section& section = currentSong->sections[*sec];
+	section.colour_index = static_cast<uint8_t>(
+	    ((static_cast<int32_t>(section.colour_index) + offset) % kMaxNumSections + kMaxNumSections) % kMaxNumSections);
+	requestRendering(this, 0xFFFFFFFF, 0xFFFFFFFF);
 }
 
 // Holding a clip (or two pads in one column, for a range) and turning the vertical encoder moves those cells up or
@@ -5547,11 +5550,8 @@ void SessionView::gridPulseSelectedClip() {
 	}
 	Clip* clip = &*maybeClip;
 
-	Output& output = *clip->output;
-
-	// if you're holding record or the clip is armed and flashing
-	// or if the track color has not been set yet, then exit
-	if (!output.colour || viewingRecordArmingActive || (view.clipArmFlashOn && clip->armState != ArmState::OFF)) {
+	// if you're holding record or the clip is armed and flashing, then exit
+	if (viewingRecordArmingActive || (view.clipArmFlashOn && clip->armState != ArmState::OFF)) {
 		return;
 	}
 
@@ -5566,26 +5566,25 @@ void SessionView::gridPulseSelectedClip() {
 	// save the selected clip so that we don't override the pulsed colour when re-rendering grid
 	selectedClipForPulsing = clip;
 
-	// get the clip's colour, which can be different from the track colour
+	// get the clip's rendered colour (which may be dimmed when inactive)
 	RGB clipColour = gridRenderClipColor(selectedClipForPulsing, pad.x, pad.y, false);
 
-	// get the track colour so we can compare the clip colour to it
-	// to see if clip colour is dimmer or not
-	RGB trackColour = RGB::fromHue(output.colour);
+	// get the clip's un-dimmed section colour so we can tell if the clip pad is active or dimmed
+	RGB baseColour = gridClipBaseColour(clip);
 
-	// get the blur color that we will be pulsing towards (from the clip colour)
-	RGB blurColour = trackColour.forBlur();
+	// get the blur color that we will be pulsing towards (from the section colour)
+	RGB blurColour = baseColour.forBlur();
 
 	// if colours are equal, then clip pad is not dim
-	int32_t maxProgressForBlur = (clipColour == trackColour) ? kMaxProgressFull : kMaxProgressDim;
-	int32_t blendOffsetForBlur = (clipColour == trackColour) ? kBlendOffsetFull : kBlendOffsetDim;
+	int32_t maxProgressForBlur = (clipColour == baseColour) ? kMaxProgressFull : kMaxProgressDim;
+	int32_t blendOffsetForBlur = (clipColour == baseColour) ? kBlendOffsetFull : kBlendOffsetDim;
 
 	// adjust blend offset for direction (are we pulsing towards blur or clip colour)
 	blendOffsetForBlur = blendDirection ? blendOffsetForBlur : -blendOffsetForBlur;
 
 	// dim the clip colour we're pulsing from to increase the pulse range
 	// red needs a greater brightness range than other colours
-	int32_t brightnessAdjustment = trackColour == colours::red ? 4 : 3;
+	int32_t brightnessAdjustment = baseColour == colours::red ? 4 : 3;
 	clipColour = clipColour.adjust(255, brightnessAdjustment);
 
 	// calculate progress (position in pulse slider)

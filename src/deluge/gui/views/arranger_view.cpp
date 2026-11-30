@@ -20,6 +20,7 @@
 #include "dsp/compressor/rms_feedback.h"
 #include "extern.h"
 #include "gui/colour/colour.h"
+#include "gui/colour/section_colour.h"
 #include "gui/context_menu/arranger_time_menu.h"
 #include "gui/context_menu/audio_input_selector.h"
 #include "gui/context_menu/stem_export/cancel_stem_export.h"
@@ -3485,7 +3486,7 @@ squareStartPosSet:
 									*it = (image[xDisplay] = colour.dim(4));
 								}
 								else {
-									*it = (image[xDisplay] = colour.forBlur().dim(3));
+									*it = (image[xDisplay] = deluge::gui::colours::arrangerClipBodyColour(colour));
 								}
 							}
 						}
