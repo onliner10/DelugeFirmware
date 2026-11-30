@@ -1,0 +1,8 @@
+# sd: empty
+# Audit 3.1: hold SAVE, press SYNTH, release SAVE, release SYNTH in song view.
+# The SAVE release used to be skipped while SYNTH was held, latching UI_MODE_HOLDING_SAVE_BUTTON (SAVE LED stuck on).
+press SONG; wait 1
+down SAVE; down SYNTH; wait 0.3; up SAVE; wait 0.3; up SYNTH; wait 0.5
+expect led SAVE off
+down LOAD; down KIT; wait 0.3; up LOAD; wait 0.3; up KIT; wait 0.5
+expect led LOAD off

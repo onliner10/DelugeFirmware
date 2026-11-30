@@ -1,0 +1,8 @@
+# sd: broken_files
+# Audit 1.1: loading a song that fails to open (FILE CORRUPTED) used to delete the current, unsaved song first.
+press 0,3; wait 0.5
+expect pad 0,3 on
+mark
+load-song /SONGS/BAD.XML
+expect log 'File corrupted'
+expect pad 0,3 on

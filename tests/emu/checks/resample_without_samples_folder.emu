@@ -1,0 +1,9 @@
+# sd: broken_files
+# Audit 2.2: /SAMPLES is a plain file, so creating SAMPLES/RESAMPLE/REC*.WAV fails with a non-"no path" error.
+# createFile() used to loop forever on that (hard freeze: Play below was never handled).
+press SONG; wait 1
+mark
+down RECORD; press PLAY; up RECORD; wait 2
+press PLAY; wait 1
+expect log '~Play'
+expect nolog 'FREEZE|HardFault'

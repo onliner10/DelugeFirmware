@@ -31,6 +31,7 @@ Script: one step per line or ';'-separated, '#' comments. CONTROL is a button na
   expect last RX PAT    last log line matching RX matches PAT (retried for 2 s)
   expect oled TEXT      OLED text contains TEXT (case-insensitive, spaces squeezed)
   expect led NAME on|off
+  expect pad X,Y on|off  pad lit (any colour) or dark
   oled | oledraw | leds | seg | pads | log [N] | last RX | shot FILE      print state
                         (oled = text read with the firmware fonts; oledraw = the pixels)
   include FILE          splice another script in
@@ -342,6 +343,11 @@ class Runner:
             on = a[2].lower() in ("on", "1", "true")
             got = self.dz.read_leds().get(name)
             self.check(got == on, f"led {name} {a[2]}", f"{'on' if got else 'off'}")
+        elif kind == "pad":
+            x, y = (int(v) for v in a[1].split(","))
+            on = a[2].lower() in ("on", "1", "true")
+            got = max(self.dz.read_pads()[x][y]) > 0
+            self.check(got == on, f"pad {x},{y} {a[2]}", f"{'lit' if got else 'dark'}")
         else:
             raise ValueError(f"unknown expect {kind!r}")
 
