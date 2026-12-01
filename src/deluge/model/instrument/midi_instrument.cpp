@@ -39,12 +39,30 @@
 
 int16_t lastNoteOffOrder = 1;
 
+// Default CC for each gold knob of a new MIDI instrument, indexed modKnobMode * kNumPhysicalModKnobs + whichEncoder
+// (encoder 0 = lower knob, 1 = upper knob). Laid out like Sound's default mod knobs, so each knob sends the CC of the
+// parameter printed next to its button: Level/Pan, Cutoff/Resonance, Attack/Release, Delay time/amount,
+// Sidechain/Reverb, Mod rate/depth. The last two buttons have no standard CC; they get free CCs 20-23 in reading
+// order (upper, then lower, of each button). Files with a <modKnobs> tag overwrite all of these.
+// clang-format off
+static constexpr std::array<int8_t, kNumModButtons * kNumPhysicalModKnobs> kDefaultModKnobCCs = {
+	10, 7,   // Pan, Level
+	71, 74,  // Resonance, Cutoff
+	72, 73,  // Release, Attack
+	52, 53,  // Delay amount, Delay time
+	91, 61,  // Reverb, Sidechain
+	93, 16,  // Mod depth, Mod rate
+	21, 20,  // Button 7 (stutter/portamento in Sound): lower, upper
+	23, 22,  // Button 8 (bitcrush/decimation in Sound): lower, upper
+};
+// clang-format on
+
 MIDIInstrument::MIDIInstrument()
     : NonAudioInstrument(OutputType::MIDI_OUT), mpeOutputMemberChannels(),
       ratio(float(cachedBendRanges[BEND_RANGE_FINGER_LEVEL]) / float(cachedBendRanges[BEND_RANGE_MAIN])),
       modKnobCCAssignments() {
 	modKnobMode = 0;
-	modKnobCCAssignments.fill(CC_NUMBER_NONE);
+	modKnobCCAssignments = kDefaultModKnobCCs;
 }
 
 // Returns whether any change made. For MIDI Instruments, this has no consequence
@@ -544,6 +562,8 @@ Error MIDIInstrument::readModKnobAssignmentsFromFile(int32_t readAutomationUpToP
 	int32_t m = 0;
 	char const* tagName;
 	Deserializer& reader = *activeDeserializer;
+	// The file is authoritative: anything it doesn't list means "none", not the new-instrument defaults
+	modKnobCCAssignments.fill(CC_NUMBER_NONE);
 	while (*(tagName = reader.readNextTagOrAttributeName())) {
 		if (!strcmp(tagName, "modKnob")) {
 			MIDIParamCollection* midiParamCollection = nullptr;
