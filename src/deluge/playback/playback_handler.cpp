@@ -2719,19 +2719,12 @@ void PlaybackHandler::resyncInternalTicksToInputTicks(Song* song) {
 // This is that special MIDI command for Todd T
 void PlaybackHandler::forceResetPlayPos(Song* song, bool restartingPlaybackAtBeginning) {
 	if (isPlaying()) {
-		PlaybackClockMode prevMode = clockMode_;
-
 		endPlayback();
 
-		if (prevMode == PlaybackClockMode::EXTERNAL_ANALOG) {
-			setupPlaybackUsingExternalClock(ExternalClockSource::ANALOG);
-		}
-		else if (prevMode == PlaybackClockMode::EXTERNAL_MIDI) {
-			setupPlaybackUsingExternalClock(ExternalClockSource::MIDI);
-		}
-		else {
-			setupPlaybackUsingInternalClock(0, false, true, restartingPlaybackAtBeginning);
-		}
+		// Always restart at once on the internal clock, also when following an external clock: playback re-latches to
+		// the incoming clock on its next pulse. Restarting on the external clock instead would play nothing until that
+		// pulse, send no MIDI start, and re-arm tempo magnitude matching.
+		setupPlaybackUsingInternalClock(0, false, true, restartingPlaybackAtBeginning);
 	}
 }
 
