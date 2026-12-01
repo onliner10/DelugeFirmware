@@ -433,16 +433,9 @@ ActionResult AudioRecorder::buttonAction(deluge::hid::Button b, bool on, bool in
 
 	// We don't actually wrap up recording here, because this could be in fact called from the SD writing routines as
 	// they wait - that'd be a tangle.
-	if (b == BACK) {
-		if (inCardRoutine) {
-			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
-		}
-		if (recorder != nullptr) {
-			recorder->abort();
-		}
-		display->displayPopup(display->haveOLED() ? "Cancelled" : "CANC");
-	}
-	else if ((b == SELECT_ENC) || (b == RECORD)) {
+	// BACK finishes and keeps the take, like SELECT and RECORD: it is the button that blinks in this UI, so it must not
+	// throw the recording away.
+	if ((b == BACK) || (b == SELECT_ENC) || (b == RECORD)) {
 
 		if (inCardRoutine) {
 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;

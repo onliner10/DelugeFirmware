@@ -1,0 +1,17 @@
+# sd: empty
+# c02454d1 made BACK in the audio recorder abort the take ("Cancelled") instead of finishing it like SELECT and
+# RECORD do. BACK is the button that blinks there, so the usual way of ending a take threw the recording away.
+wait 1
+# Synth clip: Shift + RECORD pad (osc 1), start recording with SELECT, let it run, then BACK
+press SHIFT 0,4; wait 1.5
+press SELECT; wait 2
+mark
+press BACK; wait 3
+expect log 'finalizing'
+expect nooled 'cancelled'
+# The take is on the card and loaded into osc 1
+expect oled 'OSCILLATOR 1'
+press BACK; wait 1
+press SHIFT 0,5; wait 1
+expect oled 'EC00000'
+expect nolog 'FREEZE|\bE[0-9]{3}\b|HardFault'
