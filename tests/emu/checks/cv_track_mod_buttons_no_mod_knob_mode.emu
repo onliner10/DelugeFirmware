@@ -13,7 +13,7 @@ down 0,7; press CV; up 0,7; wait 1
 down 0,7; press MOD0; wait 0.3; up 0,7; wait 0.5
 # 3) Arranger, VU meter still on: hold the CV track's audition pad, so the sidebar renders with the CV output active.
 press SONG; wait 1
-expect oled 'BAR 1'
+expect oled 'BARS 1'  # arranger readout: "Bars 1-8"
 down 17,7; wait 0.5; up 17,7; wait 0.5
 # 4) CV clip view: press a mod button (modButtonAction wrote the mode).
 press SONG; wait 1

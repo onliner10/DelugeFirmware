@@ -30,6 +30,7 @@ Script: one step per line or ';'-separated, '#' comments. CONTROL is a button na
   expect log REGEX      log since mark matches        expect nolog REGEX
   expect last RX PAT    last log line matching RX matches PAT (retried for 2 s)
   expect oled TEXT      OLED text contains TEXT (case-insensitive, spaces squeezed)
+  expect nooled TEXT    OLED text doesn't contain TEXT
   expect led NAME on|off
   expect pad X,Y on|off  pad lit (any colour) or dark
   oled | oledraw | leds | seg | pads | log [N] | last RX | shot FILE      print state
@@ -339,6 +340,11 @@ class Runner:
             got = self.oled()
             squeezed = re.sub(r"\s+", " ", got).lower()
             self.check(want in squeezed, f"oled has {want!r}", got)
+        elif kind == "nooled":
+            want = re.sub(r"\s+", " ", " ".join(a[1:])).lower()
+            got = self.oled()
+            squeezed = re.sub(r"\s+", " ", got).lower()
+            self.check(want not in squeezed, f"oled lacks {want!r}", got)
         elif kind == "led":
             name = canon(a[1])
             on = a[2].lower() in ("on", "1", "true")
