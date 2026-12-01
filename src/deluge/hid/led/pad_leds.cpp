@@ -282,12 +282,15 @@ void clearColumnWithoutSending(int32_t x) {
 
 RGB prepareColour(int32_t x, int32_t y, RGB colourSource);
 
-// You'll want to call uartFlushToPICIfNotSending() after this
-void sortLedsForCol(int32_t x) {
-	AudioEngine::logAction("MatrixDriver::sortLedsForCol");
+constexpr size_t kNumColumnPairs = (kDisplayWidth + kSideBarWidth) / 2;
+PLACE_SDRAM_BSS std::array<std::array<RGB, kDisplayHeight * 2>, kNumColumnPairs> lastSentColumns;
+uint16_t sentColumnPairsMask = 0;
 
-	x &= 0b11111110;
+void invalidateSentColumnCache() {
+	sentColumnPairsMask = 0;
+}
 
+std::array<RGB, kDisplayHeight * 2> buildColumnPair(int32_t x) {
 	std::array<RGB, kDisplayHeight * 2> doubleColumn{};
 	size_t total = 0;
 	for (size_t y = 0; y < kDisplayHeight; y++) {
@@ -296,7 +299,24 @@ void sortLedsForCol(int32_t x) {
 	for (size_t y = 0; y < kDisplayHeight; y++) {
 		doubleColumn[total++] = prepareColour(x + 1, y, image[y][x + 1]);
 	}
-	PIC::setColourForTwoColumns((x >> 1), doubleColumn);
+	return doubleColumn;
+}
+
+// You'll want to call uartFlushToPICIfNotSending() after this
+void sortLedsForCol(int32_t x) {
+	AudioEngine::logAction("MatrixDriver::sortLedsForCol");
+
+	x &= 0b11111110;
+	size_t pairIdx = static_cast<size_t>(x >> 1);
+	auto doubleColumn = buildColumnPair(x);
+	if (pairIdx < kNumColumnPairs) {
+		if ((sentColumnPairsMask & (1u << pairIdx)) && doubleColumn == lastSentColumns[pairIdx]) {
+			return;
+		}
+		lastSentColumns[pairIdx] = doubleColumn;
+		sentColumnPairsMask |= (1u << pairIdx);
+	}
+	PIC::setColourForTwoColumns(pairIdx, doubleColumn);
 }
 
 const RGB flashColours[3] = {
@@ -1063,18 +1083,30 @@ stopFade:
 
 void sendOutMainPadColours() {
 	AudioEngine::logAction("sendOutMainPadColours 1");
-	if (uartGetTxBufferSpace(UART_ITEM_PIC_PADS) <= kNumBytesInMainPadRedraw) {
-		sendOutMainPadColoursSoon();
-		return;
-	}
 
-	for (int32_t col = 0; col < kDisplayWidth; col++) {
-		if (col & 1) {
-			sortLedsForCol(col - 1);
+	bool anySent = false;
+	for (size_t pairIdx = 0; pairIdx < kDisplayWidth / 2; pairIdx++) {
+		int32_t x = static_cast<int32_t>(pairIdx << 1);
+		auto doubleColumn = buildColumnPair(x);
+		if ((sentColumnPairsMask & (1u << pairIdx)) && doubleColumn == lastSentColumns[pairIdx]) {
+			continue;
 		}
+		if (uartGetTxBufferSpace(UART_ITEM_PIC_PADS) <= kNumBytesInColUpdateMessage) {
+			sendOutMainPadColoursSoon();
+			if (anySent) {
+				PIC::flush();
+			}
+			return;
+		}
+		lastSentColumns[pairIdx] = doubleColumn;
+		sentColumnPairsMask |= (1u << pairIdx);
+		PIC::setColourForTwoColumns(pairIdx, doubleColumn);
+		anySent = true;
 	}
 
-	PIC::flush();
+	if (anySent) {
+		PIC::flush();
+	}
 
 	needToSendOutMainPadColours = false;
 
@@ -1087,14 +1119,21 @@ void sendOutMainPadColoursSoon() {
 }
 
 void sendOutSidebarColours() {
+	constexpr size_t pairIdx = kDisplayWidth / 2;
+	auto doubleColumn = buildColumnPair(kDisplayWidth);
+	if ((sentColumnPairsMask & (1u << pairIdx)) && doubleColumn == lastSentColumns[pairIdx]) {
+		needToSendOutSidebarColours = false;
+		return;
+	}
 
 	if (uartGetTxBufferSpace(UART_ITEM_PIC_PADS) <= kNumBytesInSidebarRedraw) {
 		sendOutSidebarColoursSoon();
 		return;
 	}
 
-	sortLedsForCol(kDisplayWidth);
-
+	lastSentColumns[pairIdx] = doubleColumn;
+	sentColumnPairsMask |= (1u << pairIdx);
+	PIC::setColourForTwoColumns(pairIdx, doubleColumn);
 	PIC::flush();
 
 	needToSendOutSidebarColours = false;
@@ -1448,6 +1487,7 @@ void horizontal::renderScroll() {
 	}
 
 	PIC::doneSendingRows();
+	invalidateSentColumnCache();
 	PIC::flush();
 
 	if (squaresScrolled >= areaToScroll) {
@@ -1501,6 +1541,7 @@ void vertical::renderScroll() {
 		colours[x] = prepareColour(x, endSquare, image[endSquare][x]);
 	}
 	PIC::doVerticalScroll(scrollDirection > 0, colours);
+	invalidateSentColumnCache();
 	PIC::flush();
 }
 
