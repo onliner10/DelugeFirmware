@@ -127,14 +127,17 @@ public:
 	}
 
 	/// Bounds-checked typed pointer to element at `index`, or `nullptr` if out of range.
-	[[nodiscard]] inline T* getElement(int32_t index) noexcept {
+	/// Kept out of line, as the per-type getElement() of NoteVector, ClipInstanceVector and ParamNodeVector were before
+	/// this wrapper: inlined, GCC sees the nullptr path in every caller that indexes in range without a null check
+	/// (loops over 0..getNumElements()) and -Werror=null-dereference fails the Release build.
+	[[gnu::noinline]] [[nodiscard]] T* getElement(int32_t index) noexcept {
 		if (index < 0 || index >= numElements) {
 			return nullptr;
 		}
 		return elementAtUnchecked(index);
 	}
 
-	[[nodiscard]] inline T const* getElement(int32_t index) const noexcept {
+	[[gnu::noinline]] [[nodiscard]] T const* getElement(int32_t index) const noexcept {
 		if (index < 0 || index >= numElements) {
 			return nullptr;
 		}
