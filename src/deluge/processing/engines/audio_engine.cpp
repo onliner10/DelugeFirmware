@@ -1449,7 +1449,11 @@ void renderReverb(size_t numSamples) {
 					sumL += static_cast<uint32_t>(s.l ^ (s.l >> 31)) >> 8;
 					sumR += static_cast<uint32_t>(s.r ^ (s.r >> 31)) >> 8;
 				}
-				if (std::max(sumL, sumR) > ((8103u * static_cast<uint32_t>(numSamples)) >> 8)) {
+				// That output is after the sidechain ducking, so a loud tail ducked enough would read as
+				// silence and get frozen mid-decay, to come back on the next send. Wait until the duck (over ~2 dB)
+				// releases.
+				bool const ducked = positivePatchedValue < (0x20000000 - (0x20000000 >> 3));
+				if (ducked || std::max(sumL, sumR) > ((8103u * static_cast<uint32_t>(numSamples)) >> 8)) {
 					reverbSilentSamples = 0;
 				}
 				else {

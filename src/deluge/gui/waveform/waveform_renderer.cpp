@@ -299,7 +299,8 @@ void WaveformRenderer::renderOLED(deluge::hid::display::oled_canvas::Canvas& can
 	}
 
 	// Normalize amplitude so quiet samples remain legible
-	int32_t normPeak = sample->getMaxPeakFromZero();
+	// getMaxPeakFromZero() is full-scale 32-bit; the cached column peaks are the top 8 bits of a sample
+	int32_t normPeak = sample->getMaxPeakFromZero() >> 24;
 	if (normPeak <= 0) {
 		for (int32_t col = 0; col < width; col++) {
 			if (oledWaveformCache.status[col] == OledWaveformCache::kColValid) {
