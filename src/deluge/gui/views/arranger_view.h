@@ -334,6 +334,7 @@ private:
 	                                 int8_t yDisplay);
 	bool makeSelectionUnique();
 	void commitPendingUniqueAnchor();
+	bool uniqueSliceAnchorOutputValid();
 	void cancelPendingUniqueAnchor(bool showPopup);
 	void toggleClipInstanceUnique(Output* output, int32_t instancePos, int8_t yDisplay);
 	void moveClipInstanceToSession(Output* output, int32_t instancePos, int8_t yDisplay);

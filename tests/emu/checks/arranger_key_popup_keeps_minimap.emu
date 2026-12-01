@@ -1,0 +1,21 @@
+# sd: empty
+# ae905727 put the arranger's timeline minimap where song view keeps the key and scale. Transposing in the arranger
+# still drew the key there, over the minimap, until the next scroll, and pushing ▲▼ showed nothing, as if the key
+# were still on screen. Both now show the key as a pop-up and leave the minimap alone.
+press SONG; wait 1
+press SONG; wait 1
+expect oled 'EMPTY'
+expect nooled 'MAJOR'
+# Push ▲▼: the key as a pop-up
+press Y; wait 0.2
+expect oled 'MAJOR'
+wait 3.5
+expect nooled 'MAJOR'
+expect oled 'EMPTY'
+# Transpose (▲▼ pushed and turned): pop-up, and the minimap is still there once it's gone
+down Y; wait 0.2; turn Y 1; up Y; wait 0.2
+expect oled 'MAJOR'
+wait 3.5
+expect nooled 'MAJOR'
+expect oled 'EMPTY'
+expect nolog 'FREEZE|\bE[0-9]{3}\b|HardFault'

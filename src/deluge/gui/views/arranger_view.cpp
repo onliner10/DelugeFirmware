@@ -170,6 +170,11 @@ ArrangerView::ArrangerView() {
 	lastInteractedArrangementPos = -1;
 }
 
+namespace {
+constexpr uint32_t timeSelectionScreenUIModes[] = {UI_MODE_MIDI_LEARN, UI_MODE_HOLDING_HORIZONTAL_ENCODER_BUTTON,
+                                                   UI_MODE_HORIZONTAL_ZOOM, 0};
+} // namespace
+
 void ArrangerView::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
 	if (stemExport.processStarted) {
 		if (stemExport.exportMixdown) {
@@ -187,7 +192,7 @@ void ArrangerView::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas)
 	else if (currentUIMode == UI_MODE_HOLDING_ARRANGEMENT_ROW) {
 		renderHeldInstanceOLED(canvas);
 	}
-	else if (uniqueSliceAnchor.active && currentUIMode == UI_MODE_NONE) {
+	else if (uniqueSliceAnchor.active && currentUIMode == UI_MODE_NONE && uniqueSliceAnchorOutputValid()) {
 		renderUniqueSliceAnchorOLED(canvas);
 	}
 	else if (shiftMarkerShown && currentUIMode == UI_MODE_NONE) {
@@ -196,7 +201,8 @@ void ArrangerView::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas)
 	else if (currentUIMode == UI_MODE_MIDI_LEARN && !timeSelectionActive) {
 		renderLearnHintOLED(canvas);
 	}
-	else if (timeSelectionActive && (currentUIMode == UI_MODE_NONE || currentUIMode == UI_MODE_MIDI_LEARN)) {
+	else if (timeSelectionActive && isUIModeWithinRange(timeSelectionScreenUIModes)) {
+		// Zooming (◄► held and turned) re-renders here, so keep the selection screen up through it
 		renderTimeSelectionOLED(canvas);
 	}
 	else {
@@ -714,12 +720,8 @@ doActualSimpleChange:
 
 	else if (in.is(route::ShowScaleButton)) {
 		if (on && !held(route::Shift)) {
-			UI* currentUI = getCurrentUI();
-			bool isOLEDSessionView = display->haveOLED() && (currentUI == &sessionView || currentUI == &arrangerView);
-			// only display pop-up if we're using 7SEG or we're not currently in Song / Arranger View
-			if (!isOLEDSessionView) {
-				currentSong->displayCurrentRootNoteAndScaleName();
-			}
+			// The arranger's OLED doesn't keep the key on screen (the minimap is there), so always show it
+			currentSong->displayCurrentRootNoteAndScaleName();
 		}
 	}
 
@@ -2258,8 +2260,30 @@ void ArrangerView::cloneClipInstanceToWhite(Output* output, int32_t x, int32_t y
 	renderDisplay();
 }
 
+// The anchor keeps an Output* while it waits for Shift to be released. An undo that doesn't go through this view's
+// buttons (e.g. a MIDI-learned undo) can delete that track meanwhile: drop the anchor rather than use the pointer.
+bool ArrangerView::uniqueSliceAnchorOutputValid() {
+	if (!uniqueSliceAnchor.active) {
+		return false;
+	}
+	for (Output* output = currentSong->firstOutput; output != nullptr; output = output->next) {
+		if (output == uniqueSliceAnchor.output) {
+			return true;
+		}
+	}
+	uniqueSliceAnchor.active = false;
+	uniqueSliceAnchor.padHeld = false;
+	uniqueSliceAnchor.output = nullptr;
+	return false;
+}
+
 void ArrangerView::commitPendingUniqueAnchor() {
 	if (!uniqueSliceAnchor.active) {
+		return;
+	}
+	if (!uniqueSliceAnchorOutputValid()) {
+		uiNeedsRendering(this, 0xFFFFFFFF, 0);
+		renderDisplay();
 		return;
 	}
 	Output* output = uniqueSliceAnchor.output;

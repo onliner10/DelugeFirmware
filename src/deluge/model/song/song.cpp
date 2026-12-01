@@ -6496,10 +6496,9 @@ void Song::displayCurrentRootNoteAndScaleName() {
 	DEF_STACK_STRING_BUF(popupMsg, 40);
 	getCurrentRootNoteAndScaleName(popupMsg);
 	if (display->haveOLED()) {
-		UI* currentUI = getCurrentUI();
-		bool isSessionView = (currentUI == &sessionView || currentUI == &arrangerView);
-		// only display pop-up if we're using 7SEG or we're not currently in Song / Arranger View
-		if (isSessionView && !deluge::hid::display::OLED::isPermanentPopupPresent()) {
+		// Song view keeps the key on screen, so update it in place. The arranger's OLED shows the timeline minimap
+		// where that line was, so it gets a pop-up like every other view.
+		if (getCurrentUI() == &sessionView && !deluge::hid::display::OLED::isPermanentPopupPresent()) {
 			sessionView.displayCurrentRootNoteAndScaleName(deluge::hid::display::OLED::main, popupMsg, true);
 			deluge::hid::display::OLED::markChanged();
 			return;

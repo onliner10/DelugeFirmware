@@ -259,6 +259,12 @@ void ArrangerView::updatePositionReadout(bool force) {
 	int32_t xScroll = std::max<int32_t>(currentSong->xScroll[NAVIGATION_ARRANGEMENT], 0);
 	int32_t xZoom = std::max<int32_t>(static_cast<int32_t>(currentSong->xZoom[NAVIGATION_ARRANGEMENT]), 1);
 	int32_t songEnd = static_cast<int32_t>(getMaxLength());
+	// Recording into the arrangement past its end moves the end with the play position on every tick. Redraw for that
+	// once per bar, like the bar / second readout, rather than on every poll.
+	int32_t songEndKey = songEnd;
+	if (playbackHandler.recording == RecordingMode::ARRANGEMENT) {
+		songEndKey = songEnd / std::max<int32_t>(static_cast<int32_t>(currentSong->getBarLength()), 1);
+	}
 
 	if (!playing) {
 		int32_t barLength = std::max<int32_t>(static_cast<int32_t>(currentSong->getBarLength()), 1);
@@ -267,7 +273,7 @@ void ArrangerView::updatePositionReadout(bool force) {
 		int32_t drawn = -bar; // Negative distinguishes stopped from playing so transitions always redraw
 		if (!force && positionShown && positionDrawnBar == drawn && positionDrawnPart == part
 		    && positionDrawnVersion == verKey && positionDrawnScroll == xScroll && positionDrawnZoom == xZoom
-		    && positionDrawnSongEnd == songEnd) {
+		    && positionDrawnSongEnd == songEndKey) {
 			return;
 		}
 		char range[24];
@@ -307,7 +313,7 @@ void ArrangerView::updatePositionReadout(bool force) {
 		positionDrawnVersion = verKey;
 		positionDrawnScroll = xScroll;
 		positionDrawnZoom = xZoom;
-		positionDrawnSongEnd = songEnd;
+		positionDrawnSongEnd = songEndKey;
 		positionDrawnPlayPixel = -2;
 		return;
 	}
@@ -320,7 +326,7 @@ void ArrangerView::updatePositionReadout(bool force) {
 	int32_t playPixel =
 	    deluge::gui::arranger_viewport::mapRangeToPixels(pos, pos, mapTotal, kMinimapLeft, mapRight, 1).x0;
 	if (!force && positionShown && pos == positionLastPos && positionDrawnBar >= 0 && positionDrawnVersion == verKey
-	    && positionDrawnScroll == xScroll && positionDrawnZoom == xZoom && positionDrawnSongEnd == songEnd
+	    && positionDrawnScroll == xScroll && positionDrawnZoom == xZoom && positionDrawnSongEnd == songEndKey
 	    && positionDrawnPlayPixel == playPixel) {
 		return;
 	}
@@ -331,7 +337,7 @@ void ArrangerView::updatePositionReadout(bool force) {
 	int32_t part = currentSong->arrangerParts.indexAt(pos);
 	if (!force && positionShown && bar == positionDrawnBar && second == positionDrawnSecond && part == positionDrawnPart
 	    && positionDrawnVersion == verKey && positionDrawnScroll == xScroll && positionDrawnZoom == xZoom
-	    && positionDrawnSongEnd == songEnd && positionDrawnPlayPixel == playPixel) {
+	    && positionDrawnSongEnd == songEndKey && positionDrawnPlayPixel == playPixel) {
 		return;
 	}
 
@@ -367,7 +373,7 @@ void ArrangerView::updatePositionReadout(bool force) {
 	positionDrawnVersion = verKey;
 	positionDrawnScroll = xScroll;
 	positionDrawnZoom = xZoom;
-	positionDrawnSongEnd = songEnd;
+	positionDrawnSongEnd = songEndKey;
 	positionDrawnPlayPixel = playPixel;
 }
 

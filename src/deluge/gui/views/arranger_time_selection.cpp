@@ -634,7 +634,7 @@ bool ArrangerView::makeTurnedCopy(Output* output, Clip* clip, int32_t turn, int3
                                   int32_t pieceIndex, bool exactLength) {
 	if (numTimeEditCopies >= kMaxTimeEditCopies) {
 		discardTimeEditCopies();
-		showRefusal(display->haveOLED() ? "Too many clips to cut" : "MANY");
+		showRefusal(display->haveOLED() ? "Too many clips" : "MANY"); // Also reached by Make unique, not just cuts
 		return false;
 	}
 
