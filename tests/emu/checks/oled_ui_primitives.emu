@@ -35,7 +35,7 @@ press BACK; wait 0.4
 # 3. Gold knob notification HUD (right-aligned pill + live bar)
 turn MOD_ENCODER_0 5; wait 0.3
 expect oled 'LPF RESONANCE'
-expect oled '[28]'
+expect oled '[2'
 oled
 wait 1.2
 

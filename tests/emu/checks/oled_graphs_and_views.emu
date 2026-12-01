@@ -1,0 +1,59 @@
+# sd: basic
+# Regression check for OLED curve graphs and view HUDs (Steps 5-6):
+# - EnvelopeMenu, FilterContainer, EqMenu 25% screen-space dither fills
+# - AutomationView event-driven static curve preview + value capsule
+# - PerformanceView 16-column FX matrix + live gauge
+# ./dbt emu check --elf build-emu/Debug/deluge.elf --sd basic tests/emu/checks/oled_graphs_and_views.emu
+
+# 1. Envelope 1 graph
+down SHIFT; wait 0.2; press 8,3; wait 0.2; up SHIFT; wait 0.5
+expect oled 'ENVELOPE 1'
+oled
+turn SELECT 10; wait 0.3
+press BACK; wait 0.3
+
+# 2. LPF FilterContainer graph
+down SHIFT; wait 0.2; press 8,7; wait 0.2; up SHIFT; wait 0.5
+expect oled 'LPF'
+oled
+press BACK; wait 0.3
+
+# 3. EQ graph (boost bass to verify dither + HUD pill)
+down SHIFT; wait 0.2; press 10,6; wait 0.2; up SHIFT; wait 0.5
+expect oled 'EQ'
+turn SELECT 15; wait 0.3
+expect oled 'BASS'
+expect oled '[4'
+oled
+press BACK; wait 0.3
+
+# 4. AutomationView static curve preview
+press CLIP; wait 0.5
+turn SELECT 1; wait 0.4
+expect oled 'MASTER LEVEL'
+expect oled '(NOT AUTOMATED)'
+press 0,1; wait 0.2
+press 4,6; wait 0.2
+press 8,2; wait 0.2
+press 12,7; wait 0.4
+expect oled '(AUTOMATED)'
+expect oled '[50]'
+oled
+press CLIP; wait 0.4
+
+# 5. PerformanceView 16-col FX matrix + live FX gauge
+press SONG; wait 1.5
+down KEYBOARD; wait 0.2
+expect oled 'PERFORM'
+expect oled 'FX GRID'
+expect oled '[LIVE]'
+oled
+down 0,5; wait 0.3
+expect oled 'LPF FREQUENCY'
+expect oled '[36]'
+expect oled 'LIVE FX'
+oled
+up 0,5; wait 0.2
+up KEYBOARD; wait 0.3
+
+expect nolog 'FREEZE|HardFault|\bE[0-9]{3}\b'
