@@ -213,7 +213,7 @@ uint32_t Clip::getLivePos() const {
 uint32_t Clip::getActualCurrentPosAsIfPlayingInForwardDirection() {
 	// Others sync and quantize launches to this: report where we'd be without the play window
 	if (playWindowAppliesNow()) {
-		return unloopedPos + playbackHandler.getNumSwungTicksInSinceLastActionedSwungTick();
+		return playWindow_->unloopedPos + playbackHandler.getNumSwungTicksInSinceLastActionedSwungTick();
 	}
 
 	int32_t actualPos = lastProcessedPos;
@@ -231,7 +231,7 @@ uint32_t Clip::getActualCurrentPosAsIfPlayingInForwardDirection() {
 
 int32_t Clip::getCurrentPosAsIfPlayingInForwardDirection() {
 	if (playWindowAppliesNow()) {
-		return unloopedPos;
+		return playWindow_->unloopedPos;
 	}
 
 	int32_t posToReturn = lastProcessedPos;
@@ -272,10 +272,11 @@ void Clip::processCurrentPos(ModelStackWithTimelineCounter* modelStack, uint32_t
 	// playback just started at 0). Done before anything else so posReachedEnd() never sees the real end.
 	bool windowActive = playWindowAppliesNow();
 	if (windowActive) {
-		int32_t windowEnd = std::min(playWindowEnd, loopLength);
-		if (playWindowStart < windowEnd && (lastProcessedPos < playWindowStart || lastProcessedPos >= windowEnd)) {
+		int32_t windowEnd = std::min(playWindow_->end, loopLength);
+		if (playWindow_->start < windowEnd
+		    && (lastProcessedPos < playWindow_->start || lastProcessedPos >= windowEnd)) {
 			bool wrapped = lastProcessedPos >= windowEnd;
-			jumpPlayPos(modelStack, foldIntoWindow(lastProcessedPos, playWindowStart, windowEnd),
+			jumpPlayPos(modelStack, foldIntoWindow(lastProcessedPos, playWindow_->start, windowEnd),
 			            repeatCount + (wrapped ? 1 : 0), false);
 			ticksSinceLast = 0; // Param automation has just been repositioned
 		}
@@ -386,7 +387,7 @@ playingForwardNow:
 
 	// ...or at the end of the play window
 	if (windowActive && !currentlyPlayingReversed) {
-		int32_t ticksTilWindowEnd = std::min(playWindowEnd, loopLength) - lastProcessedPos;
+		int32_t ticksTilWindowEnd = std::min(playWindow_->end, loopLength) - lastProcessedPos;
 		if (ticksTilWindowEnd > 0 && ticksTilWindowEnd < ticksTilEnd) {
 			ticksTilEnd = ticksTilWindowEnd;
 		}
@@ -462,9 +463,9 @@ void Clip::setPos(ModelStackWithTimelineCounter* modelStack, int32_t newPos, boo
 
 	// Repositioned from outside (playback start, resync...): that's now where the Clip "really" is. The window wraps
 	// it back inside on the next processCurrentPos().
-	if (hasPlayWindow() && !jumpingInsidePlayWindow) {
-		unloopedPos = currentlyPlayingReversed ? (newPos ? loopLength - newPos : 0) : newPos;
-		unloopedRepeatCount = repeatCount;
+	if (playWindow_ && !jumpingInsidePlayWindow) {
+		playWindow_->unloopedPos = currentlyPlayingReversed ? (newPos ? loopLength - newPos : 0) : newPos;
+		playWindow_->unloopedRepeatCount = repeatCount;
 	}
 
 	expectEvent(); // Remember, this is a virtual function call - extended in InstrumentClip
@@ -1307,11 +1308,11 @@ bool Clip::possiblyCloneForArrangementRecording(ModelStackWithTimelineCounter* m
 
 void Clip::incrementPos(ModelStackWithTimelineCounter* modelStack, int32_t numTicks) {
 	// Keep counting where the Clip would be without its play window (windows only apply when playing forward)
-	if (hasPlayWindow() && !currentlyPlayingReversed && loopLength > 0) {
-		unloopedPos += numTicks;
-		while (unloopedPos >= loopLength) {
-			unloopedPos -= loopLength;
-			unloopedRepeatCount++;
+	if (playWindow_ && !currentlyPlayingReversed && loopLength > 0) {
+		playWindow_->unloopedPos += numTicks;
+		while (playWindow_->unloopedPos >= loopLength) {
+			playWindow_->unloopedPos -= loopLength;
+			playWindow_->unloopedRepeatCount++;
 		}
 	}
 
@@ -1322,9 +1323,10 @@ void Clip::incrementPos(ModelStackWithTimelineCounter* modelStack, int32_t numTi
 }
 
 bool Clip::playWindowAppliesNow() {
-	return hasPlayWindow() && currentPlaybackMode == &session && sequenceDirectionMode == SequenceDirection::FORWARD
-	       && !currentlyPlayingReversed && playbackHandler.recording != RecordingMode::ARRANGEMENT
-	       && !isArrangementOnlyClip() && !getCurrentlyRecordingLinearly();
+	return playWindow_.has_value() && currentPlaybackMode == &session
+	       && sequenceDirectionMode == SequenceDirection::FORWARD && !currentlyPlayingReversed
+	       && playbackHandler.recording != RecordingMode::ARRANGEMENT && !isArrangementOnlyClip()
+	       && !getCurrentlyRecordingLinearly();
 }
 
 // Moves the play position without the window-shadow bookkeeping in setPos() seeing it as an outside reposition.
@@ -1344,8 +1346,8 @@ bool Clip::getLoopingPlayWindow(int32_t* start, int32_t* end) {
 	if (!playWindowAppliesNow()) {
 		return false;
 	}
-	*start = playWindowStart;
-	*end = std::min(playWindowEnd, loopLength);
+	*start = playWindow_->start;
+	*end = std::min(playWindow_->end, loopLength);
 	return *start < *end;
 }
 
@@ -1356,16 +1358,17 @@ void Clip::setPlayWindow(ModelStackWithTimelineCounter* modelStack, int32_t star
 		clearPlayWindow(modelStack);
 		return;
 	}
-	if (start == playWindowStart && end == playWindowEnd) {
+	if (playWindow_ && playWindow_->start == start && playWindow_->end == end) {
 		return;
 	}
 
-	if (!hasPlayWindow()) {
-		unloopedPos = getCurrentPosAsIfPlayingInForwardDirection();
-		unloopedRepeatCount = repeatCount;
+	if (playWindow_) {
+		playWindow_->start = start;
+		playWindow_->end = end;
 	}
-	playWindowStart = start;
-	playWindowEnd = end;
+	else {
+		playWindow_ = PlayWindow::tryCreate(start, end, getCurrentPosAsIfPlayingInForwardDirection(), repeatCount);
+	}
 
 	if (playbackHandler.isEitherClockActive() && modelStack->song->isClipActive(this) && playWindowAppliesNow()) {
 		if (lastProcessedPos < start || lastProcessedPos >= end) {
@@ -1379,17 +1382,17 @@ void Clip::setPlayWindow(ModelStackWithTimelineCounter* modelStack, int32_t star
 }
 
 void Clip::clearPlayWindow(ModelStackWithTimelineCounter* modelStack) {
-	if (!hasPlayWindow()) {
+	if (!playWindow_) {
 		return;
 	}
 	bool wasApplying = playWindowAppliesNow();
-	playWindowStart = 0;
-	playWindowEnd = 0;
+	PlayWindow prev = *playWindow_;
+	playWindow_.reset();
 
 	// Rejoin the song where the Clip would have been had it never looped
 	if (wasApplying && playbackHandler.isEitherClockActive() && modelStack->song->isClipActive(this)) {
-		int32_t pos = (loopLength > 0) ? (unloopedPos % loopLength) : 0;
-		jumpPlayPos(modelStack, pos, unloopedRepeatCount, true);
+		int32_t pos = (loopLength > 0) ? (prev.unloopedPos % loopLength) : 0;
+		jumpPlayPos(modelStack, pos, prev.unloopedRepeatCount, true);
 	}
 }
 

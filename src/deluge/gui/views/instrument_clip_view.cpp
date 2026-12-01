@@ -6775,8 +6775,8 @@ void InstrumentClipView::drawMuteSquare(NoteRow* thisNoteRow, RGB thisImage[], u
 	}
 
 	// If user assigning MIDI controls and has this Clip selected, flash to half brightness
-	if (view.midiLearnFlashOn && thisNoteRow != nullptr && view.thingPressedForMidiLearn == MidiLearn::NOTEROW_MUTE
-	    && thisNoteRow->drum && &thisNoteRow->drum->muteMIDICommand == view.learnedThing) {
+	if (view.midiLearnFlashOn && thisNoteRow != nullptr && thisNoteRow->drum
+	    && view.isLearningNoteRowMute(&thisNoteRow->drum->muteMIDICommand)) {
 		thisColour = thisColour.dim();
 	}
 
@@ -6819,13 +6819,9 @@ void InstrumentClipView::drawAuditionSquare(uint8_t yDisplay, RGB thisImage[]) {
 
 		// Or if not assigned but we're holding it down...
 		else {
-			bool holdingDown = false;
-			if (view.thingPressedForMidiLearn == MidiLearn::INSTRUMENT_INPUT) {
-				holdingDown = true;
-			}
-			else if (view.thingPressedForMidiLearn == MidiLearn::DRUM_INPUT) {
-				holdingDown = (&noteRow->drum->midiInput == view.learnedThing);
-			}
+			bool holdingDown =
+			    view.isLearningInstrumentInput()
+			    || (noteRow != nullptr && noteRow->drum != nullptr && view.isLearningDrumInput(noteRow->drum));
 
 			if (holdingDown) {
 				thisColour = rowColour[yDisplay].dim();

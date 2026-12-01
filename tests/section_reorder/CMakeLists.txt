@@ -10,6 +10,7 @@ add_executable(section_reorder_tests
 )
 # Give the lint job explicit native commands for the mock headers too.
 set(MOCK_HEADERS
+    mocks/definitions.h
     mocks/definitions_cxx.hpp
     mocks/model/model_stack.h
     mocks/model/song/song.h

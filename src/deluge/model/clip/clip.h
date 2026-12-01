@@ -69,7 +69,7 @@ public:
 	virtual void processCurrentPos(ModelStackWithTimelineCounter* modelStack, uint32_t ticksSinceLast);
 
 	// Temporary loop over part of the Clip ("loop view"). Playback only: not saved, no undo, loopLength untouched.
-	[[nodiscard]] bool hasPlayWindow() const { return playWindowEnd > 0; }
+	[[nodiscard]] bool hasPlayWindow() const { return playWindow_.has_value(); }
 	void setPlayWindow(ModelStackWithTimelineCounter* modelStack, int32_t start, int32_t end);
 	void clearPlayWindow(ModelStackWithTimelineCounter* modelStack);
 	// If a play window is looping right now, gets its bounds (end clamped to the Clip length). For note recording.
@@ -222,12 +222,23 @@ public:
 	int64_t fillEventAtTickCount;
 	bool overdubsShouldCloneOutput;
 
-	// Play window ("loop view"): while playWindowEnd > 0, session playback loops [playWindowStart, playWindowEnd).
-	int32_t playWindowStart = 0;
-	int32_t playWindowEnd = 0;
-	// Where the Clip would be without the window, so it can rejoin the song in sync and launches stay quantized.
-	int32_t unloopedPos = 0;
-	int32_t unloopedRepeatCount = 0;
+	// Play window ("loop view"): while active, session playback loops [start, end), keeping unloopedPos /
+	// unloopedRepeatCount so the Clip can rejoin the song in sync and launches stay quantized.
+	struct PlayWindow {
+		int32_t start;
+		int32_t end;
+		int32_t unloopedPos;
+		int32_t unloopedRepeatCount;
+
+		[[nodiscard]] static constexpr std::optional<PlayWindow>
+		tryCreate(int32_t startPos, int32_t endPos, int32_t currentUnloopedPos, int32_t currentRepeatCount) noexcept {
+			if (startPos < 0 || endPos <= startPos) {
+				return std::nullopt;
+			}
+			return PlayWindow{startPos, endPos, currentUnloopedPos, currentRepeatCount};
+		}
+	};
+	std::optional<PlayWindow> playWindow_;
 
 	// START ~ new Automation Clip View Variables
 	bool onAutomationClipView; // new to save the view that you are currently in

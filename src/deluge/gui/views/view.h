@@ -24,9 +24,11 @@
 #include "model/model_stack.h"
 #include "modulation/params/param.h"
 #include "processing/audio_output.h"
+#include "util/maybe.h"
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <variant>
 
 class InstrumentClip;
 class NoteRow;
@@ -60,6 +62,38 @@ class View {
 	friend struct ViewShortcuts;
 
 public:
+	/// Sum type for the item currently held during MIDI Learn. Each active alternative holds only the pointers
+	/// valid for that target, preventing mismatched kind/pointer combinations and stale pointers after release.
+	struct MidiLearnNone {};
+	struct MidiLearnPlayButton {
+		LearnedMIDI* command;
+	};
+	struct MidiLearnRecordButton {
+		LearnedMIDI* command;
+	};
+	struct MidiLearnTapTempoButton {
+		LearnedMIDI* command;
+	};
+	struct MidiLearnSection {
+		LearnedMIDI* command;
+	};
+	struct MidiLearnClipMute {
+		LearnedMIDI* command;
+	};
+	struct MidiLearnNoteRowMute {
+		LearnedMIDI* command;
+	};
+	struct MidiLearnInstrumentInput {
+		Instrument* instrument;
+	};
+	struct MidiLearnDrumInput {
+		Drum* drum;
+		Kit* kit;
+	};
+	using MidiLearnTarget = std::variant<MidiLearnNone, MidiLearnPlayButton, MidiLearnRecordButton,
+	                                     MidiLearnTapTempoButton, MidiLearnSection, MidiLearnClipMute,
+	                                     MidiLearnNoteRowMute, MidiLearnInstrumentInput, MidiLearnDrumInput>;
+
 	View();
 	void focusRegained();
 	ActionResult handleButton(deluge::gui::combos::ButtonInput const& in);
@@ -72,7 +106,41 @@ public:
 
 	void clipStatusMidiLearnPadPressed(bool on, Clip* whichLoopable);
 	void noteRowMuteMidiLearnPadPressed(bool on, NoteRow* whichNoteRow);
-	void endMidiLearnPressSession(MidiLearn newThingPressed = MidiLearn::NONE);
+	void endMidiLearnPressSession(MidiLearnTarget newTarget = MidiLearnNone{});
+	void clearMidiLearnTarget() { midiLearnTarget_ = MidiLearnNone{}; }
+	[[nodiscard]] bool isLearningSection(LearnedMIDI const* command) const {
+		auto const* s = std::get_if<MidiLearnSection>(&midiLearnTarget_);
+		return s != nullptr && s->command == command;
+	}
+	[[nodiscard]] bool isLearningClipMute(LearnedMIDI const* command) const {
+		auto const* c = std::get_if<MidiLearnClipMute>(&midiLearnTarget_);
+		return c != nullptr && c->command == command;
+	}
+	[[nodiscard]] bool isLearningNoteRowMute(LearnedMIDI const* command) const {
+		auto const* n = std::get_if<MidiLearnNoteRowMute>(&midiLearnTarget_);
+		return n != nullptr && n->command == command;
+	}
+	[[nodiscard]] bool isLearningInstrumentInput() const {
+		return std::holds_alternative<MidiLearnInstrumentInput>(midiLearnTarget_);
+	}
+	[[nodiscard]] bool isLearningInstrumentInput(Output const* output) const;
+	[[nodiscard]] bool isLearningDrumInput(Drum const* drum) const {
+		auto const* d = std::get_if<MidiLearnDrumInput>(&midiLearnTarget_);
+		return d != nullptr && d->drum == drum;
+	}
+	[[nodiscard]] bool isLearningKit(Output const* output) const;
+	[[nodiscard]] Maybe<Instrument> midiLearnInstrument() const {
+		if (auto const* i = std::get_if<MidiLearnInstrumentInput>(&midiLearnTarget_)) {
+			return Maybe<Instrument>{i->instrument};
+		}
+		return {};
+	}
+	[[nodiscard]] Maybe<Kit> midiLearnKit() const {
+		if (auto const* d = std::get_if<MidiLearnDrumInput>(&midiLearnTarget_)) {
+			return Maybe<Kit>{d->kit};
+		}
+		return {};
+	}
 	void noteOnReceivedForMidiLearn(MIDICable& cable, int32_t channel, int32_t note, int32_t velocity);
 	void pcReceivedForMIDILearn(MIDICable& cable, int32_t channel, int32_t pc) {}
 	void ccReceivedForMIDILearn(MIDICable& cable, int32_t channel, int32_t cc, int32_t value);
@@ -144,17 +212,9 @@ public:
 	                  uint8_t occupancyMask[][kDisplayWidth + kSideBarWidth]);
 
 	// MIDI learn stuff
-	MidiLearn thingPressedForMidiLearn = MidiLearn::NONE;
 	bool deleteMidiCommandOnRelease;
 	bool midiLearnFlashOn;
 	bool shouldSaveSettingsAfterMidiLearn;
-
-	LearnedMIDI* learnedThing;
-	Instrument* instrumentPressedForMIDILearn;
-	Drum* drumPressedForMIDILearn;
-
-	// deceivingly this is used only while learning drums
-	Kit* kitPressedForMIDILearn;
 
 	ModelStackWithThreeMainThings activeModControllableModelStack;
 	uint8_t dummy[MODEL_STACK_MAX_SIZE - sizeof(ModelStackWithThreeMainThings)];
@@ -162,6 +222,7 @@ public:
 	bool pendingParamAutomationUpdatesModLevels;
 
 private:
+	MidiLearnTarget midiLearnTarget_{MidiLearnNone{}};
 	static constexpr uint8_t kParamNoticeActive = 1;
 	static constexpr uint8_t kParamNoticeSoundEditor = 2;
 	static constexpr uint8_t kParamNoticeModLevels = 4;
@@ -212,7 +273,7 @@ public:
 private:
 	void pretendModKnobsUntouchedForAWhile();
 	void instrumentBeenEdited();
-	void clearMelodicInstrumentMonoExpressionIfPossible();
+	void clearMelodicInstrumentMonoExpressionIfPossible(Instrument& instrument);
 
 	// vu meter rendering
 	int32_t getMaxYDisplayForVUMeter(float level);

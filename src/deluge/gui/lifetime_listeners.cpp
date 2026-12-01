@@ -34,9 +34,12 @@
 #include "model/drum/drum.h"
 #include "model/instrument/kit.h"
 #include "model/lifetime.h"
+#include "model/match.h"
 #include "model/output.h"
 #include "model/song/song.h"
 #include "playback/mode/arrangement.h"
+#include "util/overloaded.h"
+#include <variant>
 
 namespace lifetime {
 
@@ -46,24 +49,12 @@ using deluge::gui::context_menu::clip_settings::clipSettings;
 using deluge::gui::context_menu::clip_settings::launchStyle;
 using deluge::gui::context_menu::clip_settings::overlayGuide;
 
-/// Ends a MIDI learn press whose target is going. Only state: the press's release then does nothing
-void endMidiLearnPress() {
-	view.thingPressedForMidiLearn = MidiLearn::NONE;
-	view.learnedThing = nullptr;
-}
-
 void forgetDrum(Drum* drum) {
 	saveKitRowUI.forgetDrum(drum);
 	// loadInstrumentPresetUI.soundDrumToReplace is left alone: that UI deletes and replaces the drum itself, and null
 	// there means "replace the whole instrument"
-	if (view.thingPressedForMidiLearn == MidiLearn::DRUM_INPUT && view.drumPressedForMIDILearn == drum) {
-		endMidiLearnPress();
-	}
-	if (view.thingPressedForMidiLearn == MidiLearn::NOTEROW_MUTE && view.learnedThing == &drum->muteMIDICommand) {
-		endMidiLearnPress();
-	}
-	if (view.drumPressedForMIDILearn == drum) {
-		view.drumPressedForMIDILearn = nullptr;
+	if (view.isLearningDrumInput(drum) || view.isLearningNoteRowMute(&drum->muteMIDICommand)) {
+		view.clearMidiLearnTarget();
 	}
 }
 
@@ -82,8 +73,8 @@ void forgetClip(Clip* clip) {
 	if (overlayGuide.clip == clip) {
 		overlayGuide.clip = nullptr;
 	}
-	if (view.thingPressedForMidiLearn == MidiLearn::CLIP && view.learnedThing == &clip->muteMIDICommand) {
-		endMidiLearnPress();
+	if (view.isLearningClipMute(&clip->muteMIDICommand)) {
+		view.clearMidiLearnTarget();
 	}
 }
 
@@ -99,43 +90,30 @@ void forgetOutput(Output* output, Output* replacement) {
 	if (renameOutputUI.output == output) {
 		renameOutputUI.output = replacement;
 	}
-	if ((view.thingPressedForMidiLearn == MidiLearn::INSTRUMENT_INPUT
-	     && static_cast<Output*>(view.instrumentPressedForMIDILearn) == output)
-	    || (view.thingPressedForMidiLearn == MidiLearn::DRUM_INPUT
-	        && static_cast<Output*>(view.kitPressedForMIDILearn) == output)) {
-		endMidiLearnPress();
-	}
-	if (static_cast<Output*>(view.instrumentPressedForMIDILearn) == output) {
-		view.instrumentPressedForMIDILearn = nullptr;
-	}
-	if (static_cast<Output*>(view.kitPressedForMIDILearn) == output) {
-		view.kitPressedForMIDILearn = nullptr;
+	if (view.isLearningInstrumentInput(output) || view.isLearningKit(output)) {
+		view.clearMidiLearnTarget();
 	}
 	// Its drums go with it (or, hibernating, out of the song)
-	if (output->type == OutputType::KIT) {
-		for (Drum* drum = static_cast<Kit*>(output)->firstDrum; drum != nullptr; drum = drum->next) {
-			forgetDrum(drum);
-		}
-	}
+	util::match(
+	    *output,
+	    [](Kit& kit) {
+		    for (Drum* drum = kit.firstDrum; drum != nullptr; drum = drum->next) {
+			    forgetDrum(drum);
+		    }
+	    },
+	    [](Output&) {});
 }
 
 } // namespace
 
 void notifyUi(LifetimeEvent const& event) {
-	switch (event.type) {
-	case LifetimeEventType::CLIP_LEAVING:
-		forgetClip(event.clip);
-		break;
-	case LifetimeEventType::OUTPUT_LEAVING:
-		forgetOutput(event.output, nullptr);
-		break;
-	case LifetimeEventType::OUTPUT_REPLACED:
-		forgetOutput(event.output, event.replacement);
-		break;
-	case LifetimeEventType::DRUM_LEAVING:
-		forgetDrum(event.drum);
-		break;
-	}
+	std::visit(util::Overloaded{
+	               [](ClipLeaving const& e) { forgetClip(e.clip); },
+	               [](OutputLeaving const& e) { forgetOutput(e.output, nullptr); },
+	               [](OutputReplaced const& e) { forgetOutput(e.output, e.replacement); },
+	               [](DrumLeaving const& e) { forgetDrum(e.drum); },
+	           },
+	           event);
 }
 
 #if DELUGE_CHECK_INVARIANTS
@@ -182,10 +160,10 @@ char const* checkUiPointers(Song& song) {
 	if (!outputOk(renameOutputUI.output)) {
 		return "output rename UI on an output not in the song";
 	}
-	if (view.thingPressedForMidiLearn == MidiLearn::INSTRUMENT_INPUT && !outputOk(view.instrumentPressedForMIDILearn)) {
+	if (auto inst = view.midiLearnInstrument(); inst && !outputOk(inst.orNull())) {
 		return "MIDI learn on an instrument not in the song";
 	}
-	if (view.thingPressedForMidiLearn == MidiLearn::DRUM_INPUT && !outputOk(view.kitPressedForMIDILearn)) {
+	if (auto kit = view.midiLearnKit(); kit && !outputOk(kit.orNull())) {
 		return "MIDI learn on a kit not in the song";
 	}
 	return nullptr;

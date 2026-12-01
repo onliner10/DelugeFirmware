@@ -20,6 +20,7 @@
 #include "definitions_cxx.hpp"
 #include "gui/ui/keyboard/state_data.h"
 #include "gui/views/instrument_clip_view.h"
+#include "io/midi/midi_types.h"
 #include "model/action/action_ref.h"
 #include "model/note/note_row_vector.h"
 #include "modulation/arpeggiator.h"
@@ -154,9 +155,9 @@ public:
 
 	bool onKeyboardScreen;
 
-	uint8_t midiBank; // 128 means none
-	uint8_t midiSub;  // 128 means none
-	uint8_t midiPGM;  // 128 means none
+	OptionalMidi7Bit midiBank;
+	OptionalMidi7Bit midiSub;
+	OptionalMidi7Bit midiPGM;
 
 	OutputType outputTypeWhileLoading; // For use only while loading song
 

@@ -20,20 +20,44 @@
 #include "definitions_cxx.hpp"
 #include "util/misc.h"
 #include <cstdint>
+#include <optional>
 
 /// Wrapper class around an int32, representing a parameter. The least significant 8 bits represent the actual
 /// parameter. The next 8 bits represent a PatchSource modulating that parameter, the 8 bits after that represent the
 /// source modulating that modulation, and so on.
 class ParamDescriptor {
 public:
-	ParamDescriptor() = default;
-	ParamDescriptor(const ParamDescriptor&) = default;
-	ParamDescriptor(ParamDescriptor&&) = default;
-	ParamDescriptor& operator=(const ParamDescriptor&) = default;
-	ParamDescriptor& operator=(ParamDescriptor&&) = default;
+	static constexpr uint32_t kNullData = 0xFFFFFFFFu;
+
+	constexpr ParamDescriptor() = default;
+	constexpr ParamDescriptor(const ParamDescriptor&) = default;
+	constexpr ParamDescriptor(ParamDescriptor&&) = default;
+	constexpr ParamDescriptor& operator=(const ParamDescriptor&) = default;
+	constexpr ParamDescriptor& operator=(ParamDescriptor&&) = default;
 
 	/// Construct a ParamDescriptor directly from its value.
-	explicit ParamDescriptor(int32_t data_) : data(data_) {}
+	explicit constexpr ParamDescriptor(int32_t data_) : data(static_cast<uint32_t>(data_)) {}
+
+	[[nodiscard]] static constexpr ParamDescriptor null() noexcept { return {}; }
+
+	[[nodiscard]] static constexpr ParamDescriptor fromParam(int32_t p) noexcept {
+		ParamDescriptor d;
+		d.setToHaveParamOnly(p);
+		return d;
+	}
+
+	[[nodiscard]] static constexpr ParamDescriptor fromParamAndSource(int32_t p, PatchSource s) noexcept {
+		ParamDescriptor d;
+		d.setToHaveParamAndSource(p, s);
+		return d;
+	}
+
+	[[nodiscard]] static constexpr ParamDescriptor fromParamAndTwoSources(int32_t p, PatchSource s,
+	                                                                      PatchSource sLowestLevel) noexcept {
+		ParamDescriptor d;
+		d.setToHaveParamAndTwoSources(p, s, sLowestLevel);
+		return d;
+	}
 
 	constexpr void setToHaveParamOnly(int32_t p) { data = p | 0xFFFFFF00; }
 
@@ -55,6 +79,13 @@ public:
 
 	[[nodiscard]] constexpr int32_t getJustTheParam() const { return data & 0xFF; }
 
+	[[nodiscard]] constexpr std::optional<int32_t> param() const noexcept {
+		if (isNull()) {
+			return std::nullopt;
+		}
+		return getJustTheParam();
+	}
+
 	constexpr void changeParam(int32_t newParam) { data = (data & 0xFFFFFF00) | newParam; }
 
 	[[nodiscard]] constexpr PatchSource getBottomLevelSource() const { // As in, the one furthest away from the param.
@@ -63,6 +94,13 @@ public:
 		}
 
 		return static_cast<PatchSource>((data >> 16) & 0xFF);
+	}
+
+	[[nodiscard]] constexpr std::optional<PatchSource> bottomLevelSource() const noexcept {
+		if (isNull() || isJustAParam()) {
+			return std::nullopt;
+		}
+		return getBottomLevelSource();
 	}
 
 	constexpr void addSource(PatchSource newSource) {
@@ -97,17 +135,31 @@ public:
 		return static_cast<PatchSource>((data & 0x0000FF00) >> 8);
 	}
 
+	[[nodiscard]] constexpr std::optional<PatchSource> topLevelSource() const noexcept {
+		if (isNull() || isJustAParam()) {
+			return std::nullopt;
+		}
+		return getTopLevelSource();
+	}
+
 	[[nodiscard]] constexpr PatchSource getSecondSourceFromTop() const {
 		return static_cast<PatchSource>((data & 0x00FF0000) >> 16);
 	}
 
+	[[nodiscard]] constexpr std::optional<PatchSource> secondSourceFromTop() const noexcept {
+		if (isNull() || !hasSecondSource()) {
+			return std::nullopt;
+		}
+		return getSecondSourceFromTop();
+	}
+
 	[[nodiscard]] constexpr bool hasSecondSource() const { return ((data & 0x00FF0000) != 0x00FF0000); }
 
-	constexpr void setToNull() { data = 0xFFFFFFFF; }
+	constexpr void setToNull() { data = kNullData; }
 
-	[[nodiscard]] constexpr bool isNull() const { return (data == 0xFFFFFFFF); }
+	[[nodiscard]] constexpr bool isNull() const { return (data == kNullData); }
 
-	uint32_t data{0};
+	uint32_t data{kNullData};
 };
 
 constexpr bool operator==(const ParamDescriptor& lhs, const ParamDescriptor& rhs) {

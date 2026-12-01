@@ -21,6 +21,7 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <type_traits>
@@ -130,7 +131,28 @@ public:
 	/// Caller must check `has_value()` first (just like `std::optional::operator*`).
 	[[nodiscard]] constexpr Index operator*() const noexcept { return Index{value_}; }
 	[[nodiscard]] constexpr Index value() const noexcept { return Index{value_}; }
+	[[nodiscard]] constexpr Index value_or(Index fallback) const noexcept {
+		return has_value() ? Index{value_} : fallback;
+	}
 	[[nodiscard]] constexpr value_type raw() const noexcept { return value_; }
+
+	template <class F>
+	requires std::invocable<F, Index> && (!std::is_void_v<std::invoke_result_t<F, Index>>)
+	[[nodiscard]] constexpr auto transform(F&& f) const {
+		using Value = std::remove_cvref_t<std::invoke_result_t<F, Index>>;
+		if (has_value()) {
+			return std::optional<Value>(std::invoke(std::forward<F>(f), Index{value_}));
+		}
+		return std::optional<Value>{std::nullopt};
+	}
+
+	template <class F>
+	requires std::invocable<F, Index>
+	constexpr void ifPresent(F&& f) const {
+		if (has_value()) {
+			std::invoke(std::forward<F>(f), Index{value_});
+		}
+	}
 
 	constexpr void reset() noexcept { value_ = Sentinel; }
 

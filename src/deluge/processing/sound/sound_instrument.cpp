@@ -23,6 +23,7 @@
 #include "model/clip/instrument_clip.h"
 #include "model/drum/drum.h"
 #include "model/instrument/kit.h"
+#include "model/match.h"
 #include "model/model_stack.h"
 #include "model/note/note_row.h"
 #include "model/song/clip_iterators.h"
@@ -618,24 +619,25 @@ void releaseIdleSampleStarts(Song* song) {
 		        ? (getSampleNeed(song, output) != SampleNeed::NONE)
 		        : (needsAllSamples(song, output)
 		           || std::find(playing.begin(), playing.begin() + numPlaying, output) != playing.begin() + numPlaying);
-		if (output->type == OutputType::SYNTH) {
-			setSynthIdle(song, static_cast<SoundInstrument*>(output), !wanted);
-			continue;
-		}
-		auto* kit = static_cast<Kit*>(output);
-		for (Drum* drum = kit->firstDrum; drum; drum = drum->next) {
-			if (drum->type != DrumType::SOUND) {
-				continue;
-			}
-			auto* soundDrum = static_cast<SoundDrum*>(drum);
-			bool idle = !wanted && !drum->midiInput.containsSomething();
-			if (idle && !soundDrum->sampleStartsIdle) {
-				soundDrum->setSampleStartsIdle(true, {}, drumIsPlayed(song, kit, drum));
-			}
-			else {
-				soundDrum->setSampleStartsIdle(idle);
-			}
-		}
+		util::match(
+		    *output, [&](SoundInstrument& synth) { setSynthIdle(song, &synth, !wanted); },
+		    [&](Kit& kit) {
+			    for (Drum* drum = kit.firstDrum; drum; drum = drum->next) {
+				    util::match(
+				        *drum,
+				        [&](SoundDrum& soundDrum) {
+					        bool idle = !wanted && !soundDrum.midiInput.containsSomething();
+					        if (idle && !soundDrum.sampleStartsIdle) {
+						        soundDrum.setSampleStartsIdle(true, {}, drumIsPlayed(song, &kit, &soundDrum));
+					        }
+					        else {
+						        soundDrum.setSampleStartsIdle(idle);
+					        }
+				        },
+				        [](Drum&) {});
+			    }
+		    },
+		    [](Output&) {});
 	}
 }
 

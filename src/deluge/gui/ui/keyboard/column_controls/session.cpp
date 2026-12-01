@@ -47,7 +47,7 @@ bool SessionColumn::handleVerticalEncoder(int8_t pad, int32_t offset) {
 	}
 	deluge::gui::combos::used(deluge::gui::combos::gesture::keyboard::ColumnSetting);
 	SessionMacro& m = currentSong->sessionMacros[*macroId];
-	int kindIndex = (int32_t)m.kind + offset;
+	int kindIndex = static_cast<int32_t>(m.kind()) + offset;
 	if (kindIndex >= SessionMacroKind::NUM_KINDS) {
 		kindIndex = 0;
 	}
@@ -55,24 +55,37 @@ bool SessionColumn::handleVerticalEncoder(int8_t pad, int32_t offset) {
 		kindIndex = SessionMacroKind::NUM_KINDS - 1;
 	}
 
-	m.kind = (SessionMacroKind)kindIndex;
-	m.clip = nullptr;
-	m.output = nullptr;
-	m.section = 0;
-
-	switch (m.kind) {
+	switch (static_cast<SessionMacroKind>(kindIndex)) {
 	case CLIP_LAUNCH:
-		m.clip = currentClip().orNull();
+		if (auto clip = currentClip()) {
+			m = SessionMacro::clipLaunch(*clip);
+		}
+		else {
+			m.clear();
+		}
 		break;
 
 	case OUTPUT_CYCLE:
-		m.output = currentOutput().orNull();
+		if (auto out = currentOutput()) {
+			m = SessionMacro::outputCycle(*out);
+		}
+		else {
+			m.clear();
+		}
 		break;
 
 	case SECTION:
-		m.section = currentSong->requireClip().section;
+		if (auto sec = currentClip().and_then([](Clip& c) { return c.sectionId(); })) {
+			m = SessionMacro::sectionLaunch(*sec);
+		}
+		else {
+			m.clear();
+		}
+		break;
 
-	default:
+	case NO_MACRO:
+	case NUM_KINDS:
+		m.clear();
 		break;
 	}
 

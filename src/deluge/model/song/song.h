@@ -36,6 +36,7 @@
 #include "model/song/arrangement_version.h"
 #include "model/song/arranger_parts.h"
 #include "model/song/section_id.h"
+#include "model/song/session_macro.h"
 #include "model/sync.h"
 #include "model/timeline_counter.h"
 #include "modulation/params/param.h"
@@ -154,14 +155,6 @@ struct BackedUpParamManager {
 
 #define MAX_NOTES_CHORD_MEM 10
 
-enum SessionMacroKind : int8_t {
-	NO_MACRO = 0,
-	CLIP_LAUNCH,
-	OUTPUT_CYCLE,
-	SECTION,
-	NUM_KINDS,
-};
-
 /// What Song::retireOutput() does with an output
 enum class OutputFate : uint8_t {
 	/// Deleted
@@ -182,13 +175,6 @@ enum class OutputReplacement : uint8_t {
 	MOVE_CLIPS_DROPPING_MIDI_ONLY_ROWS,
 	/// Only its place in the list of outputs and its arrangement instances move; it has no clips
 	MOVE_INSTANCES_ONLY,
-};
-
-struct SessionMacro {
-	SessionMacroKind kind{NO_MACRO};
-	Clip* clip{nullptr};
-	Output* output{nullptr};
-	uint8_t section{0};
 };
 
 class Song final : public TimelineCounter {

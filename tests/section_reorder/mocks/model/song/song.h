@@ -1,6 +1,7 @@
 #ifndef DELUGE_SECTION_REORDER_TEST_MODEL_SONG_SONG_H
 #define DELUGE_SECTION_REORDER_TEST_MODEL_SONG_SONG_H
 #include "model/song/section_id.h"
+#include "model/song/session_macro.h"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -8,6 +9,7 @@
 struct Clip {
 	uint8_t section;
 };
+struct Output {};
 struct ClipArray {
 	std::vector<Clip*> clips;
 	[[nodiscard]] int32_t getNumElements() const { return static_cast<int32_t>(clips.size()); }
@@ -18,12 +20,6 @@ struct Section {
 	int32_t midi_command;
 	uint8_t colour;
 	bool operator==(const Section&) const = default;
-};
-enum class SessionMacroKind { NONE, SECTION, CLIP, OUTPUT_CYCLE };
-struct SessionMacro {
-	SessionMacroKind kind;
-	uint8_t section;
-	bool operator==(const SessionMacro&) const = default;
 };
 // Match the production names used by the consequence; the remaining Song state is not involved.
 struct Song {

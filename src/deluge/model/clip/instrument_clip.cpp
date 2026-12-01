@@ -71,10 +71,6 @@ namespace params = deluge::modulation::params;
 
 // Supplying song is optional, and basically only for the purpose of setting yScroll according to root note
 InstrumentClip::InstrumentClip(Song* song) : Clip(ClipType::INSTRUMENT), noteRows() {
-	midiBank = 128; // Means none
-	midiSub = 128;  // Means none
-	midiPGM = 128;  // Means none
-
 	currentlyRecordingLinearly = false;
 
 	if (song) {
@@ -2331,14 +2327,14 @@ void InstrumentClip::writeDataToFile(Serializer& writer, Song* song) {
 		}
 
 		// MIDI PGM
-		if (midiBank != 128) {
-			writer.writeAttribute("midiBank", midiBank);
+		if (midiBank) {
+			writer.writeAttribute("midiBank", (*midiBank).raw());
 		}
-		if (midiSub != 128) {
-			writer.writeAttribute("midiSub", midiSub);
+		if (midiSub) {
+			writer.writeAttribute("midiSub", (*midiSub).raw());
 		}
-		if (midiPGM != 128) {
-			writer.writeAttribute("midiPGM", midiPGM);
+		if (midiPGM) {
+			writer.writeAttribute("midiPGM", (*midiPGM).raw());
 		}
 	}
 	else if (output->type == OutputType::CV) {
@@ -2533,15 +2529,15 @@ someError:
 		}
 
 		else if (!strcmp(tagName, "midiBank")) {
-			midiBank = reader.readTagOrAttributeValueInt();
+			midiBank = OptionalMidi7Bit::tryFrom(reader.readTagOrAttributeValueInt());
 		}
 
 		else if (!strcmp(tagName, "midiSub")) {
-			midiSub = reader.readTagOrAttributeValueInt();
+			midiSub = OptionalMidi7Bit::tryFrom(reader.readTagOrAttributeValueInt());
 		}
 
 		else if (!strcmp(tagName, "midiPGM")) {
-			midiPGM = reader.readTagOrAttributeValueInt();
+			midiPGM = OptionalMidi7Bit::tryFrom(reader.readTagOrAttributeValueInt());
 		}
 
 		else if (!strcmp(tagName, "yScroll")) {
@@ -3534,14 +3530,14 @@ void InstrumentClip::sendMIDIPGM() {
 	int32_t masterChannel = midiInstrument->getOutputMasterChannel();
 
 	// Send MIDI PGM if there is one...
-	if (midiBank != 128) {
-		midiEngine.sendBank(midiInstrument, masterChannel, midiBank, outputFilter);
+	if (midiBank) {
+		midiEngine.sendBank(midiInstrument, masterChannel, (*midiBank).raw(), outputFilter);
 	}
-	if (midiSub != 128) {
-		midiEngine.sendSubBank(midiInstrument, masterChannel, midiSub, outputFilter);
+	if (midiSub) {
+		midiEngine.sendSubBank(midiInstrument, masterChannel, (*midiSub).raw(), outputFilter);
 	}
-	if (midiPGM != 128) {
-		midiEngine.sendPGMChange(midiInstrument, masterChannel, midiPGM, outputFilter);
+	if (midiPGM) {
+		midiEngine.sendPGMChange(midiInstrument, masterChannel, (*midiPGM).raw(), outputFilter);
 	}
 }
 

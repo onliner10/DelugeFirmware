@@ -510,7 +510,7 @@ void Kit::removeDrumFromLinkedList(Drum* drum) {
 }
 
 void Kit::drumRemoved(Drum* drum) {
-	lifetime::notifyUi({.type = lifetime::LifetimeEventType::DRUM_LEAVING, .drum = drum});
+	lifetime::notifyUi(lifetime::DrumLeaving{*drum});
 	if (selectedDrum == drum) {
 		selectedDrum = nullptr;
 	}

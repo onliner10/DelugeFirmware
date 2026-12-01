@@ -40,8 +40,13 @@ void ConsequenceSectionReorder::swapSections(Song& song, uint8_t first_section, 
 	// Repeat counts, MIDI launch commands and colours follow the section's clips.
 	std::swap(song.sections[*first], song.sections[*second]);
 	for (SessionMacro& macro : song.sessionMacros) {
-		if (macro.kind == SessionMacroKind::SECTION) {
-			swap_section_number(macro.section);
+		if (auto sec = macro.section()) {
+			if (*sec == *first) {
+				macro = SessionMacro::sectionLaunch(*second);
+			}
+			else if (*sec == *second) {
+				macro = SessionMacro::sectionLaunch(*first);
+			}
 		}
 	}
 	// Special armed-section values (254 and 255) are not section IDs and stay unchanged.

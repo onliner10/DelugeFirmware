@@ -1691,7 +1691,7 @@ void SessionView::drawSectionSquare(uint8_t yDisplay, RGB thisImage[]) {
 			thisColour = section.getColour();
 
 			// If user assigning MIDI controls and has this section selected, flash to half brightness
-			if (view.midiLearnFlashOn && currentSong && view.learnedThing == &section.launchMIDICommand) {
+			if (view.midiLearnFlashOn && currentSong && view.isLearningSection(&section.launchMIDICommand)) {
 				thisColour = thisColour.dim();
 			}
 		}
@@ -2886,11 +2886,7 @@ bool SessionView::renderRow(ModelStack* modelStack, uint8_t yDisplay, RGB thisIm
 				                                  drawUndefinedArea);
 			}
 
-			if (view.thingPressedForMidiLearn == MidiLearn::INSTRUMENT_INPUT
-			    && view.midiLearnFlashOn
-			    // fine even if output isn't an Instrument - will just compare as false
-			    && view.learnedThing == &((Instrument*)clip->output)->midiInput) {
-
+			if (view.midiLearnFlashOn && view.isLearningInstrumentInput(clip->output)) {
 				for (int32_t xDisplay = 0; xDisplay < kDisplayWidth; xDisplay++) {
 					thisImage[xDisplay] = thisImage[xDisplay].dim();
 				}
@@ -3244,22 +3240,17 @@ void SessionView::midiLearnFlash() {
 		if (clip) {
 
 			auto sec = clip->sectionId();
-			if (clip->muteMIDICommand.containsSomething()
-			    || (view.thingPressedForMidiLearn == MidiLearn::CLIP && &clip->muteMIDICommand == view.learnedThing)
+			if (clip->muteMIDICommand.containsSomething() || view.isLearningClipMute(&clip->muteMIDICommand)
 			    || (sec
 			        && (currentSong->sections[*sec].launchMIDICommand.containsSomething()
-			            || (view.thingPressedForMidiLearn == MidiLearn::SECTION
-			                && view.learnedThing == &currentSong->sections[*sec].launchMIDICommand)))) {
+			            || view.isLearningSection(&currentSong->sections[*sec].launchMIDICommand)))) {
 				sideRowsToRender |= (1 << yDisplay);
 			}
 
 			if (clip->output->type != OutputType::AUDIO && clip->output->type != OutputType::NONE) {
 
 				if (((Instrument*)clip->output)->midiInput.containsSomething()
-				    || (view.thingPressedForMidiLearn == MidiLearn::INSTRUMENT_INPUT
-				        && view.learnedThing
-				               == &((MelodicInstrument*)clip->output)
-				                       ->midiInput)) { // Should be fine even if output isn't a MelodicInstrument
+				    || view.isLearningInstrumentInput(clip->output)) {
 
 					mainRowsToRender |= (1 << yDisplay);
 				}
@@ -3438,7 +3429,7 @@ bool SessionView::gridRenderSidebar(uint32_t whichRows, RGB image[][kDisplayWidt
 
 				else {
 					// If user assigning MIDI controls and has this section selected, flash to half brightness
-					if (currentSong && view.learnedThing == &section.launchMIDICommand) {
+					if (currentSong && view.isLearningSection(&section.launchMIDICommand)) {
 						section_colour = section_colour.dim();
 					}
 				}
@@ -3581,7 +3572,7 @@ RGB SessionView::gridRenderClipColor(Clip* clip, int32_t x, int32_t y, bool rend
 				return colours::midi_command;
 			}
 			// Selected but unlearned
-			if (view.learnedThing == &clip->muteMIDICommand) {
+			if (view.isLearningClipMute(&clip->muteMIDICommand)) {
 				return colours::black; // Flash black
 			}
 		}
@@ -3594,8 +3585,7 @@ RGB SessionView::gridRenderClipColor(Clip* clip, int32_t x, int32_t y, bool rend
 			}
 
 			// Selected but unlearned
-			if (view.thingPressedForMidiLearn == MidiLearn::INSTRUMENT_INPUT
-			    && view.learnedThing == &((MelodicInstrument*)clip->output)->midiInput) {
+			if (view.isLearningInstrumentInput(clip->output)) {
 				return colours::black; // Flash black
 			}
 		}
@@ -3615,16 +3605,12 @@ RGB SessionView::gridRenderClipColor(Clip* clip, int32_t x, int32_t y, bool rend
 
 	bool macroActive = false;
 	if (auto macroId = SessionMacroId::tryFrom(selectedMacro); gridModeActive == SessionGridModeMacros && macroId) {
-		auto& macro = currentSong->sessionMacros[*macroId];
-		if (macro.kind == SessionMacroKind::CLIP_LAUNCH) {
-			macroActive = (macro.clip == clip);
-		}
-		else if (macro.kind == SessionMacroKind::OUTPUT_CYCLE) {
-			macroActive = (macro.output == clip->output);
-		}
-		else if (macro.kind == SessionMacroKind::SECTION) {
-			macroActive = (macro.section == clip->section);
-		}
+		auto const& macro = currentSong->sessionMacros[*macroId];
+		macroActive =
+		    macro.visit([&](SessionMacro::ClipLaunch const& c) { return c.clip == clip; },
+		                [&](SessionMacro::OutputCycle const& o) { return o.output == clip->output; },
+		                [&](SessionMacro::SectionLaunch const& s) { return s.section.raw() == clip->section; },
+		                [](SessionMacro::None const&) { return false; });
 
 		if (macroActive) {
 			resultColour = RGB(255, 255, 255);
@@ -4778,24 +4764,39 @@ ActionResult SessionView::gridHandlePadsMacros(int32_t x, int32_t y, int32_t on,
 			}
 			gridFirstPressedX = x;
 			gridFirstPressedY = y;
-			macro.kind = SessionMacroKind::CLIP_LAUNCH;
-			macro.clip = clip;
-			macro.output = clip->output;
-			macro.section = clip->section;
+			macro = SessionMacro::clipLaunch(*clip);
+		}
+		else if (clip == nullptr) {
+			macro.clear();
 		}
 		else {
-			int kindIndex = (int32_t)macro.kind + 1;
-			if (kindIndex == SessionMacroKind::NUM_KINDS) {
-				kindIndex = 0;
+			switch (macro.kind()) {
+			case SessionMacroKind::NO_MACRO:
+				macro = SessionMacro::clipLaunch(*clip);
+				break;
+			case SessionMacroKind::CLIP_LAUNCH:
+				macro = clip->output ? SessionMacro::outputCycle(*clip->output) : SessionMacro::none();
+				break;
+			case SessionMacroKind::OUTPUT_CYCLE:
+				if (auto sec = clip->sectionId()) {
+					macro = SessionMacro::sectionLaunch(*sec);
+				}
+				else {
+					macro.clear();
+				}
+				break;
+			case SessionMacroKind::SECTION:
+			case SessionMacroKind::NUM_KINDS:
+				macro.clear();
+				break;
 			}
-			macro.kind = (SessionMacroKind)kindIndex;
 		}
 
 		if (display->haveOLED()) {
 			renderUIsForOled();
 		}
 		else {
-			const char* macroKind = getMacroKindString(macro.kind);
+			const char* macroKind = getMacroKindString(macro.kind());
 			display->displayPopup(macroKind);
 		}
 

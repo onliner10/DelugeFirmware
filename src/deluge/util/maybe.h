@@ -18,10 +18,26 @@
 #pragma once
 
 #include "definitions.h"
+#include <concepts>
 #include <cstddef>
+#include <functional>
+#include <optional>
 #include <type_traits>
+#include <utility>
 
 namespace util {
+
+template <class T>
+class Maybe;
+
+namespace detail {
+template <class T>
+inline constexpr bool is_maybe_or_optional_v = false;
+template <class U>
+inline constexpr bool is_maybe_or_optional_v<Maybe<U>> = true;
+template <class U>
+inline constexpr bool is_maybe_or_optional_v<std::optional<U>> = true;
+} // namespace detail
 
 /// Says whether a T is really a U (U derives from T), for Maybe<T>::as<U>(). Specialise it next to the types, e.g.
 /// `template <> struct KindOf<InstrumentClip, Clip> { static bool is(Clip const& c); };`. There's no default, so a
@@ -30,8 +46,9 @@ template <class U, class T>
 struct KindOf;
 
 /// A pointer that may be null and can only be used after you've looked. It has no operator->: test it first
-/// (`if (auto clip = currentInstrumentClip()) { (*clip).foo(); }`) or say you know it's there with `*`, which freezes
-/// with an error instead of reading through null. `orNull()` hands the raw pointer to code that already checks it.
+/// (`if (auto clip = currentInstrumentClip()) { (*clip).foo(); }`), use monadic helpers (`and_then`, `transform`,
+/// `ifPresent`) to receive a guaranteed non-null `T&`, or say you know it's there with `*`, which freezes with an
+/// error instead of reading through null. `orNull()` hands the raw pointer to code that already checks it.
 ///
 /// Zero overhead: it's one pointer, and everything is inline.
 template <class T>
@@ -87,6 +104,58 @@ public:
 				return Maybe<U>(static_cast<U*>(p_));
 			}
 			return Maybe<U>();
+		}
+	}
+
+	/// Chains a fallible lookup/computation returning `Maybe<U>` or `std::optional<U>`.
+	template <class F>
+	requires std::invocable<F, T&> && detail::is_maybe_or_optional_v<std::remove_cvref_t<std::invoke_result_t<F, T&>>>
+	[[nodiscard]] constexpr auto and_then(F&& f) const {
+		using Result = std::remove_cvref_t<std::invoke_result_t<F, T&>>;
+		if (p_ != nullptr) {
+			return std::invoke(std::forward<F>(f), *p_);
+		}
+		return Result{};
+	}
+
+	/// Maps the contained object if present. Returning an lvalue reference `U&` yields `Maybe<U>`;
+	/// returning a value `V` yields `std::optional<V>`.
+	template <class F>
+	requires std::invocable<F, T&> && (!std::is_void_v<std::invoke_result_t<F, T&>>)
+	[[nodiscard]] constexpr auto transform(F&& f) const {
+		using RawResult = std::invoke_result_t<F, T&>;
+		if constexpr (std::is_lvalue_reference_v<RawResult>) {
+			using Target = std::remove_reference_t<RawResult>;
+			if (p_ != nullptr) {
+				return Maybe<Target>(&std::invoke(std::forward<F>(f), *p_));
+			}
+			return Maybe<Target>{};
+		}
+		else {
+			using Value = std::remove_cvref_t<RawResult>;
+			if (p_ != nullptr) {
+				return std::optional<Value>(std::invoke(std::forward<F>(f), *p_));
+			}
+			return std::optional<Value>{std::nullopt};
+		}
+	}
+
+	/// Returns `*this` if present, otherwise invokes `f()` to obtain a fallback `Maybe<T>`.
+	template <class F>
+	requires std::invocable<F> && std::convertible_to<std::invoke_result_t<F>, Maybe<T>>
+	[[nodiscard]] constexpr Maybe<T> or_else(F&& f) const {
+		if (p_ != nullptr) {
+			return *this;
+		}
+		return std::invoke(std::forward<F>(f));
+	}
+
+	/// Runs `f(T&)` with a guaranteed non-null reference if present; does nothing when empty.
+	template <class F>
+	requires std::invocable<F, T&>
+	constexpr void ifPresent(F&& f) const {
+		if (p_ != nullptr) {
+			std::invoke(std::forward<F>(f), *p_);
 		}
 	}
 

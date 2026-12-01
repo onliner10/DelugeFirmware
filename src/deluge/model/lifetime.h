@@ -31,6 +31,8 @@
 #define DELUGE_CHECK_INVARIANTS 0
 #endif
 
+#include <variant>
+
 class Clip;
 class Output;
 class Drum;
@@ -65,25 +67,34 @@ private:
 	uint32_t value_;
 };
 
-enum class LifetimeEventType : uint8_t {
-	/// clip leaves the song (deleted, or kept only by the undo history)
-	CLIP_LEAVING,
-	/// output leaves the song's list of outputs (deleted, hibernated, or kept only by the undo history), or an output
-	/// that isn't in it is about to be deleted
-	OUTPUT_LEAVING,
-	/// output is being replaced in the song by replacement (preset or type change), then deleted or hibernated
-	OUTPUT_REPLACED,
-	/// drum is leaving its kit, and is about to be deleted
-	DRUM_LEAVING,
+/// clip leaves the song (deleted, or kept only by the undo history)
+struct ClipLeaving {
+	Clip* clip;
+	explicit constexpr ClipLeaving(Clip& c) noexcept : clip(&c) {}
 };
 
-struct LifetimeEvent {
-	LifetimeEventType type;
-	Clip* clip = nullptr;
-	Output* output = nullptr;
-	Output* replacement = nullptr;
-	Drum* drum = nullptr;
+/// output leaves the song's list of outputs (deleted, hibernated, or kept only by the undo history), or an output
+/// that isn't in it is about to be deleted
+struct OutputLeaving {
+	Output* output;
+	explicit constexpr OutputLeaving(Output& o) noexcept : output(&o) {}
 };
+
+/// output is being replaced in the song by replacement (preset or type change), then deleted or hibernated
+struct OutputReplaced {
+	Output* output;
+	Output* replacement;
+	constexpr OutputReplaced(Output& oldOutput, Output& newOutput) noexcept
+	    : output(&oldOutput), replacement(&newOutput) {}
+};
+
+/// drum is leaving its kit, and is about to be deleted
+struct DrumLeaving {
+	Drum* drum;
+	explicit constexpr DrumLeaving(Drum& d) noexcept : drum(&d) {}
+};
+
+using LifetimeEvent = std::variant<ClipLeaving, OutputLeaving, OutputReplaced, DrumLeaving>;
 
 template <class T>
 class Unattached;

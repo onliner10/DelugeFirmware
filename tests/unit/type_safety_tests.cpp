@@ -2,8 +2,11 @@
 #include "io/midi/midi_types.h"
 #include "model/lifetime.h"
 #include "model/song/section_id.h"
+#include "model/song/session_macro.h"
+#include "modulation/params/param_descriptor.h"
 #include "storage/DX7Cartridge.h"
 #include "util/bounded_index.h"
+#include "util/overloaded.h"
 #include "util/scoped_value.h"
 
 #include <array>
@@ -273,4 +276,94 @@ TEST(TypeSafetyTests, ScopedFlagLockIsNestedSafeAndTagIsolated) {
 
 	CHECK_FALSE(TestFlagLockA::isLocked());
 	CHECK_FALSE(TestFlagLockB::isLocked());
+}
+
+// --- Wave 1: Sum types, OptionalMidi7Bit, and ParamDescriptor compile-time & runtime proofs ---
+
+namespace {
+static_assert(sizeof(Midi7Bit) == 1);
+static_assert(sizeof(OptionalMidi7Bit) == 1);
+static_assert(!std::constructible_from<SessionMacro::ClipLaunch, std::nullptr_t>);
+static_assert(!std::constructible_from<SessionMacro::OutputCycle, std::nullptr_t>);
+static_assert(!std::constructible_from<SessionMacro::SectionLaunch, uint8_t>);
+static_assert(!std::constructible_from<lifetime::ClipLeaving, std::nullptr_t>);
+static_assert(!std::constructible_from<lifetime::OutputLeaving, std::nullptr_t>);
+static_assert(!std::constructible_from<lifetime::DrumLeaving, std::nullptr_t>);
+static_assert(ParamDescriptor{}.isNull(), "default-constructed ParamDescriptor must be null, not param 0");
+static_assert(sizeof(ParamDescriptor) == 4);
+} // namespace
+
+TEST(TypeSafetyTests, OptionalMidi7BitEncodesNoneAs128AndSupportsMonadicOps) {
+	OptionalMidi7Bit unset{};
+	CHECK_FALSE(unset.has_value());
+	CHECK_EQUAL(128, unset.raw());
+	CHECK_EQUAL(0, unset.value_or(Midi7Bit::literal<0>()).raw());
+	CHECK_FALSE(unset.transform([](Midi7Bit v) { return v.raw() + 1; }).has_value());
+
+	CHECK_FALSE(OptionalMidi7Bit::tryFrom(-1).has_value());
+	CHECK_FALSE(OptionalMidi7Bit::tryFrom(128).has_value());
+	CHECK_FALSE(OptionalMidi7Bit::tryFrom(255).has_value());
+
+	OptionalMidi7Bit pgm = OptionalMidi7Bit::tryFrom(42);
+	CHECK_TRUE(pgm.has_value());
+	CHECK_EQUAL(42, (*pgm).raw());
+	CHECK_EQUAL(43, pgm.transform([](Midi7Bit v) { return v.raw() + 1; }).value_or(-1));
+	int seen = -1;
+	pgm.ifPresent([&](Midi7Bit v) { seen = v.raw(); });
+	CHECK_EQUAL(42, seen);
+}
+
+TEST(TypeSafetyTests, SessionMacroSumTypeHoldsExactPayloadPerKind) {
+	SessionMacro m;
+	CHECK_TRUE(m.isEmpty());
+	CHECK_EQUAL(SessionMacroKind::NO_MACRO, m.kind());
+	CHECK_FALSE(m.section().has_value());
+	CHECK_FALSE(static_cast<bool>(m.clip()));
+	CHECK_FALSE(static_cast<bool>(m.output()));
+
+	auto sec = SectionId::literal<3>();
+	m = SessionMacro::sectionLaunch(sec);
+	CHECK_FALSE(m.isEmpty());
+	CHECK_EQUAL(SessionMacroKind::SECTION, m.kind());
+	CHECK_TRUE(m.section() == sec);
+	CHECK_FALSE(static_cast<bool>(m.clip()));
+	CHECK_FALSE(static_cast<bool>(m.output()));
+
+	int visited =
+	    m.visit([](SessionMacro::None const&) { return 0; }, [](SessionMacro::ClipLaunch const&) { return 1; },
+	            [](SessionMacro::OutputCycle const&) { return 2; },
+	            [](SessionMacro::SectionLaunch const& s) { return 100 + s.section.raw(); });
+	CHECK_EQUAL(103, visited);
+
+	m.clear();
+	CHECK_TRUE(m.isEmpty());
+}
+
+TEST(TypeSafetyTests, ParamDescriptorDefaultIsNullAndAccessorsAreOptional) {
+	ParamDescriptor empty;
+	CHECK_TRUE(empty.isNull());
+	CHECK_FALSE(empty.param().has_value());
+	CHECK_FALSE(empty.topLevelSource().has_value());
+	CHECK_FALSE(empty.secondSourceFromTop().has_value());
+	CHECK_FALSE(empty.bottomLevelSource().has_value());
+
+	auto paramOnly = ParamDescriptor::fromParam(7);
+	CHECK_FALSE(paramOnly.isNull());
+	CHECK_TRUE(paramOnly.isJustAParam());
+	CHECK_EQUAL(7, paramOnly.param().value_or(-1));
+	CHECK_FALSE(paramOnly.topLevelSource().has_value());
+	CHECK_FALSE(paramOnly.secondSourceFromTop().has_value());
+	CHECK_FALSE(paramOnly.bottomLevelSource().has_value());
+
+	auto withOne = ParamDescriptor::fromParamAndSource(7, PatchSource::LFO_GLOBAL_1);
+	CHECK_TRUE(withOne.hasJustOneSource());
+	CHECK_TRUE(withOne.topLevelSource() == PatchSource::LFO_GLOBAL_1);
+	CHECK_TRUE(withOne.bottomLevelSource() == PatchSource::LFO_GLOBAL_1);
+	CHECK_FALSE(withOne.secondSourceFromTop().has_value());
+
+	auto withTwo = ParamDescriptor::fromParamAndTwoSources(7, PatchSource::LFO_GLOBAL_1, PatchSource::VELOCITY);
+	CHECK_TRUE(withTwo.hasSecondSource());
+	CHECK_TRUE(withTwo.topLevelSource() == PatchSource::LFO_GLOBAL_1);
+	CHECK_TRUE(withTwo.secondSourceFromTop() == PatchSource::VELOCITY);
+	CHECK_TRUE(withTwo.bottomLevelSource() == PatchSource::VELOCITY);
 }

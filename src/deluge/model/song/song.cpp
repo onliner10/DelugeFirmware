@@ -1423,7 +1423,7 @@ weAreInArrangementEditorOrInClipInstance:
 	// macros
 	int maxSessionMacroToSave = 0;
 	for (auto macroId : SessionMacroId::all()) {
-		if (sessionMacros[macroId].kind != SessionMacroKind::NO_MACRO) {
+		if (!sessionMacros[macroId].isEmpty()) {
 			maxSessionMacroToSave = static_cast<int>(macroId.index()) + 1;
 		}
 	}
@@ -1434,41 +1434,35 @@ weAreInArrangementEditorOrInClipInstance:
 			if (static_cast<int>(macroId.index()) >= maxSessionMacroToSave) {
 				break;
 			}
-			auto& m = sessionMacros[macroId];
+			auto const& m = sessionMacros[macroId];
 			writer.writeOpeningTagBeginning("macro", true);
-			switch (m.kind) {
-			case CLIP_LAUNCH: {
-				int32_t index = sessionClips.getIndexForClip(m.clip);
-				if (index >= 0) {
-					writer.writeAttribute("kind", "clip_launch");
-					writer.writeAttribute("clip", index);
-				}
-				break;
-			}
-			case OUTPUT_CYCLE: {
-				int32_t i = 0;
-				Output* thisOutput;
-				for (thisOutput = firstOutput; thisOutput; thisOutput = thisOutput->next) {
-					if (thisOutput == m.output) {
-						break;
-					}
-					i++;
-				}
-				if (thisOutput != nullptr) {
-					writer.writeAttribute("kind", "output_cycle");
-					writer.writeAttribute("output", i);
-				}
-				break;
-			}
-			case SECTION:
-				writer.writeAttribute("kind", "section");
-				writer.writeAttribute("section", m.section);
-				break;
-			case NO_MACRO:
-				break;
-			// explicit fallthrough cases
-			case NUM_KINDS:;
-			}
+			m.visit(
+			    [&](SessionMacro::ClipLaunch const& c) {
+				    int32_t index = sessionClips.getIndexForClip(c.clip);
+				    if (index >= 0) {
+					    writer.writeAttribute("kind", "clip_launch");
+					    writer.writeAttribute("clip", index);
+				    }
+			    },
+			    [&](SessionMacro::OutputCycle const& o) {
+				    int32_t i = 0;
+				    Output* thisOutput;
+				    for (thisOutput = firstOutput; thisOutput; thisOutput = thisOutput->next) {
+					    if (thisOutput == o.output) {
+						    break;
+					    }
+					    i++;
+				    }
+				    if (thisOutput != nullptr) {
+					    writer.writeAttribute("kind", "output_cycle");
+					    writer.writeAttribute("output", i);
+				    }
+			    },
+			    [&](SessionMacro::SectionLaunch const& s) {
+				    writer.writeAttribute("kind", "section");
+				    writer.writeAttribute("section", s.section.raw());
+			    },
+			    [](SessionMacro::None const&) {});
 			writer.closeTag(true);
 		}
 		writer.writeArrayEnding("sessionMacros");
@@ -1573,7 +1567,7 @@ Error Song::readFromFile(Deserializer& reader) {
 	// Songs saved before section colours were stored use each section's default colour
 	resetSectionColours(*this);
 	for (auto& macro : sessionMacros) {
-		macro.kind = NO_MACRO;
+		macro.clear();
 	}
 
 	uint64_t newTimePerTimerTick = (uint64_t)1 << 32; // TODO: make better!
@@ -2016,24 +2010,28 @@ unknownTag:
 							continue;
 						}
 						auto& m = sessionMacros[*macroId];
+						SessionMacroKind parsedKind = NO_MACRO;
+						Clip* parsedClip = nullptr;
+						Output* parsedOutput = nullptr;
+						int32_t parsedSection = 0;
 						reader.match('{'); // enter value object
 						while (*(tagName = reader.readNextTagOrAttributeName())) {
 							if (!strcmp(tagName, "kind")) {
 								const char* kind = reader.readTagOrAttributeValue();
 								if (!strcmp(kind, "clip_launch")) {
-									m.kind = CLIP_LAUNCH;
+									parsedKind = CLIP_LAUNCH;
 								}
 								else if (!strcmp(kind, "output_cycle")) {
-									m.kind = OUTPUT_CYCLE;
+									parsedKind = OUTPUT_CYCLE;
 								}
 								else if (!strcmp(kind, "section")) {
-									m.kind = SECTION;
+									parsedKind = SECTION;
 								}
 							}
 							else if (!strcmp(tagName, "clip")) {
 								int32_t index = reader.readTagOrAttributeValueInt();
 								if (index >= 0 && index < sessionClips.getNumElements()) {
-									m.clip = sessionClips.getClipAtIndex(index);
+									parsedClip = sessionClips.getClipAtIndex(index);
 								}
 							}
 							else if (!strcmp(tagName, "output")) {
@@ -2045,16 +2043,32 @@ unknownTag:
 									}
 									index--;
 								}
-								m.output = thisOutput;
+								parsedOutput = thisOutput;
 							}
 							else if (!strcmp(tagName, "section")) {
-								m.section = reader.readTagOrAttributeValueInt();
+								parsedSection = reader.readTagOrAttributeValueInt();
 							}
 						}
 
-						if ((m.kind == CLIP_LAUNCH && m.clip == nullptr)
-						    || (m.kind == OUTPUT_CYCLE && m.output == nullptr)) {
-							m.kind = NO_MACRO;
+						switch (parsedKind) {
+						case CLIP_LAUNCH:
+							m = parsedClip ? SessionMacro::clipLaunch(*parsedClip) : SessionMacro::none();
+							break;
+						case OUTPUT_CYCLE:
+							m = parsedOutput ? SessionMacro::outputCycle(*parsedOutput) : SessionMacro::none();
+							break;
+						case SECTION:
+							if (auto sec = SectionId::tryFrom(parsedSection)) {
+								m = SessionMacro::sectionLaunch(*sec);
+							}
+							else {
+								m.clear();
+							}
+							break;
+						case NO_MACRO:
+						case NUM_KINDS:
+							m.clear();
+							break;
 						}
 					}
 					else {
@@ -3542,7 +3556,7 @@ void Song::setTempoFromParams(int32_t magnitude, int8_t whichValue, bool shouldL
 void Song::deleteClipObject(Clip* clip, bool songBeingDestroyedToo, InstrumentRemoval instrumentRemovalInstruction) {
 
 	if (songBeingDestroyedToo) {
-		lifetime::notifyUi({.type = lifetime::LifetimeEventType::CLIP_LEAVING, .clip = clip});
+		lifetime::notifyUi(lifetime::ClipLeaving{*clip});
 	}
 	else {
 		clipLeaving(*clip);
@@ -5943,8 +5957,8 @@ void Song::removeSessionClipLowLevel(Clip* clip, int32_t clipIndex) {
 	}
 
 	for (auto& m : sessionMacros) {
-		if (m.kind == CLIP_LAUNCH && m.clip == clip) {
-			m.kind = NO_MACRO;
+		if (m.clip() == clip) {
+			m.clear();
 		}
 	}
 
@@ -6147,8 +6161,8 @@ void Song::swapClips(Clip* newClip, Clip* oldClip, int32_t clipIndex) {
 
 	// A clip-launch macro bound to the old clip would otherwise keep pointing at it after it's freed below
 	for (auto& m : sessionMacros) {
-		if (m.kind == CLIP_LAUNCH && m.clip == oldClip) {
-			m.clip = newClip;
+		if (m.clip() == oldClip) {
+			m = SessionMacro::clipLaunch(*newClip);
 		}
 	}
 

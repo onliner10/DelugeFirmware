@@ -1281,8 +1281,7 @@ void ArrangerView::drawAuditionSquare(int32_t yDisplay, RGB thisImage[]) {
 		}
 
 		// Or if not assigned but we're holding it down...
-		else if (view.thingPressedForMidiLearn == MidiLearn::INSTRUMENT_INPUT
-		         && view.learnedThing == &melodicInstrument->midiInput) {
+		else if (view.isLearningInstrumentInput(melodicInstrument)) {
 			thisColour = colours::red.dim();
 		}
 		else {

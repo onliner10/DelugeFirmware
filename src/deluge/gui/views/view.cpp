@@ -92,6 +92,7 @@
 #include "storage/file_item.h"
 #include "storage/flash_storage.h"
 #include "storage/storage_manager.h"
+#include "util/overloaded.h"
 
 // Last: button reads go through gesture and route entries from here on
 #include "gui/combos/input_only.h"
@@ -125,8 +126,6 @@ View::View() {
 	midiLearnFlashOn = false;
 
 	deleteMidiCommandOnRelease = false;
-
-	learnedThing = nullptr;
 
 	memset(&activeModControllableModelStack, 0, sizeof(activeModControllableModelStack));
 
@@ -255,14 +254,13 @@ ActionResult View::handleButton(deluge::gui::combos::ButtonInput const& in) {
 			}
 			if (on) {
 				deleteMidiCommandOnRelease = true;
-				endMidiLearnPressSession(MidiLearn::TAP_TEMPO_BUTTON);
-				learnedThing = &midiEngine.globalMIDICommands[GlobalMIDICommand::TAP];
+				endMidiLearnPressSession(
+				    MidiLearnTapTempoButton{&midiEngine.globalMIDICommands[GlobalMIDICommand::TAP]});
 			}
 
-			else if (thingPressedForMidiLearn == MidiLearn::TAP_TEMPO_BUTTON) {
-doEndMidiLearnPressSession:
+			else if (auto* target = std::get_if<MidiLearnTapTempoButton>(&midiLearnTarget_)) {
 				if (deleteMidiCommandOnRelease) {
-					learnedThing->clear();
+					target->command->clear();
 					shouldSaveSettingsAfterMidiLearn = true;
 				}
 				endMidiLearnPressSession();
@@ -304,11 +302,14 @@ doEndMidiLearnPressSession:
 
 		if (on) {
 			deleteMidiCommandOnRelease = true;
-			endMidiLearnPressSession(MidiLearn::PLAY_BUTTON);
-			learnedThing = &midiEngine.globalMIDICommands[GlobalMIDICommand::PLAY];
+			endMidiLearnPressSession(MidiLearnPlayButton{&midiEngine.globalMIDICommands[GlobalMIDICommand::PLAY]});
 		}
-		else if (thingPressedForMidiLearn == MidiLearn::PLAY_BUTTON) {
-			goto doEndMidiLearnPressSession;
+		else if (auto* target = std::get_if<MidiLearnPlayButton>(&midiLearnTarget_)) {
+			if (deleteMidiCommandOnRelease) {
+				target->command->clear();
+				shouldSaveSettingsAfterMidiLearn = true;
+			}
+			endMidiLearnPressSession();
 		}
 	}
 
@@ -320,11 +321,14 @@ doEndMidiLearnPressSession:
 
 		if (on) {
 			deleteMidiCommandOnRelease = true;
-			endMidiLearnPressSession(MidiLearn::RECORD_BUTTON);
-			learnedThing = &midiEngine.globalMIDICommands[GlobalMIDICommand::RECORD];
+			endMidiLearnPressSession(MidiLearnRecordButton{&midiEngine.globalMIDICommands[GlobalMIDICommand::RECORD]});
 		}
-		else if (thingPressedForMidiLearn == MidiLearn::RECORD_BUTTON) {
-			goto doEndMidiLearnPressSession;
+		else if (auto* target = std::get_if<MidiLearnRecordButton>(&midiLearnTarget_)) {
+			if (deleteMidiCommandOnRelease) {
+				target->command->clear();
+				shouldSaveSettingsAfterMidiLearn = true;
+			}
+			endMidiLearnPressSession();
 		}
 	}
 
@@ -552,7 +556,7 @@ possiblyRevert:
 
 void View::startMIDILearn() {
 	if (currentUIMode == UI_MODE_NONE || currentUIMode == UI_MODE_MIDI_LEARN) {
-		thingPressedForMidiLearn = MidiLearn::NONE;
+		clearMidiLearnTarget();
 		shouldSaveSettingsAfterMidiLearn = false;
 		currentUIMode = UI_MODE_MIDI_LEARN;
 		midiLearnFlash();
@@ -596,19 +600,28 @@ void View::setLedStates() {
 	setTimeBaseScaleLedState();
 }
 
+bool View::isLearningInstrumentInput(Output const* output) const {
+	auto const* target = std::get_if<MidiLearnInstrumentInput>(&midiLearnTarget_);
+	return target != nullptr && static_cast<Output const*>(target->instrument) == output;
+}
+
+bool View::isLearningKit(Output const* output) const {
+	auto const* target = std::get_if<MidiLearnDrumInput>(&midiLearnTarget_);
+	return target != nullptr && static_cast<Output const*>(target->kit) == output;
+}
+
 void View::sectionMidiLearnPadPressed(bool on, uint8_t section) {
 	if (on) {
 		auto sec = SectionId::tryFrom(section);
 		if (!sec) {
 			return;
 		}
-		endMidiLearnPressSession(MidiLearn::SECTION);
 		deleteMidiCommandOnRelease = true;
-		learnedThing = &currentSong->sections[*sec].launchMIDICommand;
+		endMidiLearnPressSession(MidiLearnSection{&currentSong->sections[*sec].launchMIDICommand});
 	}
-	else if (thingPressedForMidiLearn == MidiLearn::SECTION) {
+	else if (auto* target = std::get_if<MidiLearnSection>(&midiLearnTarget_)) {
 		if (deleteMidiCommandOnRelease) {
-			learnedThing->clear();
+			target->command->clear();
 		}
 		endMidiLearnPressSession();
 	}
@@ -616,13 +629,12 @@ void View::sectionMidiLearnPadPressed(bool on, uint8_t section) {
 
 void View::clipStatusMidiLearnPadPressed(bool on, Clip* whichClip) {
 	if (on) {
-		endMidiLearnPressSession(MidiLearn::CLIP);
 		deleteMidiCommandOnRelease = true;
-		learnedThing = &whichClip->muteMIDICommand;
+		endMidiLearnPressSession(MidiLearnClipMute{&whichClip->muteMIDICommand});
 	}
-	else if (thingPressedForMidiLearn == MidiLearn::CLIP) {
+	else if (auto* target = std::get_if<MidiLearnClipMute>(&midiLearnTarget_)) {
 		if (deleteMidiCommandOnRelease) {
-			learnedThing->clear();
+			target->command->clear();
 		}
 		endMidiLearnPressSession();
 	}
@@ -630,13 +642,12 @@ void View::clipStatusMidiLearnPadPressed(bool on, Clip* whichClip) {
 
 void View::noteRowMuteMidiLearnPadPressed(bool on, NoteRow* whichNoteRow) {
 	if (on) {
-		endMidiLearnPressSession(MidiLearn::NOTEROW_MUTE);
 		deleteMidiCommandOnRelease = true;
-		learnedThing = &whichNoteRow->drum->muteMIDICommand;
+		endMidiLearnPressSession(MidiLearnNoteRowMute{&whichNoteRow->drum->muteMIDICommand});
 	}
-	else if (thingPressedForMidiLearn == MidiLearn::NOTEROW_MUTE) {
+	else if (auto* target = std::get_if<MidiLearnNoteRowMute>(&midiLearnTarget_)) {
 		if (deleteMidiCommandOnRelease) {
-			learnedThing->clear();
+			target->command->clear();
 		}
 		endMidiLearnPressSession();
 	}
@@ -644,17 +655,15 @@ void View::noteRowMuteMidiLearnPadPressed(bool on, NoteRow* whichNoteRow) {
 
 void View::drumMidiLearnPadPressed(bool on, Drum* drum, Kit* kit) {
 	if (on) {
-		endMidiLearnPressSession(MidiLearn::DRUM_INPUT);
 		deleteMidiCommandOnRelease = true;
-		learnedThing = &drum->midiInput;
-		drumPressedForMIDILearn = drum;
-		kitPressedForMIDILearn = kit; // Having this makes it possible to search much faster when we call
-		                              // grabVelocityToLevelFromMIDICableAndSetupPatchingForAllParamManagersForDrum()
+		// Storing kit alongside drum lets grabVelocityToLevelFromMIDICableAndSetupPatchingForAllParamManagersForDrum()
+		// search directly without scanning the song.
+		endMidiLearnPressSession(MidiLearnDrumInput{drum, kit});
 	}
 
-	else if (thingPressedForMidiLearn == MidiLearn::DRUM_INPUT) {
+	else if (auto* target = std::get_if<MidiLearnDrumInput>(&midiLearnTarget_)) {
 		if (deleteMidiCommandOnRelease) {
-			learnedThing->clear();
+			target->drum->midiInput.clear();
 			currentSong->requireInstrument().beenEdited(false);
 		}
 		endMidiLearnPressSession();
@@ -663,170 +672,166 @@ void View::drumMidiLearnPadPressed(bool on, Drum* drum, Kit* kit) {
 
 void View::instrumentMidiLearnPadPressed(bool on, Instrument* instrument) {
 	if (on) {
-		endMidiLearnPressSession(MidiLearn::INSTRUMENT_INPUT);
 		deleteMidiCommandOnRelease = true;
-		learnedThing = &instrument->midiInput;
-		instrumentPressedForMIDILearn = instrument;
+		endMidiLearnPressSession(MidiLearnInstrumentInput{instrument});
 	}
 
-	else if (thingPressedForMidiLearn == MidiLearn::INSTRUMENT_INPUT) {
+	else if (auto* target = std::get_if<MidiLearnInstrumentInput>(&midiLearnTarget_)) {
 		if (deleteMidiCommandOnRelease) {
-			clearMelodicInstrumentMonoExpressionIfPossible(); // In case it gets "stuck".
-			learnedThing->clear();
+			clearMelodicInstrumentMonoExpressionIfPossible(*target->instrument); // In case it gets "stuck".
+			target->instrument->midiInput.clear();
 			instrument->beenEdited(false);
 		}
 		endMidiLearnPressSession();
 	}
 }
 
-void View::endMidiLearnPressSession(MidiLearn newThingPressed) {
+void View::endMidiLearnPressSession(MidiLearnTarget newTarget) {
 	// Depending on which thing was previously pressed, we might have to do some admin
-	switch (thingPressedForMidiLearn) {
-	case MidiLearn::PLAY_BUTTON:
-	case MidiLearn::RECORD_BUTTON:
-	case MidiLearn::TAP_TEMPO_BUTTON:
+	if (std::holds_alternative<MidiLearnPlayButton>(midiLearnTarget_)
+	    || std::holds_alternative<MidiLearnRecordButton>(midiLearnTarget_)
+	    || std::holds_alternative<MidiLearnTapTempoButton>(midiLearnTarget_)) {
 		playbackHandler.setLedStates();
-		break;
-	// explicit fallthrough cases
-	case MidiLearn::CLIP:
-	case MidiLearn::NONE:
-	case MidiLearn::NOTEROW_MUTE:
-	case MidiLearn::SECTION:
-	case MidiLearn::INSTRUMENT_INPUT:
-	case MidiLearn::DRUM_INPUT:;
 	}
 
-	learnedThing = nullptr;
-
 	// And, store the actual change
-	thingPressedForMidiLearn = newThingPressed;
+	midiLearnTarget_ = newTarget;
 
 	// Hook point for specificMidiDevice
 	iterateAndCallSpecificDeviceHook(MIDICableUSBHosted::Hook::HOOK_ON_MIDI_LEARN);
 }
 
 void View::noteOnReceivedForMidiLearn(MIDICable& cable, int32_t channelOrZone, int32_t note, int32_t velocity) {
-	if (thingPressedForMidiLearn != MidiLearn::NONE) {
-		deleteMidiCommandOnRelease = false;
-
-		switch (thingPressedForMidiLearn) {
-
-		case MidiLearn::DRUM_INPUT: {
-			// For a Drum, we can assume that the user must be viewing a Clip, as the currentClip.
-			currentSong->requireInstrument().beenEdited(false);
-
-			// Copy bend ranges if appropriate. This logic is duplicated in NoteRow::setDrum().
-			int32_t newBendRange = 0;
-			if (auto zone = mpeZoneFromChannelOrZone(channelOrZone)) { // MPE input
-				newBendRange = cable.mpeZoneBendRanges[*zone][BEND_RANGE_FINGER_LEVEL];
-			}
-			else if (auto ch = MidiChannel::tryFrom(channelOrZone)) { // Regular MIDI input
-				newBendRange = cable.inputChannels[*ch].bendRange;
-			}
-
-			if (newBendRange) {
-				NoteRow* noteRow = currentSong->requireInstrumentClip().getNoteRowForDrum(drumPressedForMIDILearn);
-				if (noteRow) {
-					ExpressionParamSet* expressionParams = noteRow->paramManager.getOrCreateExpressionParamSet(true);
-					if (expressionParams) {
-						if (!expressionParams->params[0].isAutomated()) {
-							expressionParams->bendRanges[BEND_RANGE_FINGER_LEVEL] = newBendRange;
-						}
-					}
-				}
-			}
-
-			if (drumPressedForMIDILearn->type == DrumType::SOUND) {
-				currentSong->grabVelocityToLevelFromMIDICableAndSetupPatchingForAllParamManagersForDrum(
-				    cable, (SoundDrum*)drumPressedForMIDILearn, kitPressedForMIDILearn);
-			}
-
-			goto recordDetailsOfLearnedThing;
-		}
-
-		case MidiLearn::PLAY_BUTTON:
-		case MidiLearn::RECORD_BUTTON:
-		case MidiLearn::TAP_TEMPO_BUTTON:
-			shouldSaveSettingsAfterMidiLearn = true;
-			[[fallthrough]];
-
-		default:
-recordDetailsOfLearnedThing:
-
-			learnedThing->cable = &cable;
-			learnedThing->channelOrZone = channelOrZone;
-			learnedThing->noteOrCC = note;
-			break;
-
-		case MidiLearn::INSTRUMENT_INPUT:
-
-			uint8_t newBendRanges[2]{0, 0};
-
-			ParamManager* paramManager = instrumentPressedForMIDILearn->getParamManager(
-			    currentSong); // Could be NULL, e.g. for CVInstruments with no Clips
-
-			// If we already know this incoming MIDI is on an MPE zone...
-			if (auto zone = mpeZoneFromChannelOrZone(channelOrZone)) {
-				// Now that we've just learned a MIDI input, update bend ranges from the input device, if they were set,
-				// and no automation in activeClip. Same logic can be found in InstrumentClip::changeInstrument().
-				newBendRanges[BEND_RANGE_MAIN] = cable.mpeZoneBendRanges[*zone][BEND_RANGE_MAIN];
-				newBendRanges[BEND_RANGE_FINGER_LEVEL] = cable.mpeZoneBendRanges[*zone][BEND_RANGE_FINGER_LEVEL];
-
-				if (newBendRanges[BEND_RANGE_FINGER_LEVEL]) {
-					InstrumentClip* clip = (InstrumentClip*)instrumentPressedForMIDILearn->getActiveClip();
-					if (!clip || !clip->hasAnyPitchExpressionAutomationOnNoteRows()) {
-						if (paramManager) { // Could be NULL, e.g. for CVInstruments with no Clips
-							ExpressionParamSet* expressionParams = paramManager->getOrCreateExpressionParamSet();
-							if (expressionParams) {
-								expressionParams->bendRanges[BEND_RANGE_FINGER_LEVEL] =
-								    newBendRanges[BEND_RANGE_FINGER_LEVEL];
-							}
-						}
-					}
-				}
-			}
-
-			// Or if we don't already know this is an MPE zone...
-			else if (auto ch = MidiChannel::tryFrom(channelOrZone)) {
-				// If still here, it's not MPE. Now that we know that, see if we want to apply a stored bend range for
-				// the input MIDI channel of the device
-				newBendRanges[BEND_RANGE_MAIN] = cable.inputChannels[*ch].bendRange;
-			}
-
-			if (newBendRanges[BEND_RANGE_MAIN]) {
-				if (paramManager) { // Could be NULL, e.g. for CVInstruments with no Clips
-					ExpressionParamSet* expressionParams = paramManager->getOrCreateExpressionParamSet();
-					if (expressionParams && !expressionParams->params[0].isAutomated()) {
-						expressionParams->bendRanges[BEND_RANGE_MAIN] = newBendRanges[BEND_RANGE_MAIN];
-					}
-				}
-			}
-			// In a perfect world, we'd also update CVInstrument::cachedBendRanges[]. But that'd only make a difference
-			// if it had no Clips.
-
-			// We need to reset the expression params, in case they've gotten stuck. This was mostly prone to happening
-			// when doing the "learn MPE input" multi-finger trick.
-			clearMelodicInstrumentMonoExpressionIfPossible();
-
-			learnedThing->channelOrZone = channelOrZone;
-			learnedThing->cable = &cable;
-			learnedThing->noteOrCC = note;                    // used for low note in kits
-			instrumentPressedForMIDILearn->beenEdited(false); // Why again?
-
-			if (instrumentPressedForMIDILearn->type == OutputType::SYNTH) {
-				currentSong->grabVelocityToLevelFromMIDICableAndSetupPatchingForAllParamManagersForInstrument(
-				    cable, (SoundInstrument*)instrumentPressedForMIDILearn);
-			}
-
-			break;
-		}
+	if (std::holds_alternative<MidiLearnNone>(midiLearnTarget_)) {
+		return;
 	}
+	deleteMidiCommandOnRelease = false;
+
+	auto recordLearnedCommand = [&](LearnedMIDI& learned) {
+		learned.cable = &cable;
+		learned.channelOrZone = channelOrZone;
+		learned.noteOrCC = note;
+	};
+
+	std::visit(
+	    util::Overloaded{
+	        [](MidiLearnNone const&) {},
+	        [&](MidiLearnDrumInput const& target) {
+		        // For a Drum, we can assume that the user must be viewing a Clip, as the currentClip.
+		        currentSong->requireInstrument().beenEdited(false);
+
+		        // Copy bend ranges if appropriate. This logic is duplicated in NoteRow::setDrum().
+		        int32_t newBendRange = 0;
+		        if (auto zone = mpeZoneFromChannelOrZone(channelOrZone)) { // MPE input
+			        newBendRange = cable.mpeZoneBendRanges[*zone][BEND_RANGE_FINGER_LEVEL];
+		        }
+		        else if (auto ch = MidiChannel::tryFrom(channelOrZone)) { // Regular MIDI input
+			        newBendRange = cable.inputChannels[*ch].bendRange;
+		        }
+
+		        if (newBendRange) {
+			        NoteRow* noteRow = currentSong->requireInstrumentClip().getNoteRowForDrum(target.drum);
+			        if (noteRow) {
+				        ExpressionParamSet* expressionParams =
+				            noteRow->paramManager.getOrCreateExpressionParamSet(true);
+				        if (expressionParams) {
+					        if (!expressionParams->params[0].isAutomated()) {
+						        expressionParams->bendRanges[BEND_RANGE_FINGER_LEVEL] = newBendRange;
+					        }
+				        }
+			        }
+		        }
+
+		        if (target.drum->type == DrumType::SOUND) {
+			        currentSong->grabVelocityToLevelFromMIDICableAndSetupPatchingForAllParamManagersForDrum(
+			            cable, static_cast<SoundDrum*>(target.drum), target.kit);
+		        }
+
+		        recordLearnedCommand(target.drum->midiInput);
+	        },
+	        [&](MidiLearnPlayButton const& target) {
+		        shouldSaveSettingsAfterMidiLearn = true;
+		        recordLearnedCommand(*target.command);
+	        },
+	        [&](MidiLearnRecordButton const& target) {
+		        shouldSaveSettingsAfterMidiLearn = true;
+		        recordLearnedCommand(*target.command);
+	        },
+	        [&](MidiLearnTapTempoButton const& target) {
+		        shouldSaveSettingsAfterMidiLearn = true;
+		        recordLearnedCommand(*target.command);
+	        },
+	        [&](MidiLearnSection const& target) { recordLearnedCommand(*target.command); },
+	        [&](MidiLearnClipMute const& target) { recordLearnedCommand(*target.command); },
+	        [&](MidiLearnNoteRowMute const& target) { recordLearnedCommand(*target.command); },
+	        [&](MidiLearnInstrumentInput const& target) {
+		        uint8_t newBendRanges[2]{0, 0};
+
+		        ParamManager* paramManager = target.instrument->getParamManager(
+		            currentSong); // Could be NULL, e.g. for CVInstruments with no Clips
+
+		        // If we already know this incoming MIDI is on an MPE zone...
+		        if (auto zone = mpeZoneFromChannelOrZone(channelOrZone)) {
+			        // Now that we've just learned a MIDI input, update bend ranges from the input device, if they were
+			        // set, and no automation in activeClip. Same logic can be found in
+			        // InstrumentClip::changeInstrument().
+			        newBendRanges[BEND_RANGE_MAIN] = cable.mpeZoneBendRanges[*zone][BEND_RANGE_MAIN];
+			        newBendRanges[BEND_RANGE_FINGER_LEVEL] = cable.mpeZoneBendRanges[*zone][BEND_RANGE_FINGER_LEVEL];
+
+			        if (newBendRanges[BEND_RANGE_FINGER_LEVEL]) {
+				        InstrumentClip* clip = static_cast<InstrumentClip*>(target.instrument->getActiveClip());
+				        if (!clip || !clip->hasAnyPitchExpressionAutomationOnNoteRows()) {
+					        if (paramManager) { // Could be NULL, e.g. for CVInstruments with no Clips
+						        ExpressionParamSet* expressionParams = paramManager->getOrCreateExpressionParamSet();
+						        if (expressionParams) {
+							        expressionParams->bendRanges[BEND_RANGE_FINGER_LEVEL] =
+							            newBendRanges[BEND_RANGE_FINGER_LEVEL];
+						        }
+					        }
+				        }
+			        }
+		        }
+
+		        // Or if we don't already know this is an MPE zone...
+		        else if (auto ch = MidiChannel::tryFrom(channelOrZone)) {
+			        // If still here, it's not MPE. Now that we know that, see if we want to apply a stored bend range
+			        // for the input MIDI channel of the device
+			        newBendRanges[BEND_RANGE_MAIN] = cable.inputChannels[*ch].bendRange;
+		        }
+
+		        if (newBendRanges[BEND_RANGE_MAIN]) {
+			        if (paramManager) { // Could be NULL, e.g. for CVInstruments with no Clips
+				        ExpressionParamSet* expressionParams = paramManager->getOrCreateExpressionParamSet();
+				        if (expressionParams && !expressionParams->params[0].isAutomated()) {
+					        expressionParams->bendRanges[BEND_RANGE_MAIN] = newBendRanges[BEND_RANGE_MAIN];
+				        }
+			        }
+		        }
+		        // In a perfect world, we'd also update CVInstrument::cachedBendRanges[]. But that'd only make a
+		        // difference if it had no Clips.
+
+		        // We need to reset the expression params, in case they've gotten stuck. This was mostly prone to
+		        // happening when doing the "learn MPE input" multi-finger trick.
+		        clearMelodicInstrumentMonoExpressionIfPossible(*target.instrument);
+
+		        target.instrument->midiInput.channelOrZone = channelOrZone;
+		        target.instrument->midiInput.cable = &cable;
+		        target.instrument->midiInput.noteOrCC = note; // used for low note in kits
+		        target.instrument->beenEdited(false);         // Why again?
+
+		        if (target.instrument->type == OutputType::SYNTH) {
+			        currentSong->grabVelocityToLevelFromMIDICableAndSetupPatchingForAllParamManagersForInstrument(
+			            cable, static_cast<SoundInstrument*>(target.instrument));
+		        }
+	        },
+	    },
+	    midiLearnTarget_);
 }
 
-void View::clearMelodicInstrumentMonoExpressionIfPossible() {
+void View::clearMelodicInstrumentMonoExpressionIfPossible(Instrument& instrument) {
 
-	ParamManager* paramManager = instrumentPressedForMIDILearn->getParamManager(
-	    currentSong); // Could be NULL, e.g. for CVInstruments with no Clips
+	ParamManager* paramManager =
+	    instrument.getParamManager(currentSong); // Could be NULL, e.g. for CVInstruments with no Clips
 
 	if (paramManager) {
 		ParamCollectionSummary* expressionParamsSummary = paramManager->getExpressionParamSetSummary();
@@ -836,8 +841,8 @@ void View::clearMelodicInstrumentMonoExpressionIfPossible() {
 			char modelStackMemory[MODEL_STACK_MAX_SIZE];
 			ModelStackWithParamCollection* modelStack =
 			    setupModelStackWithSong(modelStackMemory, currentSong)
-			        ->addTimelineCounter(instrumentPressedForMIDILearn->getActiveClip()) // Could be NULL
-			        ->addOtherTwoThingsButNoNoteRow(instrumentPressedForMIDILearn->toModControllable(), paramManager)
+			        ->addTimelineCounter(instrument.getActiveClip()) // Could be NULL
+			        ->addOtherTwoThingsButNoNoteRow(instrument.toModControllable(), paramManager)
 			        ->addParamCollection(expressionParams, expressionParamsSummary);
 
 			expressionParams->clearValues(modelStack);
@@ -846,31 +851,32 @@ void View::clearMelodicInstrumentMonoExpressionIfPossible() {
 }
 
 void View::ccReceivedForMIDILearn(MIDICable& cable, int32_t channel, int32_t cc, int32_t value) {
-	if (thingPressedForMidiLearn != MidiLearn::NONE) {
-		deleteMidiCommandOnRelease = false;
+	if (std::holds_alternative<MidiLearnNone>(midiLearnTarget_)) {
+		return;
+	}
+	deleteMidiCommandOnRelease = false;
 
-		// For MelodicInstruments...
-		if (thingPressedForMidiLearn == MidiLearn::INSTRUMENT_INPUT) {
+	// For MelodicInstruments...
+	if (auto* target = std::get_if<MidiLearnInstrumentInput>(&midiLearnTarget_)) {
 
-			// Special case for MIDIInstruments - CCs can learn the input MIDI channel
-			// In arranger view, the instrument being learned can differ from the current clip's output.
-			if (instrumentPressedForMIDILearn->type == OutputType::MIDI_OUT) {
+		// Special case for MIDIInstruments - CCs can learn the input MIDI channel
+		// In arranger view, the instrument being learned can differ from the current clip's output.
+		if (target->instrument->type == OutputType::MIDI_OUT) {
 
-				// But only if user hasn't already started learning MPE stuff... Or regular note-ons...
-				if (learnedThing->channelOrZone == MIDI_CHANNEL_NONE) {
-					learnedThing->cable = &cable;
-					learnedThing->channelOrZone = channel;
-					instrumentPressedForMIDILearn->beenEdited(false);
-				}
+			// But only if user hasn't already started learning MPE stuff... Or regular note-ons...
+			if (target->instrument->midiInput.channelOrZone == MIDI_CHANNEL_NONE) {
+				target->instrument->midiInput.cable = &cable;
+				target->instrument->midiInput.channelOrZone = channel;
+				target->instrument->beenEdited(false);
 			}
 		}
+	}
 
-		// Or, for all other types of things the user might be holding down...
-		else {
-			// So long as the value wasn't 0, pretend it was a note-on for command-learn purposes
-			if (value) {
-				noteOnReceivedForMidiLearn(cable, channel + IS_A_CC, cc, 127);
-			}
+	// Or, for all other types of things the user might be holding down...
+	else {
+		// So long as the value wasn't 0, pretend it was a note-on for command-learn purposes
+		if (value) {
+			noteOnReceivedForMidiLearn(cable, channel + IS_A_CC, cc, 127);
 		}
 	}
 }
@@ -884,15 +890,15 @@ void View::midiLearnFlash() {
 	}
 
 	if (midiEngine.globalMIDICommands[GlobalMIDICommand::PLAY].containsSomething()
-	    || thingPressedForMidiLearn == MidiLearn::PLAY_BUTTON) {
+	    || std::holds_alternative<MidiLearnPlayButton>(midiLearnTarget_)) {
 		indicator_leds::setLedState(IndicatorLED::PLAY, midiLearnFlashOn);
 	}
 	if (midiEngine.globalMIDICommands[GlobalMIDICommand::RECORD].containsSomething()
-	    || thingPressedForMidiLearn == MidiLearn::RECORD_BUTTON) {
+	    || std::holds_alternative<MidiLearnRecordButton>(midiLearnTarget_)) {
 		indicator_leds::setLedState(IndicatorLED::RECORD, midiLearnFlashOn);
 	}
 	if (midiEngine.globalMIDICommands[GlobalMIDICommand::TAP].containsSomething()
-	    || thingPressedForMidiLearn == MidiLearn::TAP_TEMPO_BUTTON) {
+	    || std::holds_alternative<MidiLearnTapTempoButton>(midiLearnTarget_)) {
 		indicator_leds::setLedState(IndicatorLED::TAP_TEMPO, midiLearnFlashOn);
 	}
 }
@@ -2933,7 +2939,7 @@ RGB View::getClipMuteSquareColour(Clip* clip, RGB thisColour, bool allowMIDIFlas
 	}
 
 	// If user assigning MIDI controls and has this Clip selected, flash to half brightness
-	if (midiLearnFlashOn && learnedThing == &clip->muteMIDICommand) {
+	if (midiLearnFlashOn && isLearningClipMute(&clip->muteMIDICommand)) {
 		thisColour = thisColour.dim();
 	}
 	return thisColour;
@@ -3086,34 +3092,24 @@ bool View::renderMacros(int32_t column, uint32_t y, int32_t selectedMacro, RGB i
 		return armed;
 	}
 	SessionMacro& m = currentSong->sessionMacros[*macroId];
-	switch (m.kind) {
-	case CLIP_LAUNCH:
-		if (m.clip->activeIfNoSolo) {
-			image[y][column] = {0, light, 0};
-		}
-		else {
-			image[y][column] = {light, 0, 0};
-		}
-		if (m.clip->armState != ArmState::OFF) {
-			armed = true;
-			if (view.clipArmFlashOn) {
-				image[y][column] = {0, 0, 0};
-			}
-		}
-
-		break;
-	case OUTPUT_CYCLE:
-		image[y][column] = {0, 64, light};
-		break;
-	case SECTION:
-		image[y][column] = {light, 0, 128};
-		break;
-	case NO_MACRO:
-		image[y][column] = {dark, dark, dark};
-		break;
-	// explicit fallthrough
-	case NUM_KINDS:;
-	}
+	m.visit(
+	    [&](SessionMacro::ClipLaunch const& c) {
+		    if (c.clip->activeIfNoSolo) {
+			    image[y][column] = {0, light, 0};
+		    }
+		    else {
+			    image[y][column] = {light, 0, 0};
+		    }
+		    if (c.clip->armState != ArmState::OFF) {
+			    armed = true;
+			    if (view.clipArmFlashOn) {
+				    image[y][column] = {0, 0, 0};
+			    }
+		    }
+	    },
+	    [&](SessionMacro::OutputCycle const&) { image[y][column] = {0, 64, light}; },
+	    [&](SessionMacro::SectionLaunch const&) { image[y][column] = {light, 0, 128}; },
+	    [&](SessionMacro::None const&) { image[y][column] = {dark, dark, dark}; });
 
 	if (occupancyMask) {
 		occupancyMask[y][column] = true;
@@ -3134,35 +3130,27 @@ void View::activateMacro(uint32_t y) {
 	}
 
 	SessionMacro& m = currentSong->sessionMacros[*macroId];
-	switch (m.kind) {
-	case CLIP_LAUNCH:
-		if (held(deluge::gui::combos::route::MacroOpensClip)) {
-			if (currentClip() != m.clip) {
-				sessionView.transitionToViewForClip(m.clip);
-			}
-		}
-		else {
-			session.toggleClipStatus(m.clip, nullptr, held(deluge::gui::combos::route::Shift),
-			                         kInternalButtonPressLatency);
-		}
-		break;
-
-	case OUTPUT_CYCLE: {
-		Clip* nextClip = findNextClipForOutput(m.output);
-		if (nextClip) {
-			session.toggleClipStatus(nextClip, nullptr, held(deluge::gui::combos::route::Shift),
-			                         kInternalButtonPressLatency);
-		}
-		break;
-	}
-
-	case SECTION:
-		session.armSection(m.section, kInternalButtonPressLatency);
-		break;
-
-	default:
-		break;
-	}
+	m.visit(
+	    [&](SessionMacro::ClipLaunch const& c) {
+		    if (held(deluge::gui::combos::route::MacroOpensClip)) {
+			    if (currentClip() != c.clip) {
+				    sessionView.transitionToViewForClip(c.clip);
+			    }
+		    }
+		    else {
+			    session.toggleClipStatus(c.clip, nullptr, held(deluge::gui::combos::route::Shift),
+			                             kInternalButtonPressLatency);
+		    }
+	    },
+	    [&](SessionMacro::OutputCycle const& o) {
+		    Clip* nextClip = findNextClipForOutput(o.output);
+		    if (nextClip) {
+			    session.toggleClipStatus(nextClip, nullptr, held(deluge::gui::combos::route::Shift),
+			                             kInternalButtonPressLatency);
+		    }
+	    },
+	    [&](SessionMacro::SectionLaunch const& s) { session.armSection(s.section.raw(), kInternalButtonPressLatency); },
+	    [](SessionMacro::None const&) {});
 }
 
 Clip* View::findNextClipForOutput(Output* output) {

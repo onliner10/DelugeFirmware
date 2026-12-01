@@ -33,8 +33,6 @@
 #include <algorithm>
 #include <cstdint>
 
-using lifetime::LifetimeEventType;
-
 namespace lifetime {
 
 void destroy(Clip* clip, LifetimeKey /*key*/) {
@@ -151,8 +149,8 @@ void Song::clipLeaving(Clip& clip) {
 		}
 	}
 	for (SessionMacro& m : sessionMacros) {
-		if (m.kind == CLIP_LAUNCH && m.clip == &clip) {
-			m.kind = NO_MACRO;
+		if (m.clip() == &clip) {
+			m.clear();
 		}
 	}
 	if (overlayGuide.clip == &clip) {
@@ -163,7 +161,7 @@ void Song::clipLeaving(Clip& clip) {
 			output->overlayTarget.clip = nullptr;
 		}
 	}
-	lifetime::notifyUi({.type = LifetimeEventType::CLIP_LEAVING, .clip = &clip});
+	lifetime::notifyUi(lifetime::ClipLeaving{clip});
 }
 
 void Song::outputLeaving(Output& output) {
@@ -174,8 +172,8 @@ void Song::outputLeaving(Output& output) {
 void Song::forgetOutputReferences(Output& output) {
 	clearRecordingFromReferencesTo(&output);
 	for (SessionMacro& m : sessionMacros) {
-		if (m.kind == OUTPUT_CYCLE && m.output == &output) {
-			m.kind = NO_MACRO;
+		if (m.output() == &output) {
+			m.clear();
 		}
 	}
 	if (overlayGuide.output == &output) {
@@ -190,15 +188,15 @@ void Song::forgetOutputReferences(Output& output) {
 	// Its own target would be left pointing at an output or clip that's deleted while it sleeps, and used again when
 	// it's woken up.
 	output.overlayTarget.clear();
-	lifetime::notifyUi({.type = LifetimeEventType::OUTPUT_LEAVING, .output = &output});
+	lifetime::notifyUi(lifetime::OutputLeaving{output});
 }
 
 void Song::outputReplaced(Output& oldOutput, Output& newOutput) {
 	arrangementVersion.outputReplaced(&oldOutput, &newOutput);
 	retargetRecordingFromReferences(&oldOutput, &newOutput);
 	for (SessionMacro& m : sessionMacros) {
-		if (m.kind == OUTPUT_CYCLE && m.output == &oldOutput) {
-			m.output = &newOutput; // Its clips came over
+		if (m.output() == &oldOutput) {
+			m = SessionMacro::outputCycle(newOutput); // Its clips came over
 		}
 	}
 	auto retargetOverlay = [&](deluge::overlay::OverlayTarget& target, Output const* owner) {
@@ -219,7 +217,7 @@ void Song::outputReplaced(Output& oldOutput, Output& newOutput) {
 		retargetOverlay(other->overlayTarget, other);
 	}
 	retargetOverlay(newOutput.overlayTarget, &newOutput);
-	lifetime::notifyUi({.type = LifetimeEventType::OUTPUT_REPLACED, .output = &oldOutput, .replacement = &newOutput});
+	lifetime::notifyUi(lifetime::OutputReplaced{oldOutput, newOutput});
 }
 
 #if DELUGE_CHECK_INVARIANTS
@@ -461,10 +459,10 @@ void Song::checkInvariants(char const* where) {
 
 	// 7: other pointers the song keeps
 	for (SessionMacro const& m : sessionMacros) {
-		if (m.kind == CLIP_LAUNCH && !clips.contains(m.clip)) {
+		if (auto clip = m.clip(); clip && !clips.contains(clip.orNull())) {
 			fail("E486", "session macro's clip not in the song");
 		}
-		if (m.kind == OUTPUT_CYCLE && !outputs.contains(m.output)) {
+		if (auto output = m.output(); output && !outputs.contains(output.orNull())) {
 			fail("E486", "session macro's output not in the song");
 		}
 	}

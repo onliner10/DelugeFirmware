@@ -21,10 +21,10 @@ namespace deluge::gui::menu_item::midi {
 class PGM final : public Preset {
 public:
 	using Preset::Preset;
-	void readCurrentValue() override { this->setValue(currentSong->requireInstrumentClip().midiPGM); }
+	void readCurrentValue() override { this->setValue(currentSong->requireInstrumentClip().midiPGM.raw()); }
 	void writeCurrentValue() override {
 		auto& currentClip = currentSong->requireInstrumentClip();
-		currentClip.midiPGM = this->getValue();
+		currentClip.midiPGM = OptionalMidi7Bit::tryFrom(this->getValue());
 		if (currentClip.isActiveOnOutput()) {
 			currentClip.sendMIDIPGM();
 		}
