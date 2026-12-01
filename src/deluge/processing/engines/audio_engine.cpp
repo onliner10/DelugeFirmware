@@ -301,6 +301,8 @@ bool isSampleBeingRecorded(Sample const* sample) {
 int32_t cpuDireness = 0;
 uint32_t timeDirenessChanged;
 uint32_t timeThereWasLastSomeReverb = 0x8FFFFFFF;
+bool reverbActive = false;
+uint32_t reverbSilentSamples = 0;
 int32_t numSamplesLastTime = 0;
 uint32_t nextVoiceState = 1;
 bool renderInStereo = true;
@@ -1356,7 +1358,10 @@ startAgain:
 }
 
 void feedReverbBackdoorForGrain(int index, q31_t value) {
-	reverbMemory[index] += value;
+	if (value != 0) {
+		reverbMemory[index] += value;
+		timeThereWasLastSomeReverb = audioSampleTimer;
+	}
 }
 void renderReverb(size_t numSamples) {
 	std::span renderingBuffer{renderingMemory.data(), numSamples};
@@ -1387,12 +1392,15 @@ void renderReverb(size_t numSamples) {
 	int32_t reverbAmplitudeL;
 	int32_t reverbAmplitudeR;
 
-	// Stop reverb after 12 seconds of inactivity
-	bool reverbOn = ((uint32_t)(audioSampleTimer - timeThereWasLastSomeReverb) < kSampleRate * 12);
-	// around the mutable noise floor, ~70dB from peak
-	reverbOn |= (std::max(approxRMSLevel.l, approxRMSLevel.r) > 9);
+	// Run reverb for at least 12 seconds after the last input, then keep running only while the reverb's own output
+	// stays above the noise floor (instead of keeping it alive whenever dry audio is playing).
+	bool recentReverbInput = ((uint32_t)(audioSampleTimer - timeThereWasLastSomeReverb) < kSampleRate * 12);
+	if (recentReverbInput) {
+		reverbActive = true;
+		reverbSilentSamples = 0;
+	}
 
-	if (reverbOn) {
+	if (reverbActive) {
 		// Patch that to reverb volume
 		int32_t positivePatchedValue =
 		    multiply_32x32_rshift32(sidechainOutput, reverbSidechainVolumeInEffect) + 0x20000000;
@@ -1411,17 +1419,44 @@ void renderReverb(size_t numSamples) {
 
 		// Mix reverb into main render
 		reverb.setPanLevels(reverbAmplitudeL, reverbAmplitudeR);
-		if (gateRamp.open()) {
+		if (recentReverbInput && gateRamp.open()) {
 			reverb.process(reverbBuffer, renderingBuffer);
 		}
 		else {
-			// Closing, opening or shut: the reverb still runs, into a buffer of its own, and gets mixed in at the
-			// gate's gain
-			std::span gatedReverb{gatedReverbMemory.data(), numSamples};
-			std::ranges::fill(gatedReverb, StereoSample{});
-			reverb.process(reverbBuffer, gatedReverb);
-			if (!gateRamp.closed()) {
-				dsp::reverb::Gate::mix(gatedReverb, renderingBuffer, gateRamp);
+			// Either the gate isn't fully open, or we're past the 12 s window checking whether the reverb tail has
+			// decayed. Render into the scratch buffer so we can inspect/gate the reverb's own output cleanly.
+			std::span tempReverb{gatedReverbMemory.data(), numSamples};
+			std::ranges::fill(tempReverb, StereoSample{});
+			reverb.process(reverbBuffer, tempReverb);
+
+			if (gateRamp.open()) {
+				for (size_t i = 0; i < numSamples; i++) {
+					renderingBuffer[i].l = add_saturate(renderingBuffer[i].l, tempReverb[i].l);
+					renderingBuffer[i].r = add_saturate(renderingBuffer[i].r, tempReverb[i].r);
+				}
+			}
+			else if (!gateRamp.closed()) {
+				dsp::reverb::Gate::mix(tempReverb, renderingBuffer, gateRamp);
+			}
+
+			if (!recentReverbInput) {
+				// ~exp(9) = 8103 matches the approxRMSLevel > 9 (~-66 dBFS) noise floor used previously,
+				// measured on the reverb output itself rather than the master mix.
+				uint32_t sumL = 0;
+				uint32_t sumR = 0;
+				for (StereoSample s : tempReverb) {
+					sumL += static_cast<uint32_t>(s.l ^ (s.l >> 31)) >> 8;
+					sumR += static_cast<uint32_t>(s.r ^ (s.r >> 31)) >> 8;
+				}
+				if (std::max(sumL, sumR) > ((8103u * static_cast<uint32_t>(numSamples)) >> 8)) {
+					reverbSilentSamples = 0;
+				}
+				else {
+					reverbSilentSamples += numSamples;
+					if (reverbSilentSamples >= kSampleRate / 2) {
+						reverbActive = false;
+					}
+				}
 			}
 		}
 		logAction("Reverb complete");
