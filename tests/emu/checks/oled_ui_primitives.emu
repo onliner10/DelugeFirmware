@@ -1,0 +1,49 @@
+# sd: basic
+# Regression check for OLED UI primitives:
+# - Submenu 1-2px scrollbar (SOUND menu)
+# - HorizontalMenu page pips, LUT knob active arc + in-knob value, crosshair empty slots (FX > DELAY)
+# - Gold-knob notification HUD with right-aligned value capsule + live bar
+# - ContextMenu modal 1px halo + rounded frame (ClearSong)
+# ./dbt emu check --elf build-emu/Debug/deluge.elf --sd basic tests/emu/checks/oled_ui_primitives.emu
+
+# 1. Submenu (SOUND) + scroll
+press SELECT; wait 0.6
+expect oled 'SOUND'
+oled
+turn SELECT 7; wait 0.5
+expect oled 'FX'
+
+# 2. HorizontalMenu (FX > DELAY): page pips, LUT knob arc + in-knob value, page flip
+press SELECT; wait 0.6
+turn SELECT 1; wait 0.4
+press SELECT; wait 0.6
+expect oled 'DEL'
+expect oled '25'
+expect oled 'AMNT'
+oled
+turn SELECT 3; wait 0.4
+expect oled 'AMOUNT'
+oled
+press CROSS_SCREEN; wait 0.5
+expect oled 'DIGI'
+expect oled '+'
+oled
+press BACK; wait 0.4
+press BACK; wait 0.4
+press BACK; wait 0.4
+
+# 3. Gold knob notification HUD (right-aligned pill + live bar)
+turn MOD_ENCODER_0 5; wait 0.3
+expect oled 'LPF RESONANCE'
+expect oled '[28]'
+oled
+wait 1.2
+
+# 4. ContextMenu modal (ClearSong: 1px halo + rounded frame + separator)
+down SHIFT; wait 0.2; press LOAD; wait 0.3; up SHIFT; wait 0.5
+expect oled 'CLEAR?'
+expect oled '[CANCEL]'
+oled
+press BACK; wait 0.4
+
+expect nolog 'FREEZE|HardFault|\bE[0-9]{3}\b'
