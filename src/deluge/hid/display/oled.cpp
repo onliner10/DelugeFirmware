@@ -861,11 +861,11 @@ void OLED::displayNotification(std::string_view param_title, std::optional<std::
 	if (has_value) {
 		popup.drawString(*param_value, pill_x + 2, title_start_y, kTextSpacingX, kTextSpacingY);
 		if (no_inversion) {
-			popup.drawRectangleRounded(pill_x, start_y, pill_x + pill_width - 1, text_end_y - 1,
+			popup.drawRectangleRounded(pill_x, start_y + 1, pill_x + pill_width - 1, text_end_y - 1,
 			                           oled_canvas::BorderRadius::SMALL);
 		}
 		else {
-			popup.invertAreaRounded(pill_x, pill_width, start_y, text_end_y - 1, oled_canvas::BorderRadius::SMALL);
+			popup.invertAreaRounded(pill_x, pill_width, start_y + 1, text_end_y - 1, oled_canvas::BorderRadius::SMALL);
 		}
 	}
 

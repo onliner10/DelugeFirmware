@@ -149,7 +149,8 @@ void HorizontalMenu::renderTitle(const Paging& paging) const {
 	// Check if we need to shorten the title
 	if (paging.totalPages > 1) {
 		const uint8_t title_width = OLED::main.getStringWidthInPixels(title.data(), kTextTitleSizeY);
-		constexpr uint8_t paging_width = kTextSpacingX * 2 + 10;
+		const uint8_t paging_width =
+		    paging.totalPages <= 6 ? static_cast<uint8_t>(paging.totalPages * 5 + 4) : (kTextSpacingX * 2 + 10);
 
 		if (title_width > OLED_MAIN_WIDTH_PIXELS - paging_width) {
 			std::string title_copy(title);
@@ -190,6 +191,24 @@ void HorizontalMenu::renderPageCounters(const Paging& paging) {
 	}
 
 	oled_canvas::Canvas& image = OLED::main;
+
+	// Use compact Elektron-style page pips when <= 6 pages; fall back to numeric "X/Y" above that
+	if (paging.totalPages <= 6) {
+		constexpr int32_t pip_size = 3;
+		constexpr int32_t pip_step = 5;
+		constexpr int32_t y = OLED_MAIN_TOPMOST_PIXEL + 4;
+		const int32_t total_w = paging.totalPages * pip_step - (pip_step - pip_size);
+		int32_t x = OLED_MAIN_WIDTH_PIXELS - total_w - 2;
+
+		for (int32_t p = 0; p < paging.totalPages; p++, x += pip_step) {
+			image.drawRectangle(x, y, x + pip_size - 1, y + pip_size - 1);
+			if (p == paging.visiblePageNumber) {
+				image.drawPixel(x + 1, y + 1);
+			}
+		}
+		return;
+	}
+
 	constexpr int32_t y = 1 + OLED_MAIN_TOPMOST_PIXEL;
 	int32_t x = OLED_MAIN_WIDTH_PIXELS - kTextSpacingX - 1;
 
@@ -303,22 +322,12 @@ void HorizontalMenu::renderMenuItems(std::span<MenuItem*> items, const MenuItem*
 		it = std::next(it);
 	}
 
-	// Render placeholders for remaining slots
+	// Render minimalist crosshair placeholders for remaining empty slots
 	for (int32_t n = current_x / (OLED_MAIN_WIDTH_PIXELS / 4); n < 4; n++) {
-		const int32_t start_x = n * column_width + 7;
-		const int32_t end_x = start_x + 17;
-		constexpr int32_t start_y = base_y + 1;
-		constexpr int32_t end_y = OLED_MAIN_HEIGHT_PIXELS - 7;
-		constexpr int32_t dot_interval = 5;
-
-		for (int32_t x = start_x + 1; x < end_x; x += dot_interval) {
-			image.drawPixel(x, start_y);
-			image.drawPixel(x, end_y);
-		}
-		for (int32_t y = start_y + 3; y < end_y; y += dot_interval) {
-			image.drawPixel(start_x - 2, y);
-			image.drawPixel(end_x + 2, y);
-		}
+		const int32_t cx = n * column_width + column_width / 2;
+		constexpr int32_t cy = base_y + 10;
+		image.drawHorizontalLine(cy, cx - 1, cx + 1);
+		image.drawVerticalLine(cx, cy - 1, cy + 1);
 	}
 }
 

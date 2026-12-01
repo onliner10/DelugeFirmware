@@ -37,39 +37,62 @@ void Number::drawHorizontalBar(int32_t y_top, int32_t margin_l, int32_t margin_r
 	}
 	const int32_t left_most = margin_l + 2;
 	const int32_t right_most = OLED_MAIN_WIDTH_PIXELS - margin_r - 3;
+	const int32_t frame_right = right_most - 1;
+	const int32_t frame_bottom = y_top + height;
 
 	const int32_t value = getValue();
 	const int32_t min_value = getMinValue();
-	if (min_value == 0 && value == 0) {
-		return canvas.drawRectangleRounded(left_most, y_top, right_most - 1, y_top + height);
-	}
-
 	const int32_t max_value = getMaxValue();
-	const uint32_t range = max_value - min_value;
-	const float pos_fractional = static_cast<float>(value - min_value) / range;
-	const float zero_pos_fractional = static_cast<float>(-min_value) / range;
+	const uint32_t range = std::max<int32_t>(max_value - min_value, 1);
+
+	// 25% screen-space dithered background track for instant visual extent reading
+	canvas.fillAreaDithered(left_most + 1, y_top + 1, frame_right - 1, frame_bottom - 1,
+	                        oled_canvas::Dither::Percent25);
 
 	const int32_t width = right_most - left_most;
+	const float pos_fractional = static_cast<float>(value - min_value) / range;
+	const float zero_pos_fractional = static_cast<float>(-min_value) / range;
 	const int32_t pos_horizontal = static_cast<int32_t>(pos_fractional * width);
+	const int32_t zero_pos_horizontal = static_cast<int32_t>(zero_pos_fractional * width);
 
-	if (const int32_t zero_pos_horizontal = static_cast<int32_t>(zero_pos_fractional * width);
-	    pos_horizontal == zero_pos_horizontal) {
-		// = 0, draw vertical line in the middle
+	if (min_value == 0 && value == 0) {
+		// Leave track purely dithered at zero
+	}
+	else if (pos_horizontal == zero_pos_horizontal) {
+		// = 0 in bipolar range: crisp center marker
 		const int32_t xMin = left_most + zero_pos_horizontal;
-		canvas.invertArea(xMin, 1, y_top + 1, y_top + height - 1);
+		canvas.drawVerticalLine(xMin, y_top + 1, frame_bottom - 1);
 	}
 	else if (pos_horizontal < zero_pos_horizontal) {
-		// < 0, draw the bar to the left
+		// < 0, solid fill left from zero
 		const int32_t x_min = left_most + pos_horizontal;
-		canvas.invertArea(x_min, zero_pos_horizontal - pos_horizontal, y_top + 1, y_top + height - 1);
+		const int32_t x_max = left_most + zero_pos_horizontal - 1;
+		canvas.clearAreaExact(x_min, y_top + 1, x_max, frame_bottom - 1);
+		canvas.invertArea(x_min, x_max - x_min + 1, y_top + 1, frame_bottom - 1);
 	}
 	else {
-		// > 0, draw the bar to the right
+		// > 0, solid fill right from zero
 		const int32_t x_min = left_most + zero_pos_horizontal;
-		canvas.invertArea(x_min, pos_horizontal - zero_pos_horizontal, y_top + 1, y_top + height - 1);
+		const int32_t x_max = left_most + pos_horizontal - 1;
+		canvas.clearAreaExact(x_min, y_top + 1, x_max, frame_bottom - 1);
+		canvas.invertArea(x_min, x_max - x_min + 1, y_top + 1, frame_bottom - 1);
 	}
 
-	canvas.drawRectangleRounded(left_most, y_top, right_most - 1, y_top + height);
+	canvas.drawRectangleRounded(left_most, y_top, frame_right, frame_bottom);
+
+	// Subtle quarter tick marks beneath the bar (plus zero notch for bipolar ranges)
+	const int32_t tick_y = frame_bottom + 2;
+	if (tick_y < OLED_MAIN_HEIGHT_PIXELS) {
+		const int32_t inner_w = frame_right - left_most;
+		canvas.drawPixel(left_most + inner_w / 4, tick_y);
+		canvas.drawPixel(left_most + inner_w / 2, tick_y);
+		canvas.drawPixel(left_most + (inner_w * 3) / 4, tick_y);
+		if (min_value < 0) {
+			const int32_t zero_x = std::clamp<int32_t>(left_most + zero_pos_horizontal, left_most + 1, frame_right - 1);
+			canvas.drawPixel(zero_x, tick_y - 1);
+			canvas.drawPixel(zero_x, tick_y);
+		}
+	}
 }
 
 void Number::renderInHorizontalMenu(const SlotPosition& slot) {
@@ -127,30 +150,53 @@ void Number::drawPercent(const SlotPosition& slot) {
 void Number::drawKnob(const SlotPosition& slot) {
 	oled_canvas::Canvas& image = OLED::main;
 
-	// Draw the background arc
-	// Easier to adjust pixel-perfect, so we use a bitmap
+	// Outer 1px arc bitmap
 	image.drawIconCentered(OLED::knobArcIcon, slot.start_x, slot.width, slot.start_y - 1);
 
-	// Calculate current value angle
-	constexpr uint8_t knob_radius = 10;
-	const uint8_t center_x = slot.start_x + slot.width / 2;
-	const uint8_t center_y = slot.start_y + knob_radius;
-	constexpr uint8_t arc_range_angle = 210;
-	constexpr uint8_t beginning_angle = 165;
-	const float value_percent = normalize(getValue());
-	const float current_angle = beginning_angle + (arc_range_angle * value_percent);
+	// 25-step integer LUT tracing the inner r=9 ring from 165 deg (0) through 270 deg (12 = 12 o'clock) to 375 deg (24)
+	struct Offset {
+		int8_t dx;
+		int8_t dy;
+	};
+	static constexpr Offset kInnerArc[25] = {
+	    {-9, 2},  {-9, 1},  {-9, 0},  {-9, -2}, {-9, -3}, {-8, -5}, {-7, -6}, {-6, -7}, {-5, -8},
+	    {-4, -8}, {-3, -9}, {-1, -9}, {0, -9},  {1, -9},  {3, -9},  {4, -8},  {5, -8},  {6, -7},
+	    {7, -6},  {8, -5},  {9, -3},  {9, -2},  {9, 0},   {9, 1},   {9, 2},
+	};
+	constexpr int32_t kMaxIdx = 24;
+	constexpr int32_t kMidIdx = 12;
 
-	// Draw the leading line
-	const float radians = current_angle * M_PI / 180.0f;
-	constexpr float outer_radius = knob_radius - 1.0f;
-	constexpr float inner_radius = 3.5f;
-	const float cos_a = cos(radians);
-	const float sin_a = sin(radians);
-	const float line_start_x = center_x + inner_radius * cos_a;
-	const float line_start_y = center_y + inner_radius * sin_a;
-	const float line_end_x = center_x + outer_radius * cos_a;
-	const float line_end_y = center_y + outer_radius * sin_a;
-	image.drawLine(round(line_start_x), round(line_start_y), round(line_end_x), round(line_end_y), {.thick = true});
+	const int32_t center_x = slot.start_x + slot.width / 2;
+	const int32_t center_y = slot.start_y + 10;
+	const float value_percent = std::clamp(normalize(getValue()), 0.0f, 1.0f);
+	const int32_t active_idx = std::clamp<int32_t>(static_cast<int32_t>(value_percent * kMaxIdx + 0.5f), 0, kMaxIdx);
+
+	// Elektron-style thickened active arc inside knobArcIcon (from 12 o'clock for bipolar, from min for unipolar)
+	const int32_t min_v = getMinValue();
+	const int32_t start_idx = (min_v < 0) ? kMidIdx : 0;
+	const int32_t arc_lo = std::min(start_idx, active_idx);
+	const int32_t arc_hi = std::max(start_idx, active_idx);
+	if (arc_hi > arc_lo) {
+		for (int32_t i = arc_lo; i < arc_hi; i++) {
+			image.drawLine(center_x + kInnerArc[i].dx, center_y + kInnerArc[i].dy, center_x + kInnerArc[i + 1].dx,
+			               center_y + kInnerArc[i + 1].dy);
+		}
+	}
+
+	// Pointer line using integer LUT (no trig calls), leaving open bottom mouth clear for compact value readout
+	const Offset tip = kInnerArc[active_idx];
+	image.drawLine(center_x + tip.dx / 2, center_y + tip.dy / 2, center_x + tip.dx, center_y + tip.dy, {.thick = true});
+
+	// Compact 5px numeric readout nestled in the open bottom mouth of the knob
+	DEF_STACK_STRING_BUF(valBuf, 8);
+	valBuf.appendInt(getValue());
+	const int32_t val_w = image.getStringWidthInPixels(valBuf.c_str(), kTextSmallSizeY);
+	if (val_w <= 15) {
+		const int32_t val_x = center_x - val_w / 2;
+		const int32_t val_y = slot.start_y + 10;
+		image.clearAreaExact(val_x - 1, val_y - 1, val_x + val_w, val_y + kTextSmallSizeY - 1);
+		image.drawString(valBuf.c_str(), val_x, val_y, kTextSmallSpacingX, kTextSmallSizeY);
+	}
 }
 
 void Number::drawBar(const SlotPosition& slot) {
