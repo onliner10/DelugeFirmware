@@ -18,14 +18,15 @@
 #pragma once
 
 #include "definitions_cxx.hpp"
-#include "util/container/array/resizeable_pointer_array.h"
+#include "util/container/array/typed_resizeable_array.h"
 
 class Clip;
 
-class ClipArray final : public ResizeablePointerArray {
+class ClipArray final : public TypedResizeableArray<Clip*> {
 public:
 	ClipArray() = default;
-	Error insertClipAtIndex(Clip* clip, int32_t index);
-	Clip* getClipAtIndex(int32_t index);
+	inline Error insertClipAtIndex(Clip* clip, int32_t index) { return insertValueAtIndex(clip, index); }
+	[[nodiscard]] inline Clip* getClipAtIndex(int32_t index) const noexcept { return (*this)[index]; }
+	inline void setClipAtIndex(Clip* clip, int32_t index) noexcept { setValueAtIndex(clip, index); }
 	int32_t getIndexForClip(Clip const* clip);
 };

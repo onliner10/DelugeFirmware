@@ -193,7 +193,7 @@ bool SessionView::getGreyoutColsAndRows(uint32_t* cols, uint32_t* rows) {
 
 		return true;
 	}
-	else if (playbackHandler.playbackState && currentPlaybackMode == &arrangement) {
+	else if (playbackHandler.isPlaying() && currentPlaybackMode == &arrangement) {
 		*cols = 0b11;
 		return true;
 	}
@@ -203,7 +203,7 @@ bool SessionView::getGreyoutColsAndRows(uint32_t* cols, uint32_t* rows) {
 }
 
 bool SessionView::opened() {
-	if (playbackHandler.playbackState && currentPlaybackMode == &arrangement) {
+	if (playbackHandler.isPlaying() && currentPlaybackMode == &arrangement) {
 		PadLEDs::skipGreyoutFade();
 	}
 
@@ -318,7 +318,7 @@ ActionResult SessionView::handleButton(deluge::gui::combos::ButtonInput const& i
 				Buttons::recordButtonPressUsedUp = true;
 
 				// Make sure we weren't already playing...
-				if (!playbackHandler.playbackState) {
+				if (!playbackHandler.isPlaying()) {
 
 					ActionScope actionScope(ActionType::ARRANGEMENT_RECORD, ActionAddition::NOT_ALLOWED);
 					ActionRef action = actionScope.ref();
@@ -801,7 +801,7 @@ ActionResult SessionView::padAction(int32_t xDisplay, int32_t yDisplay, int32_t 
 holdingRecord:
 					// If doing recording stuff, create a "pending overdub".
 					// We may or may not be doing a tempoless record and need to finish that up.
-					if (playbackHandler.playbackState && currentPlaybackMode == &session) {
+					if (playbackHandler.isPlaying() && currentPlaybackMode == &session) {
 
 						Clip* sourceClip = getClipOnScreen(yDisplay + 1);
 
@@ -1090,7 +1090,7 @@ justEndClipPress:
 	// Or, status or section (aka audition) pads
 	else {
 
-		if (playbackHandler.playbackState && currentPlaybackMode == &arrangement) {
+		if (playbackHandler.isPlaying() && currentPlaybackMode == &arrangement) {
 			if (currentUIMode == UI_MODE_NONE) {
 				if (sdRoutineLock) {
 					return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
@@ -2376,7 +2376,7 @@ void SessionView::graphicsRoutine() {
 
 		Clip* clip = getClipOnScreen(yDisplay);
 
-		if (!playbackHandler.playbackState || !clip || !currentSong->isClipActive(clip)
+		if (!playbackHandler.isPlaying() || !clip || !currentSong->isClipActive(clip)
 		    || playbackHandler.ticksLeftInCountIn || currentUIMode == UI_MODE_HORIZONTAL_ZOOM
 		    || (currentUIMode == UI_MODE_HORIZONTAL_SCROLL && PadLEDs::transitionTakingPlaceOnRow[yDisplay])) {
 			newTickSquare = 255;
@@ -3817,7 +3817,7 @@ void SessionView::setupNewClip(Clip* newClip) {
 
 		newClip->loopLength = newClipLength;
 
-		if (playbackHandler.playbackState
+		if (playbackHandler.isPlaying()
 		    && (currentPlaybackMode == &arrangement || !playbackHandler.isEitherClockActive())) {
 			newClip->activeIfNoSolo = false;
 		}
@@ -4458,7 +4458,7 @@ void SessionView::exitTrackCreation() {
 }
 
 ActionResult SessionView::gridHandlePadsLaunch(int32_t x, int32_t y, int32_t on, Clip* clip) {
-	if (on && playbackHandler.playbackState && currentPlaybackMode == &arrangement) {
+	if (on && playbackHandler.isPlaying() && currentPlaybackMode == &arrangement) {
 		if (currentUIMode == UI_MODE_NONE) {
 			playbackHandler.switchToSession();
 		}
@@ -4576,8 +4576,8 @@ ActionResult SessionView::gridHandlePadsLaunch(int32_t x, int32_t y, int32_t on,
 				clip = gridCreateClip(gridSectionFromY(y), track, nullptr);
 				// If playing and Rec enabled, selecting an empty clip creates a new clip and starts it playing
 				// (depending on setting)
-				if (clip != nullptr && playbackHandler.playbackState
-				    && playbackHandler.recording == RecordingMode::NORMAL && FlashStorage::gridEmptyPadsCreateRec) {
+				if (clip != nullptr && playbackHandler.isPlaying() && playbackHandler.recording == RecordingMode::NORMAL
+				    && FlashStorage::gridEmptyPadsCreateRec) {
 					gridToggleClipPlay(
 					    clip, deluge::gui::combos::kPad.is(deluge::gui::combos::gesture::session::LaunchClipNow));
 				}

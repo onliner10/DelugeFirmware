@@ -17,9 +17,9 @@
 
 #pragma once
 
-#include "util/container/array/resizeable_array.h"
+#include "util/container/array/typed_resizeable_array.h"
 
-class ResizeablePointerArray : public ResizeableArray {
+class ResizeablePointerArray : public TypedResizeableArray<void*> {
 public:
 	ResizeablePointerArray();
 	Error insertPointerAtIndex(void* pointer, int32_t index);

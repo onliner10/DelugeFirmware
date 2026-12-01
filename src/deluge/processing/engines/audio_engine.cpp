@@ -1274,9 +1274,9 @@ int32_t getTimeTilNextSongTick(int32_t* nextTickType) {
 		}
 
 		// Or if a swung tick is scheduled sooner...
-		if (playbackHandler.swungTickScheduled
-		    && (int32_t)(playbackHandler.scheduledSwungTickTime - timeNextTick) < 0) {
-			timeNextTick = playbackHandler.scheduledSwungTickTime;
+		if (playbackHandler.scheduledSwungTickTime
+		    && static_cast<int32_t>(*playbackHandler.scheduledSwungTickTime - timeNextTick) < 0) {
+			timeNextTick = *playbackHandler.scheduledSwungTickTime;
 			tickType = TICK_TYPE_SWUNG;
 		}
 	}
@@ -1324,8 +1324,9 @@ startAgain:
 		if (!stemExport.renderingOffline()) {
 			// only send trigger clock out if you've enabled it
 			if (cvEngine.isTriggerClockOutputEnabled()) {
-				if (playbackHandler.triggerClockOutTickScheduled) {
-					int32_t timeTilTriggerClockOutTick = playbackHandler.timeNextTriggerClockOutTick - audioSampleTimer;
+				if (playbackHandler.timeNextTriggerClockOutTick) {
+					int32_t timeTilTriggerClockOutTick =
+					    *playbackHandler.timeNextTriggerClockOutTick - audioSampleTimer;
 					if (std::cmp_less(timeTilTriggerClockOutTick, numSamples)) {
 						playbackHandler.doTriggerClockOutTick();
 						playbackHandler.scheduleTriggerClockOutTick(); // Schedules another one
@@ -1340,8 +1341,8 @@ startAgain:
 
 			// only send midi clock out if you've enabled it
 			if (playbackHandler.currentlySendingMIDIOutputClocks()) {
-				if (playbackHandler.midiClockOutTickScheduled) {
-					int32_t timeTilMIDIClockOutTick = playbackHandler.timeNextMIDIClockOutTick - audioSampleTimer;
+				if (playbackHandler.timeNextMIDIClockOutTick) {
+					int32_t timeTilMIDIClockOutTick = *playbackHandler.timeNextMIDIClockOutTick - audioSampleTimer;
 					if (std::cmp_less(timeTilMIDIClockOutTick, numSamples)) {
 						// The clock, and any MIDI after it (it's sent in order), is due at this point in the window
 						setMIDIDueAtWindowOffset(timeTilMIDIClockOutTick);

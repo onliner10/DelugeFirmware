@@ -17,13 +17,10 @@
 
 #pragma once
 
-#include "util/container/array/ordered_resizeable_array.h"
+#include "model/clip/clip_instance.h"
+#include "util/container/array/typed_resizeable_array.h"
 
-class ClipInstance;
-
-class ClipInstanceVector : public OrderedResizeableArrayWith32bitKey {
+class ClipInstanceVector : public TypedOrderedResizeableArrayWith32bitKey<ClipInstance> {
 public:
 	ClipInstanceVector();
-
-	ClipInstance* getElement(int32_t index); // Plz deprecate.
 };

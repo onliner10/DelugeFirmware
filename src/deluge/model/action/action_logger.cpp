@@ -953,7 +953,7 @@ void ActionLogger::undo() {
 	}
 
 	// Or if recording tempoless, gotta stop that
-	else if (playbackHandler.playbackState && !playbackHandler.isEitherClockActive()) {
+	else if (playbackHandler.isPlaying() && !playbackHandler.isEitherClockActive()) {
 		playbackHandler.endPlayback();
 #ifdef undoLedX
 		indicator_leds::indicateAlertOnLed(undoLedX, undoLedY);
@@ -964,7 +964,7 @@ void ActionLogger::undo() {
 	}
 
 	// Or if recording linearly to arrangement, gotta exit that mode
-	else if (playbackHandler.playbackState && playbackHandler.recording != RecordingMode::OFF
+	else if (playbackHandler.isPlaying() && playbackHandler.recording != RecordingMode::OFF
 	         && currentPlaybackMode == &arrangement) {
 		arrangement.endAnyLinearRecording();
 		stoppedRecording = true;

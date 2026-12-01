@@ -17,18 +17,13 @@
 
 #pragma once
 
-#include "util/container/array/ordered_resizeable_array.h"
+#include "modulation/params/param_node.h"
+#include "util/container/array/typed_resizeable_array.h"
 #include <utility>
 
-class ParamNode;
-
-class ParamNodeVector : public OrderedResizeableArrayWith32bitKey {
+class ParamNodeVector : public TypedOrderedResizeableArrayWith32bitKey<ParamNode> {
 public:
-	ParamNodeVector();
-
-	ParamNode* getElement(int32_t index);
-	ParamNode* getFirst();
-	ParamNode* getLast();
+	ParamNodeVector() = default;
 };
 
 /// Owns a ParamNodeVector that is only allocated once the first node is added, and freed again once the last node is

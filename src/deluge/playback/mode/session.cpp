@@ -1031,7 +1031,7 @@ void Session::cancelArmingForClip(Clip* clip, int32_t* clipIndex) {
 void Session::toggleClipStatus(Clip* clip, int32_t* clipIndex, bool doInstant, int32_t buttonPressLatency) {
 
 	// Not allowed if playing arrangement
-	if (playbackHandler.playbackState && currentPlaybackMode == &arrangement) {
+	if (playbackHandler.isPlaying() && currentPlaybackMode == &arrangement) {
 		return;
 	}
 
@@ -1091,7 +1091,7 @@ void Session::toggleClipStatus(Clip* clip, int32_t* clipIndex, bool doInstant, i
 				currentSong->assertActiveness(modelStackWithTimelineCounter);
 
 				// Special case if doing tempoless recording elsewhere - this action stops that
-				if (playbackHandler.playbackState) {
+				if (playbackHandler.isPlaying()) {
 					playbackHandler.finishTempolessRecording(true, buttonPressLatency);
 					RootUI* rootUI = getRootUI();
 					if (rootUI == &sessionView || rootUI == &performanceView) {
@@ -1112,7 +1112,7 @@ void Session::toggleClipStatus(Clip* clip, int32_t* clipIndex, bool doInstant, i
 		else {
 
 			// Playback on
-			if (playbackHandler.playbackState) {
+			if (playbackHandler.isPlaying()) {
 
 				// Tempoless recording
 				if (!playbackHandler.isEitherClockActive()) {
@@ -1226,7 +1226,7 @@ void Session::soloClipAction(Clip* clip, bool doInstant, int32_t buttonPressLate
 			soloClipRightNow(modelStackWithTimelineCounter);
 
 			// Special case if doing tempoless recording elsewhere
-			if (playbackHandler.playbackState) {
+			if (playbackHandler.isPlaying()) {
 				playbackHandler.finishTempolessRecording(true, buttonPressLatency);
 				// use root UI in case this is called from performance view
 				sessionView.requestRendering(getRootUI(), 0, 0xFFFFFFFF);
@@ -1292,7 +1292,7 @@ yupThatsFine:
 
 		armSectionWhenNeitherClockActive(modelStack, section, stop_all_other_clips);
 
-		if (playbackHandler.playbackState) {
+		if (playbackHandler.isPlaying()) {
 			playbackHandler.finishTempolessRecording(true, buttonPressLatency);
 			return;
 		}
@@ -2737,7 +2737,7 @@ doAssertThisClip:
 }
 
 bool Session::isOutputAvailable(Output* output) {
-	if (!playbackHandler.playbackState || !output->getActiveClip()) {
+	if (!playbackHandler.isPlaying() || !output->getActiveClip()) {
 		return true;
 	}
 
@@ -2846,7 +2846,7 @@ bool Session::deletingClipWhichCouldBeAbandonedOverdub(Clip* clip) {
 	    clip->activeIfNoSolo; // Yep, this works better (in some complex scenarios I tested) than calling
 	                          // isClipActive(), which would take soloing into account
 
-	if (shouldBeActiveWhileExistent && !(playbackHandler.playbackState && currentPlaybackMode == &arrangement)) {
+	if (shouldBeActiveWhileExistent && !(playbackHandler.isPlaying() && currentPlaybackMode == &arrangement)) {
 		int32_t newClipIndex;
 		Clip* newClip = currentSong->getSessionClipWithOutput(clip->output, -1, clip, &newClipIndex, true);
 		if (newClip) {

@@ -37,7 +37,7 @@ ParamManager::ParamManager() {
 	summaries[2] = {0};
 	summaries[3] = {0};
 	summaries[4] = {0};
-	expressionParamSetOffset = 0;
+	layout_ = Layout::Empty;
 
 	resonanceBackwardsCompatibilityProcessed = false;
 }
@@ -79,7 +79,7 @@ Error ParamManager::setupMIDI() {
 	summaries[1] = summaries[0];             // Shuffle the expression params over.
 	summaries[0].paramCollection = new (memory) MIDIParamCollection(&summaries[0]);
 	summaries[2] = {0};
-	expressionParamSetOffset = 1;
+	layout_ = Layout::Midi;
 	return Error::NONE;
 }
 
@@ -95,7 +95,7 @@ Error ParamManager::setupUnpatched() {
 	// NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
 	summaries[0].paramCollection = new (memory_unpatched) UnpatchedParamSet(&summaries[0]);
 	summaries[2] = {0};
-	expressionParamSetOffset = 1;
+	layout_ = Layout::Unpatched;
 	return Error::NONE;
 }
 
@@ -129,7 +129,7 @@ Error ParamManager::setupWithPatching() {
 	// NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
 	summaries[2].paramCollection = new (memory_patch_cables) PatchCableSet(&summaries[2]);
 	summaries[4] = {0};
-	expressionParamSetOffset = 3;
+	layout_ = Layout::Patched;
 	return Error::NONE;
 }
 
@@ -183,14 +183,14 @@ void ParamManager::stealParamCollectionsFrom(ParamManager* other, bool stealExpr
 		summaries[stopAtOther + 1] = {0}; // If that was expression params, write the actual terminating NULL here
 	}
 	// - but not otherwise, cos we could have overflowed past the array's size!
-	expressionParamSetOffset = mpeParamsOffsetOther;
+	layout_ = other->layout_;
 
 	other->summaries[0] = other->summaries[stopAtOther];
 	other->summaries[1] = {0};
 	other->summaries[2] = {0};
 	other->summaries[3] = {0};
 	other->summaries[4] = {0};
-	other->expressionParamSetOffset = 0;
+	other->layout_ = Layout::Empty;
 }
 
 Error ParamManager::cloneParamCollectionsFrom(ParamManager const* other, bool copyAutomation,
@@ -213,7 +213,8 @@ Error ParamManager::cloneParamCollectionsFrom(ParamManager const* other, bool co
 	ParamCollectionSummary* __restrict__ newSummary = newSummaries;
 	ParamCollectionSummary const* otherSummary =
 	    other->summaries; // Not __restrict__, because other might be the same as this!
-	ParamCollectionSummary const* otherStopAt = &other->summaries[other->expressionParamSetOffset];
+	int32_t otherOffset = other->getExpressionParamSetOffset();
+	ParamCollectionSummary const* otherStopAt = &other->summaries[otherOffset];
 
 	if (cloneExpressionParams && otherStopAt->paramCollection) {
 		otherStopAt++;
@@ -221,7 +222,7 @@ Error ParamManager::cloneParamCollectionsFrom(ParamManager const* other, bool co
 
 	// The main collections share one allocation, as when set up; the PatchCableSet and expression params have their
 	// own.
-	ParamCollectionSummary const* other_main_end = &other->summaries[other->expressionParamSetOffset];
+	ParamCollectionSummary const* other_main_end = &other->summaries[otherOffset];
 	uint32_t main_size = 0;
 	for (auto const* summary = otherSummary; summary != other_main_end; summary++) {
 		if (!hasOwnAllocation(summary->paramCollection)) {
@@ -277,7 +278,7 @@ Error ParamManager::cloneParamCollectionsFrom(ParamManager const* other, bool co
 				for (auto& summary : summaries) {
 					summary = {0};
 				}
-				expressionParamSetOffset = 0;
+				layout_ = Layout::Empty;
 			}
 			// Otherwise leave our existing collections untouched, rather than forgetting (and leaking) them
 			return Error::INSUFFICIENT_RAM;
@@ -314,8 +315,7 @@ Error ParamManager::cloneParamCollectionsFrom(ParamManager const* other, bool co
 	// (which saving would then make permanent). The destination stays as it was
 	if (cloneError != Error::NONE) {
 		for (ParamCollectionSummary* summary = newSummaries; summary != newSummary; summary++) {
-			bool ownAllocation = (summary - newSummaries) == other->expressionParamSetOffset
-			                     || hasOwnAllocation(summary->paramCollection);
+			bool ownAllocation = (summary - newSummaries) == otherOffset || hasOwnAllocation(summary->paramCollection);
 			summary->paramCollection->~ParamCollection();
 			if (ownAllocation) {
 				delugeDealloc(summary->paramCollection);
@@ -329,7 +329,7 @@ Error ParamManager::cloneParamCollectionsFrom(ParamManager const* other, bool co
 			for (auto& summary : summaries) {
 				summary = {0};
 			}
-			expressionParamSetOffset = 0;
+			layout_ = Layout::Empty;
 		}
 		return cloneError;
 	}
@@ -369,7 +369,7 @@ Error ParamManager::cloneParamCollectionsFrom(ParamManager const* other, bool co
 		*destSummaries = {0};
 	}
 
-	expressionParamSetOffset = other->expressionParamSetOffset;
+	layout_ = other->layout_;
 
 	return Error::NONE;
 }
@@ -385,7 +385,7 @@ void ParamManager::forgetParamCollections() {
 	// flags of whatever main collection was in slot 0, and FOR_EACH_FLAGGED_PARAM would index past its params
 	summaries[0] = *getExpressionParamSetSummary();
 	summaries[1] = {0};
-	expressionParamSetOffset = 0;
+	layout_ = Layout::Empty;
 	summaries[2] = {0};
 	summaries[3] = {0};
 	summaries[4] = {0};
@@ -394,19 +394,20 @@ void ParamManager::forgetParamCollections() {
 // This one deletes MPE params too
 void ParamManager::destructAndForgetParamCollections() {
 	releaseMainParamCollections();
-	ParamCollection* expression = summaries[expressionParamSetOffset].paramCollection;
+	ParamCollection* expression = summaries[getExpressionParamSetOffset()].paramCollection;
 	if (expression != nullptr) {
 		expression->~ParamCollection();
 		delugeDealloc(expression);
 	}
 
 	summaries[0] = {0};
-	expressionParamSetOffset = 0;
+	layout_ = Layout::Empty;
 }
 
 // The main collections share the allocation that starts with the first of them, apart from the PatchCableSet.
 void ParamManager::releaseMainParamCollections() {
-	for (int32_t i = 0; i < expressionParamSetOffset; i++) {
+	int32_t offset = getExpressionParamSetOffset();
+	for (int32_t i = 0; i < offset; i++) {
 		ParamCollection* collection = summaries[i].paramCollection;
 		if (collection) {
 			bool own_allocation = hasOwnAllocation(collection);
@@ -416,7 +417,7 @@ void ParamManager::releaseMainParamCollections() {
 			}
 		}
 	}
-	if (expressionParamSetOffset > 0 && summaries[0].paramCollection != nullptr) {
+	if (offset > 0 && summaries[0].paramCollection != nullptr) {
 		delugeDealloc(summaries[0].paramCollection);
 	}
 }
@@ -451,7 +452,7 @@ ExpressionParamSet* ParamManager::getOrCreateExpressionParamSet(bool forDrum) {
 }
 
 ModelStackWithParamCollection* ParamManager::getPatchCableSet(ModelStackWithThreeMainThings const* modelStack) {
-	if (!summaries[2].paramCollection) {
+	if (layout_ != Layout::Patched || !summaries[2].paramCollection) {
 		FREEZE_WITH_ERROR("E412");
 	}
 	return modelStack->addParamCollection(summaries[2].paramCollection, &summaries[2]);

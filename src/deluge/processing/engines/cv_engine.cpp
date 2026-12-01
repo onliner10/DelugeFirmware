@@ -394,7 +394,7 @@ void CVEngine::setGateType(uint8_t channel, GateType value) {
 		if (oldValue == GateType::SPECIAL) {
 			// If we just stopped clock output...
 			if (channel == WHICH_GATE_OUTPUT_IS_CLOCK) {
-				playbackHandler.triggerClockOutTickScheduled = false;
+				playbackHandler.timeNextTriggerClockOutTick.reset();
 			}
 		}
 	}

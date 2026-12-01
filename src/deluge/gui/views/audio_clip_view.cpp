@@ -299,7 +299,7 @@ void AudioClipView::graphicsRoutine() {
 
 	int32_t newTickSquare;
 
-	if (!playbackHandler.playbackState || !currentSong->isClipActive(&clip())
+	if (!playbackHandler.isPlaying() || !currentSong->isClipActive(&clip())
 	    || currentUIMode == UI_MODE_EXPLODE_ANIMATION || currentUIMode == UI_MODE_IMPLODE_ANIMATION
 	    || playbackHandler.ticksLeftInCountIn) {
 		newTickSquare = 255;

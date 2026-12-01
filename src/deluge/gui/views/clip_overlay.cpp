@@ -156,7 +156,7 @@ InstrumentClip* resolveClip(InstrumentClip& editedClip, Song& song) {
 	Clip* chosen = nullptr;
 	Output* src = target.output;
 
-	if (playbackHandler.playbackState && currentPlaybackMode == &arrangement) {
+	if (playbackHandler.isPlaying() && currentPlaybackMode == &arrangement) {
 		chosen = src->getActiveClip();
 	}
 	else {

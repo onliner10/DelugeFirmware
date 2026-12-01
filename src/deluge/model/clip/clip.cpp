@@ -1004,7 +1004,7 @@ void Clip::drawUndefinedArea(int32_t xScroll, uint32_t xZoom, int32_t lengthToDi
 void Clip::outputChanged(ModelStackWithTimelineCounter* modelStack, Output* newOutput) {
 
 	// If we're currently playing and this Clip is active, we need to make it the Instrument's activeClip
-	if (playbackHandler.playbackState && modelStack->song->isClipActive(this)) {
+	if (playbackHandler.isPlaying() && modelStack->song->isClipActive(this)) {
 yesMakeItActive:
 		newOutput->setActiveClip(modelStack);
 	}

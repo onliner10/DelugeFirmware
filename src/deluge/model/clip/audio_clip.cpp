@@ -679,7 +679,7 @@ justDontTimeStretch:
 
 	int32_t priorityRating = getClusterPriority();
 
-	bool clipWillLoopAtEnd = playbackHandler.playbackState && currentPlaybackMode->willClipLoopAtSomePoint(modelStack);
+	bool clipWillLoopAtEnd = playbackHandler.isPlaying() && currentPlaybackMode->willClipLoopAtSomePoint(modelStack);
 	// I don't love that this is being called for every AudioClip at every render. This is to determine the "looping"
 	// parameter for the call to VoiceSample::render() below. It'd be better to maybe have that just query the
 	// currentPlaybackMode when it needs to actually use this info, cos it only occasionally needs it
@@ -1458,7 +1458,7 @@ void AudioClip::clearSample(ActionRef action) {
 	// fresh empty clip is inactive, so this matches "should be the same as an empty clip". Mirrors the
 	// undo-revert behaviour in ConsequenceAudioClipSetSample::revert. Guarded on `action` to skip the call from
 	// finishLinearRecording, which is about to set a new sample.
-	if (action && playbackHandler.playbackState && playbackHandler.recording == RecordingMode::NORMAL) {
+	if (action && playbackHandler.isPlaying() && playbackHandler.recording == RecordingMode::NORMAL) {
 		activeIfNoSolo = false;
 	}
 }

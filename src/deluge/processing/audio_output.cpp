@@ -430,7 +430,7 @@ bool AudioOutput::wantsToBeginArrangementRecording() {
 bool AudioOutput::setActiveClip(ModelStackWithTimelineCounter* modelStack, PgmChangeSend maySendMIDIPGMs) {
 	if (activeClip
 	    && (!modelStack || activeClip != modelStack->getTimelineCounter()
-	        || (playbackHandler.playbackState && currentPlaybackMode == &arrangement))) {
+	        || (playbackHandler.isPlaying() && currentPlaybackMode == &arrangement))) {
 		((AudioClip*)activeClip)->unassignVoiceSample(false);
 	}
 	bool clipChanged = Output::setActiveClip(modelStack, maySendMIDIPGMs);

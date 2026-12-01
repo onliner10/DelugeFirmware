@@ -110,7 +110,7 @@ bool currentlyActioningSwungTickOrResettingPlayPos = false;
 
 PlaybackHandler::PlaybackHandler() {
 	tapTempoNumPresses = 0;
-	playbackState = 0;
+	clockMode_ = PlaybackClockMode::STOPPED;
 	analogInTicksPPQN = 24;
 	analogOutTicksPPQN = 24;
 	analogClockInputAutoStart = true;
@@ -169,7 +169,7 @@ void PlaybackHandler::routine() {
 
 	// If we're playing synced to analog clock input, auto-start mode, and there hasn't been a rising edge for a while,
 	// then stop
-	if (isExternalClockActive() && usingAnalogClockInput && analogClockInputAutoStart
+	if (isExternalAnalogClockActive() && analogClockInputAutoStart
 	    && (int32_t)(AudioEngine::audioSampleTimer - timeLastAnalogClockInputRisingEdge) > (kSampleRate >> 1)) {
 		endPlayback();
 	}
@@ -210,7 +210,7 @@ void PlaybackHandler::slowRoutine() {
 void PlaybackHandler::playButtonPressed(int32_t buttonPressLatency) {
 
 	// If not currently playing
-	if (!playbackState) {
+	if (!isPlaying()) {
 		setupPlaybackUsingInternalClock(buttonPressLatency);
 		D_PRINTLN("Play");
 	}
@@ -279,8 +279,8 @@ void PlaybackHandler::playButtonPressed(int32_t buttonPressLatency) {
 
 			// If playing synced to analog clock input and it's on auto-start mode, don't let them stop, because it'd
 			// just auto-start again
-			if (isExternalClockActive()) {
-				if (usingAnalogClockInput && analogClockInputAutoStart) {
+			if (isExternalAnalogClockActive()) {
+				if (analogClockInputAutoStart) {
 					return;
 				}
 			}
@@ -321,7 +321,7 @@ void PlaybackHandler::recordButtonPressed() {
 
 		if (recording == RecordingMode::OFF) {
 
-			if (!wasRecordingArrangement && playbackState) {
+			if (!wasRecordingArrangement && isPlaying()) {
 				if (currentPlaybackMode == &session) {
 					bool anyClipsRemoved = currentSong->deletePendingOverdubs(nullptr, nullptr, true);
 					if (anyClipsRemoved) {
@@ -491,17 +491,14 @@ void PlaybackHandler::setupPlaybackUsingInternalClock(int32_t buttonPressLatency
 		}
 	}
 
-	int32_t newPlaybackState = PLAYBACK_SWITCHED_ON;
-	if (!doingTempolessRecord) {
-		newPlaybackState |= PLAYBACK_CLOCK_INTERNAL_ACTIVE;
-	}
+	PlaybackClockMode newClockMode = doingTempolessRecord ? PlaybackClockMode::TEMPOLESS : PlaybackClockMode::INTERNAL;
 
 	// The next timer tick will be 0, and we need to set this here because the call to setupPlayback(), below,
 	// may well do things which need to look at the current internal tick count (e.g. AudioClip::resume()), and that
 	// reads from this.
 	nextTimerTickScheduled = 0;
 
-	setupPlayback(newPlaybackState, newPos, true, true, buttonPressLatency);
+	setupPlayback(newClockMode, newPos, true, true, buttonPressLatency);
 
 	// Set this *after* calling setupPlayback, which will call the audio routine before we do the first tick
 	timeNextTimerTickBig = (uint64_t)AudioEngine::audioSampleTimer << 32;
@@ -518,7 +515,7 @@ void PlaybackHandler::setupArrangementPreviewPlayback(int32_t pos) {
 	ticksLeftInCountIn = 0;
 	numOutputClocksWaitingToBeSent = 0;
 	nextTimerTickScheduled = 0;
-	setupPlayback(PLAYBACK_SWITCHED_ON | PLAYBACK_CLOCK_INTERNAL_ACTIVE, pos, true, false);
+	setupPlayback(PlaybackClockMode::INTERNAL, pos, true, false);
 	timeNextTimerTickBig = (uint64_t)AudioEngine::audioSampleTimer << 32;
 	swungTicksTilNextEvent = 0;
 }
@@ -569,7 +566,7 @@ useArranger:
 }
 
 // Call decideOnCurrentPlaybackMode() before this
-void PlaybackHandler::setupPlayback(int32_t newPlaybackState, int32_t playFromPos, bool doOneLastAudioRoutineCall,
+void PlaybackHandler::setupPlayback(PlaybackClockMode newClockMode, int32_t playFromPos, bool doOneLastAudioRoutineCall,
                                     bool shouldShiftAccordingToClipInstance,
                                     int32_t buttonPressLatencyForTempolessRecord) {
 
@@ -589,15 +586,15 @@ void PlaybackHandler::setupPlayback(int32_t newPlaybackState, int32_t playFromPo
 	timeLastMIDIClockOutTickSent = 0;
 	timeLastTriggerClockOutTickSent = 0;
 
-	swungTickScheduled = false;
-	triggerClockOutTickScheduled = false;
-	midiClockOutTickScheduled = false;
+	scheduledSwungTickTime.reset();
+	timeNextTriggerClockOutTick.reset();
+	timeNextMIDIClockOutTick.reset();
 
 	swungTicksTilNextEvent = 0; // Until recently (Aug 2019) I did not do this here for some reason I can't remember
 	                            // and insanely most stuff worked
 
-	playbackState = newPlaybackState;
-	cvEngine.playbackBegun(); // Call this *after* playbackState is set. If there's a count-in, nothing will happen
+	clockMode_ = newClockMode;
+	cvEngine.playbackBegun(); // Call this *after* clockMode_ is set. If there's a count-in, nothing will happen
 
 	// make exception for note / note row editor because we want to be able to hear note changes
 	bool inNoteOrNoteRowEditor =
@@ -616,9 +613,9 @@ void PlaybackHandler::setupPlayback(int32_t newPlaybackState, int32_t playFromPo
 	if (doOneLastAudioRoutineCall) {
 		// Bit sneaky - we want to call the audio routine one last time, but need it to think that playback's not
 		// happening so it doesn't do the first tick yet
-		playbackState = 0;
+		clockMode_ = PlaybackClockMode::STOPPED;
 		AudioEngine::routineWithClusterLoading();
-		playbackState = newPlaybackState;
+		clockMode_ = newClockMode;
 	}
 
 	// May not call audio routine during this, cos that'd try doing ticks before everything's set up
@@ -663,18 +660,18 @@ void PlaybackHandler::endPlayback() {
 	DeferredNoteOns::forgetSequenced(); // Nothing held back from the last tick should start now
 
 	// Do this after calling currentPlaybackMode->endPlayback(), cos for arrangement that has to get the current
-	// tick, which needs to refer to which clock is active, which is stored in playbackState.
-	playbackState = 0;
+	// tick, which needs to refer to which clock is active, which is stored in clockMode_.
+	clockMode_ = PlaybackClockMode::STOPPED;
 
 	// Nothing's going to play on into the Clusters we'd prefetched. Before any song swap, so it can delete Samples.
 	audioFileManager.releaseAllPrefetches();
 
-	cvEngine.playbackEnded(); // Call this *after* playbackState is set
+	cvEngine.playbackEnded(); // Call this *after* clockMode_ is set
 	PadLEDs::clearTickSquares();
 
 	// Sometimes, ending playback will trigger an instant song swap
 	if (shouldDoInstantSongSwap) {
-		doSongSwap(); // Has to happen after setting playbackState = 0, above
+		doSongSwap(); // Has to happen after setting clockMode_ = STOPPED, above
 	}
 
 	// Or if not doing a song swap, some UI stuff to do
@@ -853,7 +850,7 @@ void PlaybackHandler::actionTimerTickPart2() {
 }
 
 void PlaybackHandler::doTriggerClockOutTick() {
-	triggerClockOutTickScheduled = false;
+	timeNextTriggerClockOutTick.reset();
 	lastTriggerClockOutTickDone++;
 	timeLastTriggerClockOutTickSent = AudioEngine::audioSampleTimer;
 	if (skipAnalogClocks) {
@@ -884,7 +881,6 @@ void PlaybackHandler::scheduleTriggerClockOutTick() {
 void PlaybackHandler::scheduleTriggerClockOutTickParamsKnown(uint32_t analogOutTicksPer, uint64_t fractionLastTimerTick,
                                                              uint64_t fractionNextAnalogOutTick) {
 	if (fractionNextAnalogOutTick < nextTimerTickScheduled * analogOutTicksPer) {
-		triggerClockOutTickScheduled = true;
 		timeNextTriggerClockOutTick =
 		    (timeLastTimerTickBig
 		     + ((uint64_t)((fractionNextAnalogOutTick - fractionLastTimerTick) * currentSong->timePerTimerTickBig))
@@ -932,7 +928,6 @@ void PlaybackHandler::scheduleTriggerClockOutTickFromExternalClock() {
 		doTriggerClockOutTick();
 		[[fallthrough]];
 	case ClockScheduleAction::Schedule:
-		triggerClockOutTickScheduled = true;
 		timeNextTriggerClockOutTick = result.scheduledTime;
 		break;
 	case ClockScheduleAction::None:
@@ -960,7 +955,6 @@ void PlaybackHandler::scheduleMIDIClockOutTick() {
 void PlaybackHandler::scheduleMIDIClockOutTickParamsKnown(uint32_t midiClockOutTicksPer, uint64_t fractionLastTimerTick,
                                                           uint64_t fractionNextMIDIClockOutTick) {
 	if (fractionNextMIDIClockOutTick < nextTimerTickScheduled * midiClockOutTicksPer) {
-		midiClockOutTickScheduled = true;
 		timeNextMIDIClockOutTick =
 		    (timeLastTimerTickBig
 		     + ((uint64_t)((fractionNextMIDIClockOutTick - fractionLastTimerTick) * currentSong->timePerTimerTickBig))
@@ -1011,7 +1005,6 @@ void PlaybackHandler::scheduleMIDIClockOutTickFromExternalClock() {
 		doMIDIClockOutTick();
 		[[fallthrough]];
 	case ClockScheduleAction::Schedule:
-		midiClockOutTickScheduled = true;
 		timeNextMIDIClockOutTick = result.scheduledTime;
 		break;
 	case ClockScheduleAction::None:
@@ -1020,7 +1013,7 @@ void PlaybackHandler::scheduleMIDIClockOutTickFromExternalClock() {
 }
 
 void PlaybackHandler::doMIDIClockOutTick() {
-	midiClockOutTickScheduled = false;
+	timeNextMIDIClockOutTick.reset();
 	lastMIDIClockOutTickDone++;
 	timeLastMIDIClockOutTickSent = AudioEngine::audioSampleTimer;
 	if (skipMidiClocks) {
@@ -1035,7 +1028,7 @@ void PlaybackHandler::actionSwungTick() {
 
 	currentlyActioningSwungTickOrResettingPlayPos = true;
 
-	swungTickScheduled = false;
+	scheduledSwungTickTime.reset();
 	firstSwungTickPending = false;
 
 	lastSwungTickActioned += swungTicksTilNextEvent;
@@ -1168,7 +1161,6 @@ void PlaybackHandler::scheduleSwungTickFromInternalClock() {
 	int64_t nextSwungTick = lastSwungTickActioned + swungTicksTilNextEvent;
 
 	if (nextSwungTick < nextTimerTickScheduled) {
-		swungTickScheduled = true;
 		uint32_t swungTicksIntoTimerBit = nextSwungTick - lastTimerTickActioned;
 
 		if (currentSong->hasAnySwing()) {
@@ -1621,21 +1613,21 @@ void PlaybackHandler::doSongSwap(bool preservePlayPosition) {
 void PlaybackHandler::analogClockRisingEdge(uint32_t time) {
 
 	// If not already playing, start now, if set to auto-start. But not if the settings haven't yet been read
-	if (!playbackState) {
+	if (!isPlaying()) {
 		if (analogClockInputAutoStart && FlashStorage::settingsBeenRead) {
-			usingAnalogClockInput = true;
-			setupPlaybackUsingExternalClock(false);
+			setupPlaybackUsingExternalClock(ExternalClockSource::ANALOG, false);
 		}
 	}
 
-	if (playbackState) {
+	if (isPlaying()) {
 		inputTick(true, time);
 	}
 
 	timeLastAnalogClockInputRisingEdge = AudioEngine::audioSampleTimer;
 }
 
-void PlaybackHandler::setupPlaybackUsingExternalClock(bool switchingFromInternalClock, bool fromContinueCommand) {
+void PlaybackHandler::setupPlaybackUsingExternalClock(ExternalClockSource source, bool switchingFromInternalClock,
+                                                      bool fromContinueCommand) {
 	if (!currentSong) {
 		return;
 	}
@@ -1650,11 +1642,11 @@ void PlaybackHandler::setupPlaybackUsingExternalClock(bool switchingFromInternal
 
 		uint32_t internalTicksPer;
 		uint32_t inputTicksPer;
-		getInternalTicksToInputTicksRatio(&inputTicksPer, &internalTicksPer);
+		getInternalTicksToInputTicksRatio(&inputTicksPer, &internalTicksPer, source);
 
 		lastInputTickReceived = round((uint64_t)getCurrentInternalTickCount() * inputTicksPer / internalTicksPer) - 1;
 
-		playbackState &= ~PLAYBACK_CLOCK_INTERNAL_ACTIVE;
+		clockMode_ = PlaybackClockMode::TEMPOLESS;
 	}
 	else {
 		lastInputTickReceived = -1;
@@ -1663,7 +1655,7 @@ void PlaybackHandler::setupPlaybackUsingExternalClock(bool switchingFromInternal
 	// internalTickScheduled = false;
 
 	tempoMagnitudeMatchingActiveNow = (!switchingFromInternalClock && !fromContinueCommand
-	                                   && tempoMagnitudeMatchingEnabled && !usingAnalogClockInput);
+	                                   && tempoMagnitudeMatchingEnabled && source != ExternalClockSource::ANALOG);
 	// Tempo magnitude matching just wouldn't really make sense if playing from a "continue" command, because each
 	// time we realise the tempo is actually double or half, that'd mean we'd have to re-interpret the
 	// start-position at the new magnitude, so completely jump the play-cursor to a different place, whose first
@@ -1686,7 +1678,7 @@ void PlaybackHandler::setupPlaybackUsingExternalClock(bool switchingFromInternal
 	// Convert this to input tick time - and that's how often we're expecting to see input ticks.
 	uint32_t internalTicksPer;
 	uint32_t inputTicksPer;
-	getInternalTicksToInputTicksRatio(&inputTicksPer, &internalTicksPer);
+	getInternalTicksToInputTicksRatio(&inputTicksPer, &internalTicksPer, source);
 	targetedTimePerInputTick = targetedTimePerInternalTick * internalTicksPer / inputTicksPer;
 
 	// If we don't yet know the time per input tick, go with the estimation we just made
@@ -1694,16 +1686,17 @@ void PlaybackHandler::setupPlaybackUsingExternalClock(bool switchingFromInternal
 		timePerInputTickMovingAverage = targetedTimePerInputTick;
 	}
 
-	int32_t newPlaybackState = PLAYBACK_SWITCHED_ON | PLAYBACK_CLOCK_EXTERNAL_ACTIVE;
+	PlaybackClockMode newClockMode =
+	    (source == ExternalClockSource::ANALOG) ? PlaybackClockMode::EXTERNAL_ANALOG : PlaybackClockMode::EXTERNAL_MIDI;
 
 	if (!switchingFromInternalClock) {
 		bool shouldShiftAccordingToClipInstance = (!fromContinueCommand && posToNextContinuePlaybackFrom == 0);
 		decideOnCurrentPlaybackMode();
-		setupPlayback(newPlaybackState, posToNextContinuePlaybackFrom, false, shouldShiftAccordingToClipInstance);
+		setupPlayback(newClockMode, posToNextContinuePlaybackFrom, false, shouldShiftAccordingToClipInstance);
 		posToNextContinuePlaybackFrom = 0;
 	}
 	else {
-		playbackState = newPlaybackState;
+		clockMode_ = newClockMode;
 		setLedStates();
 	}
 }
@@ -1745,7 +1738,7 @@ void PlaybackHandler::startMessageReceived() {
 	}
 	D_PRINTLN("start");
 	// If we already are playing
-	if (playbackState) {
+	if (isPlaying()) {
 
 		// If we received this message only just after having started playback ourself, assume we're getting our
 		// output echoed back to us, and just ignore it
@@ -1757,9 +1750,8 @@ void PlaybackHandler::startMessageReceived() {
 		endPlayback();
 	}
 
-	usingAnalogClockInput = false;
 	posToNextContinuePlaybackFrom = 0; // Start from pos 0
-	setupPlaybackUsingExternalClock(false);
+	setupPlaybackUsingExternalClock(ExternalClockSource::MIDI, false);
 }
 
 bool PlaybackHandler::startIgnoringMidiClockInputIfNecessary() {
@@ -1783,7 +1775,7 @@ void PlaybackHandler::continueMessageReceived() {
 
 	D_PRINTLN("continue");
 	// If we already are playing
-	if (playbackState) {
+	if (isPlaying()) {
 
 		// If we received this message only just after having started playback ourself, assume we're getting our
 		// output echoed back to us, and just ignore it
@@ -1800,9 +1792,8 @@ void PlaybackHandler::continueMessageReceived() {
 		endPlayback();
 	}
 
-	usingAnalogClockInput = false;
 	// posToNextContinuePlaybackFrom is left at whatever value it's at - playback will continue from there.
-	setupPlaybackUsingExternalClock(false, true);
+	setupPlaybackUsingExternalClock(ExternalClockSource::MIDI, false, true);
 }
 
 void PlaybackHandler::stopMessageReceived() {
@@ -1820,7 +1811,7 @@ void PlaybackHandler::clockMessageReceived(uint32_t time) {
 	}
 	// D_PRINTLN("clock");
 
-	if (playbackState) {
+	if (isPlaying()) {
 		inputTick(false, time);
 	}
 }
@@ -1879,7 +1870,6 @@ void PlaybackHandler::scheduleSwungTickFromExternalClock() {
 	// (possibly right on this current input tick that we've just received but haven't actually processed yet)...
 	if (inputTickPositionForNextSwungTickTimes50TimesInternalTicksPer
 	    < (lastInputTickReceivedTimes50 + 50) * internalTicksPer) {
-		swungTickScheduled = true;
 		uint64_t inputTickFractionTimes50TimesInternalTicksPer =
 		    inputTickPositionForNextSwungTickTimes50TimesInternalTicksPer
 		    - (lastInputTickReceivedTimes50 * internalTicksPer);
@@ -1917,8 +1907,8 @@ void PlaybackHandler::inputTick(bool fromTriggerClock, uint32_t time) {
 		if (ticksLeftInCountIn) {
 			return;
 		}
-		usingAnalogClockInput = fromTriggerClock;
-		setupPlaybackUsingExternalClock(true);
+		setupPlaybackUsingExternalClock(fromTriggerClock ? ExternalClockSource::ANALOG : ExternalClockSource::MIDI,
+		                                true);
 	}
 
 	uint32_t timeTilInputTick;
@@ -2051,9 +2041,9 @@ void PlaybackHandler::inputTick(bool fromTriggerClock, uint32_t time) {
 	timeLastInputTicks[0] = timeThisInputTick;
 
 	// Schedule an upcoming swung tick. Can only do this after updating timeLastInputTicks[0], just above.
-	// TODO: would it be better, in the case where swungTickScheduled is already true, to go and adjust /
+	// TODO: would it be better, in the case where scheduledSwungTickTime is already set, to go and adjust /
 	// re-schedule it now we have more information?
-	if (!swungTickScheduled) {
+	if (!scheduledSwungTickTime) {
 		scheduleSwungTickFromExternalClock();
 	}
 
@@ -2111,6 +2101,13 @@ void PlaybackHandler::getAnalogOutTicksToInternalTicksRatio(uint32_t* internalTi
 }
 
 void PlaybackHandler::getInternalTicksToInputTicksRatio(uint32_t* inputTicksPer, uint32_t* internalTicksPer) {
+	getInternalTicksToInputTicksRatio(inputTicksPer, internalTicksPer,
+	                                  isExternalAnalogClockActive() ? ExternalClockSource::ANALOG
+	                                                                : ExternalClockSource::MIDI);
+}
+
+void PlaybackHandler::getInternalTicksToInputTicksRatio(uint32_t* inputTicksPer, uint32_t* internalTicksPer,
+                                                        ExternalClockSource source) {
 
 	int16_t inputTickMagnitude;
 	uint32_t inputTickScale;
@@ -2118,7 +2115,7 @@ void PlaybackHandler::getInternalTicksToInputTicksRatio(uint32_t* inputTicksPer,
 	inputTickMagnitude = currentSong->insideWorldTickMagnitude;
 	inputTickScale = currentSong->getInputTickScale();
 
-	if (usingAnalogClockInput) {
+	if (source == ExternalClockSource::ANALOG) {
 		*inputTicksPer = analogInTicksPPQN;
 		*internalTicksPer = 8; // Will usually get multiplied by 3 ( *= inputTickScale below ) to make 24
 	}
@@ -2494,7 +2491,7 @@ void PlaybackHandler::setMidiOutClockMode(bool newValue) {
 
 		// Or if we just disabled it...
 		else if (!newValue) {
-			midiClockOutTickScheduled = false;
+			timeNextMIDIClockOutTick.reset();
 			midiEngine.sendStop(this);
 		}
 	}
@@ -2507,7 +2504,7 @@ void PlaybackHandler::setMidiInClockEnabled(bool newValue) {
 	midiInClockEnabled = newValue;
 
 	// If currently playing synced...
-	if (!newValue && isExternalClockActive() && !usingAnalogClockInput) {
+	if (!newValue && isExternalMidiClockActive()) {
 		endPlayback();
 	}
 }
@@ -2682,7 +2679,7 @@ void PlaybackHandler::displayTempoBPM(float tempoBPM) {
 
 void PlaybackHandler::setLedStates() {
 
-	indicator_leds::setLedState(IndicatorLED::PLAY, playbackState);
+	indicator_leds::setLedState(IndicatorLED::PLAY, isPlaying());
 
 	if (audioRecorder.recordingSource < AUDIO_INPUT_CHANNEL_FIRST_INTERNAL_OPTION
 	    && recording != RecordingMode::ARRANGEMENT) {
@@ -2721,14 +2718,17 @@ void PlaybackHandler::resyncInternalTicksToInputTicks(Song* song) {
 
 // This is that special MIDI command for Todd T
 void PlaybackHandler::forceResetPlayPos(Song* song, bool restartingPlaybackAtBeginning) {
-	if (playbackState) {
+	if (isPlaying()) {
+		PlaybackClockMode prevMode = clockMode_;
 
 		endPlayback();
 
-		if (isExternalClockActive()) {
-			setupPlaybackUsingExternalClock();
+		if (prevMode == PlaybackClockMode::EXTERNAL_ANALOG) {
+			setupPlaybackUsingExternalClock(ExternalClockSource::ANALOG);
 		}
-
+		else if (prevMode == PlaybackClockMode::EXTERNAL_MIDI) {
+			setupPlaybackUsingExternalClock(ExternalClockSource::MIDI);
+		}
 		else {
 			setupPlaybackUsingInternalClock(0, false, true, restartingPlaybackAtBeginning);
 		}
@@ -2906,7 +2906,7 @@ int32_t PlaybackHandler::getTimeLeftInCountIn() {
 }
 
 void PlaybackHandler::stopAnyRecording() {
-	if (playbackState && recording != RecordingMode::OFF) {
+	if (isPlaying() && recording != RecordingMode::OFF) {
 		bool wasRecordingArrangement = (recording == RecordingMode::ARRANGEMENT);
 		recording = RecordingMode::OFF;
 
@@ -3198,7 +3198,7 @@ bool PlaybackHandler::subModeAllowsRecording() {
 }
 
 bool PlaybackHandler::isCurrentlyRecording() {
-	return (playbackState && recording != RecordingMode::OFF);
+	return (isPlaying() && recording != RecordingMode::OFF);
 }
 
 void PlaybackHandler::switchToArrangement() {
@@ -3409,7 +3409,7 @@ void PlaybackHandler::loopCommand(OverDubType overdubNature) {
 	bool mustEndTempolessRecordingAfter = false;
 
 	// If not playing yet, start
-	if (!playbackState) {
+	if (!isPlaying()) {
 		if (recording == RecordingMode::OFF) {
 			recording = RecordingMode::NORMAL;
 		}

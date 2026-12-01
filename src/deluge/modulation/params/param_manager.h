@@ -20,6 +20,7 @@
 #include "definitions_cxx.hpp"
 #include "model/action/action_ref.h"
 #include "modulation/params/param_collection_summary.h"
+#include "util/maybe.h"
 #include <cstdint>
 
 class Song;
@@ -45,13 +46,30 @@ class ParamCollectionSummary;
 
 class ParamManager {
 public:
+	/// Discriminant for the main ParamCollection slot layout in `summaries[]`.
+	/// Replaces the raw `expressionParamSetOffset` byte (0 bytes RAM overhead):
+	/// - Empty:     [Expression?]
+	/// - Unpatched: [UnpatchedParamSet, Expression?]
+	/// - Midi:      [MIDIParamCollection, Expression?]
+	/// - Patched:   [UnpatchedParamSet, PatchedParamSet, PatchCableSet, Expression?]
+	enum class Layout : uint8_t {
+		Empty = 0,
+		Unpatched = 1,
+		Midi = 2,
+		Patched = 3,
+	};
+
 	ParamManager();
 	~ParamManager();
 
-	// Not including MPE params
-	inline bool containsAnyMainParamCollections() { return expressionParamSetOffset; }
+	[[nodiscard]] inline Layout layout() const noexcept { return layout_; }
 
-	inline bool containsAnyParamCollectionsIncludingExpression() { return summaries[0].paramCollection; }
+	// Not including MPE params
+	[[nodiscard]] inline bool containsAnyMainParamCollections() const noexcept { return layout_ != Layout::Empty; }
+
+	[[nodiscard]] inline bool containsAnyParamCollectionsIncludingExpression() const noexcept {
+		return summaries[0].paramCollection != nullptr;
+	}
 
 	Error setupWithPatching();
 	Error setupUnpatched();
@@ -67,7 +85,18 @@ public:
 	void releaseMainParamCollections();
 	bool ensureExpressionParamSetExists(bool forDrum = false);
 
-	inline int32_t getExpressionParamSetOffset() { return expressionParamSetOffset; }
+	[[nodiscard]] inline int32_t getExpressionParamSetOffset() const noexcept {
+		switch (layout_) {
+		case Layout::Empty:
+			return 0;
+		case Layout::Unpatched:
+		case Layout::Midi:
+			return 1;
+		case Layout::Patched:
+			return 3;
+		}
+		return 0;
+	}
 
 	ExpressionParamSet* getOrCreateExpressionParamSet(bool forDrum = false); // Will return NULL if can't create
 
@@ -79,57 +108,83 @@ public:
 		return (ExpressionParamSet*)getExpressionParamSetSummary()->paramCollection;
 	}
 
+	[[nodiscard]] inline util::Maybe<MIDIParamCollection> tryGetMIDIParamCollection() noexcept {
+		// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+		return layout_ == Layout::Midi ? reinterpret_cast<MIDIParamCollection*>(summaries[0].paramCollection) : nullptr;
+	}
+
+	[[nodiscard]] inline util::Maybe<UnpatchedParamSet> tryGetUnpatchedParamSet() noexcept {
+		// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+		return (layout_ == Layout::Unpatched || layout_ == Layout::Patched)
+		           ? reinterpret_cast<UnpatchedParamSet*>(summaries[0].paramCollection)
+		           : nullptr;
+	}
+
+	[[nodiscard]] inline util::Maybe<PatchedParamSet> tryGetPatchedParamSet() noexcept {
+		// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+		return layout_ == Layout::Patched ? reinterpret_cast<PatchedParamSet*>(summaries[1].paramCollection) : nullptr;
+	}
+
+	[[nodiscard]] inline util::Maybe<PatchCableSet> tryGetPatchCableSet() noexcept {
+		// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+		return layout_ == Layout::Patched ? reinterpret_cast<PatchCableSet*>(summaries[2].paramCollection) : nullptr;
+	}
+
+	[[nodiscard]] inline bool isPatchCableSet(ParamCollection const* collection) const noexcept {
+		return layout_ == Layout::Patched && collection != nullptr && summaries[2].paramCollection == collection;
+	}
+
 	inline MIDIParamCollection* getMIDIParamCollection() {
-		if (!summaries[0].paramCollection) {
+		if (layout_ != Layout::Midi || !summaries[0].paramCollection) {
 			FREEZE_WITH_ERROR("E409");
 		}
 		return (MIDIParamCollection*)summaries[0].paramCollection;
 	}
 
 	inline ParamCollectionSummary* getMIDIParamCollectionSummary() {
-		if (!summaries[0].paramCollection) {
+		if (layout_ != Layout::Midi || !summaries[0].paramCollection) {
 			FREEZE_WITH_ERROR("E409");
 		}
 		return &summaries[0];
 	}
 
 	inline UnpatchedParamSet* getUnpatchedParamSet() {
-		if (!summaries[0].paramCollection) {
+		if ((layout_ != Layout::Unpatched && layout_ != Layout::Patched) || !summaries[0].paramCollection) {
 			FREEZE_WITH_ERROR("E410");
 		}
 		return (UnpatchedParamSet*)summaries[0].paramCollection;
 	}
 
 	inline ParamCollectionSummary* getUnpatchedParamSetSummary() {
-		if (!summaries[0].paramCollection) {
+		if ((layout_ != Layout::Unpatched && layout_ != Layout::Patched) || !summaries[0].paramCollection) {
 			FREEZE_WITH_ERROR("E410");
 		}
 		return &summaries[0];
 	}
 
 	inline PatchedParamSet* getPatchedParamSet() {
-		if (!summaries[1].paramCollection) {
+		if (layout_ != Layout::Patched || !summaries[1].paramCollection) {
 			FREEZE_WITH_ERROR("E411");
 		}
 		return (PatchedParamSet*)summaries[1].paramCollection;
 	}
 
 	inline ParamCollectionSummary* getPatchedParamSetSummary() {
-		if (!summaries[1].paramCollection) {
+		if (layout_ != Layout::Patched || !summaries[1].paramCollection) {
 			FREEZE_WITH_ERROR("E411");
 		}
 		return &summaries[1];
 	}
 
 	inline ParamCollectionSummary* getPatchCableSetSummary() {
-		if (!summaries[2].paramCollection) {
+		if (layout_ != Layout::Patched || !summaries[2].paramCollection) {
 			FREEZE_WITH_ERROR("E412");
 		}
 		return &summaries[2];
 	}
 
 	inline PatchCableSet* getPatchCableSet() {
-		if (!summaries[2].paramCollection) {
+		if (layout_ != Layout::Patched || !summaries[2].paramCollection) {
 			FREEZE_WITH_ERROR("E412");
 		}
 		return (PatchCableSet*)summaries[2].paramCollection;
@@ -137,17 +192,13 @@ public:
 
 	ModelStackWithParamCollection* getPatchCableSet(ModelStackWithThreeMainThings const* modelStack);
 
-	inline PatchCableSet* getPatchCableSetAllowJibberish() { // Don't ask.
-		return (PatchCableSet*)summaries[2].paramCollection;
-	}
-
 	void notifyParamModifiedInSomeWay(ModelStackWithAutoParam const* modelStack, int32_t currentValueChanged,
 	                                  bool automationChanged, bool paramAutomatedNow);
 
 	virtual ParamManagerForTimeline* toForTimeline();
 
 	bool resonanceBackwardsCompatibilityProcessed;
-	uint8_t expressionParamSetOffset;
+	Layout layout_;
 
 	// This list should be terminated by an object whose values are all zero. Yes, all of them must be zero, because if
 	// we know this, we can check for stuff faster.

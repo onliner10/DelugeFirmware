@@ -18,28 +18,9 @@
 #include "modulation/params/param_node_vector.h"
 
 #include "memory/general_memory_allocator.h"
-#include "modulation/params/param_node.h"
 #include <cstdint>
 #include <new>
 #include <string.h>
-
-ParamNodeVector::ParamNodeVector() : OrderedResizeableArrayWith32bitKey(sizeof(ParamNode)) {
-}
-
-ParamNode* ParamNodeVector::getElement(int32_t index) {
-	if (index < 0 || index >= getNumElements()) {
-		return nullptr;
-	}
-	return (ParamNode*)getElementAddress(index);
-}
-
-ParamNode* ParamNodeVector::getFirst() {
-	return getElement(0);
-}
-
-ParamNode* ParamNodeVector::getLast() {
-	return getElement(getNumElements() - 1);
-}
 
 bool LazyParamNodeVector::allocate() {
 	if (vector_) {

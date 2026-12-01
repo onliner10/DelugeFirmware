@@ -1239,13 +1239,13 @@ void ArrangerView::toggleSelectionLoop() {
 		return;
 	}
 	if (playbackHandler.recording != RecordingMode::OFF || playbackHandler.isExternalClockActive()
-	    || (playbackHandler.playbackState && currentPlaybackMode != &arrangement)) {
+	    || (playbackHandler.isPlaying() && currentPlaybackMode != &arrangement)) {
 		showRefusal(display->haveOLED() ? "Can't loop now" : "CANT");
 		return;
 	}
 
 	arrangement.setLoop(timeSelectionStart, timeSelectionEnd);
-	if (!playbackHandler.playbackState) {
+	if (!playbackHandler.isPlaying()) {
 		playbackHandler.setupPlaybackUsingInternalClock(); // Starts in the loop
 	}
 	else {
@@ -1716,7 +1716,7 @@ void ArrangerView::playFromSelection() {
 		showRefusal(display->haveOLED() ? "Can't play from here" : "CANT");
 		return;
 	}
-	if (playbackHandler.playbackState) {
+	if (playbackHandler.isPlaying()) {
 		playbackHandler.endPlayback();
 	}
 	playbackHandler.setupPlaybackUsingInternalClock();

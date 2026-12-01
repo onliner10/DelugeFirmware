@@ -592,13 +592,11 @@ void AutomationView::focusRegained() {
 				bool patchCableExists = false;
 				ParamManagerForTimeline* paramManager = clip->getCurrentParamManager();
 				if (paramManager) {
-					PatchCableSet* set = paramManager->getPatchCableSetAllowJibberish();
-					// make sure it's not jiberish
-					if (set) {
+					if (auto set = paramManager->tryGetPatchCableSet()) {
 						PatchSource s;
 						ParamDescriptor destinationParamDescriptor;
-						set->dissectParamId(clip->lastSelectedParamID, &destinationParamDescriptor, &s);
-						if (set->getPatchCableIndex(s, destinationParamDescriptor) != kNoSelection) {
+						(*set).dissectParamId(clip->lastSelectedParamID, &destinationParamDescriptor, &s);
+						if ((*set).getPatchCableIndex(s, destinationParamDescriptor) != kNoSelection) {
 							patchCableExists = true;
 						}
 					}
@@ -3063,19 +3061,18 @@ void AutomationView::selectNonGlobalParam(int32_t offset, Clip* clip) {
 bool AutomationView::selectPatchCable(int32_t offset, Clip* clip) {
 	ParamManagerForTimeline* paramManager = clip->getCurrentParamManager();
 	if (paramManager) {
-		PatchCableSet* set = paramManager->getPatchCableSetAllowJibberish();
-		// make sure it's not jiberish
-		if (set) {
+		if (auto set = paramManager->tryGetPatchCableSet()) {
+			PatchCableSet& cableSet = *set;
 			// do we have any patch cables?
-			if (set->numPatchCables > 0) {
+			if (cableSet.numPatchCables > 0) {
 				bool foundCurrentPatchCable = false;
 				// scrolling right
 				if (offset > 0) {
 					// loop from beginning to end of patch cable list
-					for (int i = 0; i < set->numPatchCables; i++) {
+					for (int i = 0; i < cableSet.numPatchCables; i++) {
 						// loop through patch cables until we've found a new one and select it
 						// adjacent to current found patch cable (if we previously selected one)
-						if (selectPatchCableAtIndex(clip, set, i, foundCurrentPatchCable)) {
+						if (selectPatchCableAtIndex(clip, &cableSet, i, foundCurrentPatchCable)) {
 							return true;
 						}
 					}
@@ -3083,10 +3080,10 @@ bool AutomationView::selectPatchCable(int32_t offset, Clip* clip) {
 				// scrolling left
 				else if (offset < 0) {
 					// loop from end to beginning of patch cable list
-					for (int i = set->numPatchCables - 1; i >= 0; i--) {
+					for (int i = cableSet.numPatchCables - 1; i >= 0; i--) {
 						// loop through patch cables until we've found a new one and select it
 						// adjacent to current found patch cable (if we previously selected one)
-						if (selectPatchCableAtIndex(clip, set, i, foundCurrentPatchCable)) {
+						if (selectPatchCableAtIndex(clip, &cableSet, i, foundCurrentPatchCable)) {
 							return true;
 						}
 					}

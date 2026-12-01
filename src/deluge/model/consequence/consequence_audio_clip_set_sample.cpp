@@ -47,7 +47,7 @@ Error ConsequenceAudioClipSetSample::revert(TimeType time, ModelStack* modelStac
 		clip->sampleHolder.setAudioFile(nullptr);
 
 		// Deactivate Clip if it'd otherwise suddenly start recording again
-		if (playbackHandler.playbackState && playbackHandler.recording == RecordingMode::NORMAL) {
+		if (playbackHandler.isPlaying() && playbackHandler.recording == RecordingMode::NORMAL) {
 			clip->activeIfNoSolo = false;
 		}
 	}

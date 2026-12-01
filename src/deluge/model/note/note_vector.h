@@ -20,16 +20,12 @@
 #include <cstdint>
 
 #include "definitions_cxx.hpp"
-#include "util/container/array/ordered_resizeable_array.h"
+#include "model/note/note.h"
+#include "util/container/array/typed_resizeable_array.h"
 
-class Note;
-
-class NoteVector : public OrderedResizeableArrayWith32bitKey {
+class NoteVector : public TypedOrderedResizeableArrayWith32bitKey<Note> {
 public:
-	NoteVector();
-
-	Note* getElement(int32_t index);
-	Note* getLast();
+	NoteVector() = default;
 
 	// These shadow - they don't override. Notes are created in raw memory, so reset Note::lockSet (no parameter locks)
 	// and Note::anchorMarker here.

@@ -2641,7 +2641,7 @@ skipInstance:
 
 	AudioEngine::routineWithClusterLoading();
 
-	int32_t playbackWillStartInArrangerAtPos = playbackHandler.playbackState ? lastClipInstanceEnteredStartPos : -1;
+	int32_t playbackWillStartInArrangerAtPos = playbackHandler.isPlaying() ? lastClipInstanceEnteredStartPos : -1;
 
 	AudioEngine::logAction("aaa5.1");
 	sortOutWhichClipsAreActiveWithoutSendingPGMs(modelStack, playbackWillStartInArrangerAtPos);
@@ -6149,7 +6149,7 @@ void Song::cullAudioClipVoice() {
 }
 
 void Song::swapClips(Clip* newClip, Clip* oldClip, int32_t clipIndex) {
-	sessionClips.setPointerAtIndex(newClip, clipIndex);
+	sessionClips.setClipAtIndex(newClip, clipIndex);
 
 	if (oldClip == getSyncScalingClip()) {
 		syncScalingClip = newClip;
@@ -6217,7 +6217,7 @@ Clip* Song::replaceInstrumentClipWithAudioClip(Clip* oldClip, int32_t clipIndex)
 	newClip->overdubsShouldCloneOutput = defaultAudioClipOverdubOutputCloning;
 
 	// Might want to prevent new audio clip from being active if playback is on
-	if (playbackHandler.playbackState && isClipActive(oldClip)) {
+	if (playbackHandler.isPlaying() && isClipActive(oldClip)) {
 		newClip->activeIfNoSolo = false;
 
 		// Must unsolo the Clip before we delete it, in case its play-pos needs to be grabbed for another Clip
@@ -6256,16 +6256,16 @@ void Song::changeSwingInterval(int32_t newValue) {
 		playbackHandler.scheduleNextTimerTick(doubleSwingInterval);
 
 		// Reschedule all the other stuff
-		playbackHandler.swungTickScheduled = false;
+		playbackHandler.scheduledSwungTickTime.reset();
 		playbackHandler.scheduleSwungTickFromInternalClock();
 
 		if (playbackHandler.currentlySendingMIDIOutputClocks()) {
-			playbackHandler.midiClockOutTickScheduled = false;
+			playbackHandler.timeNextMIDIClockOutTick.reset();
 			playbackHandler.scheduleMIDIClockOutTick();
 		}
 
 		if (cvEngine.isTriggerClockOutputEnabled()) {
-			playbackHandler.triggerClockOutTickScheduled = false;
+			playbackHandler.timeNextTriggerClockOutTick.reset();
 			playbackHandler.scheduleTriggerClockOutTick();
 		}
 	}

@@ -18,22 +18,16 @@
 #include "util/container/array/resizeable_pointer_array.h"
 #include "definitions_cxx.hpp"
 
-ResizeablePointerArray::ResizeablePointerArray() : ResizeableArray(sizeof(void*)) {
-}
+ResizeablePointerArray::ResizeablePointerArray() = default;
 
 Error ResizeablePointerArray::insertPointerAtIndex(void* pointer, int32_t index) {
-	Error error = insertAtIndex(index);
-	if (error != Error::NONE) {
-		return error;
-	}
-	*(void**)getElementAddress(index) = pointer;
-	return Error::NONE;
+	return insertValueAtIndex(pointer, index);
 }
 
 void* ResizeablePointerArray::getPointerAtIndex(int32_t index) {
-	return *(void**)getElementAddress(index);
+	return (*this)[index];
 }
 
 void ResizeablePointerArray::setPointerAtIndex(void* pointer, int32_t index) {
-	*(void**)getElementAddress(index) = pointer;
+	setValueAtIndex(pointer, index);
 }

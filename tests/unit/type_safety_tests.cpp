@@ -1,11 +1,17 @@
 #include "CppUTest/TestHarness.h"
 #include "io/midi/midi_types.h"
+#include "model/clip/clip_instance.h"
 #include "model/lifetime.h"
+#include "model/note/note.h"
 #include "model/song/section_id.h"
 #include "model/song/session_macro.h"
 #include "modulation/params/param_descriptor.h"
+#include "modulation/params/param_manager.h"
+#include "modulation/params/param_node.h"
+#include "playback/playback_handler.h"
 #include "storage/DX7Cartridge.h"
 #include "util/bounded_index.h"
+#include "util/container/array/typed_resizeable_array.h"
 #include "util/overloaded.h"
 #include "util/scoped_value.h"
 
@@ -15,6 +21,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string>
 
 namespace {
 
@@ -367,3 +374,60 @@ TEST(TypeSafetyTests, ParamDescriptorDefaultIsNullAndAccessorsAreOptional) {
 	CHECK_TRUE(withTwo.secondSourceFromTop() == PatchSource::VELOCITY);
 	CHECK_TRUE(withTwo.bottomLevelSource() == PatchSource::VELOCITY);
 }
+
+// --- Wave 2: PlaybackClockMode, ParamManager::Layout, and TypedResizeableArray<T> proofs ---
+
+namespace {
+
+struct NonTrivialDtorType {
+	int32_t key{0};
+	~NonTrivialDtorType() {}
+};
+
+struct PolymorphicType {
+	int32_t key{0};
+	virtual ~PolymorphicType() = default;
+};
+
+template <typename T>
+concept CanUseTypedResizeableArray = requires { typename TypedResizeableArray<T>; };
+
+template <typename T>
+concept CanUseTypedOrdered32 = requires { typename TypedOrderedResizeableArrayWith32bitKey<T>; };
+
+template <typename T>
+concept HasAllowJibberish = requires(T& pm) { pm.getPatchCableSetAllowJibberish(); };
+
+// PlaybackHandler clock state & optional scheduled timers
+static_assert(sizeof(PlaybackClockMode) == 1);
+static_assert(sizeof(ExternalClockSource) == 1);
+static_assert(std::is_same_v<decltype(PlaybackHandler::scheduledSwungTickTime), std::optional<uint32_t>>);
+static_assert(std::is_same_v<decltype(PlaybackHandler::timeNextMIDIClockOutTick), std::optional<uint32_t>>);
+static_assert(std::is_same_v<decltype(PlaybackHandler::timeNextTriggerClockOutTick), std::optional<uint32_t>>);
+
+// ParamManager Layout discriminant (replaces 1-byte expressionParamSetOffset, 0 B RAM overhead)
+static_assert(sizeof(ParamManager::Layout) == 1);
+static_assert(!HasAllowJibberish<ParamManager>, "getPatchCableSetAllowJibberish must stay deleted");
+
+// TypedResizeableArray<T> / TypedOrderedResizeableArrayWith32bitKey<T>
+static_assert(CanUseTypedResizeableArray<int32_t>);
+static_assert(CanUseTypedResizeableArray<void*>);
+static_assert(CanUseTypedResizeableArray<Note>);
+static_assert(CanUseTypedResizeableArray<ClipInstance>);
+static_assert(CanUseTypedResizeableArray<ParamNode>);
+static_assert(!CanUseTypedResizeableArray<NonTrivialDtorType>);
+static_assert(!CanUseTypedResizeableArray<PolymorphicType>);
+static_assert(!CanUseTypedResizeableArray<std::string>);
+
+static_assert(CanUseTypedOrdered32<Note>);
+static_assert(CanUseTypedOrdered32<ClipInstance>);
+static_assert(CanUseTypedOrdered32<ParamNode>);
+static_assert(!CanUseTypedOrdered32<uint8_t>, "ordered 32-bit key array requires sizeof(T) >= 4");
+static_assert(!CanUseTypedOrdered32<NonTrivialDtorType>);
+static_assert(!CanUseTypedOrdered32<PolymorphicType>);
+static_assert(!CanUseTypedOrdered32<std::string>);
+
+static_assert(sizeof(TypedResizeableArray<int32_t>) == sizeof(ResizeableArray));
+static_assert(sizeof(TypedOrderedResizeableArrayWith32bitKey<Note>) == sizeof(OrderedResizeableArrayWith32bitKey));
+
+} // namespace

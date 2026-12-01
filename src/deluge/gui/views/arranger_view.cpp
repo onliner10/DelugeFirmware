@@ -1361,7 +1361,7 @@ ClipInstance* ArrangerView::getClipInstanceToPreview(Output* output) {
 // Holding an audition pad while stopped plays that row's clip, alone and looped, so you can hear what the track is.
 // Rows without a clip keep the single audition note.
 bool ArrangerView::startClipPreview(Output* output) {
-	if (playbackHandler.playbackState || playbackHandler.recording != RecordingMode::OFF || stemExport.processStarted
+	if (playbackHandler.isPlaying() || playbackHandler.recording != RecordingMode::OFF || stemExport.processStarted
 	    || held(deluge::gui::combos::route::Shift)) {
 		return false;
 	}
@@ -1383,7 +1383,7 @@ void ArrangerView::stopClipPreview() {
 	if (!arrangement.isPreviewing()) {
 		return;
 	}
-	if (playbackHandler.playbackState) {
+	if (playbackHandler.isPlaying()) {
 		playbackHandler.endPlayback(); // Still previewing here, so no MIDI stop goes out
 	}
 	arrangement.previewOutput = nullptr;
@@ -1397,7 +1397,7 @@ void ArrangerView::clipPreviewRoutine() {
 	}
 	bool stillHeld = isUIModeActive(UI_MODE_HOLDING_ARRANGEMENT_ROW_AUDITION)
 	                 && outputsOnScreen[yPressedEffective] == arrangement.previewOutput;
-	if (playbackHandler.playbackState) {
+	if (playbackHandler.isPlaying()) {
 		if (!stillHeld) {
 			stopClipPreview();
 		}
@@ -1428,7 +1428,7 @@ void ArrangerView::beginAudition(Output* output) {
 
 	Instrument* instrument = (Instrument*)output;
 
-	if (!playbackHandler.playbackState && !held(deluge::gui::combos::route::Shift)) {
+	if (!playbackHandler.isPlaying() && !held(deluge::gui::combos::route::Shift)) {
 
 		char modelStackMemory[MODEL_STACK_MAX_SIZE];
 		ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, currentSong);
@@ -1482,7 +1482,7 @@ void ArrangerView::endAudition(Output* output, bool evenIfPlaying) {
 
 	Instrument* instrument = (Instrument*)output;
 
-	if (!playbackHandler.playbackState || evenIfPlaying) {
+	if (!playbackHandler.isPlaying() || evenIfPlaying) {
 
 		char modelStackMemory[MODEL_STACK_MAX_SIZE];
 		ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, currentSong);
@@ -2165,7 +2165,7 @@ void ArrangerView::createNewClipInstance(Output* output, int32_t x, int32_t y, i
 
 		if (clip) {
 			// If it's being recorded to, some special instructions
-			if (playbackHandler.playbackState && output->recordingInArrangement
+			if (playbackHandler.isPlaying() && output->recordingInArrangement
 			    && clip->getCurrentlyRecordingLinearly()) {
 				// Can't press here to the left of the play/record cursor!
 				if (squareStart < arrangement.getLivePos()) {
@@ -3644,7 +3644,7 @@ void ArrangerView::selectEncoderAction(int8_t offset) {
 
 	else if (currentUIMode == UI_MODE_NONE) {
 
-		if (playbackHandler.playbackState) {
+		if (playbackHandler.isPlaying()) {
 			if (currentPlaybackMode == &session) {
 				if (session.launchEventAtSwungTickCount && session.switchToArrangementAtLaunchEvent) {
 					sessionView.editNumRepeatsTilLaunch(offset);

@@ -21,6 +21,7 @@
 #include "model/action/action_ref.h"
 #include "util/d_string.h"
 #include <cstdint>
+#include <optional>
 
 enum class RecordingMode {
 	OFF,
@@ -28,13 +29,22 @@ enum class RecordingMode {
 	ARRANGEMENT,
 };
 
+/// Mutually-exclusive playback clock state. Makes illegal combinations (e.g. internal + external clock both active,
+/// or analog clock input active while stopped / on internal clock) unrepresentable.
+enum class PlaybackClockMode : uint8_t {
+	STOPPED = 0,
+	TEMPOLESS,
+	INTERNAL,
+	EXTERNAL_MIDI,
+	EXTERNAL_ANALOG,
+};
+
+enum class ExternalClockSource : uint8_t {
+	MIDI,
+	ANALOG,
+};
+
 constexpr int32_t kNumInputTicksForMovingAverage = 24;
-
-#define PLAYBACK_CLOCK_INTERNAL_ACTIVE 1
-#define PLAYBACK_CLOCK_EXTERNAL_ACTIVE 2
-#define PLAYBACK_SWITCHED_ON 4
-
-#define PLAYBACK_CLOCK_EITHER_ACTIVE (PLAYBACK_CLOCK_INTERNAL_ACTIVE | PLAYBACK_CLOCK_EXTERNAL_ACTIVE)
 
 class Action;
 class Clip;
@@ -63,8 +73,9 @@ public:
 	void setupPlaybackUsingInternalClock(int32_t buttonPressLatencyForTempolessRecord = 0, bool allowCountIn = true,
 	                                     bool restartingPlayback = false, bool restartingPlaybackAtBeginning = false);
 	void setupArrangementPreviewPlayback(int32_t pos);
-	void setupPlaybackUsingExternalClock(bool switchingFromInternalClock = false, bool fromContinueCommand = false);
-	void setupPlayback(int32_t newPlaybackState, int32_t playFromPos, bool doOneLastAudioRoutineCall = false,
+	void setupPlaybackUsingExternalClock(ExternalClockSource source, bool switchingFromInternalClock = false,
+	                                     bool fromContinueCommand = false);
+	void setupPlayback(PlaybackClockMode newClockMode, int32_t playFromPos, bool doOneLastAudioRoutineCall = false,
 	                   bool shouldShiftAccordingToClipInstance = true,
 	                   int32_t buttonPressLatencyForTempolessRecord = 0);
 	void endPlayback();
@@ -95,16 +106,13 @@ public:
 	void scheduleNextTimerTick(uint32_t doubleSwingInterval);
 
 	// MIDI-clock-out ticks
-	bool midiClockOutTickScheduled;
-	uint32_t timeNextMIDIClockOutTick;
+	std::optional<uint32_t> timeNextMIDIClockOutTick;
 	int64_t lastMIDIClockOutTickDone;
 	// audioSampleTimer when we last actually sent a MIDI clock out tick. Used to rate-limit emission under external
 	// clock so a backlog of buffered input clocks (e.g. drained after a blocking song load/save) can't burst out.
 	uint32_t timeLastMIDIClockOutTickSent;
 
 	// Playback
-	uint8_t playbackState;
-	bool usingAnalogClockInput; // Value is only valid if usingInternalClock is false
 	RecordingMode recording;
 	bool ignoringMidiClockInput;
 
@@ -131,8 +139,7 @@ public:
 	unsigned long targetedTimePerInputTick;
 
 	// Swung ticks
-	bool swungTickScheduled;
-	uint32_t scheduledSwungTickTime;
+	std::optional<uint32_t> scheduledSwungTickTime;
 	// Now, swung ticks are only "actioned" in the following circumstances:
 	// - A note starts or ends
 	// - Automation event
@@ -145,8 +152,7 @@ public:
 	bool firstSwungTickPending;
 
 	// Trigger-clock-out ticks
-	bool triggerClockOutTickScheduled;
-	uint32_t timeNextTriggerClockOutTick;
+	std::optional<uint32_t> timeNextTriggerClockOutTick;
 	int64_t lastTriggerClockOutTickDone;
 	// audioSampleTimer when we last actually sent an analog/trigger clock out tick. Used to rate-limit emission under
 	// external clock so a backlog of buffered input clocks (e.g. drained after a blocking song load/save) can't burst
@@ -224,9 +230,25 @@ public:
 	void scheduleSwungTickFromInternalClock();
 	bool currentlySendingMIDIOutputClocks();
 
-	inline bool isExternalClockActive() { return (playbackState & PLAYBACK_CLOCK_EXTERNAL_ACTIVE); }
-	inline bool isInternalClockActive() { return (playbackState & PLAYBACK_CLOCK_INTERNAL_ACTIVE); }
-	inline bool isEitherClockActive() { return (playbackState & PLAYBACK_CLOCK_EITHER_ACTIVE); }
+	[[nodiscard]] inline bool isPlaying() const noexcept { return clockMode_ != PlaybackClockMode::STOPPED; }
+	[[nodiscard]] inline bool isExternalClockActive() const noexcept {
+		return clockMode_ == PlaybackClockMode::EXTERNAL_MIDI || clockMode_ == PlaybackClockMode::EXTERNAL_ANALOG;
+	}
+	[[nodiscard]] inline bool isExternalMidiClockActive() const noexcept {
+		return clockMode_ == PlaybackClockMode::EXTERNAL_MIDI;
+	}
+	[[nodiscard]] inline bool isExternalAnalogClockActive() const noexcept {
+		return clockMode_ == PlaybackClockMode::EXTERNAL_ANALOG;
+	}
+	[[nodiscard]] inline bool isInternalClockActive() const noexcept {
+		return clockMode_ == PlaybackClockMode::INTERNAL;
+	}
+	[[nodiscard]] inline bool isEitherClockActive() const noexcept {
+		return isInternalClockActive() || isExternalClockActive();
+	}
+	[[nodiscard]] inline PlaybackClockMode clockMode() const noexcept { return clockMode_; }
+	/// Transitions directly to STOPPED. Used by Arrangement::endPlayback() before reassessing greyout.
+	inline void markStopped() noexcept { clockMode_ = PlaybackClockMode::STOPPED; }
 
 	// TEMPO encoder commands
 	void commandDisplaySwingAmount();
@@ -247,6 +269,8 @@ public:
 	float calculateBPMForDisplay();
 
 private:
+	PlaybackClockMode clockMode_ = PlaybackClockMode::STOPPED;
+
 	uint32_t timerTicksToOutputTicks(uint32_t timerTicks);
 
 	// These are all only relevant while playing synced.
@@ -273,6 +297,8 @@ private:
 	void getAnalogOutTicksToInternalTicksRatio(uint32_t* internalTicksPer, uint32_t* analogOutTicksPer);
 	void getMIDIClockOutTicksToInternalTicksRatio(uint32_t* internalTicksPer, uint32_t* midiClockOutTicksPer);
 	void getInternalTicksToInputTicksRatio(uint32_t* inputTicksPer, uint32_t* internalTicksPer);
+	void getInternalTicksToInputTicksRatio(uint32_t* inputTicksPer, uint32_t* internalTicksPer,
+	                                       ExternalClockSource source);
 	void sendOutPositionViaMIDI(int32_t pos, bool outputClocksWereSwitchedOff = false);
 	// void scheduleNextTimerTick();
 	bool startIgnoringMidiClockInputIfNecessary();

@@ -136,19 +136,19 @@ bool applies_columns() {
 	       && !keyboardLayoutIs(KeyboardLayoutType::KeyboardLayoutTypeNorns);
 }
 bool applies_restartx() {
-	return playbackHandler.playbackState && !FlashStorage::accessibilityShortcuts;
+	return playbackHandler.isPlaying() && !FlashStorage::accessibilityShortcuts;
 }
 bool applies_restartcross() {
-	return playbackHandler.playbackState && FlashStorage::accessibilityShortcuts;
+	return playbackHandler.isPlaying() && FlashStorage::accessibilityShortcuts;
 }
 bool applies_fromscreenx() {
-	return !playbackHandler.playbackState && !FlashStorage::accessibilityShortcuts && !playStartsFromScreen();
+	return !playbackHandler.isPlaying() && !FlashStorage::accessibilityShortcuts && !playStartsFromScreen();
 }
 bool applies_fromstartx() {
-	return !playbackHandler.playbackState && !FlashStorage::accessibilityShortcuts && playStartsFromScreen();
+	return !playbackHandler.isPlaying() && !FlashStorage::accessibilityShortcuts && playStartsFromScreen();
 }
 bool applies_fromscreencross() {
-	return !playbackHandler.playbackState && FlashStorage::accessibilityShortcuts && !playStartsFromScreen();
+	return !playbackHandler.isPlaying() && FlashStorage::accessibilityShortcuts && !playStartsFromScreen();
 }
 bool applies_selection() {
 	return getRootUI() == &instrumentClipView && instrumentClipView.hasNoteSelection();
@@ -157,7 +157,7 @@ bool applies_noselection() {
 	return !(getRootUI() == &instrumentClipView && instrumentClipView.hasNoteSelection());
 }
 bool applies_fromstartcross() {
-	return !playbackHandler.playbackState && FlashStorage::accessibilityShortcuts && playStartsFromScreen();
+	return !playbackHandler.isPlaying() && FlashStorage::accessibilityShortcuts && playStartsFromScreen();
 }
 bool applies_timeselection() {
 	return getRootUI() == &arrangerView && arrangerView.hasTimeSelection();

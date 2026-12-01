@@ -16,15 +16,6 @@
  */
 
 #include "model/clip/clip_array.h"
-#include "definitions_cxx.hpp"
-
-Error ClipArray::insertClipAtIndex(Clip* clip, int32_t index) {
-	return insertPointerAtIndex(clip, index);
-}
-
-Clip* ClipArray::getClipAtIndex(int32_t index) {
-	return (Clip*)getPointerAtIndex(index);
-}
 
 int32_t ClipArray::getIndexForClip(Clip const* clip) {
 	// For each Clip

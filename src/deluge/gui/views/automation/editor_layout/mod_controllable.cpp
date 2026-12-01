@@ -796,11 +796,7 @@ void AutomationEditorLayoutModControllable::copyAutomation(ModelStackWithAutoPar
 
 	if (modelStackWithParam && modelStackWithParam->autoParam) {
 
-		bool isPatchCable = (modelStackWithParam->paramCollection
-		                     == modelStackWithParam->paramManager->getPatchCableSetAllowJibberish());
-		// Ok this is cursed, but will work fine so long as
-		// the possibly invalid memory here doesn't accidentally
-		// equal modelStack->paramCollection.
+		bool isPatchCable = modelStackWithParam->paramManager->isPatchCableSet(modelStackWithParam->paramCollection);
 
 		modelStackWithParam->autoParam->copy(startPos, endPos, getCopiedParamAutomation(), isPatchCable,
 		                                     modelStackWithParam);
@@ -839,11 +835,7 @@ void AutomationEditorLayoutModControllable::pasteAutomation(ModelStackWithAutoPa
 			action.recordParamChange(modelStackWithParam, false);
 		}
 
-		bool isPatchCable = (modelStackWithParam->paramCollection
-		                     == modelStackWithParam->paramManager->getPatchCableSetAllowJibberish());
-		// Ok this is cursed, but will work fine so long as
-		// the possibly invalid memory here doesn't accidentally
-		// equal modelStack->paramCollection.
+		bool isPatchCable = modelStackWithParam->paramManager->isPatchCableSet(modelStackWithParam->paramCollection);
 
 		modelStackWithParam->autoParam->paste(startPos, endPos, scaleFactor, modelStackWithParam,
 		                                      getCopiedParamAutomation(), isPatchCable);

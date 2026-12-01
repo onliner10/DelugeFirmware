@@ -283,7 +283,7 @@ bool PerformanceView::getGreyoutColsAndRows(uint32_t* cols, uint32_t* rows) {
 }
 
 bool PerformanceView::opened() {
-	if (playbackHandler.playbackState && currentPlaybackMode == &arrangement) {
+	if (playbackHandler.isPlaying() && currentPlaybackMode == &arrangement) {
 		PadLEDs::skipGreyoutFade();
 	}
 
@@ -795,7 +795,7 @@ ActionResult PerformanceView::handleButton(deluge::gui::combos::ButtonInput cons
 				Buttons::recordButtonPressUsedUp = true;
 
 				// Make sure we weren't already playing...
-				if (!playbackHandler.playbackState) {
+				if (!playbackHandler.isPlaying()) {
 
 					ActionScope actionScope(ActionType::ARRANGEMENT_RECORD);
 					ActionRef action = actionScope.ref();

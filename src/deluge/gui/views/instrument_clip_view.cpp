@@ -1437,10 +1437,7 @@ void InstrumentClipView::copyAutomation(int32_t whichModEncoder, int32_t navSysI
 	    whichModEncoder, &view.activeModControllableModelStack, false);
 	if (modelStack && modelStack->autoParam) {
 
-		// Ok this is cursed, but will work fine so long as
-		// the possibly invalid memory here doesn't accidentally
-		// equal modelStack->paramCollection.
-		bool isPatchCable = (modelStack->paramCollection == modelStack->paramManager->getPatchCableSetAllowJibberish());
+		bool isPatchCable = modelStack->paramManager->isPatchCableSet(modelStack->paramCollection);
 		modelStack->autoParam->copy(startPos, endPos, &copiedParamAutomation, isPatchCable, modelStack);
 
 		if (copiedParamAutomation.nodes) {
@@ -1693,11 +1690,8 @@ void InstrumentClipView::pasteAutomation(int32_t whichModEncoder, int32_t navSys
 		action.recordParamChange(modelStackWithAutoParam, false);
 	}
 
-	bool isPatchCable = (modelStackWithAutoParam->paramCollection
-	                     == modelStackWithAutoParam->paramManager->getPatchCableSetAllowJibberish());
-	// Ok this is cursed, but will work fine so long as
-	// the possibly invalid memory here doesn't accidentally
-	// equal modelStack->paramCollection.
+	bool isPatchCable =
+	    modelStackWithAutoParam->paramManager->isPatchCableSet(modelStackWithAutoParam->paramCollection);
 
 	modelStackWithAutoParam->autoParam->paste(startPos, endPos, scaleFactor, modelStackWithAutoParam,
 	                                          &copiedParamAutomation, isPatchCable);
@@ -1709,7 +1703,7 @@ void InstrumentClipView::pasteAutomation(int32_t whichModEncoder, int32_t navSys
 }
 
 void InstrumentClipView::patternPreview() {
-	if (!playbackHandler.playbackState) {
+	if (!playbackHandler.isPlaying()) {
 		playbackHandler.setupPlaybackUsingInternalClock(0, false, true, false);
 	}
 	else {
@@ -5564,7 +5558,7 @@ uint8_t InstrumentClipView::getVelocityForAudition(uint8_t yDisplay, uint32_t* s
 		sum += currentSong->requireInstrument().defaultVelocity;
 		numInstances++;
 	}
-	if (!playbackHandler.playbackState && numEditPadPressesPerNoteRowOnScreen[yDisplay] > 0) {
+	if (!playbackHandler.isPlaying() && numEditPadPressesPerNoteRowOnScreen[yDisplay] > 0) {
 
 		char modelStackMemory[MODEL_STACK_MAX_SIZE];
 		ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, currentSong);

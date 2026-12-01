@@ -103,7 +103,7 @@ bool Arrangement::endPlayback() {
 
 	// Work-around. Our caller, PlaybackHandler::endPlayback(), sets this next anyway, and can't do it earlier,
 	// but we need it before reassessing sessionView's greyout.
-	playbackHandler.playbackState = 0;
+	playbackHandler.markStopped();
 
 	if (getCurrentUI() == &sessionView) {
 		PadLEDs::reassessGreyout();
@@ -499,7 +499,7 @@ void Arrangement::reversionDone() {
 }
 
 bool Arrangement::isOutputAvailable(Output* output) {
-	if (!playbackHandler.playbackState || !output->getActiveClip()) {
+	if (!playbackHandler.isPlaying() || !output->getActiveClip()) {
 		return true;
 	}
 

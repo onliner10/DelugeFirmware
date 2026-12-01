@@ -612,7 +612,7 @@ void SampleBrowser::previewIfPossible(int32_t movementDirection) {
 		if (!instrumentClipView.fileBrowserShouldNotPreview) {
 			switch (FlashStorage::sampleBrowserPreviewMode) {
 			case PREVIEW_ONLY_WHILE_NOT_PLAYING:
-				if (playbackHandler.playbackState) {
+				if (playbackHandler.isPlaying()) {
 					break;
 				}
 				[[fallthrough]];

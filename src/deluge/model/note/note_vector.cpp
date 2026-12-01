@@ -19,25 +19,11 @@
 #include "model/note/note.h"
 #include <cstring>
 
-NoteVector::NoteVector() : OrderedResizeableArrayWith32bitKey(sizeof(Note)) {
-}
-
-Note* NoteVector::getElement(int32_t index) {
-	if (index < 0 || index >= getNumElements()) {
-		return nullptr;
-	}
-	return (Note*)getElementAddress(index);
-}
-
-Note* NoteVector::getLast() {
-	return getElement(getNumElements() - 1);
-}
-
 Error NoteVector::insertAtIndex(int32_t i, int32_t numToInsert, void* thingNotToStealFrom) {
-	Error error = OrderedResizeableArrayWith32bitKey::insertAtIndex(i, numToInsert, thingNotToStealFrom);
+	Error error = TypedOrderedResizeableArrayWith32bitKey<Note>::insertAtIndex(i, numToInsert, thingNotToStealFrom);
 	if (error == Error::NONE) {
 		for (int32_t n = i; n < i + numToInsert; n++) {
-			Note* note = static_cast<Note*>(getElementAddress(n));
+			Note* note = elementAtUnchecked(n);
 			note->lockSet = 0;
 			note->anchorMarker = AnchorMarker::derived();
 		}

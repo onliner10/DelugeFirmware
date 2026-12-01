@@ -71,7 +71,7 @@ void ClearSong::focusRegained() {
 }
 
 bool ClearSong::acceptCurrentOption() {
-	if (playbackHandler.playbackState
+	if (playbackHandler.isPlaying()
 	    && (playbackHandler.isInternalClockActive() || currentPlaybackMode == &arrangement)) {
 
 		playbackHandler.endPlayback();

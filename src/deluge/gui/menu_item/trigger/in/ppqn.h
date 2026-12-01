@@ -27,7 +27,7 @@ public:
 	void readCurrentValue() override { this->setValue(playbackHandler.analogInTicksPPQN); }
 	void writeCurrentValue() override {
 		playbackHandler.analogInTicksPPQN = this->getValue();
-		if (playbackHandler.isExternalClockActive() && playbackHandler.usingAnalogClockInput)
+		if (playbackHandler.isExternalAnalogClockActive())
 			playbackHandler.resyncInternalTicksToInputTicks(currentSong);
 	}
 };
