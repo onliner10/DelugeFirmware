@@ -247,6 +247,14 @@ def main(argv=None):
         if args.whole_files:
             targets = {p: None for p in targets}
 
+    # The l10n tables are generated from the .json files, and clang can't evaluate their consteval Language
+    # constructor (GCC can): any new UI string would fail the gate there
+    for path in [
+        p for p in targets if p.parent.name == "l10n" and p.name.startswith("g_")
+    ]:
+        print(f"tidy_gate: skipping {path.relative_to(root)}: generated")
+        del targets[path]
+
     # Headers aren't in the database: check them through a translation unit that includes them, reporting only
     # diagnostics inside the header itself
     sources, headers = {}, {}
