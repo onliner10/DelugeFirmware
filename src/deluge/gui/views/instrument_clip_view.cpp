@@ -9493,8 +9493,18 @@ void InstrumentClipView::renderOLED(deluge::hid::display::oled_canvas::Canvas& c
 		snprintf(lenBuf, sizeof(lenBuf), "%dbt", static_cast<int>(std::max<int32_t>(beats, 1)));
 	}
 	char rightTop[28];
+	// A white (arrangement-only) clip has no section: its section number is just a marker
+	bool white = curClip.isArrangementOnlyClip();
 	if (curClip.name.isEmpty()) {
-		snprintf(rightTop, sizeof(rightTop), "S%d %s", static_cast<int>(curClip.section + 1), lenBuf);
+		if (white) {
+			snprintf(rightTop, sizeof(rightTop), "White %s", lenBuf);
+		}
+		else {
+			snprintf(rightTop, sizeof(rightTop), "S%d %s", static_cast<int>(curClip.section + 1), lenBuf);
+		}
+	}
+	else if (white) {
+		snprintf(rightTop, sizeof(rightTop), "W:%.8s %s", curClip.name.get(), lenBuf);
 	}
 	else {
 		snprintf(rightTop, sizeof(rightTop), "%d:%.8s %s", static_cast<int>(curClip.section + 1), curClip.name.get(),

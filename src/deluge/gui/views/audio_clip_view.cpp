@@ -129,15 +129,22 @@ void AudioClipView::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas
 	int32_t topY = OLED_MAIN_TOPMOST_PIXEL + 1;
 	int32_t barLength = std::max<int32_t>(static_cast<int32_t>(currentSong->getBarLength()), 1);
 	char rightTop[20];
+	// A white (arrangement-only) clip has no section: its section number is just a marker
+	char sectionText[8];
+	if (curClip.isArrangementOnlyClip()) {
+		snprintf(sectionText, sizeof(sectionText), "White");
+	}
+	else {
+		snprintf(sectionText, sizeof(sectionText), "S%d", static_cast<int>(curClip.section + 1));
+	}
 	int32_t bars = curClip.loopLength / barLength;
 	int32_t rem = curClip.loopLength % barLength;
 	if (bars > 0 && rem == 0) {
-		snprintf(rightTop, sizeof(rightTop), "S%d %db", static_cast<int>(curClip.section + 1), static_cast<int>(bars));
+		snprintf(rightTop, sizeof(rightTop), "%s %db", sectionText, static_cast<int>(bars));
 	}
 	else {
 		int32_t beats = curClip.loopLength / std::max<int32_t>(barLength / 4, 1);
-		snprintf(rightTop, sizeof(rightTop), "S%d %dbt", static_cast<int>(curClip.section + 1),
-		         static_cast<int>(std::max<int32_t>(beats, 1)));
+		snprintf(rightTop, sizeof(rightTop), "%s %dbt", sectionText, static_cast<int>(std::max<int32_t>(beats, 1)));
 	}
 	canvas.drawStringAlignRight(rightTop, topY, kTextSpacingX, kTextSpacingY, OLED_MAIN_WIDTH_PIXELS - 2);
 

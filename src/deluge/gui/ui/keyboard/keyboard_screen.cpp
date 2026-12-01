@@ -1024,8 +1024,17 @@ void KeyboardScreen::renderOLED(deluge::hid::display::oled_canvas::Canvas& canva
 	                                                                 : "SYNTH";
 	canvas.drawString(typeLabel, 2, topY, kTextSpacingX, kTextSpacingY);
 	char secBuf[20];
+	bool white = curClip.isArrangementOnlyClip(); // No section: its section number is just a marker
 	if (curClip.name.isEmpty()) {
-		snprintf(secBuf, sizeof(secBuf), "Sec %d", static_cast<int>(curClip.section + 1));
+		if (white) {
+			snprintf(secBuf, sizeof(secBuf), "White");
+		}
+		else {
+			snprintf(secBuf, sizeof(secBuf), "Sec %d", static_cast<int>(curClip.section + 1));
+		}
+	}
+	else if (white) {
+		snprintf(secBuf, sizeof(secBuf), "W:%s", curClip.name.get());
 	}
 	else {
 		snprintf(secBuf, sizeof(secBuf), "%d:%s", static_cast<int>(curClip.section + 1), curClip.name.get());
