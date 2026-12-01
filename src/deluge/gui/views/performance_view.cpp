@@ -485,76 +485,77 @@ void PerformanceView::renderViewDisplay() {
 		return;
 	}
 
-	if (defaultEditingMode) {
-		if (display->haveOLED()) {
-			deluge::hid::display::oled_canvas::Canvas& image = deluge::hid::display::OLED::main;
-			deluge::hid::display::OLED::clearMainImage();
+	if (display->haveOLED()) {
+		deluge::hid::display::oled_canvas::Canvas& image = deluge::hid::display::OLED::main;
+		deluge::hid::display::OLED::clearMainImage();
 
-#if OLED_MAIN_HEIGHT_PIXELS == 64
-			int32_t yPos = OLED_MAIN_TOPMOST_PIXEL + 12;
-#else
-			int32_t yPos = OLED_MAIN_TOPMOST_PIXEL + 3;
-#endif
+		constexpr int32_t topY = OLED_MAIN_TOPMOST_PIXEL;
+		constexpr int32_t botY = OLED_MAIN_HEIGHT_PIXELS - 1;
 
-			// render "Performance View" at top of OLED screen
-			image.drawStringCentred(l10n::get(l10n::String::STRING_FOR_PERFORM_VIEW), yPos, kTextSpacingX,
-			                        kTextSpacingY);
+		image.drawString("PERFORM", 2, topY + 1, kTextSpacingX, kTextSpacingY);
+		char const* modeBadge = defaultEditingMode ? (editingParam ? "EDIT PRM" : "EDIT VAL") : "LIVE";
+		int32_t badgeW = image.measurePillBadgeWidth(modeBadge, true);
+		image.drawPillBadge(modeBadge, OLED_MAIN_WIDTH_PIXELS - 2 - badgeW, topY + 2, true, true);
+		image.drawDottedHorizontalLine(topY + 12, 1, OLED_MAIN_WIDTH_PIXELS - 2);
 
-			yPos = yPos + 12;
-
-			char const* editingModeType;
-
-			// render "Param" or "Value" in the middle of the OLED screen
-			if (editingParam) {
-				editingModeType = l10n::get(l10n::String::STRING_FOR_PERFORM_EDIT_PARAM);
+		// 16-column live FX activity strip mirroring the 16 pad columns
+		constexpr int32_t barTop = topY + 17;
+		constexpr int32_t barBot = botY - 8;
+		constexpr int32_t barHeight = barBot - barTop + 1;
+		int32_t mappedCount = 0;
+		int32_t activeCount = 0;
+		for (int32_t col = 0; col < kDisplayWidth; col++) {
+			int32_t x = 1 + col * 8;
+			if (layoutForPerformance[col].paramID == kNoParamID) {
+				image.drawHorizontalLine(barBot, x + 2, x + 3);
+				continue;
+			}
+			mappedCount++;
+			image.fillAreaDithered(x, barTop, x + 5, barBot, deluge::hid::display::oled_canvas::Dither::Percent25);
+			int32_t yRow = fxPress[col].yDisplay;
+			if (yRow >= 0 && yRow < kDisplayHeight) {
+				activeCount++;
+				int32_t fillH = std::clamp<int32_t>(((yRow + 1) * barHeight) / kDisplayHeight, 2, barHeight);
+				for (int32_t fy = barBot - fillH + 1; fy <= barBot; fy++) {
+					image.drawHorizontalLine(fy, x, x + 5);
+				}
+				if (fxPress[col].padPressHeld) {
+					image.drawHorizontalLine(barTop - 3, x + 1, x + 4);
+					image.drawHorizontalLine(barTop - 2, x + 1, x + 4);
+				}
 			}
 			else {
-				editingModeType = l10n::get(l10n::String::STRING_FOR_PERFORM_EDIT_VALUE);
+				image.drawHorizontalLine(barBot, x, x + 5);
 			}
+		}
 
-			image.drawStringCentred(editingModeType, yPos, kTextSpacingX, kTextSpacingY);
-
-			yPos = yPos + 12;
-
-			// render "Editing Mode" at the bottom of the OLED screen
-			image.drawStringCentred(l10n::get(l10n::String::STRING_FOR_PERFORM_EDITOR), yPos, kTextSpacingX,
-			                        kTextSpacingY);
-
-			deluge::hid::display::OLED::markChanged();
+		char statusRight[14];
+		if (defaultEditingMode) {
+			image.drawString(anyChangesToSave ? "UNSAVED*" : "EDIT MODE", 2, botY - 5, kTextSmallSpacingX,
+			                 kTextSmallSizeY);
+			snprintf(statusRight, sizeof(statusRight), "%d MAPPED", static_cast<int>(mappedCount));
 		}
 		else {
-			char const* editingModeType;
-			if (editingParam) {
-				editingModeType = l10n::get(l10n::String::STRING_FOR_PERFORM_EDIT_PARAM);
+			image.drawString("FX GRID", 2, botY - 5, kTextSmallSpacingX, kTextSmallSizeY);
+			if (activeCount > 0) {
+				snprintf(statusRight, sizeof(statusRight), "%d ACTIVE", static_cast<int>(activeCount));
 			}
 			else {
-				editingModeType = l10n::get(l10n::String::STRING_FOR_PERFORM_EDIT_VALUE);
+				snprintf(statusRight, sizeof(statusRight), "READY");
 			}
-			display->setScrollingText(editingModeType);
 		}
+		image.drawStringAlignRight(statusRight, botY - 5, kTextSmallSpacingX, kTextSmallSizeY,
+		                           OLED_MAIN_WIDTH_PIXELS - 2);
+
+		deluge::hid::display::OLED::markChanged();
+	}
+	else if (defaultEditingMode) {
+		char const* editingModeType = editingParam ? l10n::get(l10n::String::STRING_FOR_PERFORM_EDIT_PARAM)
+		                                           : l10n::get(l10n::String::STRING_FOR_PERFORM_EDIT_VALUE);
+		display->setScrollingText(editingModeType);
 	}
 	else {
-		if (display->haveOLED()) {
-			deluge::hid::display::oled_canvas::Canvas& image = deluge::hid::display::OLED::main;
-			deluge::hid::display::OLED::clearMainImage();
-
-#if OLED_MAIN_HEIGHT_PIXELS == 64
-			int32_t yPos = OLED_MAIN_TOPMOST_PIXEL + 12;
-#else
-			int32_t yPos = OLED_MAIN_TOPMOST_PIXEL + 3;
-#endif
-
-			yPos = yPos + 12;
-
-			// Render "Performance View" in the middle of the OLED screen
-			image.drawStringCentred(l10n::get(l10n::String::STRING_FOR_PERFORM_VIEW), yPos, kTextSpacingX,
-			                        kTextSpacingY);
-
-			deluge::hid::display::OLED::markChanged();
-		}
-		else {
-			display->setScrollingText(l10n::get(l10n::String::STRING_FOR_PERFORM_VIEW));
-		}
+		display->setScrollingText(l10n::get(l10n::String::STRING_FOR_PERFORM_VIEW));
 	}
 	onFXDisplay = false;
 }
@@ -573,18 +574,18 @@ void PerformanceView::renderFXDisplay(params::Kind paramKind, int32_t paramID, i
 		        getParamDisplayName(paramKind, paramID,
 		                            (ModControllableAudio*)view.activeModControllableModelStack.modControllable),
 		        29);
+		parameterName[29] = '\0';
 		if (display->haveOLED()) {
 			deluge::hid::display::oled_canvas::Canvas& image = deluge::hid::display::OLED::main;
 			deluge::hid::display::OLED::clearMainImage();
 
-#if OLED_MAIN_HEIGHT_PIXELS == 64
-			int32_t yPos = OLED_MAIN_TOPMOST_PIXEL + 12;
-#else
-			int32_t yPos = OLED_MAIN_TOPMOST_PIXEL + 3;
-#endif
-			yPos = yPos + 12;
+			constexpr int32_t topY = OLED_MAIN_TOPMOST_PIXEL;
+			image.drawString("EDIT PARAM", 2, topY + 1, kTextSpacingX, kTextSpacingY);
+			int32_t badgeW = image.measurePillBadgeWidth("MAP", true);
+			image.drawPillBadge("MAP", OLED_MAIN_WIDTH_PIXELS - 2 - badgeW, topY + 2, true, true);
+			image.drawDottedHorizontalLine(topY + 12, 1, OLED_MAIN_WIDTH_PIXELS - 2);
 
-			image.drawStringCentred(parameterName, yPos, kTextSpacingX, kTextSpacingY);
+			image.drawStringCentredShrinkIfNecessary(parameterName, topY + 21, kTextSpacingX, kTextSpacingY);
 
 			deluge::hid::display::OLED::markChanged();
 		}
@@ -597,47 +598,128 @@ void PerformanceView::renderFXDisplay(params::Kind paramKind, int32_t paramID, i
 			deluge::hid::display::oled_canvas::Canvas& image = deluge::hid::display::OLED::main;
 			deluge::hid::display::OLED::clearMainImage();
 
+			constexpr int32_t topY = OLED_MAIN_TOPMOST_PIXEL;
+			constexpr int32_t botY = OLED_MAIN_HEIGHT_PIXELS - 1;
+
 			// display parameter name
 			char parameterName[30];
 			strncpy(parameterName,
 			        getParamDisplayName(paramKind, paramID,
 			                            (ModControllableAudio*)view.activeModControllableModelStack.modControllable),
 			        29);
+			parameterName[29] = '\0';
 
-#if OLED_MAIN_HEIGHT_PIXELS == 64
-			int32_t yPos = OLED_MAIN_TOPMOST_PIXEL + 12;
-#else
-			int32_t yPos = OLED_MAIN_TOPMOST_PIXEL + 3;
-#endif
-			image.drawStringCentred(parameterName, yPos, kTextSpacingX, kTextSpacingY);
+			bool isQuantizedStutter = params::isParamQuantizedStutter(
+			    paramKind, paramID, (ModControllableAudio*)view.activeModControllableModelStack.modControllable);
 
-			// display parameter value
-			yPos = yPos + 24;
-
-			if (params::isParamQuantizedStutter(
-			        paramKind, paramID, (ModControllableAudio*)view.activeModControllableModelStack.modControllable)) {
-				char const* buffer;
-				if (knobPos < -39) { // 4ths stutter: no leds turned on
-					buffer = "4ths";
+			char valBuf[8];
+			if (isQuantizedStutter) {
+				char const* stutterStr;
+				if (knobPos < -39) {
+					stutterStr = "4ths";
 				}
-				else if (knobPos < -14) { // 8ths stutter: 1 led turned on
-					buffer = "8ths";
+				else if (knobPos < -14) {
+					stutterStr = "8ths";
 				}
-				else if (knobPos < 14) { // 16ths stutter: 2 leds turned on
-					buffer = "16ths";
+				else if (knobPos < 14) {
+					stutterStr = "16ths";
 				}
-				else if (knobPos < 39) { // 32nds stutter: 3 leds turned on
-					buffer = "32nds";
+				else if (knobPos < 39) {
+					stutterStr = "32nds";
 				}
-				else { // 64ths stutter: all 4 leds turned on
-					buffer = "64ths";
+				else {
+					stutterStr = "64ths";
 				}
-				image.drawStringCentred(buffer, yPos, kTextSpacingX, kTextSpacingY);
+				strncpy(valBuf, stutterStr, sizeof(valBuf) - 1);
+				valBuf[sizeof(valBuf) - 1] = '\0';
 			}
 			else {
-				char buffer[5];
-				intToString(knobPos, buffer);
-				image.drawStringCentred(buffer, yPos, kTextSpacingX, kTextSpacingY);
+				intToString(knobPos, valBuf);
+			}
+
+			// Top row: parameter name left, value capsule flush-right
+			int32_t pillW = image.measurePillBadgeWidth(valBuf, false);
+			int32_t pillX = OLED_MAIN_WIDTH_PIXELS - 2 - pillW;
+			image.drawString(parameterName, 2, topY + 1, kTextSpacingX, kTextSpacingY, 0,
+			                 std::max<int32_t>(pillX - 3, 2));
+			image.drawPillBadge(valBuf, pillX, topY, true, false);
+			image.drawDottedHorizontalLine(topY + 12, 1, OLED_MAIN_WIDTH_PIXELS - 2);
+
+			// Large live FX gauge with 25% screen-space dither track
+			constexpr int32_t barLeft = 4;
+			constexpr int32_t barRight = OLED_MAIN_WIDTH_PIXELS - 5;
+			constexpr int32_t barTop = topY + 18;
+			constexpr int32_t barBot = topY + 29;
+			constexpr int32_t innerLeft = barLeft + 2;
+			constexpr int32_t innerRight = barRight - 2;
+			constexpr int32_t innerWidth = innerRight - innerLeft + 1;
+
+			image.drawRectangleRounded(barLeft, barTop, barRight, barBot);
+			image.fillAreaDithered(innerLeft, barTop + 2, innerRight, barBot - 2,
+			                       deluge::hid::display::oled_canvas::Dither::Percent25);
+
+			int32_t minVal = 0;
+			int32_t maxVal = kMaxMenuValue;
+			bool bipolar = false;
+			if (isQuantizedStutter) {
+				minVal = -52;
+				maxVal = 53;
+				bipolar = false;
+			}
+			else if (params::isParamPan(paramKind, paramID) || params::isParamPitch(paramKind, paramID)) {
+				minVal = -kMaxMenuRelativeValue;
+				maxVal = kMaxMenuRelativeValue;
+				bipolar = true;
+			}
+			else if (params::isParamBipolar(paramKind, paramID)) {
+				minVal = 0;
+				maxVal = kMaxMenuValue;
+				bipolar = true;
+			}
+
+			int32_t clamped = std::clamp(knobPos, minVal, maxVal);
+			int32_t span = std::max<int32_t>(maxVal - minVal, 1);
+			int32_t fillTop = barTop + 2;
+			int32_t fillBot = barBot - 2;
+
+			if (bipolar) {
+				int32_t centerX = innerLeft + innerWidth / 2;
+				int32_t xPos = innerLeft + ((clamped - minVal) * (innerWidth - 1)) / span;
+				int32_t x0 = std::min(centerX, xPos);
+				int32_t x1 = std::max(centerX, xPos);
+				for (int32_t y = fillTop; y <= fillBot; y++) {
+					image.drawHorizontalLine(y, x0, x1);
+				}
+				// Center reference tick above and below frame
+				image.drawPixel(centerX, barTop - 2);
+				image.drawPixel(centerX, barBot + 2);
+			}
+			else {
+				int32_t fillW = ((clamped - minVal) * innerWidth) / span;
+				if (fillW > 0) {
+					int32_t x1 = innerLeft + fillW - 1;
+					for (int32_t y = fillTop; y <= fillBot; y++) {
+						image.drawHorizontalLine(y, innerLeft, x1);
+					}
+				}
+			}
+
+			// Quarter ticks along the bottom edge of the gauge
+			for (int32_t q = 0; q <= 4; q++) {
+				int32_t tx = innerLeft + (q * (innerWidth - 1)) / 4;
+				image.drawPixel(tx, barBot + 2);
+			}
+
+			// Bottom compact status line
+			bool isHeld = (lastPadPress.xDisplay >= 0 && lastPadPress.xDisplay < kDisplayWidth)
+			              && fxPress[lastPadPress.xDisplay].padPressHeld;
+			char const* modeLabel = defaultEditingMode ? "EDIT VAL" : (isHeld ? "HELD FX" : "LIVE FX");
+			image.drawString(modeLabel, 2, botY - 5, kTextSmallSpacingX, kTextSmallSizeY);
+			if (lastPadPress.xDisplay >= 0 && lastPadPress.xDisplay < kDisplayWidth) {
+				char colBuf[10];
+				snprintf(colBuf, sizeof(colBuf), "COL %d", static_cast<int>(lastPadPress.xDisplay + 1));
+				image.drawStringAlignRight(colBuf, botY - 5, kTextSmallSpacingX, kTextSmallSizeY,
+				                           OLED_MAIN_WIDTH_PIXELS - 2);
 			}
 
 			deluge::hid::display::OLED::markChanged();

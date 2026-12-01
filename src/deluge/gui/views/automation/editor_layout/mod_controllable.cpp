@@ -258,16 +258,6 @@ void AutomationEditorLayoutModControllable::renderAutomationEditorDisplayOLED(
 	DEF_STACK_STRING_BUF(parameterName, 30);
 	getAutomationParameterName(clip, outputType, parameterName);
 
-#if OLED_MAIN_HEIGHT_PIXELS == 64
-	int32_t yPos = OLED_MAIN_TOPMOST_PIXEL + 12;
-#else
-	int32_t yPos = OLED_MAIN_TOPMOST_PIXEL + 3;
-#endif
-	canvas.drawStringCentredShrinkIfNecessary(parameterName.c_str(), yPos, kTextSpacingX, kTextSpacingY);
-
-	// display automation status
-	yPos = yPos + 12;
-
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStackWithAutoParam* modelStackWithParam = nullptr;
 
@@ -283,40 +273,139 @@ void AutomationEditorLayoutModControllable::renderAutomationEditorDisplayOLED(
 		modelStackWithParam = getModelStackWithParamForClip(modelStack, clip);
 	}
 
-	char const* isAutomated = l10n::get(l10n::String::STRING_FOR_AUTOMATION_OFF);
+	bool hasParam = (modelStackWithParam != nullptr && modelStackWithParam->autoParam != nullptr);
+	bool isAutomated = hasParam && modelStackWithParam->autoParam->isAutomated();
 
-	// check if Parameter is currently automated so that the automation status can be drawn on
-	// the screen with the Parameter Name
-	if (modelStackWithParam && modelStackWithParam->autoParam) {
-		if (modelStackWithParam->autoParam->isAutomated()) {
-			isAutomated = l10n::get(l10n::String::STRING_FOR_AUTOMATION_ON);
+	constexpr int32_t topY = OLED_MAIN_TOPMOST_PIXEL;
+	constexpr int32_t botY = OLED_MAIN_HEIGHT_PIXELS - 1;
+
+	// Top row: parameter name left + value/status pill flush-right
+	char pillBuf[14];
+	if (knobPosRight != kNoSelection) {
+		snprintf(pillBuf, sizeof(pillBuf), "%d-%d", static_cast<int>(knobPosLeft), static_cast<int>(knobPosRight));
+	}
+	else if (knobPosLeft != kNoSelection) {
+		intToString(knobPosLeft, pillBuf);
+	}
+	else {
+		strncpy(pillBuf, isAutomated ? "AUTO" : "FLAT", sizeof(pillBuf) - 1);
+		pillBuf[sizeof(pillBuf) - 1] = '\0';
+	}
+
+	int32_t pillW = canvas.measurePillBadgeWidth(pillBuf, false);
+	int32_t pillX = OLED_MAIN_WIDTH_PIXELS - 2 - pillW;
+	canvas.drawString(parameterName.c_str(), 2, topY + 1, kTextSpacingX, kTextSpacingY, 0,
+	                  std::max<int32_t>(pillX - 3, 2));
+	canvas.drawPillBadge(pillBuf, pillX, topY, true, false);
+	canvas.drawDottedHorizontalLine(topY + 12, 1, OLED_MAIN_WIDTH_PIXELS - 2);
+
+	// Static event-driven automation curve preview (no continuous playhead polling -> 0 Hz idle SPI)
+	constexpr int32_t graphLeft = 4;
+	constexpr int32_t graphRight = OLED_MAIN_WIDTH_PIXELS - 5; // width = 120 px (60 * 2 px)
+	constexpr int32_t graphTop = topY + 15;
+	constexpr int32_t graphBot = botY - 8;
+	constexpr int32_t graphHeight = graphBot - graphTop;
+	constexpr int32_t graphMidY = graphTop + graphHeight / 2;
+
+	bool isBipolar = false;
+	if (hasParam) {
+		params::Kind kind = getOnArrangerView() ? currentSong->lastSelectedParamKind : clip->lastSelectedParamKind;
+		bool isPatchCable = (kind == params::Kind::PATCH_CABLE);
+		isBipolar = isPatchCable || params::isParamBipolar(kind, modelStackWithParam->paramId);
+
+		int32_t kMin = isPatchCable ? -128 : 0;
+		int32_t kMax = 128;
+		int32_t kSpan = kMax - kMin;
+		int32_t refY = isBipolar ? graphMidY : graphBot;
+
+		// Subtle reference axis (center for bipolar, bottom for unipolar)
+		canvas.drawDottedHorizontalLine(refY, graphLeft, graphRight);
+
+		int32_t xScroll = currentSong->xScroll[getNavSysId()];
+		uint32_t xZoom = currentSong->xZoom[getNavSysId()];
+		int32_t effectiveLength =
+		    modelStackWithParam->timelineCounterIsSet() ? modelStackWithParam->getLoopLength() : 0;
+
+		if (xZoom > 0 && effectiveLength > 0) {
+			constexpr int32_t kSteps = 60;
+			int64_t visibleLen = static_cast<int64_t>(kDisplayWidth) * static_cast<int64_t>(xZoom);
+			int32_t prevX = -1;
+			int32_t prevY = -1;
+
+			auto fill_to_ref = [&](int32_t x, int32_t y) {
+				if (y < refY - 1) {
+					canvas.drawDitheredVerticalLine(x, y + 1, refY - 1,
+					                                deluge::hid::display::oled_canvas::Dither::Percent25);
+				}
+				else if (y > refY + 1) {
+					canvas.drawDitheredVerticalLine(x, refY + 1, y - 1,
+					                                deluge::hid::display::oled_canvas::Dither::Percent25);
+				}
+			};
+
+			for (int32_t i = 0; i <= kSteps; i++) {
+				int64_t samplePos = static_cast<int64_t>(xScroll) + (static_cast<int64_t>(i) * visibleLen) / kSteps;
+				if (samplePos < 0 || samplePos >= effectiveLength) {
+					prevX = -1;
+					continue;
+				}
+				int32_t knobVal = getAutomationParameterKnobPos(modelStackWithParam, static_cast<uint32_t>(samplePos))
+				                  + kKnobPosOffset;
+				knobVal = std::clamp(knobVal, kMin, kMax);
+				int32_t curX = graphLeft + i * 2;
+				int32_t curY = graphBot - ((knobVal - kMin) * graphHeight) / kSpan;
+
+				if (prevX >= 0) {
+					int32_t lastFillX = -1;
+					auto cb = [&](deluge::hid::display::oled_canvas::Point pt) {
+						if (pt.x != lastFillX) {
+							fill_to_ref(pt.x, pt.y);
+							lastFillX = pt.x;
+						}
+					};
+					canvas.drawLine(prevX, prevY, curX, curY, {.point_callback = cb});
+				}
+				else {
+					canvas.drawPixel(curX, curY);
+					fill_to_ref(curX, curY);
+				}
+				prevX = curX;
+				prevY = curY;
+			}
+		}
+
+		// Pad-selection markers along top of graph when editing a step or range
+		if (getPadSelectionOn()) {
+			auto drawCaret = [&](int32_t padX) {
+				if (padX >= 0 && padX < kDisplayWidth) {
+					int32_t cx = graphLeft + (padX * (graphRight - graphLeft)) / (kDisplayWidth - 1);
+					canvas.drawHorizontalLine(graphTop - 2, std::max<int32_t>(cx - 1, 0),
+					                          std::min<int32_t>(cx + 1, OLED_MAIN_WIDTH_PIXELS - 1));
+					canvas.drawPixel(cx, graphTop - 1);
+				}
+			};
+			drawCaret(getLeftPadSelectedX());
+			if (getRightPadSelectedX() != kNoSelection) {
+				drawCaret(getRightPadSelectedX());
+			}
 		}
 	}
 
-	canvas.drawStringCentred(isAutomated, yPos, kTextSpacingX, kTextSpacingY);
-
-	// display parameter value
-	yPos = yPos + 12;
+	// Bottom status bar (preserves Automated / Not automated status + L/R values clearly)
+	char const* autoLabel = isAutomated ? l10n::get(l10n::String::STRING_FOR_AUTOMATION_ON)
+	                                    : l10n::get(l10n::String::STRING_FOR_AUTOMATION_OFF);
+	canvas.drawString(autoLabel, 2, botY - 5, kTextSmallSpacingX, kTextSmallSizeY);
 
 	if (knobPosRight != kNoSelection) {
-		char bufferLeft[10];
-		bufferLeft[0] = 'L';
-		bufferLeft[1] = ':';
-		bufferLeft[2] = ' ';
-		intToString(knobPosLeft, &bufferLeft[3]);
-		canvas.drawString(bufferLeft, 0, yPos, kTextSpacingX, kTextSpacingY);
-
-		char bufferRight[10];
-		bufferRight[0] = 'R';
-		bufferRight[1] = ':';
-		bufferRight[2] = ' ';
-		intToString(knobPosRight, &bufferRight[3]);
-		canvas.drawStringAlignRight(bufferRight, yPos, kTextSpacingX, kTextSpacingY);
+		char rangeBuf[18];
+		snprintf(rangeBuf, sizeof(rangeBuf), "L:%d R:%d", static_cast<int>(knobPosLeft),
+		         static_cast<int>(knobPosRight));
+		canvas.drawStringAlignRight(rangeBuf, botY - 5, kTextSmallSpacingX, kTextSmallSizeY,
+		                            OLED_MAIN_WIDTH_PIXELS - 2);
 	}
-	else {
-		char buffer[5];
-		intToString(knobPosLeft, buffer);
-		canvas.drawStringCentred(buffer, yPos, kTextSpacingX, kTextSpacingY);
+	else if (isBipolar) {
+		canvas.drawStringAlignRight("BIPOLAR", botY - 5, kTextSmallSpacingX, kTextSmallSizeY,
+		                            OLED_MAIN_WIDTH_PIXELS - 2);
 	}
 }
 
