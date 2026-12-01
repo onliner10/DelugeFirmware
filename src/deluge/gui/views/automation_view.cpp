@@ -2544,6 +2544,10 @@ ActionResult AutomationView::horizontalEncoderAction(int32_t offset) {
 void AutomationView::shiftAutomationHorizontally(ModelStackWithAutoParam* modelStackWithParam, int32_t offset,
                                                  int32_t effectiveLength) {
 	if (modelStackWithParam && modelStackWithParam->autoParam) {
+		ActionScope actionScope(ActionType::AUTOMATION_EDIT, ActionAddition::ALLOWED);
+		if (ActionRef action = actionScope.ref()) {
+			action.recordParamChange(modelStackWithParam);
+		}
 		modelStackWithParam->autoParam->shiftHorizontally(offset, effectiveLength);
 	}
 

@@ -21,6 +21,7 @@
 #include "gui/colour/colour.h"
 #include "gui/colour/palette.h"
 #include "gui/context_menu/clip_settings/launch_style.h"
+#include "gui/context_menu/confirm_action.h"
 #include "gui/menu_item/unpatched_param.h"
 #include "gui/ui/menus.h"
 #include "gui/ui/ui.h"
@@ -301,7 +302,6 @@ void PerformanceView::focusRegained() {
 
 	if (!successfullyReadDefaultsFromFile) {
 		readDefaultsFromFile();
-		actionLogger.resetHistory(UndoBarrier::NONE);
 	}
 
 	setLedStates();
@@ -698,8 +698,12 @@ bool PerformanceView::possiblyRefreshPerformanceViewDisplay(params::Kind kind, i
 }
 
 void PerformanceView::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
-	renderViewDisplay();
-	sessionView.renderOLED(canvas);
+	if (getCurrentUI() == this) {
+		renderViewDisplay();
+	}
+	else {
+		canvas.drawStringCentred("Performance View", 20, kTextTitleSpacingX, kTextTitleSizeY);
+	}
 }
 
 void PerformanceView::redrawNumericDisplay() {
@@ -844,10 +848,16 @@ ActionResult PerformanceView::handleButton(deluge::gui::combos::ButtonInput cons
 		}
 	}
 
-	// clear and reset held params
+	// clear and reset held params (confirm before wiping all 16 column mappings in param editing mode)
 	else if (in.is(gesture::performance::ResetFx) && isUIModeActive(UI_MODE_HOLDING_HORIZONTAL_ENCODER_BUTTON)) {
 		if (on) {
-			resetPerformanceView(modelStack);
+			if (editingParam) {
+				exitUIMode(UI_MODE_HOLDING_HORIZONTAL_ENCODER_BUTTON);
+				gui::context_menu::confirmAction.openResetPerformanceFx();
+			}
+			else {
+				resetPerformanceView(modelStack);
+			}
 		}
 	}
 
@@ -1388,6 +1398,13 @@ void PerformanceView::resetPerformanceView(ModelStackWithThreeMainThings* modelS
 	uiNeedsRendering(this, 0xFFFFFFFF, 0); // refresh main pads only
 }
 
+void PerformanceView::confirmResetPerformanceView() {
+	char modelStackMemory[MODEL_STACK_MAX_SIZE];
+	ModelStackWithThreeMainThings* modelStack = currentSong->setupModelStackWithSongAsTimelineCounter(modelStackMemory);
+	resetPerformanceView(modelStack);
+	display->displayPopup(display->haveOLED() ? "FX layout reset" : "RST");
+}
+
 /// resets a single FX column to remove held status
 /// and reset the param value assigned to that FX column to pre-held state
 void PerformanceView::resetFXColumn(ModelStackWithThreeMainThings* modelStack, int32_t xDisplay) {
@@ -1534,8 +1551,8 @@ void PerformanceView::getParameterValue(ModelStackWithThreeMainThings* modelStac
 int32_t PerformanceView::getKnobPosForSinglePadPress(int32_t xDisplay, int32_t yDisplay) {
 	int32_t newKnobPos = 0;
 
-	params::Kind paramKind = defaultLayoutForPerformance[xDisplay].paramKind;
-	int32_t paramID = defaultLayoutForPerformance[xDisplay].paramID;
+	params::Kind paramKind = layoutForPerformance[xDisplay].paramKind;
+	int32_t paramID = layoutForPerformance[xDisplay].paramID;
 
 	bool isDelayAmount = ((paramKind == params::Kind::UNPATCHED_GLOBAL) && (paramID == UNPATCHED_DELAY_AMOUNT));
 
@@ -1584,20 +1601,7 @@ int32_t PerformanceView::calculateKnobPosForSelectEncoderTurn(int32_t knobPos, i
 	// adjust the current knob so that it is within the range of 0-128 for calculation purposes
 	knobPos = knobPos + kKnobPosOffset;
 
-	int32_t newKnobPos = 0;
-
-	if ((knobPos + offset) < 0) {
-		newKnobPos = knobPos;
-	}
-	else if ((knobPos + offset) <= kMaxKnobPos) {
-		newKnobPos = knobPos + offset;
-	}
-	else if ((knobPos + offset) > kMaxKnobPos) {
-		newKnobPos = kMaxKnobPos;
-	}
-	else {
-		newKnobPos = knobPos;
-	}
+	int32_t newKnobPos = std::clamp<int32_t>(knobPos + offset, 0, kMaxKnobPos);
 
 	// in the deluge knob positions are stored in the range of -64 to + 64, so need to adjust newKnobPos set above.
 	newKnobPos = newKnobPos - kKnobPosOffset;

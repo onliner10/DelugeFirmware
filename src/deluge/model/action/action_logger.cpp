@@ -218,6 +218,7 @@ Action* ActionLogger::getNewAction(ActionType newActionType, ActionAddition addT
 		// to delete it and get out (if we ran out of RAM while creating the ActionClipStates)
 		newAction->nextAction = firstAction[BEFORE];
 		firstAction[BEFORE] = newAction;
+		currentSong->markDirty();
 
 		// And fill out all the snapshot stuff that the Action captures at a song-wide level
 		newAction->yScrollSongView[BEFORE] = currentSong->getYScrollSongViewWithoutPendingOverdubs();
@@ -841,6 +842,9 @@ void ActionLogger::deleteAllLogs(UndoBarrier reason) {
 }
 
 void ActionLogger::resetHistory(UndoBarrier why) {
+	if (currentSong != nullptr && why != UndoBarrier::NONE && why != UndoBarrier::LOW_MEMORY) {
+		currentSong->markDirty();
+	}
 	if (openScopes > 0) {
 		// Someone may be recording into an Action: don't free it under them. Nothing can be reverted from now on,
 		// and the scope that closes last deletes it all
@@ -1095,16 +1099,24 @@ l10n::String barrierMessage(UndoBarrier barrier) {
 void ActionLogger::displayReverted(TimeType time) {
 	l10n::String verb = (time == BEFORE) ? l10n::String::STRING_FOR_UNDO : l10n::String::STRING_FOR_REDO;
 	Action* reverted = firstAction[1 - time]; // revert() just moved it to the front of the other list
-	l10n::String what = (reverted != nullptr) ? actionName(reverted->type) : l10n::String::EMPTY_STRING;
+	char const* whatText = nullptr;
+	if (reverted != nullptr) {
+		if (reverted->type == ActionType::AUTOMATION_EDIT) {
+			whatText = "automation";
+		}
+		else if (l10n::String what = actionName(reverted->type); what != l10n::String::EMPTY_STRING) {
+			whatText = l10n::get(what);
+		}
+	}
 
-	if (what == l10n::String::EMPTY_STRING || !display->haveOLED()) {
+	if (whatText == nullptr || !display->haveOLED()) {
 		display->consoleText(l10n::get(verb));
 		return;
 	}
 	DEF_STACK_STRING_BUF(text, 48);
 	text.append(l10n::get(verb));
 	text.append(": ");
-	text.append(l10n::get(what));
+	text.append(whatText);
 	display->consoleText(text.c_str());
 }
 

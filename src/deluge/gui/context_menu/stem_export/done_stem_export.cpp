@@ -19,6 +19,8 @@
 #include "definitions_cxx.hpp"
 #include "gui/l10n/l10n.h"
 #include "hid/display/display.h"
+#include "processing/stem_export/stem_export.h"
+#include <cstdio>
 
 extern "C" {
 #include "fatfs/ff.h"
@@ -30,7 +32,15 @@ PLACE_SDRAM_BSS DoneStemExport doneStemExport{};
 
 char const* DoneStemExport::getTitle() {
 	using enum l10n::String;
-	return l10n::get(STRING_FOR_DONE_EXPORT_STEMS);
+	if (!display->haveOLED()) {
+		return l10n::get(STRING_FOR_DONE_EXPORT_STEMS);
+	}
+	int32_t count = stemExport.numStemsExported;
+	if (count <= 0) {
+		return "Nothing to export";
+	}
+	snprintf(titleBuf, sizeof(titleBuf), "Exported %d %s", static_cast<int>(count), (count == 1) ? "stem" : "stems");
+	return titleBuf;
 }
 
 std::span<char const*> DoneStemExport::getOptions() {

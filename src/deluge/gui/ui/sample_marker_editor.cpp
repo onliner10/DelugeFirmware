@@ -1188,7 +1188,7 @@ void SampleMarkerEditor::renderOLED(deluge::hid::display::oled_canvas::Canvas& c
 			canvas.drawString(buffer, xPixel, yPixel, smallTextSpacingX, smallTextSizeY);
 			xPixel += strlen(buffer) * smallTextSpacingX;
 
-			canvas.drawChar('h', smallTextSpacingX, yPixel, smallTextSpacingX, smallTextSizeY);
+			canvas.drawChar('h', xPixel, yPixel, smallTextSpacingX, smallTextSizeY);
 			xPixel += smallTextSpacingX * 2;
 		}
 
@@ -1197,7 +1197,7 @@ void SampleMarkerEditor::renderOLED(deluge::hid::display::oled_canvas::Canvas& c
 		canvas.drawString(buffer, xPixel, yPixel, smallTextSpacingX, smallTextSizeY);
 		xPixel += strlen(buffer) * smallTextSpacingX;
 
-		canvas.drawChar('m', smallTextSpacingX, yPixel, smallTextSpacingX, smallTextSizeY);
+		canvas.drawChar('m', xPixel, yPixel, smallTextSpacingX, smallTextSizeY);
 		xPixel += smallTextSpacingX * 2;
 	}
 	else {

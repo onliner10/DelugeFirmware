@@ -40,6 +40,7 @@ public:
 protected:
 	bool opened() override;
 	virtual bool predictExtendedText() { return true; } // Returns whether we're allowed that new character.
+	virtual bool usesInsertEditing() const { return false; }
 	void drawKeys();
 	virtual void processBackspace(); // May be called in card routine
 	virtual void enterKeyPress() = 0;

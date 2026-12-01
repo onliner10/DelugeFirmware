@@ -1354,7 +1354,30 @@ void Browser::currentFileDeleted() {
 }
 
 void Browser::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
-	canvas.drawScreenTitle(title);
+	// Show subfolder breadcrumb in header when navigated inside a subfolder, keeping title at root
+	char const* headerTitle = title;
+	char pathHeader[32];
+	if (!currentDir.isEmpty()) {
+		char const* dir = currentDir.get();
+		if (strchr(dir, '/') != nullptr) {
+			constexpr size_t kMaxHeaderChars = 20;
+			size_t len = strlen(dir);
+			if (len <= kMaxHeaderChars) {
+				headerTitle = dir;
+			}
+			else {
+				// Keep the rightmost folder segments prefixed with ".."
+				char const* tail = dir + (len - (kMaxHeaderChars - 2));
+				char const* slash = strchr(tail, '/');
+				if (slash && strlen(slash) >= 2 && strlen(slash) <= kMaxHeaderChars - 2) {
+					tail = slash;
+				}
+				snprintf(pathHeader, sizeof(pathHeader), "..%s", tail);
+				headerTitle = pathHeader;
+			}
+		}
+	}
+	canvas.drawScreenTitle(headerTitle);
 
 	int32_t textStartX = 14;
 	int32_t iconStartX = 1;
@@ -1376,6 +1399,13 @@ void Browser::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
 	int32_t visibleRows = display->getNumBrowserAndMenuLines();
 	if (visibleRows < 1) {
 		visibleRows = 1;
+	}
+
+	// Empty folder in Load/Sample/DX browsers: show an explicit message instead of a file icon + empty cursor
+	if (fileIndexSelected == -1 && fileItems.getNumElements() == 0 && enteredText.isEmpty()
+	    && !mayDefaultToBrandNewNameOnEntry) {
+		canvas.drawStringCentred("(Empty folder)", yPixel + kTextSpacingY, kTextSpacingX, kTextSpacingY);
+		return;
 	}
 
 	// If we're currently typing a filename which doesn't (yet?) have a file...

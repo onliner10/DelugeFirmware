@@ -162,16 +162,20 @@ ActionResult NewClipType::padAction(int32_t x, int32_t y, int32_t on) {
 ActionResult NewClipType::buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) {
 	using namespace deluge::hid::button;
 
-	if (b == SELECT_ENC) {
-		acceptCurrentOption();
-	}
-	else {
-		sessionView.clipCreationButtonPressed(
-		    deluge::gui::combos::ButtonInput{b, on, inCardRoutine}); // let the grid handle this
+	if (!on) {
+		return ActionResult::DEALT_WITH;
 	}
 
-	display->setNextTransitionDirection(-1);
-	close();
+	if (b == SELECT_ENC) {
+		acceptCurrentOption();
+		display->setNextTransitionDirection(-1);
+		close();
+	}
+	else if (sessionView.clipCreationButtonPressed(deluge::gui::combos::ButtonInput{b, on, inCardRoutine})
+	         != ActionResult::NOT_DEALT_WITH) {
+		display->setNextTransitionDirection(-1);
+		close();
+	}
 
 	return ActionResult::DEALT_WITH;
 }

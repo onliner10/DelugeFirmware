@@ -188,6 +188,7 @@ public:
 	bool inNoteRowEditor();
 	void toggleNoteEditorParamMenu(int32_t on);
 	void updatePadLightsFor(MenuItem* item);
+	void notifyMenuEdit();
 
 	// Horizontal menus
 	deluge::gui::menu_item::HorizontalMenu* maybeGetParentMenu(MenuItem* item);
@@ -210,6 +211,7 @@ private:
 	uint8_t sourceShortcutBlinkFrequencies[2][kDisplayHeight];
 	uint8_t sourceShortcutBlinkColours[2][kDisplayHeight];
 	bool source_shortcut_blink_alternates[2][kDisplayHeight];
+	bool undoClearedThisSession = false;
 };
 
 extern SoundEditor soundEditor;

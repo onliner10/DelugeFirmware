@@ -862,6 +862,9 @@ void StemExport::displayStemExportProgressOLED(StemExportType stemExportType) {
 	else if (stemExportType == StemExportType::DRUM) {
 		exportStatus.append(" drums");
 	}
+	else if (stemExportType == StemExportType::MIXDOWN) {
+		exportStatus.append(" mixdown");
+	}
 	deluge::hid::display::OLED::drawPermanentPopupLookingText(exportStatus.c_str());
 	deluge::hid::display::OLED::markChanged();
 }

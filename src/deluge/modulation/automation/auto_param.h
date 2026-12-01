@@ -55,7 +55,8 @@ public:
 	void setValueForRegion(uint32_t pos, uint32_t length, int32_t value, ModelStackWithAutoParam const* modelStack,
 	                       ActionType actionType = ActionType::NOTE_EDIT);
 	void setValuePossiblyForRegion(int32_t value, ModelStackWithAutoParam const* modelStack, int32_t pos,
-	                               int32_t length, bool mayDeleteNodesInLinearRun = true);
+	                               int32_t length, bool mayDeleteNodesInLinearRun = true,
+	                               ActionType actionType = ActionType::NOTE_EDIT);
 	int32_t getValueAtPos(uint32_t pos, ModelStackWithAutoParam const* modelStack, bool reversed = false);
 	/// tick the interolator by a number of samples - used for internal synths
 	bool tickSamples(int32_t numSamples, bool use_float_interpolation);

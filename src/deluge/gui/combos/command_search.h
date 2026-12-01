@@ -50,6 +50,7 @@ public:
 
 protected:
 	void enterKeyPress() override;
+	bool usesInsertEditing() const override { return true; }
 
 private:
 	using Shortcut = deluge::gui::combos::Shortcut;

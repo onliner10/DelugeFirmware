@@ -2276,14 +2276,12 @@ void View::drawOutputNameFromDetails(OutputType outputType, int32_t channel, int
 			blinkLed(led);
 		}
 
-		InstrumentClip* clip = nullptr;
-		if (clip && clip->type == ClipType::INSTRUMENT) {
-			clip = (InstrumentClip*)clip;
-		}
+		InstrumentClip* instClip =
+		    (clip != nullptr && clip->type == ClipType::INSTRUMENT) ? static_cast<InstrumentClip*>(clip) : nullptr;
 
-		setLedState(LED::KEYBOARD, (clip && clip->onKeyboardScreen));
-		setLedState(LED::SCALE_MODE, (clip && clip->inScaleMode && clip->output->type != OutputType::KIT));
-		setLedState(LED::CROSS_SCREEN_EDIT, (clip && clip->wrapEditing));
+		setLedState(LED::KEYBOARD, (instClip && instClip->onKeyboardScreen));
+		setLedState(LED::SCALE_MODE, (instClip && instClip->inScaleMode && instClip->output->type != OutputType::KIT));
+		setLedState(LED::CROSS_SCREEN_EDIT, (instClip && instClip->wrapEditing));
 	}
 
 	// hook to render display for OLED and 7SEG when in Automation View

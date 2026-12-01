@@ -299,6 +299,111 @@ allocateNewMemory:
 	return Error::NONE;
 }
 
+Error String::insertAtPos(char const* newChars, int32_t pos, int32_t newCharsLength) {
+	if (newCharsLength == -1) {
+		newCharsLength = static_cast<int32_t>(strlen(newChars));
+	}
+	if (newCharsLength <= 0) {
+		return Error::NONE;
+	}
+
+	int32_t oldLength = static_cast<int32_t>(getLength());
+	if (pos < 0) {
+		pos = 0;
+	}
+	if (pos >= oldLength) {
+		return concatenateAtPos(newChars, oldLength, newCharsLength);
+	}
+
+	int32_t oldNumReasons = getNumReasons();
+	int32_t newLength = oldLength + newCharsLength;
+	int32_t requiredSize = newLength + 4 + 1;
+	int32_t tailLength = oldLength - pos;
+
+	bool needNewMemory = (oldNumReasons > 1);
+	if (!needNewMemory) {
+		int32_t extraBytesNeeded = requiredSize - GeneralMemoryAllocator::get().getAllocatedSize(stringMemory - 4);
+		if (extraBytesNeeded > 0) {
+			uint32_t amountExtendedLeft = 0;
+			uint32_t amountExtendedRight = 0;
+			GeneralMemoryAllocator::get().extend(stringMemory - 4, extraBytesNeeded, extraBytesNeeded,
+			                                     &amountExtendedLeft, &amountExtendedRight);
+			if (amountExtendedLeft || amountExtendedRight) {
+				if (amountExtendedLeft) {
+					memmove(stringMemory - amountExtendedLeft - 4, stringMemory - 4, oldLength + 4 + 1);
+					stringMemory -= amountExtendedLeft;
+				}
+			}
+			else {
+				needNewMemory = true;
+			}
+		}
+	}
+
+	if (needNewMemory) {
+		void* newMemory = GeneralMemoryAllocator::get().allocExternal(requiredSize);
+		if (!newMemory) {
+			return Error::INSUFFICIENT_RAM;
+		}
+		char* newStringMemory = static_cast<char*>(newMemory) + 4;
+		memcpy(newStringMemory, stringMemory, pos);
+		memcpy(&newStringMemory[pos], newChars, newCharsLength);
+		memcpy(&newStringMemory[pos + newCharsLength], &stringMemory[pos], tailLength + 1);
+
+		if (oldNumReasons <= 1) {
+			delugeDealloc(stringMemory - 4);
+		}
+		else {
+			setNumReasons(oldNumReasons - 1);
+		}
+		stringMemory = newStringMemory;
+		setNumReasons(1);
+		return Error::NONE;
+	}
+
+	memmove(&stringMemory[pos + newCharsLength], &stringMemory[pos], tailLength + 1);
+	memcpy(&stringMemory[pos], newChars, newCharsLength);
+	return Error::NONE;
+}
+
+Error String::eraseAtPos(int32_t pos, int32_t count) {
+	int32_t oldLength = static_cast<int32_t>(getLength());
+	if (count <= 0 || pos < 0 || pos >= oldLength) {
+		return Error::NONE;
+	}
+	if (count > oldLength - pos) {
+		count = oldLength - pos;
+	}
+	if (pos == 0 && count == oldLength) {
+		clear();
+		return Error::NONE;
+	}
+	if (pos + count == oldLength) {
+		return shorten(pos);
+	}
+
+	int32_t newLength = oldLength - count;
+	int32_t tailLength = oldLength - (pos + count);
+	int32_t oldNumReasons = getNumReasons();
+
+	if (oldNumReasons > 1) {
+		void* newMemory = GeneralMemoryAllocator::get().allocExternal(newLength + 4 + 1);
+		if (!newMemory) {
+			return Error::INSUFFICIENT_RAM;
+		}
+		char* newStringMemory = static_cast<char*>(newMemory) + 4;
+		memcpy(newStringMemory, stringMemory, pos);
+		memcpy(&newStringMemory[pos], &stringMemory[pos + count], tailLength + 1);
+		setNumReasons(oldNumReasons - 1);
+		stringMemory = newStringMemory;
+		setNumReasons(1);
+		return Error::NONE;
+	}
+
+	memmove(&stringMemory[pos], &stringMemory[pos + count], tailLength + 1);
+	return Error::NONE;
+}
+
 Error String::concatenateInt(int32_t number, int32_t minNumDigits) {
 	char buffer[12];
 	intToString(number, buffer, minNumDigits);

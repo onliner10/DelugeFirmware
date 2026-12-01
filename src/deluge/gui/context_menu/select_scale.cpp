@@ -20,6 +20,7 @@
 #include "gui/ui/keyboard/keyboard_screen.h"
 #include "gui/views/instrument_clip_view.h"
 #include "hid/display/display.h"
+#include "model/action/action_logger.h"
 #include "model/clip/instrument_clip_minder.h"
 #include "model/song/song.h"
 
@@ -72,6 +73,7 @@ bool SelectScale::acceptCurrentOption() {
 	                                          : static_cast<InstrumentClipMinder*>(&instrumentClipView);
 
 	if (scale != currentSong->getCurrentScale() && minder->setScale(scale)) {
+		actionLogger.resetHistory(UndoBarrier::SCALE);
 		if (inKeyboard) {
 			keyboardScreen.onScaleChanged();
 		}

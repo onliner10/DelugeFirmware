@@ -19,6 +19,7 @@
 #include "definitions_cxx.hpp"
 #include "extern.h"
 #include "gui/colour/colour.h"
+#include "gui/context_menu/confirm_action.h"
 #include "gui/l10n/l10n.h"
 #include "gui/ui/audio_recorder.h"
 #include "gui/ui/ui.h"
@@ -322,7 +323,7 @@ void LoadSongUI::doQueueLoadNextSongIfAvailable(int8_t offset) {
 }
 
 // Before calling this, you must set loadButtonReleased.
-void LoadSongUI::performLoad() {
+void LoadSongUI::performLoad(bool skipUnsavedCheck) {
 	// It yields while it waits for the song swap, and input handled meanwhile (LOAD pressed again once something has
 	// reset currentUIMode) mustn't start a second load on top of this one
 	if (performingLoad) {
@@ -349,6 +350,15 @@ void LoadSongUI::performLoad() {
 	if (error != Error::NONE) {
 		display->displayError(error);
 		performingLoad = false;
+		return;
+	}
+
+	// When stopped with unsaved work, confirm before tearing down the current song (never interrupt live song-swaps)
+	if (!skipUnsavedCheck && !playbackHandler.isEitherClockActive() && currentSong != nullptr
+	    && currentSong->isDirty()) {
+		activeDeserializer->closeWriter();
+		performingLoad = false;
+		gui::context_menu::confirmAction.openLoadUnsavedSong();
 		return;
 	}
 

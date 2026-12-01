@@ -34,6 +34,7 @@ public:
 
 protected:
 	void enterKeyPress() override;
+	bool usesInsertEditing() const override { return true; }
 	virtual bool trySetName(std::string_view) = 0;
 	virtual std::string_view getCurrentName() const = 0;
 	virtual bool canRename() const { return true; }

@@ -120,6 +120,12 @@ void Submenu::drawSubmenuItemsForOled(std::span<MenuItem*> options, const int32_
 
 		int32_t endX = OLED_MAIN_WIDTH_PIXELS - menuItem->getSubmenuItemTypeRenderLength();
 
+		// draw modulation indicator dot in left margin if this parameter is modulated (7SEG parity)
+		if (menuItem->shouldDrawDotOnName() != 255) {
+			image.drawRectangle(1, yPixel + 3, 3, yPixel + 5);
+			image.drawPixel(2, yPixel + 4);
+		}
+
 		// draw menu item string
 		// if we're rendering type the menu item string will be cut off (so it doesn't overlap)
 		// it will scroll below whenever you select that menu item

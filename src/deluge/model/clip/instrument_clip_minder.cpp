@@ -502,8 +502,15 @@ ActionResult InstrumentClipMinder::handleButton(deluge::gui::combos::ButtonInput
 	else if (in.is(gesture::instrumentClip::AffectEntire)) {
 		if (on && currentUIMode == UI_MODE_NONE) {
 			if (currentOutputType() == OutputType::KIT) {
-				currentSong->requireInstrumentClip().affectEntire = !currentSong->requireInstrumentClip().affectEntire;
+				bool nowEntire = !currentSong->requireInstrumentClip().affectEntire;
+				currentSong->requireInstrumentClip().affectEntire = nowEntire;
 				view.setActiveModControllableTimelineCounter(&currentSong->requireInstrumentClip());
+				display->displayPopup(display->haveOLED() ? (nowEntire ? "Affect entire: ON" : "Affect entire: OFF")
+				                                          : (nowEntire ? "ENT" : "ROW"));
+				if (display->haveOLED()) {
+					renderUIsForOled();
+				}
+				uiNeedsRendering(&instrumentClipView, 0, 0xFFFFFFFF);
 			}
 		}
 	}

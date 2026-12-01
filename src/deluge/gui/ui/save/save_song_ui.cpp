@@ -580,6 +580,9 @@ cardError:
 	// Update all of these
 	currentSong->name.set(&enteredText);
 	currentSong->dirPath.set(&currentDir);
+	if (!anyErrorMovingTempFiles) {
+		currentSong->clearDirty();
+	}
 	HostSync::songChanged(HostSync::Reason::SAVE);
 
 	if (FlashStorage::defaultStartupSongMode == StartupSongMode::LASTSAVED) {

@@ -94,16 +94,41 @@ ActionResult ConfigureSongMacros::padAction(int32_t x, int32_t y, int32_t on) {
 	}
 }
 
-// renders the selected macro slots kind in the context menu
+// renders the selected macro slot, kind, and bound target in the context menu
 void ConfigureSongMacros::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
 	ContextMenu::renderOLED(canvas);
 
 	if (auto macroId = SessionMacroId::tryFrom(sessionView.selectedMacro)) {
-		const char* macroKind = sessionView.getMacroKindString(currentSong->sessionMacros[*macroId].kind());
+		auto const& macro = currentSong->sessionMacros[*macroId];
+		const char* macroKind = sessionView.getMacroKindString(macro.kind());
 		int32_t windowHeight = 40;
 		int32_t windowMinY = (OLED_MAIN_HEIGHT_PIXELS - windowHeight) >> 1;
 		int32_t textPixelY = windowMinY + 20 + kTextSpacingY;
-		canvas.drawString(macroKind, 22, textPixelY, kTextSpacingX, kTextSpacingY, 0, OLED_MAIN_WIDTH_PIXELS - 26);
+		char line[32];
+		int32_t slotNum = sessionView.selectedMacro + 1;
+		macro.visit(
+		    [&](SessionMacro::ClipLaunch c) {
+			    if (!c.clip->name.isEmpty()) {
+				    snprintf(line, sizeof(line), "%d: %s", static_cast<int>(slotNum), c.clip->name.get());
+			    }
+			    else {
+				    snprintf(line, sizeof(line), "%d: %s", static_cast<int>(slotNum), macroKind);
+			    }
+		    },
+		    [&](SessionMacro::OutputCycle o) {
+			    if (!o.output->name.isEmpty()) {
+				    snprintf(line, sizeof(line), "%d: %s", static_cast<int>(slotNum), o.output->name.get());
+			    }
+			    else {
+				    snprintf(line, sizeof(line), "%d: %s", static_cast<int>(slotNum), macroKind);
+			    }
+		    },
+		    [&](SessionMacro::SectionLaunch s) {
+			    snprintf(line, sizeof(line), "%d: Sec %d", static_cast<int>(slotNum),
+			             static_cast<int>(s.section.raw() + 1));
+		    },
+		    [&](SessionMacro::None) { snprintf(line, sizeof(line), "%d: %s", static_cast<int>(slotNum), macroKind); });
+		canvas.drawString(line, 22, textPixelY, kTextSpacingX, kTextSpacingY, 0, OLED_MAIN_WIDTH_PIXELS - 26);
 	}
 }
 

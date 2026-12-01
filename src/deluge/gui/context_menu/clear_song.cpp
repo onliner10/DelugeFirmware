@@ -37,18 +37,21 @@ PLACE_SDRAM_BSS ClearSong clearSong{};
 
 char const* ClearSong::getTitle() {
 	using enum l10n::String;
+	if (currentSong != nullptr && currentSong->isDirty()) {
+		return display->haveOLED() ? "Unsaved! Clear?" : "UNSV";
+	}
 	return l10n::get(STRING_FOR_CLEAR_SONG_QMARK);
 }
 
 std::span<char const*> ClearSong::getOptions() {
 	using enum l10n::String;
 	if (display->haveOLED()) {
-		static char const* options[] = {l10n::get(STRING_FOR_OK)};
-		return {options, 1};
+		static char const* options[] = {"Cancel", l10n::get(STRING_FOR_OK)};
+		return {options, 2};
 	}
 	else {
-		static char const* options[] = {l10n::get(STRING_FOR_NEW)};
-		return {options, 1};
+		static char const* options[] = {"NO", l10n::get(STRING_FOR_NEW)};
+		return {options, 2};
 	}
 }
 
@@ -71,6 +74,9 @@ void ClearSong::focusRegained() {
 }
 
 bool ClearSong::acceptCurrentOption() {
+	if (currentOption == 0) {
+		return false; // Cancel
+	}
 	if (playbackHandler.isPlaying()
 	    && (playbackHandler.isInternalClockActive() || currentPlaybackMode == &arrangement)) {
 

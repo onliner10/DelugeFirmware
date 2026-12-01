@@ -65,6 +65,7 @@ private:
 		bool recording = false;
 		// record dot while recording, threshold line while waiting
 		bool blinkOn = false;
+		uint32_t elapsedSeconds = 0;
 		bool operator==(const ThresholdMeterState&) const = default;
 	};
 	ThresholdMeterState getThresholdMeterState();

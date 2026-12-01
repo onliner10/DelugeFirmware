@@ -397,6 +397,11 @@ public:
 	/// only be converted while loading the Song.
 	bool samplesMayLoadLazily = false;
 	bool songFolderChecked = false; ///< Whether loadAllSamples() has checked for the Song's own sample folder yet
+	bool hasUnsavedChanges = false; ///< Set on edits; cleared on load/save/new song
+
+	void markDirty() { hasUnsavedChanges = true; }
+	void clearDirty() { hasUnsavedChanges = false; }
+	[[nodiscard]] bool isDirty() const { return hasUnsavedChanges; }
 
 	int32_t unautomatedParamValues[deluge::modulation::params::kMaxNumUnpatchedParams];
 

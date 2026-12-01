@@ -1418,6 +1418,10 @@ void SoundEditor::selectEncoderAction(int8_t offset) {
 			return;
 		}
 
+		if (!item->isSubmenu()) {
+			notifyMenuEdit();
+		}
+
 		if (currentSound) {
 			if (getCurrentMenuItem()->selectEncoderActionEditsInstrument()) {
 				markInstrumentAsEdited(); // TODO: make reverb and reverb-sidechain stuff exempt from this
@@ -2108,6 +2112,8 @@ bool SoundEditor::setup(Clip* clip, const MenuItem* item, int32_t sourceIndex) {
 		}
 	}
 
+	undoClearedThisSession = false;
+
 	MenuItem* newItem;
 
 	if (item) {
@@ -2115,8 +2121,6 @@ bool SoundEditor::setup(Clip* clip, const MenuItem* item, int32_t sourceIndex) {
 	}
 	else {
 		if (clip) {
-			actionLogger.resetHistory(UndoBarrier::MENU);
-
 			if (clip->type == ClipType::INSTRUMENT) {
 				if (currentUIMode == UI_MODE_NOTES_PRESSED) {
 					newItem = &noteEditorRootMenu;
@@ -2280,6 +2284,19 @@ bool SoundEditor::inNoteEditor() {
 
 bool SoundEditor::inNoteRowEditor() {
 	return (menuItemNavigationRecord[0] == &noteRowEditorRootMenu);
+}
+
+void SoundEditor::notifyMenuEdit() {
+	if (inSettingsMenu() || inNoteEditor() || inNoteRowEditor()) {
+		return;
+	}
+	if (currentSong != nullptr) {
+		currentSong->markDirty();
+	}
+	if (!undoClearedThisSession) {
+		actionLogger.resetHistory(UndoBarrier::MENU);
+		undoClearedThisSession = true;
+	}
 }
 
 // used to jump from note row editor to note editor and back

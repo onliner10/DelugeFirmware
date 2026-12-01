@@ -20,6 +20,7 @@
 #include "gui/l10n/l10n.h"
 #include "gui/ui/sound_editor.h"
 #include "hid/display/display.h"
+#include "hid/display/oled.h"
 #include "modulation/params/param_manager.h"
 #include "modulation/patch/patch_cable_set.h"
 #include "processing/sound/sound.h"
@@ -105,6 +106,25 @@ void SourceSelection::drawPixelsForOled() {
 	}
 	// All done.
 	drawItemsForOled(names, selectedRowOnScreen);
+
+	// Draw modulation indicator dots for sources already patched to this destination (7SEG parity)
+	auto& image = deluge::hid::display::OLED::main;
+	PatchCableSet* patchCableSet = soundEditor.currentParamManager->getPatchCableSet();
+	ParamDescriptor dest = getDestinationDescriptor();
+	int32_t baseY = (OLED_MAIN_HEIGHT_PIXELS == 64) ? 15 : 14;
+	baseY += OLED_MAIN_TOPMOST_PIXEL;
+	for (size_t i = 0; i < items.size(); i++) {
+		if (patchCableSet->isSourcePatchedToDestinationDescriptorVolumeInspecific(sourceMenuContents[items[i]], dest)) {
+			int32_t yPixel = static_cast<int32_t>(i) * kTextSpacingY + baseY;
+			if (static_cast<int32_t>(i) == selectedRowOnScreen) {
+				image.clearAreaExact(OLED_MAIN_WIDTH_PIXELS - 6, yPixel + 3, OLED_MAIN_WIDTH_PIXELS - 4, yPixel + 5);
+			}
+			else {
+				image.drawRectangle(OLED_MAIN_WIDTH_PIXELS - 6, yPixel + 3, OLED_MAIN_WIDTH_PIXELS - 4, yPixel + 5);
+				image.drawPixel(OLED_MAIN_WIDTH_PIXELS - 5, yPixel + 4);
+			}
+		}
+	}
 }
 
 // 7SEG only

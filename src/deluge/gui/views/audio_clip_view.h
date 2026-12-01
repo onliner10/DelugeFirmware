@@ -22,6 +22,7 @@
 #include "model/clip/clip_minder.h"
 #include <cstdint>
 
+class ActionScope;
 class AudioClip;
 
 class AudioClipView final : public ClipView, public ClipMinder {
@@ -76,7 +77,7 @@ private:
 	bool blinkOn;
 
 	void changeUnderlyingSampleLength(AudioClip& clip, const Sample* sample, int32_t newLength, int32_t oldLength,
-	                                  uint64_t oldLengthSamples) const;
+	                                  uint64_t oldLengthSamples, ActionScope* existingScope = nullptr) const;
 	void changeUnderlyingSampleStart(AudioClip& clip, const Sample* sample, int32_t newStartTicks, int32_t oldLength,
 	                                 uint64_t oldLengthSamples) const;
 };

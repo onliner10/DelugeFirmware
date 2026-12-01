@@ -270,6 +270,13 @@ void HorizontalMenu::renderMenuItems(std::span<MenuItem*> items, const MenuItem*
 			                              .start_y = base_y,
 			                              .width = static_cast<uint8_t>(box_width - 1),
 			                              .height = content_height});
+			// Draw a crisp modulation dot in the top-right corner when this parameter is modulated
+			if (item->shouldDrawDotOnName() != 255) {
+				int32_t dotX = current_x + box_width - 5;
+				int32_t dotY = base_y + 1;
+				image.drawRectangle(dotX, dotY, dotX + 2, dotY + 2);
+				image.drawPixel(dotX + 1, dotY + 1);
+			}
 		}
 
 		// Highlight the selected item if it doesn't occupy the whole page
@@ -333,6 +340,7 @@ void HorizontalMenu::selectEncoderAction(int32_t offset) {
 	}
 
 	child->selectEncoderAction(offset * calcNextKnobSpeed(offset));
+	soundEditor.notifyMenuEdit();
 	focusChild(child);
 	displayNotification(child);
 }

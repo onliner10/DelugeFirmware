@@ -24,6 +24,7 @@
 #include "gui/context_menu/audio_input_selector.h"
 #include "gui/context_menu/clip_settings/clip_settings.h"
 #include "gui/context_menu/clip_settings/new_clip_type.h"
+#include "gui/context_menu/confirm_action.h"
 #include "gui/context_menu/context_menu.h"
 #include "gui/context_menu/midi_learn_mode.h"
 #include "gui/context_menu/stem_export/cancel_stem_export.h"
@@ -558,7 +559,25 @@ moveAfterClipInstance:
 
 			if (clip != nullptr) {
 				clipPressEnded();
-				removeClip(clip, true);
+				// Check refusal conditions up front so we don't prompt for an impossible delete
+				bool anotherRealClipRemains = false;
+				for (int32_t c = 0; c < currentSong->sessionClips.getNumElements(); c++) {
+					Clip* other = currentSong->sessionClips.getClipAtIndex(c);
+					if (other != clip && !other->isPendingOverdub) {
+						anotherRealClipRemains = true;
+						break;
+					}
+				}
+				if (currentSong->sessionClips.getNumElements() == 1
+				    || (!clip->isPendingOverdub && !anotherRealClipRemains)) {
+					display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_CANT_REMOVE_FINAL_CLIP));
+				}
+				else if (clip == currentSong->getSyncScalingClip()) {
+					indicator_leds::indicateAlertOnLed(IndicatorLED::SYNC_SCALING);
+				}
+				else {
+					gui::context_menu::confirmAction.openDeleteClip(clip);
+				}
 			}
 		}
 	}
@@ -586,7 +605,6 @@ moveAfterClipInstance:
 				openUI(&context_menu::clip_settings::clipSettings);
 			}
 			else if (currentUIMode == UI_MODE_CLIP_PRESSED_IN_SONG_VIEW) {
-				actionLogger.resetHistory(UndoBarrier::MENU);
 				performActionOnPadRelease = false;
 
 				Clip* clip = getClipForLayout();
@@ -2001,6 +2019,7 @@ void SessionView::removeClip(Clip* clip, bool clearUndoHistory) {
 	}
 
 	redrawClipsOnScreen();
+	display->displayPopup(display->haveOLED() ? "Clip deleted" : "DEL");
 
 	currentSong->ensureAllInstrumentsHaveAClipOrBackedUpParamManager("E067", "H067"); // Leo got a H067!!!!
 }
@@ -2199,15 +2218,42 @@ void SessionView::renderViewDisplay() {
 	playbackHandler.getTempoStringForOLED(lastDisplayedTempo, tempoBPM);
 	displayTempoBPM(canvas, tempoBPM, false);
 
+	// Top-left mode / layout badge (opposite right-aligned BPM)
+	{
+		char const* badge = nullptr;
+		bool invertBadge = false;
+		if (currentUIMode == UI_MODE_VIEWING_RECORD_ARMING) {
+			badge = "REC ARM";
+			invertBadge = true;
+		}
+		else if (currentSong->sessionLayout == SessionLayoutType::SessionLayoutTypeGrid) {
+			badge = (gridModeActive == SessionGridModeEdit) ? "GRID:EDIT" : "GRID";
+		}
+		else {
+			badge = "ROWS";
+		}
+		int32_t badgeY = OLED_MAIN_TOPMOST_PIXEL + 4;
+		canvas.drawString(badge, 2, badgeY, kTextSmallSpacingX, kTextSmallSizeY);
+		if (invertBadge) {
+			int32_t w = static_cast<int32_t>(strlen(badge)) * kTextSmallSpacingX + 3;
+			canvas.invertArea(0, w, badgeY - 1, badgeY + kTextSmallSizeY);
+		}
+	}
+
 #if OLED_MAIN_HEIGHT_PIXELS == 64
 	yPos = OLED_MAIN_TOPMOST_PIXEL + 30;
 #else
 	yPos = OLED_MAIN_TOPMOST_PIXEL + 17;
 #endif
 
+	char nameBuf[48];
 	char const* name;
 	if (currentSong->name.isEmpty()) {
-		name = "UNSAVED";
+		name = currentSong->isDirty() ? "UNSAVED*" : "UNSAVED";
+	}
+	else if (currentSong->isDirty()) {
+		snprintf(nameBuf, sizeof(nameBuf), "%s*", currentSong->name.get());
+		name = nameBuf;
 	}
 	else {
 		name = currentSong->name.get();
@@ -2229,6 +2275,15 @@ void SessionView::renderViewDisplay() {
 	DEF_STACK_STRING_BUF(rootNoteAndScaleName, 40);
 	currentSong->getCurrentRootNoteAndScaleName(rootNoteAndScaleName);
 	displayCurrentRootNoteAndScaleName(canvas, rootNoteAndScaleName, false);
+
+	if (currentSong->affectEntire) {
+		constexpr char const* kAll = "ALL";
+		constexpr int32_t kAllW = 3 * kTextSmallSpacingX + 3;
+		int32_t allX = OLED_MAIN_WIDTH_PIXELS - kAllW;
+		int32_t allY = yPos + 2;
+		canvas.drawString(kAll, allX + 2, allY, kTextSmallSpacingX, kTextSmallSizeY);
+		canvas.invertArea(allX, kAllW, allY - 1, allY + kTextSmallSizeY);
+	}
 
 	deluge::hid::display::OLED::markChanged();
 }
@@ -3373,6 +3428,7 @@ void SessionView::enterMacrosConfigMode() {
 	previousLayout = currentSong->sessionLayout;
 	currentSong->sessionLayout = SessionLayoutType::SessionLayoutTypeGrid;
 	gridModeActive = SessionGridModeMacros;
+	selectedMacro = -1;
 	requestRendering(&sessionView, 0xFFFFFFFF, 0xFFFFFFFF);
 	view.flashPlayEnable();
 }
@@ -4034,7 +4090,7 @@ void SessionView::gridClonePad(uint32_t sourceX, uint32_t sourceY, uint32_t targ
 
 	// Don't allow copying recording clips
 	if (sourceClip->getCurrentlyRecordingLinearly()) {
-		display->displayPopup(l10n::get(l10n::String::STRING_FOR_CANT_CLONE_AUDIO_IN_OTHER_TRACK));
+		display->displayPopup(l10n::get(l10n::String::STRING_FOR_RECORDING_IN_PROGRESS));
 		return;
 	}
 
@@ -4044,8 +4100,9 @@ void SessionView::gridClonePad(uint32_t sourceX, uint32_t sourceY, uint32_t targ
 		return;
 	}
 
-	gridCreateClip(gridSectionFromY(targetY), gridTrackFromX(targetX, gridTrackCount()), sourceClip);
-	display->popupTextTemporary("COPIED");
+	if (gridCreateClip(gridSectionFromY(targetY), gridTrackFromX(targetX, gridTrackCount()), sourceClip) != nullptr) {
+		display->popupTextTemporary("COPIED");
+	}
 }
 
 void SessionView::gridStartSection(uint32_t section, bool instant) {
@@ -4806,6 +4863,9 @@ ActionResult SessionView::gridHandlePadsMacros(int32_t x, int32_t y, int32_t on,
 		if (on) {
 			selectedMacro = (selectedMacro == y) ? -1 : y;
 			gridFirstPressedX = -1;
+			if (display->haveOLED()) {
+				renderUIsForOled();
+			}
 		}
 	}
 	return ActionResult::ACTIONED_AND_CAUSED_CHANGE;

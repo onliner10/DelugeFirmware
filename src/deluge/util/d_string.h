@@ -55,6 +55,8 @@ public:
 	size_t getLength();
 	Error shorten(int32_t newLength);
 	Error concatenateAtPos(char const* newChars, int32_t pos, int32_t newCharsLength = -1);
+	Error insertAtPos(char const* newChars, int32_t pos, int32_t newCharsLength = -1);
+	Error eraseAtPos(int32_t pos, int32_t count = 1);
 	Error concatenateInt(int32_t number, int32_t minNumDigits = 1);
 	Error setInt(int32_t number, int32_t minNumDigits = 1);
 	Error setChar(char newChar, int32_t pos);

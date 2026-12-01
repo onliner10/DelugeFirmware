@@ -77,13 +77,24 @@ void KeyboardLayoutChord::evaluatePadsRow(deluge::gui::ui::keyboard::PressedPad 
 		enableNote(note, velocity);
 	}
 	else if (pressed.x == kChordKeyboardColumns - 1) {
+		int32_t triad[3];
 		for (int32_t i = 0; i < 3; ++i) {
-			int32_t note = noteFromCoordsRow(i, pressed.y, root, scaleNotes, scaleNoteCount);
-			if (i == 0) {
-				drawChordName(note); // TODO: print quality
-			}
-			enableNote(note, velocity);
+			triad[i] = noteFromCoordsRow(i, pressed.y, root, scaleNotes, scaleNoteCount);
+			enableNote(triad[i], velocity);
 		}
+		int32_t third = triad[1] - triad[0];
+		int32_t fifth = triad[2] - triad[0];
+		char const* suffix = "";
+		if (third == 3 && fifth == 7) {
+			suffix = "m";
+		}
+		else if (third == 3 && fifth == 6) {
+			suffix = "dim";
+		}
+		else if (third == 4 && fifth == 8) {
+			suffix = "aug";
+		}
+		drawChordName(triad[0], suffix);
 	}
 }
 

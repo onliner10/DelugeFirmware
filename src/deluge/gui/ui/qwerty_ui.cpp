@@ -154,6 +154,13 @@ void QwertyUI::drawTextForOLEDEditing(int32_t xPixel, int32_t xPixelMax, int32_t
 			deluge::hid::display::OLED::setupBlink(cursorStartX, kTextSpacingX, textBottomY - 4, textBottomY - 2, true);
 		}
 	}
+	else if (usesInsertEditing()) {
+		if (getCurrentUI() == this) {
+			int32_t scrollAmount = enteredTextEditPos - scrollPosHorizontal;
+			int32_t cursorX = std::max(xPixel, xPixel + kTextSpacingX * scrollAmount - 1);
+			deluge::hid::display::OLED::setupBlink(cursorX, 2, yPixel, yPixel + kTextSpacingY - 1, true);
+		}
+	}
 	else {
 		int32_t highlightStartX;
 		int32_t scrollAmount = enteredTextEditPos - scrollPosHorizontal;
@@ -355,7 +362,7 @@ ActionResult QwertyUI::padAction(int32_t x, int32_t y, int32_t on) {
 				}
 
 				// If this char was already predicted, that's easy and we can just move forward
-				if (charCaseEqual(enteredText.get()[enteredTextEditPos], newChar)) {
+				if (!usesInsertEditing() && charCaseEqual(enteredText.get()[enteredTextEditPos], newChar)) {
 
 					// If currently loading a preset, that's fine!
 					if (currentUIMode == UI_MODE_LOADING_BUT_ABORT_IF_SELECT_ENCODER_TURNED) {}
@@ -399,7 +406,9 @@ ActionResult QwertyUI::padAction(int32_t x, int32_t y, int32_t on) {
 						stringToConcat[0] = newChar;
 						stringToConcat[1] = 0;
 
-						Error error = enteredText.concatenateAtPos(stringToConcat, enteredTextEditPos);
+						Error error = usesInsertEditing()
+						                  ? enteredText.insertAtPos(stringToConcat, enteredTextEditPos, 1)
+						                  : enteredText.concatenateAtPos(stringToConcat, enteredTextEditPos);
 
 						if (error != Error::NONE) {
 							display->displayError(error);
@@ -462,6 +471,22 @@ void QwertyUI::renderFavourites() {
 }
 
 void QwertyUI::processBackspace() {
+	if (usesInsertEditing()) {
+		if (enteredTextEditPos <= 0 || enteredText.isEmpty()) {
+			return;
+		}
+		int32_t erasePos = enteredTextEditPos - 1;
+		Error error = enteredText.eraseAtPos(erasePos, 1);
+		if (error != Error::NONE) {
+			display->displayError(error);
+			return;
+		}
+		enteredTextEditPos = static_cast<int16_t>(erasePos);
+		predictExtendedText();
+		predictionInterrupted = false;
+		displayText();
+		return;
+	}
 	if (enteredTextEditPos > 0) {
 		enteredTextEditPos--;
 	}

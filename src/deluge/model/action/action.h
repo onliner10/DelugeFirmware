@@ -75,6 +75,7 @@ enum class ActionType {
 	NOTEROW_HORIZONTAL_SHIFT,
 	SECTION_REORDER,
 	SELECTION_EDIT,
+	AUTOMATION_EDIT,
 };
 
 class Action {

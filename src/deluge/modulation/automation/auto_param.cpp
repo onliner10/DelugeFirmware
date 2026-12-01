@@ -1010,9 +1010,9 @@ bool AutoParam::tickTicks(int32_t numTicks, bool use_float_interpolation) {
 }
 
 void AutoParam::setValuePossiblyForRegion(int32_t value, ModelStackWithAutoParam const* modelStack, int32_t pos,
-                                          int32_t length, bool mayDeleteNodesInLinearRun) {
+                                          int32_t length, bool mayDeleteNodesInLinearRun, ActionType actionType) {
 	if (length && modelStack->timelineCounterIsSet()) {
-		setValueForRegion(pos, length, value, modelStack);
+		setValueForRegion(pos, length, value, modelStack, actionType);
 	}
 	else {
 		setCurrentValueInResponseToUserInput(value, modelStack, true, -1, mayDeleteNodesInLinearRun);

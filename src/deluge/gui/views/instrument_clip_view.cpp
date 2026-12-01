@@ -25,6 +25,7 @@
 #include "gui/combos/gesture_list.h"
 #include "gui/combos/input.h"
 #include "gui/combos/tables.h"
+#include "gui/context_menu/confirm_action.h"
 #include "gui/context_menu/select_scale.h"
 #include "gui/context_menu/stem_export/cancel_stem_export.h"
 #include "gui/l10n/l10n.h"
@@ -532,23 +533,18 @@ struct InstrumentClipViewShortcuts {
 			    deluge::l10n::get(deluge::l10n::String::STRING_FOR_AT_LEAST_ONE_ROW_NEEDS_TO_HAVE_NOTES));
 			return ActionResult::DEALT_WITH;
 		}
-		char modelStackMemory[MODEL_STACK_MAX_SIZE];
-		ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
-		for (int32_t i = clip.noteRows.getNumElements() - 1; i >= 0; i--) {
-			NoteRow* noteRow = clip.noteRows.getElement(i);
-			if (noteRow->hasNoNotes() && clip.noteRows.getNumElements() > 1) {
-				// If the row has not notes and is not the last one
-				clip.deleteNoteRow(modelStack, i);
+		bool anyUnused = false;
+		for (int32_t i = 0; i < clip.noteRows.getNumElements(); i++) {
+			if (clip.noteRows.getElement(i)->hasNoNotes()) {
+				anyUnused = true;
+				break;
 			}
 		}
-		clip.yScroll = 0;                                 // Reset scroll position
-		actionLogger.resetHistory(UndoBarrier::KIT_ROWS); // Can't undo past this
-		instrumentClipView.clearNoteSelection();          // Its rows are kit row indices, which just shifted
-		instrumentClipView.setSelectedDrum(nullptr, true);
-		instrumentClipView.recalculateColours();
-		uiNeedsRendering(&instrumentClipView);
-		// Show popup to make it clear what just happened
-		display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_DELETED_UNUSED_ROWS));
+		if (!anyUnused || clip.noteRows.getNumElements() <= 1) {
+			display->displayPopup(display->haveOLED() ? "No unused rows" : "NONE");
+			return ActionResult::DEALT_WITH;
+		}
+		gui::context_menu::confirmAction.openDeleteUnusedKitRows();
 		return ActionResult::DEALT_WITH;
 	}
 	static bool canToggleOverlay() {
@@ -743,16 +739,24 @@ ActionResult InstrumentClipView::handleButton(deluge::gui::combos::ButtonInput c
 				// Shift + cross screen (loop view) is in kShortcuts
 				if (clip().wrapEditing) {
 					clip().wrapEditing = false;
+					display->displayPopup(display->haveOLED() ? "Cross-screen: OFF" : "OFF");
 				}
 				else {
 					clip().wrapEditLevel = currentSong->xZoom[NAVIGATION_CLIP] * kDisplayWidth;
 					// Ensure that there are actually multiple screens to edit across
 					if (clip().wrapEditLevel < clip().loopLength) {
 						clip().wrapEditing = true;
+						display->displayPopup(display->haveOLED() ? "Cross-screen: ON" : "ON");
+					}
+					else {
+						display->displayPopup(display->haveOLED() ? "Clip fits on screen" : "1SCR");
 					}
 				}
 
 				setLedStates();
+				if (display->haveOLED()) {
+					renderUIsForOled();
+				}
 			}
 		}
 	}
@@ -1031,49 +1035,8 @@ ActionResult InstrumentClipView::handleButton(deluge::gui::combos::ButtonInput c
 						continue;
 					}
 
-					if (clip.isActiveOnOutput()) {
-						NoteRow* noteRow = clip.noteRows.getElement(noteRowIndex);
-						if (noteRow->drum) {
-							noteRow->drum->drumWontBeRenderedForAWhile();
-						}
-					}
-
-					char modelStackMemory[MODEL_STACK_MAX_SIZE];
-					ModelStackWithTimelineCounter* modelStack =
-					    currentSong->setupModelStackWithCurrentClip(modelStackMemory);
-					clip.deleteNoteRow(modelStack, noteRowIndex);
-					clearNoteSelection(); // Its rows are kit row indices, which just shifted
-
-					// Note: I should fix this - if deleting a NoteRow of a MIDI drum that we're auditioning via MIDI,
-					// this will leave a stuck note...
-
-					// If NoteRow was bottom half of screen...
-					if (yDisplay < (kDisplayHeight >> 1)) {
-						if (!noteRowIndex || clip.noteRows.getNumElements() >= (kDisplayHeight >> 1)) {
-							clip.yScroll--;
-						}
-					}
-
-					// Or top half of screen...
-					else {
-						if (!noteRowIndex && clip.noteRows.getNumElements() < (kDisplayHeight >> 1)) {
-							clip.yScroll--;
-						}
-					}
-
-					actionLogger.resetHistory(UndoBarrier::KIT_ROWS); // Can't undo past this
-
-					setSelectedDrum(nullptr, true);
-
-					recalculateColours();
-					uiNeedsRendering(this);
-
-					// Can't remember why repopulateNoteRowsOnScreen() doesn't do the sidebar automatically?
-
 					currentUIMode = UI_MODE_NONE;
-
-					AudioEngine::mustUpdateReverbParamsBeforeNextRender = true;
-
+					gui::context_menu::confirmAction.openDeleteKitRow(&clip, noteRowIndex, yDisplay);
 					break;
 				}
 			}
@@ -1217,6 +1180,77 @@ ActionResult InstrumentClipView::timerCallback() {
 	return ActionResult::DEALT_WITH;
 }
 
+void InstrumentClipView::confirmDeleteKitRow(InstrumentClip* targetClip, int32_t noteRowIndex, int32_t yDisplay) {
+	if (!targetClip || targetClip != &clip() || currentOutputType() != OutputType::KIT
+	    || targetClip->getNumNoteRows() < 2 || noteRowIndex < 0
+	    || noteRowIndex >= targetClip->noteRows.getNumElements()) {
+		return;
+	}
+
+	if (targetClip->isActiveOnOutput()) {
+		NoteRow* noteRow = targetClip->noteRows.getElement(noteRowIndex);
+		if (noteRow->drum) {
+			noteRow->drum->drumWontBeRenderedForAWhile();
+		}
+	}
+
+	char modelStackMemory[MODEL_STACK_MAX_SIZE];
+	ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
+	targetClip->deleteNoteRow(modelStack, noteRowIndex);
+	clearNoteSelection(); // Its rows are kit row indices, which just shifted
+
+	if (yDisplay < (kDisplayHeight >> 1)) {
+		if (!noteRowIndex || targetClip->noteRows.getNumElements() >= (kDisplayHeight >> 1)) {
+			targetClip->yScroll--;
+		}
+	}
+	else {
+		if (!noteRowIndex && targetClip->noteRows.getNumElements() < (kDisplayHeight >> 1)) {
+			targetClip->yScroll--;
+		}
+	}
+
+	actionLogger.resetHistory(UndoBarrier::KIT_ROWS); // Can't undo past this
+	setSelectedDrum(nullptr, true);
+	recalculateColours();
+	uiNeedsRendering(this);
+	currentUIMode = UI_MODE_NONE;
+	AudioEngine::mustUpdateReverbParamsBeforeNextRender = true;
+	display->displayPopup(display->haveOLED() ? "Kit row deleted" : "DEL");
+}
+
+void InstrumentClipView::confirmDeleteUnusedKitRows() {
+	if (currentOutputType() != OutputType::KIT) {
+		return;
+	}
+	InstrumentClip& curClip = clip();
+	if (!curClip.containsAnyNotes()) {
+		display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_AT_LEAST_ONE_ROW_NEEDS_TO_HAVE_NOTES));
+		return;
+	}
+	char modelStackMemory[MODEL_STACK_MAX_SIZE];
+	ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
+	int32_t deleted = 0;
+	for (int32_t i = curClip.noteRows.getNumElements() - 1; i >= 0; i--) {
+		NoteRow* noteRow = curClip.noteRows.getElement(i);
+		if (noteRow->hasNoNotes() && curClip.noteRows.getNumElements() > 1) {
+			curClip.deleteNoteRow(modelStack, i);
+			deleted++;
+		}
+	}
+	if (deleted == 0) {
+		display->displayPopup(display->haveOLED() ? "No unused rows" : "NONE");
+		return;
+	}
+	curClip.yScroll = 0;                              // Reset scroll position
+	actionLogger.resetHistory(UndoBarrier::KIT_ROWS); // Can't undo past this
+	clearNoteSelection();                             // Its rows are kit row indices, which just shifted
+	setSelectedDrum(nullptr, true);
+	recalculateColours();
+	uiNeedsRendering(this);
+	display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_DELETED_UNUSED_ROWS));
+}
+
 ActionResult InstrumentClipView::handleScaleButtonAction(bool on, bool inCardRoutine) {
 	if (inCardRoutine) {
 		return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
@@ -1226,6 +1260,7 @@ ActionResult InstrumentClipView::handleScaleButtonAction(bool on, bool inCardRou
 	if (currentOutputType() == OutputType::KIT) {
 		if (on) {
 			indicator_leds::indicateAlertOnLed(IndicatorLED::KIT);
+			display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_KEYBOARD_VIEW_CANT_ENTER_SCALE));
 		}
 		return ActionResult::DEALT_WITH;
 	}
@@ -1235,8 +1270,6 @@ ActionResult InstrumentClipView::handleScaleButtonAction(bool on, bool inCardRou
 	if (on && numEditPadPresses > 0) {
 		endAllEditPadPresses();
 	}
-
-	actionLogger.resetHistory(UndoBarrier::SCALE); // Can't undo past this!
 
 	bool inScaleMode = clip().inScaleMode;
 
@@ -4220,9 +4253,11 @@ bool InstrumentClipView::enterNoteEditor() {
 			// if you're entering the note editor, you're currently holding one or more notes
 			// so there are no note pad selections to "remember" yet
 			remembered_note_count = 0;
-			// if it's a kit with affect entire enabled, toggle it off when entering note editor
+			// if it's a kit with affect entire enabled, temporarily toggle it off when entering note editor
+			savedAffectEntireBeforeEditor = false;
 			if (clip->output->type == OutputType::KIT) {
 				if (clip->affectEntire) {
+					savedAffectEntireBeforeEditor = true;
 					clip->affectEntire = false;
 					view.setActiveModControllableTimelineCounter(clip);
 				}
@@ -4247,6 +4282,18 @@ void InstrumentClipView::exitNoteEditor() {
 	endAllEditPadPresses();
 	// stop selected note pulsing timer
 	stopSelectedNotePulsing();
+	// restore Kit Affect Entire if we temporarily turned it off on entry
+	if (savedAffectEntireBeforeEditor) {
+		savedAffectEntireBeforeEditor = false;
+		if (auto maybeClip = currentInstrumentClip()) {
+			InstrumentClip& restoredClip = *maybeClip;
+			if (restoredClip.output->type == OutputType::KIT) {
+				restoredClip.affectEntire = true;
+				view.setActiveModControllableTimelineCounter(&restoredClip);
+				uiNeedsRendering(this, 0, 0xFFFFFFFF);
+			}
+		}
+	}
 	// refresh grid to potentially unhighlight edited notes
 	uiNeedsRendering(this, 0xFFFFFFFF, 0);
 }
@@ -4421,9 +4468,11 @@ bool InstrumentClipView::enterNoteRowEditor() {
 			display->setNextTransitionDirection(1);
 			InstrumentClip* clip = &InstrumentClipView::clip();
 			if (soundEditor.setup(clip, &noteRowEditorRootMenu)) {
-				// if it's a kit with affect entire enabled, toggle it off when entering note row editor
+				// if it's a kit with affect entire enabled, temporarily toggle it off when entering note row editor
+				savedAffectEntireBeforeEditor = false;
 				if (clip->output->type == OutputType::KIT) {
 					if (clip->affectEntire) {
+						savedAffectEntireBeforeEditor = true;
 						clip->affectEntire = false;
 						view.setActiveModControllableTimelineCounter(clip);
 					}
@@ -4456,6 +4505,17 @@ void InstrumentClipView::exitNoteRowEditor() {
 		auditionPadAction(0, lastAuditionedYDisplay, true);
 	}
 	resetSelectedNoteRowBlinking();
+	if (savedAffectEntireBeforeEditor) {
+		savedAffectEntireBeforeEditor = false;
+		if (auto maybeClip = currentInstrumentClip()) {
+			InstrumentClip& restoredClip = *maybeClip;
+			if (restoredClip.output->type == OutputType::KIT) {
+				restoredClip.affectEntire = true;
+				view.setActiveModControllableTimelineCounter(&restoredClip);
+				uiNeedsRendering(this, 0, 0xFFFFFFFF);
+			}
+		}
+	}
 }
 
 bool InstrumentClipView::handleNoteRowEditorPadAction(int32_t x, int32_t y, int32_t on) {
@@ -5810,6 +5870,9 @@ void InstrumentClipView::setSelectedDrum(Drum* drum, bool shouldRedrawStuff, Kit
 						// reset mod controllable stack / send midi feedback
 						// redraw mod (gold) encoder led indicators
 						view.setActiveModControllableTimelineCounter(clip, shouldSendMidiFeedback);
+						if (currentUI == &instrumentClipView && display->haveOLED()) {
+							renderUIsForOled();
+						}
 					}
 
 					// if in automation clip view with affect entire disabled
@@ -6477,6 +6540,7 @@ void InstrumentClipView::drawDrumName(Drum* drum, bool justPopUp) {
 
 int32_t InstrumentClipView::setupForEnteringScaleMode(int32_t newRootNote, int32_t yDisplay) {
 	// Having got to this function, we have recently calculated the default root note
+	actionLogger.resetHistory(UndoBarrier::SCALE);
 
 	uiTimerManager.unsetTimer(TimerName::DEFAULT_ROOT_NOTE);
 	int32_t scrollAdjust = 0;
@@ -6614,6 +6678,7 @@ void InstrumentClipView::enterScaleMode(uint8_t yDisplay) {
 }
 
 int32_t InstrumentClipView::setupForExitingScaleMode() {
+	actionLogger.resetHistory(UndoBarrier::SCALE);
 
 	int32_t scrollAdjust;
 	// See if there's a root note onscreen
@@ -6704,6 +6769,7 @@ void InstrumentClipView::exitScaleMode() {
 
 // If called from KeyboardScreen, the newRootNote won't correspond to the yDisplay, and that's ok
 void InstrumentClipView::setupChangingOfRootNote(int32_t newRootNote, int32_t yDisplay) {
+	actionLogger.resetHistory(UndoBarrier::SCALE);
 	int32_t oldYVisual = getYVisualFromYDisplay(yDisplay);
 	int32_t yNote = clip().getYNoteFromYVisual(oldYVisual, currentSong);
 	currentSong->setRootNote(newRootNote, &clip()); // Computation to find out what scale etc
@@ -6846,14 +6912,9 @@ void InstrumentClipView::drawAuditionSquare(uint8_t yDisplay, RGB thisImage[]) {
 	else {
 drawNormally:
 
-		// Kit - draw "selected Drum"
+		// Kit - draw "selected Drum" (hidden when Affect Entire is on so pads match entire-kit editing)
 		if (currentOutputType() == OutputType::KIT) {
-			// only turn selected drum off if we're not currently in that UI and affect entire is on
-			// we turn it off when affect entire is on because the selected drum is not relevant in that context
-			// e.g. if you're in the affect entire menu, you're not editing params for the selected drum
-			UI* currentUI = getCurrentUI();
-			bool isInstrumentClipView = (currentUI->getUIContextType() == UIType::INSTRUMENT_CLIP);
-			if (!isInstrumentClipView && getAffectEntire()) {
+			if (getAffectEntire()) {
 				thisColour = colours::black;
 				return;
 			}
@@ -9390,4 +9451,131 @@ void InstrumentClipView::renderNoteSelection(uint32_t whichRows, RGB image[][kDi
 			}
 		}
 	}
+}
+
+void InstrumentClipView::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
+	if (stemExport.processStarted) {
+		InstrumentClipMinder::renderOLED(canvas);
+		return;
+	}
+
+	InstrumentClip& curClip = clip();
+	Output* output = curClip.output;
+	deluge::hid::display::OLED::clearMainImage();
+
+	// Top row: Output type (or inverted ENTIRE KIT badge) on left, Section + clip length on right
+	int32_t topY = OLED_MAIN_TOPMOST_PIXEL + 1;
+	bool isKit = (output->type == OutputType::KIT);
+	bool entireKit = isKit && curClip.affectEntire;
+	if (entireKit) {
+		constexpr char const* kEntire = "ENTIRE KIT";
+		int32_t w = static_cast<int32_t>(strlen(kEntire)) * kTextSmallSpacingX + 3;
+		canvas.drawString(kEntire, 2, topY + 2, kTextSmallSpacingX, kTextSmallSizeY);
+		canvas.invertArea(0, w, topY + 1, topY + 2 + kTextSmallSizeY);
+	}
+	else {
+		char const* typeLabel = isKit                                    ? "KIT"
+		                        : (output->type == OutputType::MIDI_OUT) ? "MIDI"
+		                        : (output->type == OutputType::CV)       ? "CV"
+		                                                                 : "SYNTH";
+		canvas.drawString(typeLabel, 2, topY, kTextSpacingX, kTextSpacingY);
+	}
+
+	int32_t barLength = std::max<int32_t>(static_cast<int32_t>(currentSong->getBarLength()), 1);
+	int32_t bars = curClip.loopLength / barLength;
+	int32_t rem = curClip.loopLength % barLength;
+	char lenBuf[12];
+	if (bars > 0 && rem == 0) {
+		snprintf(lenBuf, sizeof(lenBuf), "%db", static_cast<int>(bars));
+	}
+	else {
+		int32_t beats = curClip.loopLength / std::max<int32_t>(barLength / 4, 1);
+		snprintf(lenBuf, sizeof(lenBuf), "%dbt", static_cast<int>(std::max<int32_t>(beats, 1)));
+	}
+	char rightTop[28];
+	if (curClip.name.isEmpty()) {
+		snprintf(rightTop, sizeof(rightTop), "S%d %s", static_cast<int>(curClip.section + 1), lenBuf);
+	}
+	else {
+		snprintf(rightTop, sizeof(rightTop), "%d:%.8s %s", static_cast<int>(curClip.section + 1), curClip.name.get(),
+		         lenBuf);
+	}
+	canvas.drawStringAlignRight(rightTop, topY, kTextSpacingX, kTextSpacingY, OLED_MAIN_WIDTH_PIXELS - 2);
+
+	// Middle row: Output name
+	int32_t nameY = (OLED_MAIN_HEIGHT_PIXELS == 64) ? (OLED_MAIN_TOPMOST_PIXEL + 17) : (OLED_MAIN_TOPMOST_PIXEL + 13);
+	char const* name = !output->name.isEmpty() ? output->name.get() : (isKit ? "Kit" : "Synth");
+	if (canvas.getStringWidthInPixels(name, kTextTitleSizeY) <= OLED_MAIN_WIDTH_PIXELS) {
+		canvas.drawStringCentred(name, nameY, kTextTitleSpacingX, kTextTitleSizeY);
+	}
+	else {
+		canvas.drawString(name, 0, nameY, kTextTitleSpacingX, kTextTitleSizeY);
+		deluge::hid::display::OLED::setupSideScroller(0, name, 0, OLED_MAIN_WIDTH_PIXELS, nameY,
+		                                              nameY + kTextTitleSizeY, kTextTitleSpacingX, kTextTitleSizeY,
+		                                              false);
+	}
+
+	// Bottom status bar
+	int32_t dividerY = OLED_MAIN_HEIGHT_PIXELS - 10;
+	for (int32_t x = 0; x < OLED_MAIN_WIDTH_PIXELS; x += 2) {
+		canvas.drawPixel(x, dividerY);
+	}
+	int32_t botY = OLED_MAIN_HEIGHT_PIXELS - 7;
+
+	if (noteSelectionUsable()) {
+		canvas.drawString("SEL  <>:Mv ^v:Tr Sel:Vel", 2, botY, kTextSmallSpacingX, kTextSmallSizeY, 0,
+		                  OLED_MAIN_WIDTH_PIXELS - 2);
+		deluge::hid::display::OLED::markChanged();
+		return;
+	}
+
+	// Right-aligned compact state badges
+	int32_t rightX = OLED_MAIN_WIDTH_PIXELS - 2;
+	if (curClip.wrapEditing) {
+		constexpr char const* kXScr = "X";
+		int32_t w = kTextSmallSpacingX + 3;
+		rightX -= w;
+		canvas.drawString(kXScr, rightX + 2, botY, kTextSmallSpacingX, kTextSmallSizeY);
+		canvas.invertArea(rightX, w, botY - 1, botY + kTextSmallSizeY);
+		rightX -= 3;
+	}
+	if (!isKit && output->overlayEnabled && !output->overlayTarget.empty()) {
+		constexpr char const* kOvl = "OVL";
+		int32_t w = 3 * kTextSmallSpacingX + 3;
+		rightX -= w;
+		canvas.drawString(kOvl, rightX + 2, botY, kTextSmallSpacingX, kTextSmallSizeY);
+		canvas.invertArea(rightX, w, botY - 1, botY + kTextSmallSizeY);
+		rightX -= 3;
+	}
+
+	if (isKit) {
+		if (entireKit) {
+			canvas.drawString("All drums (Affect Entire)", 2, botY, kTextSmallSpacingX, kTextSmallSizeY, 0, rightX);
+		}
+		else {
+			Kit* kit = static_cast<Kit*>(output);
+			Drum* drum = kit->selectedDrum;
+			char drumBuf[32];
+			if (drum == nullptr) {
+				snprintf(drumBuf, sizeof(drumBuf), "No drum selected");
+			}
+			else {
+				std::string drumName = drum->getDrumName();
+				snprintf(drumBuf, sizeof(drumBuf), "Drum: %s", drumName.empty() ? "(unnamed)" : drumName.c_str());
+			}
+			canvas.drawString(drumBuf, 2, botY, kTextSmallSpacingX, kTextSmallSizeY, 0, rightX);
+		}
+	}
+	else {
+		DEF_STACK_STRING_BUF(scaleBuf, 32);
+		if (curClip.inScaleMode) {
+			currentSong->getCurrentRootNoteAndScaleName(scaleBuf);
+		}
+		else {
+			scaleBuf.append("Chromatic");
+		}
+		canvas.drawString(scaleBuf.c_str(), 2, botY, kTextSmallSpacingX, kTextSmallSizeY, 0, rightX);
+	}
+
+	deluge::hid::display::OLED::markChanged();
 }

@@ -6,6 +6,7 @@
 # these steps don't reach those two exact lines through the horizontal menus.
 press SONG; wait 1
 down 0,7; wait 0.3; press SAVE; wait 0.3; up 0,7; wait 0.5
+turn SELECT 1; wait 0.3; press SELECT; wait 0.5
 expect pad 0,7 off
 # arranger: song menu > FILTERS > LPF, then the automation button and MIDI learn
 press SONG; wait 1

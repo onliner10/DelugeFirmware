@@ -105,7 +105,7 @@ gotError:
 	bool success = setupRecordingToFile(inStereo ? AudioInputChannel::STEREO : AudioInputChannel::LEFT, newNumChannels,
 	                                    AudioRecordingFolder::RECORD);
 	if (success) {
-		recorder->monitorInputLevels = display->haveOLED() && isThresholdRecording();
+		recorder->monitorInputLevels = display->haveOLED();
 		soundEditor.setupShortcutBlink(soundEditor.currentSourceIndex, 4, 0);
 		soundEditor.blinkShortcut();
 
@@ -168,6 +168,7 @@ AudioRecorder::ThresholdMeterState AudioRecorder::getThresholdMeterState() {
 	state.recording = updatedRecordingStatus;
 	if (state.recording) {
 		state.blinkOn = (animationTime / 480) % 2 == 0;
+		state.elapsedSeconds = static_cast<uint32_t>(recorder->numSamplesCaptured / kSampleRate);
 	}
 	else {
 		const uint32_t thresholdBlinkPhase = animationTime % 750;
@@ -177,8 +178,7 @@ AudioRecorder::ThresholdMeterState AudioRecorder::getThresholdMeterState() {
 }
 
 void AudioRecorder::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
-	// if not threshold recording, display the standard UI without the level meter
-	if (!isThresholdRecording()) {
+	if (!recorder) {
 		const char* current_status_text = updatedRecordingStatus ? "Recording" : "Waiting";
 		canvas.drawStringCentred(current_status_text, 19, kTextBigSpacingX, kTextBigSizeY);
 		return;
@@ -191,15 +191,20 @@ void AudioRecorder::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas
 	const ThresholdMeterState state = getThresholdMeterState();
 	lastRenderedThresholdMeterState = state;
 
-	// draw the recording status; while recording, also blink a record dot to the left of the text
+	// draw the recording status; while recording, also blink a record dot to the left of the text and show elapsed time
 	if (state.recording) {
-		canvas.drawString("RECORDING", 12, top_y, kTextBigSpacingX, kTextBigSizeY);
+		canvas.drawString("REC", 12, top_y, kTextBigSpacingX, kTextBigSizeY);
 		if (state.blinkOn) {
 			for (int32_t row = 0; row < 5; ++row) {
 				const int32_t inset = (row == 0 || row == 4) ? 1 : 0;
 				canvas.drawHorizontalLine(top_y + 4 + row, 5 + inset, 9 - inset);
 			}
 		}
+		char timeBuf[12];
+		uint32_t mins = state.elapsedSeconds / 60;
+		uint32_t secs = state.elapsedSeconds % 60;
+		snprintf(timeBuf, sizeof(timeBuf), "%u:%02u", static_cast<unsigned>(mins), static_cast<unsigned>(secs));
+		canvas.drawStringAlignRight(timeBuf, top_y + 2, kTextSpacingX, kTextSpacingY, OLED_MAIN_WIDTH_PIXELS - 6);
 	}
 	else {
 		canvas.drawStringCentred("WAITING...", top_y, kTextBigSpacingX, kTextBigSizeY);
@@ -209,16 +214,13 @@ void AudioRecorder::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas
 	canvas.drawString("L", 6, top_y + 19, kTextSmallSpacingX, kTextSmallSizeY);
 	canvas.drawString("R", 6, top_y + 29, kTextSmallSpacingX, kTextSmallSizeY);
 
-	// fill in the top-right corner of the 5px "R" glyph (which is rounded) so it matches the squared-off mockup
-	// canvas.drawPixel(8, top_y + 29);
-
 	// draw dotted caution line
 	for (int32_t row = top_y + 18; row <= top_y + 34; row += 2) {
 		canvas.drawPixel(warning_start_x, row);
 	}
 
-	// while waiting, blink a dotted line at the threshold level
-	if (!state.recording && state.blinkOn) {
+	// while waiting in threshold mode, blink a dotted line at the threshold level
+	if (!state.recording && state.blinkOn && isThresholdRecording()) {
 		int32_t thresholdPosition = levelPosition(recorder->startValueThreshold);
 		for (int32_t row = top_y + 18; row <= top_y + 34; row += 2) {
 			canvas.drawPixel(thresholdPosition, row);
@@ -263,8 +265,8 @@ bool AudioRecorder::isThresholdRecording() {
 }
 
 void AudioRecorder::graphicsRoutine() {
-	// while threshold recording on OLED, redraw only when the meter level or blink state has changed
-	if (display->haveOLED() && isThresholdRecording() && recorder->status == RecorderStatus::CAPTURING_DATA
+	// while recording on OLED, redraw only when the meter level, elapsed time, or blink state has changed
+	if (display->haveOLED() && recorder && recorder->status == RecorderStatus::CAPTURING_DATA
 	    && getThresholdMeterState() != lastRenderedThresholdMeterState) {
 		renderUIsForOled();
 	}
@@ -338,6 +340,12 @@ void AudioRecorder::slowRoutine() {
 		if (recorder == nullptr) {
 			FREEZE_WITH_ERROR("E250");
 			return;
+		}
+		if (recorder->recordingClippedRecently) {
+			recorder->recordingClippedRecently = false;
+			if (!display->hasPopup()) {
+				display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_CLIPPING_OCCURRED));
+			}
 		}
 		if (recorder->status >= RecorderStatus::COMPLETE) {
 			indicator_leds::setLedState(IndicatorLED::RECORD, (playbackHandler.recording == RecordingMode::NORMAL));
@@ -425,7 +433,16 @@ ActionResult AudioRecorder::buttonAction(deluge::hid::Button b, bool on, bool in
 
 	// We don't actually wrap up recording here, because this could be in fact called from the SD writing routines as
 	// they wait - that'd be a tangle.
-	if ((b == BACK) || (b == SELECT_ENC) || (b == RECORD)) {
+	if (b == BACK) {
+		if (inCardRoutine) {
+			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+		}
+		if (recorder != nullptr) {
+			recorder->abort();
+		}
+		display->displayPopup(display->haveOLED() ? "Cancelled" : "CANC");
+	}
+	else if ((b == SELECT_ENC) || (b == RECORD)) {
 
 		if (inCardRoutine) {
 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;

@@ -211,6 +211,8 @@ public:
 	int32_t setupForExitingScaleMode();
 	void setupChangingOfRootNote(int32_t newRootNote, int32_t yDisplay = (kDisplayHeight / 2));
 	void deleteDrum(SoundDrum* drum);
+	void confirmDeleteKitRow(InstrumentClip* clip, int32_t noteRowIndex, int32_t yDisplay);
+	void confirmDeleteUnusedKitRows();
 	void cancelAllAuditioning();
 	void modEncoderButtonAction(uint8_t whichModEncoder, bool on) override;
 
@@ -260,9 +262,7 @@ public:
 	void pasteAutomation(int32_t whichModEncoder, int32_t navSysId = NAVIGATION_CLIP);
 	// made these public so they can be accessed by the automation clip view
 
-	void renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) override {
-		InstrumentClipMinder::renderOLED(canvas);
-	}
+	void renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) override;
 
 	CopiedParamAutomation copiedParamAutomation{};
 	// Sometimes the user will want to hold an audition pad without actually sounding the note, by holding an encoder
@@ -490,6 +490,7 @@ private:
 	} selectionGesture;
 	/// Pads whose press the selection took, so their release is swallowed too. Bit x per row
 	uint32_t selectionPadsHeld[kDisplayHeight]{};
+	bool savedAffectEntireBeforeEditor = false;
 };
 
 extern InstrumentClipView instrumentClipView;

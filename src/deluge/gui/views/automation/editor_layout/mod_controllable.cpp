@@ -970,8 +970,8 @@ void AutomationEditorLayoutModControllable::setAutomationParameterValue(ModelSta
 	int32_t squareNodeLeftStart = squareStart - kParamNodeWidth;
 	if (squareNodeLeftStart >= 0) {
 		int32_t currentValue = modelStack->autoParam->getValuePossiblyAtPos(squareNodeLeftStart, modelStack);
-		modelStack->autoParam->setValuePossiblyForRegion(currentValue, modelStack, squareNodeLeftStart,
-		                                                 kParamNodeWidth);
+		modelStack->autoParam->setValuePossiblyForRegion(currentValue, modelStack, squareNodeLeftStart, kParamNodeWidth,
+		                                                 true, ActionType::AUTOMATION_EDIT);
 	}
 
 	// create a node to the right with the current interpolation status
@@ -979,7 +979,7 @@ void AutomationEditorLayoutModControllable::setAutomationParameterValue(ModelSta
 	if (squareNodeRightStart < effectiveLength) {
 		int32_t currentValue = modelStack->autoParam->getValuePossiblyAtPos(squareNodeRightStart, modelStack);
 		modelStack->autoParam->setValuePossiblyForRegion(currentValue, modelStack, squareNodeRightStart,
-		                                                 kParamNodeWidth);
+		                                                 kParamNodeWidth, true, ActionType::AUTOMATION_EDIT);
 	}
 
 	// reset interpolation to false for the single pad we're changing (so that the nodes around it don't
@@ -989,8 +989,13 @@ void AutomationEditorLayoutModControllable::setAutomationParameterValue(ModelSta
 	// called twice because there was a weird bug where for some reason the first call wasn't taking
 	// effect on one pad (and whatever pad it was changed every time)...super weird...calling twice
 	// fixed it...
-	modelStack->autoParam->setValuePossiblyForRegion(newValue, modelStack, squareStart, squareWidth);
-	modelStack->autoParam->setValuePossiblyForRegion(newValue, modelStack, squareStart, squareWidth);
+	modelStack->autoParam->setValuePossiblyForRegion(newValue, modelStack, squareStart, squareWidth, true,
+	                                                 ActionType::AUTOMATION_EDIT);
+	modelStack->autoParam->setValuePossiblyForRegion(newValue, modelStack, squareStart, squareWidth, true,
+	                                                 ActionType::AUTOMATION_EDIT);
+	if (!getMultiPadPressSelected() && !modEncoderAction) {
+		actionLogger.closeAction(ActionType::AUTOMATION_EDIT);
+	}
 
 	if (!getOnArrangerView()) {
 		modelStack->getTimelineCounter()->instrumentBeenEdited();
@@ -1301,10 +1306,10 @@ void AutomationEditorLayoutModControllable::handleAutomationMultiPadPress(
 			// squareWidth is unsigned, wrap) when a square is one node wide - zoomed right in, or the last part-square
 			// of the clip. A region of length <= 0 froze alpha builds with E427
 			if (static_cast<int32_t>(squareWidth) > 0) {
-				modelStackWithParam->autoParam->setValuePossiblyForRegion(newValue, modelStackWithParam, squareStart,
-				                                                          squareWidth);
-				modelStackWithParam->autoParam->setValuePossiblyForRegion(newValue, modelStackWithParam, squareStart,
-				                                                          squareWidth);
+				modelStackWithParam->autoParam->setValuePossiblyForRegion(
+				    newValue, modelStackWithParam, squareStart, squareWidth, true, ActionType::AUTOMATION_EDIT);
+				modelStackWithParam->autoParam->setValuePossiblyForRegion(
+				    newValue, modelStackWithParam, squareStart, squareWidth, true, ActionType::AUTOMATION_EDIT);
 			}
 
 			if (!getOnArrangerView()) {
@@ -1314,6 +1319,7 @@ void AutomationEditorLayoutModControllable::handleAutomationMultiPadPress(
 
 		// reset interpolation settings to off
 		initInterpolation();
+		actionLogger.closeAction(ActionType::AUTOMATION_EDIT);
 
 		// render the multi pad press
 		uiNeedsRendering(getAutomationView());

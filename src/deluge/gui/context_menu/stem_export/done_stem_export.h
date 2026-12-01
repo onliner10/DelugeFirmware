@@ -29,6 +29,9 @@ public:
 	bool canSeeViewUnderneath() override { return true; }
 
 	char const* getTitle() override;
+
+private:
+	char titleBuf[32]{};
 };
 
 extern DoneStemExport doneStemExport;

@@ -145,6 +145,9 @@ protected:
 	virtual Error arrivedInNewFolder(int32_t direction, char const* filenameToStartAt = nullptr,
 	                                 char const* defaultDir = nullptr);
 	bool predictExtendedText() override;
+	bool usesInsertEditing() const override {
+		return fileIndexSelected == -1 && enteredTextEditPos > 0 && mayDefaultToBrandNewNameOnEntry;
+	}
 	void goIntoDeleteFileContextMenu();
 	ActionResult mainButtonAction(bool on);
 	virtual void exitAction();

@@ -32,7 +32,7 @@ public:
 	bool opened() override;
 	void selectEncoderAction(int8_t offset) override;
 	void queueLoadNextSongIfAvailable(int8_t offset);
-	void performLoad();
+	void performLoad(bool skipUnsavedCheck = false);
 	void displayLoopsRemainingPopup();
 	bool isLoadingSong();
 

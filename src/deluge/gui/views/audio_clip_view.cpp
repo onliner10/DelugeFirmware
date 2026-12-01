@@ -33,6 +33,7 @@
 #include "gui/waveform/waveform_renderer.h"
 #include "hid/buttons.h"
 #include "hid/display/display.h"
+#include "hid/display/oled.h"
 #include "hid/led/indicator_leds.h"
 #include "hid/led/pad_leds.h"
 #include "hid/matrix/matrix_driver.h"
@@ -51,6 +52,7 @@
 #include "playback/playback_handler.h"
 #include "processing/engines/audio_engine.h"
 #include "storage/flash_storage.h"
+#include <cstdio>
 
 // Last: button reads go through gesture and route entries from here on
 #include "gui/combos/input_only.h"
@@ -119,7 +121,55 @@ void AudioClipView::focusRegained() {
 }
 
 void AudioClipView::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
-	view.displayOutputName(&currentSong->requireOutput(), false, &clip());
+	AudioClip& curClip = clip();
+	Output* output = curClip.output;
+	deluge::hid::display::OLED::clearMainImage();
+
+	// Top row: AUDIO + Section / clip length
+	int32_t topY = OLED_MAIN_TOPMOST_PIXEL + 1;
+	canvas.drawString("AUDIO", 2, topY, kTextSpacingX, kTextSpacingY);
+	int32_t barLength = std::max<int32_t>(static_cast<int32_t>(currentSong->getBarLength()), 1);
+	char rightTop[20];
+	int32_t bars = curClip.loopLength / barLength;
+	int32_t rem = curClip.loopLength % barLength;
+	if (bars > 0 && rem == 0) {
+		snprintf(rightTop, sizeof(rightTop), "S%d %db", static_cast<int>(curClip.section + 1), static_cast<int>(bars));
+	}
+	else {
+		int32_t beats = curClip.loopLength / std::max<int32_t>(barLength / 4, 1);
+		snprintf(rightTop, sizeof(rightTop), "S%d %dbt", static_cast<int>(curClip.section + 1),
+		         static_cast<int>(std::max<int32_t>(beats, 1)));
+	}
+	canvas.drawStringAlignRight(rightTop, topY, kTextSpacingX, kTextSpacingY, OLED_MAIN_WIDTH_PIXELS - 2);
+
+	// Middle: Output name
+	int32_t nameY = (OLED_MAIN_HEIGHT_PIXELS == 64) ? (OLED_MAIN_TOPMOST_PIXEL + 17) : (OLED_MAIN_TOPMOST_PIXEL + 13);
+	char const* name = (output != nullptr && !output->name.isEmpty()) ? output->name.get() : "Audio";
+	if (canvas.getStringWidthInPixels(name, kTextTitleSizeY) <= OLED_MAIN_WIDTH_PIXELS) {
+		canvas.drawStringCentred(name, nameY, kTextTitleSpacingX, kTextTitleSizeY);
+	}
+	else {
+		canvas.drawString(name, 0, nameY, kTextTitleSpacingX, kTextTitleSizeY);
+		deluge::hid::display::OLED::setupSideScroller(0, name, 0, OLED_MAIN_WIDTH_PIXELS, nameY,
+		                                              nameY + kTextTitleSizeY, kTextTitleSpacingX, kTextTitleSizeY,
+		                                              false);
+	}
+
+	// Bottom status bar: sample filename or empty prompt
+	int32_t dividerY = OLED_MAIN_HEIGHT_PIXELS - 10;
+	for (int32_t x = 0; x < OLED_MAIN_WIDTH_PIXELS; x += 2) {
+		canvas.drawPixel(x, dividerY);
+	}
+	int32_t botY = OLED_MAIN_HEIGHT_PIXELS - 7;
+	Sample* sample = getSample();
+	char const* sampleLabel = "Empty - Rec / Load";
+	if (sample != nullptr && !sample->filePath.isEmpty()) {
+		char const* path = sample->filePath.get();
+		char const* slash = strrchr(path, '/');
+		sampleLabel = slash ? (slash + 1) : path;
+	}
+	canvas.drawString(sampleLabel, 2, botY, kTextSmallSpacingX, kTextSmallSizeY, 0, OLED_MAIN_WIDTH_PIXELS - 2);
+	deluge::hid::display::OLED::markChanged();
 }
 
 bool AudioClipView::renderMainPads(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth],
@@ -478,6 +528,7 @@ dontDeactivateMarker:
 				display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_CLIP_CLEARED));
 			}
 			endMarkerVisible = false;
+			startMarkerVisible = false;
 			uiTimerManager.unsetTimer(TimerName::UI_SPECIFIC);
 			uiNeedsRendering(this, 0xFFFFFFFF, 0);
 		}
@@ -491,8 +542,9 @@ dontDeactivateMarker:
 
 		if (result != ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE) {
 deactivateMarkerIfNecessary:
-			if (endMarkerVisible) {
+			if (endMarkerVisible || startMarkerVisible) {
 				endMarkerVisible = false;
+				startMarkerVisible = false;
 				if (getCurrentUI() == this) {
 					uiTimerManager.unsetTimer(TimerName::UI_SPECIFIC);
 				}
@@ -630,7 +682,8 @@ ActionResult AudioClipView::padAction(int32_t x, int32_t y, int32_t on) {
 
 // ----------- "End" pointer logic -----------
 void AudioClipView::changeUnderlyingSampleLength(AudioClip& clip, const Sample* sample, int32_t newLength,
-                                                 int32_t oldLength, uint64_t oldLengthSamples) const {
+                                                 int32_t oldLength, uint64_t oldLengthSamples,
+                                                 ActionScope* existingScope) const {
 	uint64_t* valueToChange;
 	int64_t newEndPosSamples;
 
@@ -672,6 +725,19 @@ void AudioClipView::changeUnderlyingSampleLength(AudioClip& clip, const Sample* 
 	// up reading this value.
 	uint64_t oldValue = *valueToChange;
 	*valueToChange = newEndPosSamples;
+
+	if (existingScope != nullptr) {
+		ActionRef action = existingScope->ref();
+		if (action) {
+			if (Consequence* newest = action.newestConsequence(); newest && newest->type == Consequence::CLIP_LENGTH) {
+				auto* consequence = static_cast<ConsequenceClipLength*>(newest);
+				consequence->pointerToMarkerValue = valueToChange;
+				consequence->markerValueToRevertTo = oldValue;
+			}
+			actionLogger.closeAction(actionType);
+		}
+		return;
+	}
 
 	ActionScope actionScope(actionType, ActionAddition::NOT_ALLOWED);
 	ActionRef action = actionScope.ref();
@@ -866,7 +932,7 @@ ActionResult AudioClipView::editClipLengthWithoutTimestretching(int32_t offset) 
 	if (sampleHolder) {
 		Sample* sample = static_cast<Sample*>(sampleHolder->audioFile);
 		if (sample) {
-			changeUnderlyingSampleLength(audioClip, sample, newLength, oldLength, oldLengthSamples);
+			changeUnderlyingSampleLength(audioClip, sample, newLength, oldLength, oldLengthSamples, &actionScope);
 		}
 	}
 

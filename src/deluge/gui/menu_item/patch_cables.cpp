@@ -68,28 +68,20 @@ void PatchCables::renderOptions() {
 		const char* dest_name =
 		    deluge::modulation::params::getPatchedParamShortName(dest, soundEditor.currentModControllable);
 
-		memcpy(buf, src_name, 4);
-		buf[4] = ' ';
-		int off = 0;
-		if (!desc.isJustAParam()) {
-			const char* src2_name = sourceToStringShort(src2);
-			memcpy(buf + 5, src2_name, 4);
-			buf[9] = ' ';
-			off = 5;
-		}
-
 		int32_t param_value = cable->param.getCurrentValue();
 		int32_t level = ((int64_t)param_value * kMaxMenuPatchCableValue + (1 << 29)) >> 30;
+		float floatLevel = (float)level / 100.0f;
 
-		float floatLevel = (float)level / 100;
-		int floatoff = floatLevel < 0 ? 1 : 0;
+		char numBuf[12];
+		floatToString(floatLevel, numBuf, 1, 2);
 
-		floatToString(floatLevel, buf + off + 5 - floatoff, 2, 2);
-		// fmt::vformat_to_n(buf + off + 5, 5, "{:4}", fmt::make_format_args();
-
-		buf[off + 9] = ' ';
-		strncpy(buf + off + 10, dest_name, item_max_len - 10 - off);
-		buf[item_max_len - 1] = 0;
+		if (!desc.isJustAParam()) {
+			const char* src2_name = sourceToStringShort(src2);
+			snprintf(buf, item_max_len, "%.4s %.4s %s %s", src_name, src2_name, numBuf, dest_name);
+		}
+		else {
+			snprintf(buf, item_max_len, "%.4s %s %s", src_name, numBuf, dest_name);
+		}
 
 		options.push_back(buf);
 	}

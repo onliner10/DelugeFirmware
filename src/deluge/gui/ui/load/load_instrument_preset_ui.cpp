@@ -541,15 +541,15 @@ void LoadInstrumentPresetUI::changeOutputType(OutputType newOutputType) {
 }
 
 void LoadInstrumentPresetUI::revertToInitialPreset() {
-
-	// Can only do this if we've changed Instrument in one of the two ways, but not both.
-	// TODO: that's very limiting, and I can't remember why I mandated this, or what would be so hard about allowing
-	// this. Very often, the user might enter this interface for a Clip sharing its Output/Instrument with other Clips,
-	// so when user starts navigating through presets, it'll first do a "change just for Clip", but then on the new
-	// preset, this will now be the only Clip, so next time it'll do a "replace whole Instrument".
-	if (changedInstrumentForClip == replacedWholeInstrument) {
+	// Nothing changed since opening
+	if (!changedInstrumentForClip && !replacedWholeInstrument) {
 		return;
 	}
+
+	// If this clip first detached from a shared instrument (changedInstrumentForClip) and then scrolled through more
+	// presets (replacedWholeInstrument), re-attach this clip to initialInstrument via changeInstrument() rather than
+	// replacing the whole output.
+	bool doReplaceWhole = replacedWholeInstrument && !changedInstrumentForClip;
 
 	Availability availabilityRequirement;
 	bool oldInstrumentShouldBeReplaced;
@@ -564,7 +564,7 @@ void LoadInstrumentPresetUI::revertToInitialPreset() {
 	}
 
 	// If we're looking to replace the whole Instrument, but we're not allowed, that's obviously a no-go
-	if (replacedWholeInstrument && !oldInstrumentShouldBeReplaced) {
+	if (doReplaceWhole && !oldInstrumentShouldBeReplaced) {
 		return;
 	}
 
@@ -580,7 +580,7 @@ void LoadInstrumentPresetUI::revertToInitialPreset() {
 	if (initialInstrument) {
 
 		// ... check that our availabilityRequirement allows this
-		if (availabilityRequirement == Availability::INSTRUMENT_UNUSED) {
+		if (doReplaceWhole && availabilityRequirement == Availability::INSTRUMENT_UNUSED) {
 			return;
 		}
 
@@ -670,7 +670,7 @@ void LoadInstrumentPresetUI::revertToInitialPreset() {
 gotAnInstrument:
 
 	// If swapping whole Instrument...
-	if (replacedWholeInstrument) {
+	if (doReplaceWhole) {
 
 		// We know the Instrument hasn't been added to the Song, and this call will do it
 		currentSong->replaceOutput(*instrumentToReplace, *initialInstrument);

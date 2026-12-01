@@ -475,8 +475,6 @@ ActionResult KeyboardScreen::handleButton(deluge::gui::combos::ButtonInput const
 			return ActionResult::DEALT_WITH;
 		}
 
-		actionLogger.resetHistory(UndoBarrier::SCALE); // Can't undo past this!
-
 		bool inScaleMode = clip().inScaleMode;
 
 		if (on) {
@@ -1013,6 +1011,74 @@ uint8_t keyboardTickSquares[kDisplayHeight] = {255, 255, 255, 255, 255, 255, 255
 const uint8_t keyboardTickColoursBasicRecording[kDisplayHeight] = {0, 0, 0, 0, 0, 0, 0, 0};
 const uint8_t keyboardTickColoursLinearRecording[kDisplayHeight] = {0, 0, 0, 0, 0, 0, 0, 2};
 
+void KeyboardScreen::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
+	InstrumentClip& curClip = clip();
+	Output* output = curClip.output;
+	deluge::hid::display::OLED::clearMainImage();
+
+	// Top row: Output type + Section / clip name
+	int32_t topY = OLED_MAIN_TOPMOST_PIXEL + 1;
+	char const* typeLabel = (output->type == OutputType::KIT)        ? "KIT"
+	                        : (output->type == OutputType::MIDI_OUT) ? "MIDI"
+	                        : (output->type == OutputType::CV)       ? "CV"
+	                                                                 : "SYNTH";
+	canvas.drawString(typeLabel, 2, topY, kTextSpacingX, kTextSpacingY);
+	char secBuf[20];
+	if (curClip.name.isEmpty()) {
+		snprintf(secBuf, sizeof(secBuf), "Sec %d", static_cast<int>(curClip.section + 1));
+	}
+	else {
+		snprintf(secBuf, sizeof(secBuf), "%d:%s", static_cast<int>(curClip.section + 1), curClip.name.get());
+	}
+	canvas.drawStringAlignRight(secBuf, topY, kTextSpacingX, kTextSpacingY, OLED_MAIN_WIDTH_PIXELS - 2);
+
+	// Middle: Output name
+	int32_t nameY = (OLED_MAIN_HEIGHT_PIXELS == 64) ? (OLED_MAIN_TOPMOST_PIXEL + 17) : (OLED_MAIN_TOPMOST_PIXEL + 13);
+	char const* name = !output->name.isEmpty() ? output->name.get() : typeLabel;
+	if (canvas.getStringWidthInPixels(name, kTextTitleSizeY) <= OLED_MAIN_WIDTH_PIXELS) {
+		canvas.drawStringCentred(name, nameY, kTextTitleSpacingX, kTextTitleSizeY);
+	}
+	else {
+		canvas.drawString(name, 0, nameY, kTextTitleSpacingX, kTextTitleSizeY);
+		deluge::hid::display::OLED::setupSideScroller(0, name, 0, OLED_MAIN_WIDTH_PIXELS, nameY,
+		                                              nameY + kTextTitleSizeY, kTextTitleSpacingX, kTextTitleSizeY,
+		                                              false);
+	}
+
+	// Bottom status bar: active keyboard layout + scale/chromatic + overlay badge
+	int32_t dividerY = OLED_MAIN_HEIGHT_PIXELS - 10;
+	for (int32_t x = 0; x < OLED_MAIN_WIDTH_PIXELS; x += 2) {
+		canvas.drawPixel(x, dividerY);
+	}
+	int32_t botY = OLED_MAIN_HEIGHT_PIXELS - 7;
+	char const* layoutName = deluge::l10n::get(layout_list[curClip.keyboardState.currentLayout]->name());
+	canvas.drawString(layoutName, 2, botY, kTextSmallSpacingX, kTextSmallSizeY, 0, 62);
+
+	int32_t rightX = OLED_MAIN_WIDTH_PIXELS - 2;
+	if (output->overlayEnabled && !output->overlayTarget.empty()) {
+		constexpr char const* kOvl = "OVL";
+		int32_t w = 3 * kTextSmallSpacingX + 3;
+		rightX -= w;
+		canvas.drawString(kOvl, rightX + 2, botY, kTextSmallSpacingX, kTextSmallSizeY);
+		canvas.invertArea(rightX, w, botY - 1, botY + kTextSmallSizeY);
+		rightX -= 3;
+	}
+
+	if (output->type != OutputType::KIT) {
+		DEF_STACK_STRING_BUF(scaleBuf, 28);
+		if (curClip.inScaleMode) {
+			currentSong->getCurrentRootNoteAndScaleName(scaleBuf);
+		}
+		else {
+			scaleBuf.append("Chromatic");
+		}
+		int32_t scaleW = static_cast<int32_t>(scaleBuf.size()) * kTextSmallSpacingX;
+		int32_t scaleX = std::max<int32_t>(64, rightX - scaleW);
+		canvas.drawString(scaleBuf.c_str(), scaleX, botY, kTextSmallSpacingX, kTextSmallSizeY, 0, rightX);
+	}
+	deluge::hid::display::OLED::markChanged();
+}
+
 void KeyboardScreen::graphicsRoutine() {
 	updateOverlayChordState(true);
 
@@ -1020,9 +1086,9 @@ void KeyboardScreen::graphicsRoutine() {
 
 	const uint8_t* colours = keyboardTickColoursBasicRecording;
 
-	if (!playbackHandler.isEitherClockActive() || !playbackHandler.isCurrentlyRecording()
-	    || !currentSong->isClipActive(&clip()) || currentUIMode == UI_MODE_EXPLODE_ANIMATION
-	    || currentUIMode == UI_MODE_IMPLODE_ANIMATION || playbackHandler.ticksLeftInCountIn) {
+	if (!playbackHandler.isEitherClockActive() || !currentSong->isClipActive(&clip())
+	    || currentUIMode == UI_MODE_EXPLODE_ANIMATION || currentUIMode == UI_MODE_IMPLODE_ANIMATION
+	    || playbackHandler.ticksLeftInCountIn) {
 		newTickSquare = 255;
 	}
 	else {

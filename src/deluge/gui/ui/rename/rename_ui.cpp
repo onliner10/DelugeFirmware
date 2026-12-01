@@ -40,6 +40,7 @@ bool RenameUI::opened() {
 		display->displayError(error);
 		return false;
 	}
+	enteredTextEditPos = static_cast<int16_t>(enteredText.getLength());
 
 	displayText();
 	drawKeys();
