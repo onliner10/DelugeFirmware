@@ -62,6 +62,7 @@ protected:
 	void drawRelease(const SlotPosition& slot);
 	void drawSidechainDucking(const SlotPosition& slot);
 	void getNotificationValue(StringBuf& value) override;
+	[[nodiscard]] std::optional<hid::NotificationBar> getNotificationBar() override;
 };
 
 } // namespace deluge::gui::menu_item

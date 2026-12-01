@@ -352,7 +352,7 @@ void HorizontalMenu::displayNotification(MenuItem* menuItem) {
 
 	DEF_STACK_STRING_BUF(notificationValueBuf, kShortStringBufferSize);
 	menuItem->getNotificationValue(notificationValueBuf);
-	display->displayNotification(menuItem->getName(), notificationValueBuf.data());
+	display->displayNotification(menuItem->getName(), notificationValueBuf.data(), menuItem->getNotificationBar());
 }
 
 void HorizontalMenu::switchVisiblePage(int32_t direction) {

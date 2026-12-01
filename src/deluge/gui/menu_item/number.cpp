@@ -430,4 +430,13 @@ void Number::getNotificationValue(StringBuf& value) {
 	value.appendInt(getRenderingStyle() == PERCENT ? getValue() * 2 : getValue());
 }
 
+std::optional<hid::NotificationBar> Number::getNotificationBar() {
+	const int32_t min_v = getMinValue();
+	const int32_t max_v = getMaxValue();
+	if (max_v <= min_v) {
+		return std::nullopt;
+	}
+	return hid::NotificationBar{getValue(), min_v, max_v, min_v < 0};
+}
+
 } // namespace deluge::gui::menu_item

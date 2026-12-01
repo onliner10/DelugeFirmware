@@ -42,6 +42,13 @@ namespace deluge::hid {
 
 enum struct DisplayType { OLED, SEVENSEG };
 
+struct NotificationBar {
+	int32_t value;
+	int32_t min;
+	int32_t max;
+	bool bipolar{false};
+};
+
 class Display {
 public:
 	Display(DisplayType displayType) : displayType(displayType) {}
@@ -87,7 +94,8 @@ public:
 	virtual void displayLoadingAnimationText(char const* text, bool delayed = false, bool transparent = false) = 0;
 	virtual void removeLoadingAnimation() = 0;
 
-	virtual void displayNotification(std::string_view paramTitle, std::optional<std::string_view> paramValue) {}
+	virtual void displayNotification(std::string_view paramTitle, std::optional<std::string_view> paramValue,
+	                                 std::optional<NotificationBar> bar = std::nullopt) {}
 
 	virtual bool hasPopup() = 0;
 	virtual bool hasPopupOfType(PopupType type) = 0;

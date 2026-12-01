@@ -1427,7 +1427,11 @@ void View::displayModEncoderValuePopup(params::Kind kind, int32_t paramID, int32
 		// Only update notification if parameter info has changed AND we can take display ownership AND enough time has
 		// elapsed.
 		if (has_param_info_changed && can_take_display_ownership && has_min_time_elapsed) {
-			display->displayNotification(parameter_name.c_str(), parameter_value.c_str());
+			bool bipolar = (kind == params::Kind::PATCH_CABLE) || params::isParamBipolar(kind, paramID);
+			deluge::hid::NotificationBar bar =
+			    bipolar ? deluge::hid::NotificationBar{newKnobPos, -kKnobPosOffset, kKnobPosOffset, true}
+			            : deluge::hid::NotificationBar{newKnobPos + kKnobPosOffset, 0, kKnobPosOffset * 2, false};
+			display->displayNotification(parameter_name.c_str(), parameter_value.c_str(), bar);
 
 			// Update cached values
 			last_param_kind = kind;

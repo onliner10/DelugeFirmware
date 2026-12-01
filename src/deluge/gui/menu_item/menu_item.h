@@ -21,6 +21,7 @@
 #include "deluge/model/settings/runtime_feature_settings.h"
 #include "gui/l10n/l10n.h"
 #include "gui/l10n/strings.h"
+#include "hid/display/display.h"
 #include "model/mod_controllable/mod_controllable_audio.h"
 #include <span>
 
@@ -323,6 +324,9 @@ public:
 	///
 	/// Needs to be overridden
 	virtual void getNotificationValue(StringBuf& valueBuf) {}
+
+	/// @brief Optional numeric progress bar shown under the notification HUD on OLED
+	[[nodiscard]] virtual std::optional<deluge::hid::NotificationBar> getNotificationBar() { return std::nullopt; }
 
 	virtual void renderInHorizontalMenu(const SlotPosition& slot) {};
 

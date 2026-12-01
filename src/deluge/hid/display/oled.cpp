@@ -816,53 +816,83 @@ void OLED::removeWorkingAnimation() {
 	}
 }
 
-void OLED::displayNotification(std::string_view param_title, std::optional<std::string_view> param_value) {
-	DEF_STACK_STRING_BUF(titleBuf, 25);
+void OLED::displayNotification(std::string_view param_title, std::optional<std::string_view> param_value,
+                               std::optional<NotificationBar> bar) {
+	DEF_STACK_STRING_BUF(titleBuf, 28);
 	titleBuf.append(param_title);
+
+	const bool has_value = param_value.has_value() && !param_value->empty();
+	const bool has_bar = bar.has_value() && bar->max > bar->min;
 
 	constexpr uint8_t start_x = 0;
 	constexpr uint8_t end_x = OLED_MAIN_WIDTH_PIXELS - 1;
 	constexpr uint8_t start_y = OLED_MAIN_TOPMOST_PIXEL;
-	constexpr uint8_t end_y = OLED_MAIN_TOPMOST_PIXEL + kTextSpacingY + 1;
+	constexpr uint8_t text_end_y = OLED_MAIN_TOPMOST_PIXEL + kTextSpacingY + 1;
+	const uint8_t end_y = has_bar ? static_cast<uint8_t>(text_end_y + 3) : text_end_y;
 	constexpr uint8_t width = end_x - start_x + 1;
-	constexpr uint8_t height = end_y - start_y;
-	constexpr int32_t padding_left = 4;
+	const uint8_t height = end_y - start_y;
+	constexpr int32_t padding_left = 3;
 
-	int32_t title_width = popup.getStringWidthInPixels(param_title.data(), kTextSpacingY);
-	const int32_t value_width =
-	    param_value.has_value() ? popup.getStringWidthInPixels(param_value.value().data(), kTextSpacingY) : 0;
+	const int32_t value_width = has_value ? popup.getStringWidthInPixels(*param_value, kTextSpacingY) : 0;
+	const int32_t pill_width = has_value ? (value_width + 4) : 0;
+	const int32_t pill_x = has_value ? (OLED_MAIN_WIDTH_PIXELS - pill_width - 1) : OLED_MAIN_WIDTH_PIXELS;
+	const int32_t max_title_width =
+	    (has_value ? (pill_x - padding_left - 3) : (OLED_MAIN_WIDTH_PIXELS - padding_left - 2));
 
-	if (value_width > 0) {
-		// Truncate the title string until we have space to display the value
-		while (title_width + padding_left + value_width > OLED_MAIN_WIDTH_PIXELS - 7) {
-			titleBuf.truncate(titleBuf.size() - 1);
-			title_width = popup.getStringWidthInPixels(titleBuf.data(), kTextSpacingY);
-		}
+	int32_t title_width = popup.getStringWidthInPixels(titleBuf.data(), kTextSpacingY);
+	while (titleBuf.size() > 0 && title_width > max_title_width) {
+		titleBuf.truncate(titleBuf.size() - 1);
+		title_width = popup.getStringWidthInPixels(titleBuf.data(), kTextSpacingY);
 	}
 
 	setupPopup(PopupType::NOTIFICATION, width - 1, height, start_x, start_y);
 
-	// Draw the title and value
 	const bool no_inversion = FlashStorage::accessibilityMenuHighlighting == MenuHighlighting::NO_INVERSION;
-	constexpr uint8_t title_start_x = padding_left;
-	const uint8_t title_start_y = no_inversion ? start_y : start_y + 1;
-	popup.drawString(titleBuf.data(), title_start_x, title_start_y, kTextSpacingX, kTextSpacingY);
+	constexpr uint8_t title_start_y = start_y + 1;
+	popup.drawString(titleBuf.data(), padding_left, title_start_y, kTextSpacingX, kTextSpacingY);
 
-	if (value_width > 0) {
-		popup.drawChar(':', title_start_x + title_width, title_start_y, kTextSpacingX, kTextSpacingY);
-		popup.drawString(param_value.value().data(), title_start_x + title_width + 8, title_start_y, kTextSpacingX,
-		                 kTextSpacingY);
-	}
-
-	if (no_inversion) {
-		for (uint8_t x = start_x + 1; x < end_x; x += 2) {
-			popup.drawPixel(x, end_y);
+	if (has_value) {
+		popup.drawString(*param_value, pill_x + 2, title_start_y, kTextSpacingX, kTextSpacingY);
+		if (no_inversion) {
+			popup.drawRectangleRounded(pill_x, start_y, pill_x + pill_width - 1, text_end_y - 1,
+			                           oled_canvas::BorderRadius::SMALL);
+		}
+		else {
+			popup.invertAreaRounded(pill_x, pill_width, start_y, text_end_y - 1, oled_canvas::BorderRadius::SMALL);
 		}
 	}
+
+	if (has_bar) {
+		constexpr int32_t bar_min_x = 2;
+		constexpr int32_t bar_max_x = OLED_MAIN_WIDTH_PIXELS - 3;
+		constexpr int32_t bar_w = bar_max_x - bar_min_x;
+		const int32_t bar_y = text_end_y + 1;
+
+		popup.drawDottedHorizontalLine(bar_y, bar_min_x, bar_max_x, 2);
+
+		const int64_t range = static_cast<int64_t>(bar->max) - bar->min;
+		const int64_t clamped = std::clamp<int64_t>(bar->value, bar->min, bar->max);
+		const int32_t pos_x = bar_min_x + static_cast<int32_t>(((clamped - bar->min) * bar_w + range / 2) / range);
+
+		if (bar->bipolar) {
+			const int32_t zero_x = std::clamp<int32_t>(
+			    bar_min_x + static_cast<int32_t>(((0LL - bar->min) * bar_w + range / 2) / range), bar_min_x, bar_max_x);
+			popup.drawVerticalLine(zero_x, bar_y - 1, bar_y + 1);
+			const int32_t fill_l = std::min(zero_x, pos_x);
+			const int32_t fill_r = std::max(zero_x, pos_x);
+			popup.drawHorizontalLine(bar_y, fill_l, fill_r);
+			popup.drawHorizontalLine(bar_y + 1, fill_l, fill_r);
+		}
+		else if (clamped > bar->min) {
+			popup.drawHorizontalLine(bar_y, bar_min_x, pos_x);
+			popup.drawHorizontalLine(bar_y + 1, bar_min_x, pos_x);
+		}
+	}
+	else if (no_inversion) {
+		popup.drawDottedHorizontalLine(text_end_y, start_x + 1, end_x - 1, 2);
+	}
 	else {
-		popup.invertAreaRounded(start_x, width, start_y, end_y);
-		popup.drawPixel(start_x, start_y);
-		popup.drawPixel(end_x, start_y);
+		popup.drawHorizontalLine(text_end_y, start_x, end_x);
 	}
 
 	markChanged();
