@@ -141,7 +141,8 @@ void AudioClipView::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas
 	}
 	canvas.drawStringAlignRight(rightTop, topY, kTextSpacingX, kTextSpacingY, OLED_MAIN_WIDTH_PIXELS - 2);
 
-	char const* name = (output != nullptr && !output->name.isEmpty()) ? output->name.get() : "Audio";
+	char nameBuffer[12];
+	char const* name = (output != nullptr) ? view.getOutputDisplayName(output, nameBuffer, "Audio") : "Audio";
 	Sample* sample = getSample();
 
 	if (sample != nullptr && sample->lengthInSamples > 0) {

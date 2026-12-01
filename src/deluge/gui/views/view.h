@@ -191,6 +191,10 @@ public:
 	void setSoundEditorParamManager(ParamManager* paramManager) { soundEditorParamManager_ = paramManager; }
 	void displayAutomation();
 	void displayOutputName(Output* output, bool doBlink = true, Clip* clip = nullptr);
+	/// The name an output is shown by on OLED: its own name if it has one, else for MIDI its channel ("1", "1A"), MPE
+	/// zone ("Lower" / "Upper") or "Transpose", for CV its channel ("1", "1 and 2"), for audio its mode ("Audio
+	/// Looper"), else `fallback`. `buffer` needs 12 chars.
+	char const* getOutputDisplayName(Output* output, char* buffer, char const* fallback);
 	void instrumentChanged(ModelStackWithTimelineCounter* modelStack, Instrument* newInstrument);
 	void navigateThroughPresetsForInstrumentClip(int32_t offset, ModelStackWithTimelineCounter* modelStack,
 	                                             bool doBlink = false);

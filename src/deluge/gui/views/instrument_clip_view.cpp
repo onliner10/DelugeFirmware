@@ -9504,7 +9504,8 @@ void InstrumentClipView::renderOLED(deluge::hid::display::oled_canvas::Canvas& c
 
 	// Middle row: Output name
 	int32_t nameY = (OLED_MAIN_HEIGHT_PIXELS == 64) ? (OLED_MAIN_TOPMOST_PIXEL + 17) : (OLED_MAIN_TOPMOST_PIXEL + 13);
-	char const* name = !output->name.isEmpty() ? output->name.get() : (isKit ? "Kit" : "Synth");
+	char nameBuffer[12];
+	char const* name = view.getOutputDisplayName(output, nameBuffer, isKit ? "Kit" : "Synth");
 	if (canvas.getStringWidthInPixels(name, kTextTitleSizeY) <= OLED_MAIN_WIDTH_PIXELS) {
 		canvas.drawStringCentred(name, nameY, kTextTitleSpacingX, kTextTitleSizeY);
 	}

@@ -1,0 +1,17 @@
+# sd: empty
+# c02454d1 replaced the clip view and keyboard OLED header. An unnamed MIDI track then showed as "Synth" in clip view
+# and "MIDI" in keyboard view, and its channel was shown nowhere (likewise a CV track's). They show the channel again,
+# as View::displayOutputName() did.
+press MIDI; wait 2
+# Into the menu and back, so clip view draws its own screen rather than the output-change one
+press SELECT; wait 1; press BACK; wait 1.5
+expect oled 'S1 1B / 1 /'
+expect nooled 'synth'
+press KEYBOARD; wait 1
+expect oled 'SEC 1 / 1 /'
+press KEYBOARD; wait 1
+press CV; wait 1.5
+press SELECT; wait 1; press BACK; wait 1.5
+expect oled 'S1 1B / 1 /'
+expect nooled 'synth'
+expect nolog 'FREEZE|\bE[0-9]{3}\b|HardFault'

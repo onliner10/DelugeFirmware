@@ -2237,6 +2237,39 @@ void View::displayOutputName(Output* output, bool doBlink, Clip* clip) {
 	deluge::hid::display::OLED::markChanged();
 }
 
+char const* View::getOutputDisplayName(Output* output, char* buffer, char const* fallback) {
+	if (!output->name.isEmpty()) {
+		return output->name.get();
+	}
+	switch (output->type) {
+	case OutputType::MIDI_OUT: {
+		auto const* midiInstrument = static_cast<MIDIInstrument const*>(output);
+		int32_t channel = midiInstrument->getChannel();
+		if (channel < 16) {
+			slotToString(channel + 1, midiInstrument->channelSuffix, buffer, 1);
+			return buffer;
+		}
+		if (channel == MIDI_CHANNEL_MPE_LOWER_ZONE || channel == MIDI_CHANNEL_MPE_UPPER_ZONE) {
+			return (channel == MIDI_CHANNEL_MPE_LOWER_ZONE) ? "Lower" : "Upper";
+		}
+		return "Transpose";
+	}
+	case OutputType::CV: {
+		int32_t channel = static_cast<NonAudioInstrument const*>(output)->getChannel();
+		if (channel < both) {
+			intToString(channel + 1, buffer);
+			return buffer;
+		}
+		return "1 and 2";
+	}
+	case OutputType::AUDIO:
+		return getOutputTypeName(OutputType::AUDIO,
+		                         static_cast<int32_t>(static_cast<AudioOutput const*>(output)->mode));
+	default:
+		return fallback;
+	}
+}
+
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wstack-usage="
 void View::drawOutputNameFromDetails(OutputType outputType, int32_t channel, int32_t channelSuffix, char const* name,
