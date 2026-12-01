@@ -94,7 +94,8 @@ public:
 	}
 	[[nodiscard]] bool isMorphable() const {
 		auto filter = dsp::filter::SpecificFilter(getMode());
-		return filter.getFamily() == dsp::filter::FilterFamily::SVF;
+		auto const family = filter.getFamily();
+		return family == dsp::filter::FilterFamily::SVF || family == dsp::filter::FilterFamily::LP_LADDER;
 	}
 
 	bool isOn() const { return getMode() != ::FilterMode::OFF; }

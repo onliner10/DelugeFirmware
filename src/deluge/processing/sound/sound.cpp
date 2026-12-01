@@ -2616,8 +2616,8 @@ void Sound::render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSa
 		q31_t lpfFreq = getSmoothedPatchedParamValue(params::LOCAL_LPF_FREQ, *paramManager);
 		q31_t hpfMorph = getSmoothedPatchedParamValue(params::LOCAL_HPF_MORPH, *paramManager);
 		q31_t hpfFreq = getSmoothedPatchedParamValue(params::LOCAL_HPF_FREQ, *paramManager);
-		// Morph only means something to the SVF modes
-		bool const lpfMorphs = (lpfMode == FilterMode::SVF_BAND || lpfMode == FilterMode::SVF_NOTCH);
+		// Morph drives SVF modes and acts as Drive on ladder LPF modes
+		bool const lpfMorphs = (lpfMode != FilterMode::OFF);
 		bool const hpfMorphs = (hpfMode == FilterMode::SVF_BAND || hpfMode == FilterMode::SVF_NOTCH);
 		bool doLPF = thisHasFilters
 		             && (paramManager->getPatchCableSet()->doesParamHaveSomethingPatchedToIt(params::LOCAL_LPF_FREQ)
@@ -2683,7 +2683,7 @@ void Sound::render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSa
 				sharedFilterSet_->renderLongStereo(sound_memory, sound_memory + (sound_stereo.size() << 1));
 				if (saturation != 0 && !saturationPreFilter) {
 					saturateBlock<2>(sound_memory, sound_stereo.size() << 1, sharedSaturationState_.data(),
-					                 sharedSaturationTreble_);
+					                 sharedSaturationTreble_, &sharedSaturationPostState_);
 				}
 			}
 			else {
@@ -2691,7 +2691,7 @@ void Sound::render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSa
 				                             static_cast<int32_t>(sound_mono.size()));
 				if (saturation != 0 && !saturationPreFilter) {
 					saturateBlock<1>(sound_mono.data(), sound_mono.size(), sharedSaturationState_.data(),
-					                 sharedSaturationTreble_);
+					                 sharedSaturationTreble_, &sharedSaturationPostState_);
 				}
 			}
 		}
@@ -2734,6 +2734,7 @@ void Sound::render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSa
 			sharedFilterGain_ = 0;
 			sharedSaturationState_ = {2147483648u, 2147483648u}; // offset binary: this is silence
 			sharedSaturationTreble_ = {};
+			sharedSaturationPostState_.reset();
 		}
 		if (!delayWorkingState.doDelay) {
 			reassessRenderSkippingStatus(modelStackWithSoundFlags);
@@ -3404,6 +3405,7 @@ bool Sound::setSharedFilter(bool on) {
 	sharedFilterGain_ = 0;
 	sharedSaturationState_ = {2147483648u, 2147483648u}; // offset binary: this is silence
 	sharedSaturationTreble_ = {};
+	sharedSaturationPostState_.reset();
 	return true;
 }
 

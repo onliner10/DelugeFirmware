@@ -15,7 +15,10 @@
  * If not, see <https://www.gnu.org/licenses/>.
  */
 #include "dsp/filter/matrix_ladder.h"
+#include "dsp/filter/filter.h"
+#include <algorithm>
 #include <array>
+#include <cmath>
 
 namespace deluge::dsp::filter {
 
@@ -185,8 +188,71 @@ void MatrixLadder::configureReference(Topology topology, float g, float k) {
 	configureFourSteps();
 }
 
-// The same matrices as configureReference(), the ladders' built a column at a time in NEON registers
 void MatrixLadder::configure(Topology topology, float g, float k) {
+	targetTopology_ = topology;
+	targetG_ = g;
+	targetK_ = k;
+	currentG_ = g;
+	drive_ = 0.f;
+	hasParams_ = true;
+	configureMatrices(topology, g, k);
+}
+
+void MatrixLadder::setParams(Topology topology, float g, float k, float drive) {
+	bool const topoChanged = (!hasParams_ || topology != targetTopology_);
+	targetTopology_ = topology;
+	targetG_ = g;
+	targetK_ = k;
+	drive_ = drive;
+	if (topoChanged) {
+		currentG_ = g;
+		env_ = 0.f;
+		hasParams_ = true;
+		configureMatrices(topology, g, k);
+	}
+	else if (!needsAgc() && std::abs(targetG_ - currentG_) <= (0.03f * std::max(targetG_, currentG_))) {
+		currentG_ = g;
+		configureMatrices(topology, g, k);
+	}
+}
+
+bool MatrixLadder::needsAgc() const {
+	switch (targetTopology_) {
+	case Topology::LP4:
+	case Topology::HP4:
+		return targetK_ > 3.2f;
+	case Topology::LP2:
+	case Topology::HP2:
+		return targetK_ > 1.6f;
+	case Topology::SVF_LP:
+	case Topology::SVF_HP:
+		return targetK_ < 0.12f;
+	}
+	return false;
+}
+
+float MatrixLadder::computeAgcK(float peak) {
+	// Fast attack, smooth analog release on state magnitude
+	env_ = (peak > env_) ? ((0.35f * peak) + (0.65f * env_)) : (0.94f * env_);
+	float const aOsc = 0.40f + (0.15f * drive_);
+	float const excess = env_ / aOsc;
+	float const excess2 = excess * excess;
+	switch (targetTopology_) {
+	case Topology::LP4:
+	case Topology::HP4:
+		return std::clamp(targetK_ - (0.36f * excess2), 0.f, 4.20f);
+	case Topology::LP2:
+	case Topology::HP2:
+		return std::clamp(targetK_ - (0.18f * excess2), 0.f, 2.10f);
+	case Topology::SVF_LP:
+	case Topology::SVF_HP:
+		return std::clamp(targetK_ + (0.03f * excess2), -0.015f, 0.7071f);
+	}
+	return targetK_;
+}
+
+// The same matrices as configureReference(), the ladders' built a column at a time in NEON registers
+void MatrixLadder::configureMatrices(Topology topology, float g, float k) {
 	if (topology == lastTopology_ && g == lastG_ && k == lastK_) {
 		return;
 	}
@@ -295,6 +361,8 @@ void MatrixLadder::configureFourSteps() {
 }
 
 namespace {
+constexpr int32_t kSubBlock = 16;
+
 /// A state that isn't finite, or has run far beyond any audio level, can only be garbage (coefficients that were
 /// never worked out, say): zero it rather than let it silence the filter, or blow up, for good. Once per buffer
 [[gnu::always_inline]] inline float32x4_t sane(float32x4_t s) {
@@ -305,6 +373,43 @@ namespace {
 		return s;
 	}
 	return vdupq_n_f32(0.f);
+}
+
+[[gnu::always_inline]] inline float statePeak(float32x4_t s) {
+	float32x4_t const a = vabsq_f32(s);
+	float32x2_t const m = vmax_f32(vget_low_f32(a), vget_high_f32(a));
+	return vget_lane_f32(vpmax_f32(m, m), 0);
+}
+
+[[gnu::always_inline]] inline bool wantsSelfOsc(MatrixLadder::Topology topology, float targetK) {
+	switch (topology) {
+	case MatrixLadder::Topology::LP4:
+	case MatrixLadder::Topology::HP4:
+		return targetK > 4.f;
+	case MatrixLadder::Topology::LP2:
+	case MatrixLadder::Topology::HP2:
+		return targetK > 2.f;
+	case MatrixLadder::Topology::SVF_LP:
+	case MatrixLadder::Topology::SVF_HP:
+		return targetK < 0.f;
+	}
+	return false;
+}
+
+/// Smooth symmetric soft-saturating pre-drive in NEON: post * (pre * x) / sqrt(1 + (pre * x)^2), zero DC offset.
+[[gnu::always_inline]] inline float32x4_t driveInputNeon4(float32x4_t x, float pre, float post) {
+	float32x4_t const one = vdupq_n_f32(1.f);
+	float32x4_t const u = vmulq_n_f32(x, pre);
+	float32x4_t const d = vaddq_f32(one, vmulq_f32(u, u));
+	float32x4_t r = vrsqrteq_f32(d);
+	r = vmulq_f32(r, vrsqrtsq_f32(vmulq_f32(d, r), r));
+	r = vmulq_f32(r, vrsqrtsq_f32(vmulq_f32(d, r), r));
+	return vmulq_n_f32(vmulq_f32(u, r), post);
+}
+
+[[gnu::always_inline]] inline float driveInputScalar(float x, float pre, float post) {
+	float const u = x * pre;
+	return (u / std::sqrt(1.f + (u * u))) * post;
 }
 
 /// Four samples: their outputs, and the state after them. Every product its own multiply and the sums as trees: on the
@@ -343,20 +448,27 @@ struct Four {
 };
 
 /// One sample at a time, for the last 1-3 of a buffer
+template <bool kDrive>
 [[gnu::always_inline]] inline void singleSteps(float32x4_t const (&a)[4], float32x4_t b, float32x4_t c, float d,
-                                               float32x4_t& s, q31_t* p, int32_t numSamples, int32_t stride) {
+                                               float32x4_t& s, q31_t* p, int32_t numSamples, int32_t stride,
+                                               float drivePre = 1.f, float drivePost = 1.f) {
 	for (int32_t i = 0; i < numSamples; i++, p += stride) {
-		float32x2_t const x = vdup_n_f32(static_cast<float>(*p) * (1.f / 2147483648.f));
+		float xin = static_cast<float>(*p) * (1.f / 2147483648.f);
+		if constexpr (kDrive) {
+			xin = driveInputScalar(xin, drivePre, drivePost);
+		}
+		float32x2_t const x = vdup_n_f32(xin);
 		float32x4_t const sc = vmulq_f32(s, c);
 		float32x2_t const sum2 = vadd_f32(vget_low_f32(sc), vget_high_f32(sc));
-		float32x2_t const y = vmla_n_f32(vpadd_f32(sum2, sum2), x, d);
+		float32x2_t const y = detail::softLimitNeon2(vmla_n_f32(vpadd_f32(sum2, sum2), x, d));
 		*p = vget_lane_s32(vcvt_n_s32_f32(y, 31), 0);
 		s = step(a, b, s, x, Lane<0>{});
 	}
 }
 } // namespace
 
-void MatrixLadder::process(q31_t* buffer, int32_t numSamples, int32_t stride) {
+template <bool kDrive>
+[[gnu::hot]] void MatrixLadder::processBlock(q31_t* buffer, int32_t numSamples, int32_t stride, float32x4_t& s) const {
 	Four const k{o_[0],
 	             o_[1],
 	             o_[2],
@@ -371,7 +483,9 @@ void MatrixLadder::process(q31_t* buffer, int32_t numSamples, int32_t stride) {
 	             p_[3],
 	             vget_low_f32(markov_),
 	             vget_high_f32(markov_)};
-	float32x4_t s = state_;
+	float const d2 = drive_ * drive_;
+	float const drivePre = 1.f + (5.f * d2);
+	float const drivePost = 1.f / (1.f + (2.5f * d2));
 	int32_t i = 0;
 	for (; i + 4 <= numSamples; i += 4) {
 		q31_t* p = buffer + (i * stride);
@@ -384,7 +498,11 @@ void MatrixLadder::process(q31_t* buffer, int32_t numSamples, int32_t stride) {
 			pair = vld2q_s32(p);
 			in = pair.val[0];
 		}
-		int32x4_t const out = vcvtq_n_s32_f32(k.run(s, vcvtq_n_f32_s32(in, 31)), 31); // saturates
+		float32x4_t x = vcvtq_n_f32_s32(in, 31);
+		if constexpr (kDrive) {
+			x = driveInputNeon4(x, drivePre, drivePost);
+		}
+		int32x4_t const out = vcvtq_n_s32_f32(detail::softLimitNeon4(k.run(s, x)), 31);
 		if (stride == 1) {
 			vst1q_s32(p, out);
 		}
@@ -394,12 +512,13 @@ void MatrixLadder::process(q31_t* buffer, int32_t numSamples, int32_t stride) {
 		}
 	}
 	if (i < numSamples) {
-		singleSteps(a_, b_, c_, d_, s, buffer + (i * stride), numSamples - i, stride);
+		singleSteps<kDrive>(a_, b_, c_, d_, s, buffer + (i * stride), numSamples - i, stride, drivePre, drivePost);
 	}
-	state_ = sane(s);
 }
 
-void MatrixLadder::processStereo(q31_t* buffer, int32_t numFrames) {
+template <bool kDrive>
+[[gnu::hot]] void MatrixLadder::processStereoBlock(q31_t* buffer, int32_t numFrames, float32x4_t& sl,
+                                                   float32x4_t& sr) const {
 	Four const k{o_[0],
 	             o_[1],
 	             o_[2],
@@ -414,22 +533,149 @@ void MatrixLadder::processStereo(q31_t* buffer, int32_t numFrames) {
 	             p_[3],
 	             vget_low_f32(markov_),
 	             vget_high_f32(markov_)};
-	float32x4_t sl = state_;
-	float32x4_t sr = stateR_;
+	float const d2 = drive_ * drive_;
+	float const drivePre = 1.f + (5.f * d2);
+	float const drivePost = 1.f / (1.f + (2.5f * d2));
 	int32_t i = 0;
 	for (; i + 4 <= numFrames; i += 4) {
 		q31_t* p = buffer + (i * 2);
 		int32x4x2_t lr = vld2q_s32(p);
+		float32x4_t xl = vcvtq_n_f32_s32(lr.val[0], 31);
+		float32x4_t xr = vcvtq_n_f32_s32(lr.val[1], 31);
+		if constexpr (kDrive) {
+			xl = driveInputNeon4(xl, drivePre, drivePost);
+			xr = driveInputNeon4(xr, drivePre, drivePost);
+		}
 		// The two channels' recursions side by side: each one's work fills the other's waits
-		float32x4_t const yl = k.run(sl, vcvtq_n_f32_s32(lr.val[0], 31));
-		float32x4_t const yr = k.run(sr, vcvtq_n_f32_s32(lr.val[1], 31));
+		float32x4_t const yl = detail::softLimitNeon4(k.run(sl, xl));
+		float32x4_t const yr = detail::softLimitNeon4(k.run(sr, xr));
 		lr.val[0] = vcvtq_n_s32_f32(yl, 31);
 		lr.val[1] = vcvtq_n_s32_f32(yr, 31);
 		vst2q_s32(p, lr);
 	}
 	if (i < numFrames) {
-		singleSteps(a_, b_, c_, d_, sl, buffer + (i * 2), numFrames - i, 2);
-		singleSteps(a_, b_, c_, d_, sr, buffer + (i * 2) + 1, numFrames - i, 2);
+		singleSteps<kDrive>(a_, b_, c_, d_, sl, buffer + (i * 2), numFrames - i, 2, drivePre, drivePost);
+		singleSteps<kDrive>(a_, b_, c_, d_, sr, buffer + (i * 2) + 1, numFrames - i, 2, drivePre, drivePost);
+	}
+}
+
+void MatrixLadder::process(q31_t* buffer, int32_t numSamples, int32_t stride) {
+	if (numSamples <= 0) {
+		return;
+	}
+	float32x4_t s = state_;
+	bool const agc = hasParams_ && needsAgc();
+	float const maxG = std::max(targetG_, currentG_);
+	bool const sweeping = hasParams_ && (numSamples > kSubBlock) && (std::abs(targetG_ - currentG_) > (0.03f * maxG));
+	bool const hasDrive = drive_ > 0.f;
+
+	if (agc || sweeping) {
+		int32_t const numChunks = (numSamples + kSubBlock - 1) / kSubBlock;
+		float const invChunks = 1.f / static_cast<float>(numChunks);
+		float const startG = currentG_;
+		int32_t done = 0;
+		for (int32_t chunk = 1; done < numSamples; chunk++) {
+			int32_t const n = std::min(kSubBlock, numSamples - done);
+			if (sweeping) {
+				currentG_ = startG + ((targetG_ - startG) * (static_cast<float>(chunk) * invChunks));
+			}
+			else {
+				currentG_ = targetG_;
+			}
+			float kEff = targetK_;
+			if (agc) {
+				float const peak = statePeak(s);
+				if (wantsSelfOsc(targetTopology_, targetK_) && peak < 1e-7f) {
+					s = vsetq_lane_f32(1e-4f, s, 0);
+				}
+				kEff = computeAgcK(peak);
+			}
+			configureMatrices(targetTopology_, currentG_, kEff);
+			if (hasDrive) {
+				processBlock<true>(buffer + (done * stride), n, stride, s);
+			}
+			else {
+				processBlock<false>(buffer + (done * stride), n, stride, s);
+			}
+			done += n;
+		}
+		currentG_ = targetG_;
+	}
+	else {
+		if (hasParams_ && currentG_ != targetG_) {
+			currentG_ = targetG_;
+			configureMatrices(targetTopology_, currentG_, targetK_);
+		}
+		if (hasDrive) {
+			processBlock<true>(buffer, numSamples, stride, s);
+		}
+		else {
+			processBlock<false>(buffer, numSamples, stride, s);
+		}
+	}
+	state_ = sane(s);
+}
+
+void MatrixLadder::processStereo(q31_t* buffer, int32_t numFrames) {
+	if (numFrames <= 0) {
+		return;
+	}
+	float32x4_t sl = state_;
+	float32x4_t sr = stateR_;
+	bool const agc = hasParams_ && needsAgc();
+	float const maxG = std::max(targetG_, currentG_);
+	bool const sweeping = hasParams_ && (numFrames > kSubBlock) && (std::abs(targetG_ - currentG_) > (0.03f * maxG));
+	bool const hasDrive = drive_ > 0.f;
+
+	if (agc || sweeping) {
+		int32_t const numChunks = (numFrames + kSubBlock - 1) / kSubBlock;
+		float const invChunks = 1.f / static_cast<float>(numChunks);
+		float const startG = currentG_;
+		int32_t done = 0;
+		for (int32_t chunk = 1; done < numFrames; chunk++) {
+			int32_t const n = std::min(kSubBlock, numFrames - done);
+			if (sweeping) {
+				currentG_ = startG + ((targetG_ - startG) * (static_cast<float>(chunk) * invChunks));
+			}
+			else {
+				currentG_ = targetG_;
+			}
+			float kEff = targetK_;
+			if (agc) {
+				float const peakL = statePeak(sl);
+				float const peakR = statePeak(sr);
+				if (wantsSelfOsc(targetTopology_, targetK_)) {
+					if (peakL < 1e-7f) {
+						sl = vsetq_lane_f32(1e-4f, sl, 0);
+					}
+					if (peakR < 1e-7f) {
+						sr = vsetq_lane_f32(1e-4f, sr, 0);
+					}
+				}
+				kEff = computeAgcK(std::max(peakL, peakR));
+			}
+			configureMatrices(targetTopology_, currentG_, kEff);
+			if (hasDrive) {
+				processStereoBlock<true>(buffer + (done * 2), n, sl, sr);
+			}
+			else {
+				processStereoBlock<false>(buffer + (done * 2), n, sl, sr);
+			}
+			done += n;
+		}
+		currentG_ = targetG_;
+	}
+	else {
+		if (hasParams_ && currentG_ != targetG_) {
+			currentG_ = targetG_;
+			configureMatrices(targetTopology_, currentG_, targetK_);
+		}
+		if (hasDrive) {
+			processStereoBlock<true>(buffer, numFrames, sl, sr);
+		}
+		else {
+			processStereoBlock<false>(buffer, numFrames, sl, sr);
+		}
 	}
 	state_ = sane(sl);
 	stateR_ = sane(sr);
@@ -437,7 +683,7 @@ void MatrixLadder::processStereo(q31_t* buffer, int32_t numFrames) {
 
 void MatrixLadder::processTree(q31_t* buffer, int32_t numSamples, int32_t stride) {
 	float32x4_t s = state_;
-	singleSteps(a_, b_, c_, d_, s, buffer, numSamples, stride);
+	singleSteps<false>(a_, b_, c_, d_, s, buffer, numSamples, stride);
 	state_ = sane(s);
 }
 

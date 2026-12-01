@@ -33,8 +33,22 @@ enum class SaturationType : uint8_t {
 	BASS,    ///< x / sqrt(1 + x^2): reaches full scale very slowly, so heavy drive stays smooth on low notes
 	FOLD,    ///< a sine all the way: past its peak the signal folds back down
 	CRUNCH,  ///< three passes of y (2 - |y|): a long, uneven knee with plenty of upper harmonics
+	TUBE,    ///< asymmetric triode soft clip: warm 2nd harmonic with softer positive peak compression
+	DIODE,   ///< asymmetric silicon/germanium pedal clip: tight positive knee, wide soft negative rail
+	TAPE,    ///< warm asymmetric magnetic tape with bass-tightening pre/de-emphasis
 };
-constexpr int32_t kNumSaturationTypes = 9;
+constexpr int32_t kNumSaturationTypes = 12;
+
+/// Whether the curve is asymmetric and therefore produces signal-dependent DC that should be blocked after shaping.
+[[nodiscard]] constexpr bool isAsymmetricSaturation(SaturationType type) {
+	return type == SaturationType::TUBE || type == SaturationType::DIODE || type == SaturationType::TAPE;
+}
+
+/// Whether the curve uses complementary bass pre/de-emphasis around the shaper (tightens sub-bass before clipping
+/// to avoid intermodulation mud, then restores it cleanly after).
+[[nodiscard]] constexpr bool usesTapeEmphasis(SaturationType type) {
+	return type == SaturationType::TAPE;
+}
 
 /// Rows and columns of an antialiased table: tanH2d's layout. Row: the previous sample's working value >> 26 (plus one
 /// for interpolation), column: the current one's >> 25 (plus one).

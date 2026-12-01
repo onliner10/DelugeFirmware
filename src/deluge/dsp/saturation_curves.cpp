@@ -56,15 +56,51 @@ double curvePositive(SaturationType type, double v) {
 		}
 		return y;
 	}
+	case SaturationType::TUBE:
+	case SaturationType::DIODE:
+	case SaturationType::TAPE:
+		return std::tanh(v); // handled as signed asymmetric curves in curve()
 	}
 	return std::tanh(v);
 }
 
+// Smooth C^inf biased tanh with f(0) = 0, f'(0) = 1, and asymptotes +e^(-2b) / -1 (bounded in [-1, 1]).
+double biasedTanh(double v, double bias) {
+	double const tb = std::tanh(bias);
+	double const alpha = 1.0 / (1.0 - tb);
+	double const scale = 1.0 / (1.0 + tb);
+	return scale * (std::tanh((alpha * v) + bias) - tb);
+}
+
 double curve(SaturationType type, double u) {
 	static const double kNormalise = 1 / std::tanh(4.0);
-	double v = 4 * std::abs(u);
-	double y = std::clamp(curvePositive(type, v) * kNormalise, -1.0, 1.0);
-	return (u < 0) ? -y : y;
+	double v = 4 * u;
+	double raw = 0.0;
+	switch (type) {
+	case SaturationType::TUBE:
+		raw = biasedTanh(v, 0.25);
+		break;
+	case SaturationType::DIODE:
+		if (v >= 0.0) {
+			constexpr double kPos = 0.58;
+			double const r = v / kPos;
+			raw = v / std::pow(1.0 + (r * r * r * r), 0.25);
+		}
+		else {
+			double const a = -v;
+			raw = -(a / std::sqrt(1.0 + (a * a)));
+		}
+		break;
+	case SaturationType::TAPE:
+		raw = biasedTanh(v, 0.14);
+		break;
+	default: {
+		double y = curvePositive(type, std::abs(v));
+		raw = (u < 0) ? -y : y;
+		break;
+	}
+	}
+	return std::clamp(raw * kNormalise, -1.0, 1.0);
 }
 
 // Fine grid for the antiderivative. 2048 steps over -1 .. 1 puts every table column (128 steps) and row (64 steps)
@@ -100,8 +136,8 @@ void generate(SaturationType type, Table& table) {
 	}
 }
 
-constexpr std::array<char const*, kNumSaturationTypes> kNames{"classic", "soft", "knee", "round", "hard",
-                                                              "clip",    "bass", "fold", "crunch"};
+constexpr std::array<char const*, kNumSaturationTypes> kNames{"classic", "soft", "knee",   "round", "hard",  "clip",
+                                                              "bass",    "fold", "crunch", "tube",  "diode", "tape"};
 
 } // namespace
 

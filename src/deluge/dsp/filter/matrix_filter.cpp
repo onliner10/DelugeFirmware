@@ -19,8 +19,7 @@
 
 namespace deluge::dsp::filter {
 
-q31_t MatrixFilter::setConfig(q31_t frequency, q31_t resonance, FilterMode mode, [[maybe_unused]] q31_t morph,
-                              q31_t filterGain) {
+q31_t MatrixFilter::setConfig(q31_t frequency, q31_t resonance, FilterMode mode, q31_t morph, q31_t filterGain) {
 	// The same cutoff curve as the old ladders: fc = G = g / (1 + g), g = tan(pi f / fs)
 	curveFrequency(frequency);
 	float const G = std::clamp(static_cast<float>(fc) * (1.f / 2147483648.f), 0.002f, 0.995f);
@@ -28,23 +27,28 @@ q31_t MatrixFilter::setConfig(q31_t frequency, q31_t resonance, FilterMode mode,
 
 	// Resonance comes in as 0 to 2^29
 	float const r = std::clamp(static_cast<float>(resonance) * (1.f / 536870912.f), 0.f, 1.f);
+	float const drive = std::clamp(static_cast<float>(morph) * (1.f / 2147483648.f), 0.f, 1.f);
 
 	MatrixLadder::Topology topology = MatrixLadder::Topology::LP4;
 	float k = 0.f;
+	float activeDrive = 0.f;
 	switch (mode) {
 	case FilterMode::TRANSISTOR_12DB:
 		topology = MatrixLadder::Topology::SVF_LP;
-		k = 0.7071f * (1.f - 0.97f * r); // damping, Q from 0.707 to ~24
+		k = 0.7071f * (1.f - (1.02f * r)); // damping R: 0.707 down past 0 for AGC-stabilized self-oscillation
+		activeDrive = drive;
 		break;
 	case FilterMode::HPLADDER:
 		topology = MatrixLadder::Topology::SVF_HP;
-		k = 0.7071f * (1.f - 0.97f * r);
+		k = 0.7071f * (1.f - (1.02f * r));
 		break;
 	default: // TRANSISTOR_24DB, TRANSISTOR_24DB_DRIVE
 		topology = MatrixLadder::Topology::LP4;
-		k = 3.9f * r; // feedback, oscillation at 4
+		k = 4.20f * r; // feedback: crosses 4.0 near top for AGC-stabilized self-oscillation
+		activeDrive = drive;
+		break;
 	}
-	core_.configure(topology, g, k);
+	core_.setParams(topology, g, k, activeDrive);
 
 	return filterGain;
 }

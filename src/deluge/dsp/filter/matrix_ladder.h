@@ -22,13 +22,12 @@
 
 namespace deluge::dsp::filter {
 
-/// A linear resonant filter written as a state-space system: per sample, s' = A s + B x and y = C s + D x, with the
+/// A resonant filter written as a state-space system: per sample, s' = A s + B x and y = C s + D x, with the
 /// filter's (up to 4) memories s in one NEON register. The matrices only depend on cutoff, resonance and topology, so
-/// they're worked out once per buffer (closed form, configure()), and samples go four at a time: their four outputs and
-/// the state after them come straight from the state before them (two 4x4 matrix-vector products), so no sample waits
-/// on the one before. The cost is the same whatever the topology and the resonance.
-///
-/// Linear by design - no saturation in the loop, so resonance stops short of self-oscillation.
+/// they're worked out once per block (or 16-sample sub-block during fast cutoff sweeps or high-Q AGC), and samples go
+/// four at a time via two 4x4 matrix-vector products. Outputs pass through a transparent C^1 soft ceiling limiter,
+/// optional NEON input drive warms the signal before the ladder, and sub-block envelope AGC stabilizes self-oscillation
+/// at high resonance without introducing per-sample aliasing.
 class MatrixLadder {
 public:
 	enum class Topology : uint8_t {
@@ -40,10 +39,11 @@ public:
 		SVF_HP, ///< 2-pole state-variable highpass
 	};
 
-	/// g: tan(pi * cutoff / sampleRate) (prewarped cutoff). For the ladders, k is the feedback, 0 to just under the
-	/// oscillation point (4 for 4 poles, 2 for 2), with the passband held at unity gain; for the SVFs it's the damping
-	/// R = 1 / (2 Q), from 0.707 (no resonance) down to a little over 0
+	/// Immediately configure matrices for (topology, g, k) with drive = 0. Used directly by tests/benchmarks.
 	void configure(Topology topology, float g, float k);
+	/// Set target filter parameters for the next block: enables smooth sub-block cutoff interpolation on fast sweeps,
+	/// sub-block envelope AGC at high resonance (including self-oscillation), and optional NEON input drive (0..1).
+	void setParams(Topology topology, float g, float k, float drive = 0.f);
 	/// The same matrices worked out plainly, element by element. For the tests and the benchmark
 	void configureReference(Topology topology, float g, float k);
 
@@ -61,6 +61,12 @@ public:
 		state_ = vdupq_n_f32(0.f);
 		stateR_ = vdupq_n_f32(0.f);
 		lastG_ = 0.f;
+		currentG_ = 0.f;
+		targetG_ = 0.f;
+		targetK_ = 0.f;
+		drive_ = 0.f;
+		env_ = 0.f;
+		hasParams_ = false;
 	}
 
 	// Coefficients, public for the tests. Single step: s' = A s + B x, y = C s + D x
@@ -76,15 +82,30 @@ public:
 	float32x4_t markov_;
 
 private:
+	void configureMatrices(Topology topology, float g, float k);
 	void configureFourSteps();
+	[[nodiscard]] bool needsAgc() const;
+	float computeAgcK(float peak);
+	template <bool kDrive>
+	void processBlock(q31_t* buffer, int32_t numSamples, int32_t stride, float32x4_t& s) const;
+	template <bool kDrive>
+	void processStereoBlock(q31_t* buffer, int32_t numFrames, float32x4_t& sl, float32x4_t& sr) const;
 
 	float32x4_t state_;
 	float32x4_t stateR_;
-	// What configure() was last given: it does nothing when that hasn't changed. Zeroed (by FilterSet's reset) is
-	// never a valid g, so the first configure() always does its work
+	// What configureMatrices() was last given: it does nothing when that hasn't changed. Zeroed (by FilterSet's reset)
+	// is never a valid g, so the first configure() always does its work
 	Topology lastTopology_;
 	float lastG_;
 	float lastK_;
+
+	Topology targetTopology_;
+	float targetG_;
+	float targetK_;
+	float currentG_;
+	float drive_;
+	float env_;
+	bool hasParams_;
 };
 
 } // namespace deluge::dsp::filter

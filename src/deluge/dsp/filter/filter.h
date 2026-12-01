@@ -20,10 +20,58 @@
 #include "model/mod_controllable/filters/filter_config.h"
 #include "util/fixedpoint.h"
 #include "util/functions.h"
+#include <argon.hpp>
+#include <cmath>
 #include <cstdint>
 
 namespace deluge::dsp::filter {
 constexpr int32_t ONE_Q16 = 134217728;
+
+namespace detail {
+/// Transparent C^1 soft ceiling limiter: exact identity for |y| <= 0.75, smoothly bends toward +-1.0 above 0.75 so
+/// loud resonant peaks never hard-clip on conversion to q31_t.
+[[gnu::always_inline]] inline float softLimitScalar(float y) {
+	constexpr float kThreshold = 0.75f;
+	constexpr float kHeadroom = 1.f - kThreshold;
+	float const ay = std::abs(y);
+	if (ay <= kThreshold) [[likely]] {
+		return y;
+	}
+	float const e = ay - kThreshold;
+	float const mag = kThreshold + ((kHeadroom * e) / (kHeadroom + e));
+	return (y < 0.f) ? -mag : mag;
+}
+
+[[gnu::always_inline]] inline float32x2_t softLimitNeon2(float32x2_t y) {
+	float32x2_t const zero = vdup_n_f32(0.f);
+	float32x2_t const threshold = vdup_n_f32(0.75f);
+	float32x2_t const headroom = vdup_n_f32(0.25f);
+	float32x2_t const ay = vabs_f32(y);
+	float32x2_t const e = vmax_f32(vsub_f32(ay, threshold), zero);
+	float32x2_t const denom = vadd_f32(headroom, e);
+	float32x2_t recip = vrecpe_f32(denom);
+	recip = vmul_f32(recip, vrecps_f32(denom, recip));
+	recip = vmul_f32(recip, vrecps_f32(denom, recip));
+	float32x2_t const mag = vadd_f32(vmin_f32(ay, threshold), vmul_f32(vmul_f32(headroom, e), recip));
+	uint32x2_t const signMask = vdup_n_u32(0x80000000u);
+	return vbsl_f32(signMask, y, mag);
+}
+
+[[gnu::always_inline]] inline float32x4_t softLimitNeon4(float32x4_t y) {
+	float32x4_t const zero = vdupq_n_f32(0.f);
+	float32x4_t const threshold = vdupq_n_f32(0.75f);
+	float32x4_t const headroom = vdupq_n_f32(0.25f);
+	float32x4_t const ay = vabsq_f32(y);
+	float32x4_t const e = vmaxq_f32(vsubq_f32(ay, threshold), zero);
+	float32x4_t const denom = vaddq_f32(headroom, e);
+	float32x4_t recip = vrecpeq_f32(denom);
+	recip = vmulq_f32(recip, vrecpsq_f32(denom, recip));
+	recip = vmulq_f32(recip, vrecpsq_f32(denom, recip));
+	float32x4_t const mag = vaddq_f32(vminq_f32(ay, threshold), vmulq_f32(vmulq_f32(headroom, e), recip));
+	uint32x4_t const signMask = vdupq_n_u32(0x80000000u);
+	return vbslq_f32(signMask, y, mag);
+}
+} // namespace detail
 
 extern q31_t blendBuffer[SSI_TX_BUFFER_NUM_SAMPLES * 2];
 /**

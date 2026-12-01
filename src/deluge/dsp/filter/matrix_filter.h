@@ -22,8 +22,9 @@
 
 namespace deluge::dsp::filter {
 
-/// The ladder filter modes (12dB, 24dB and the HPF ladder) on MatrixLadder: linear, so cheap whatever the resonance.
-/// No drive and no morph: saturation is the sound's own (before or after the filter, see Sound::saturationPreFilter).
+/// The ladder filter modes (12dB, 24dB and the HPF ladder) on MatrixLadder: 4-sample NEON state-space core with
+/// soft output limiting, sub-block resonance AGC (enabling smooth self-oscillation), sub-block cutoff smoothing,
+/// and optional NEON input drive via LPF morph.
 ///  - 24dB (and the old 24dB Drive): the 4-pole ladder lowpass
 ///  - 12dB: a 2-pole state-variable lowpass
 ///  - HPF ladder: a 2-pole state-variable highpass

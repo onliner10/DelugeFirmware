@@ -148,7 +148,7 @@ GlobalEffectableForClip::GlobalEffectableForClip() {
 		bool const treble = runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::SaturationTreble);
 		getSaturationSetting().applyBlock<2>(&global_effectable_audio.data()->l, 2 * global_effectable_audio.size(),
 		                                     lastSaturationTanHWorkingValue.data(),
-		                                     treble ? &saturationTrebleHistory : nullptr);
+		                                     treble ? &saturationTrebleHistory : nullptr, &saturationPostState);
 	}
 
 	if (renderedLastTime) {

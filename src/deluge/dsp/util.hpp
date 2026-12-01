@@ -145,6 +145,97 @@ inline void foldBufferPolyApproximation(q31_t* startSample, q31_t* endSample, q3
 		foldBufferPolyApproximationScalar(current_sample, endSample, level);
 	}
 }
+
+namespace fold_detail {
+/// Exact first-order antiderivative average of f(u) = P(P(u)) = sin(9 arcsin(u))
+/// = 9u - 120u^3 + 432u^5 - 576u^7 + 256u^9 between u0 and u1 in [-1, 1].
+/// Factoring (u1 - u0) out of F(u1) - F(u0) removes the division and any cancellation at u1 == u0:
+///   (F(u1) - F(u0)) / (u1 - u0) = (u1 + u0) * (4.5 - 30*S2 + 72*S3 - 72*S4 + 25.6*S5)
+/// where a = u1^2, b = u0^2, p = a + b, q = a * b, S2 = p, S3 = p^2 - q, S4 = p*(p^2 - 2q), S5 = S3^2 - p^2*q.
+[[gnu::always_inline]] inline float foldAdaa1Sample(float u1, float u0) {
+	float const a = u1 * u1;
+	float const b = u0 * u0;
+	float const p = a + b;
+	float const q = a * b;
+	float const p2 = p * p;
+	float const s3 = p2 - q;
+	float const s4 = p * (p2 - (q + q));
+	float const s5 = (s3 * s3) - (p2 * q);
+	float const poly = ((4.5f - (30.f * p)) + (72.f * s3)) + ((25.6f * s5) - (72.f * s4));
+	return (u1 + u0) * poly;
+}
+
+[[gnu::always_inline]] inline float32x4_t foldAdaa1Neon(float32x4_t u1, float32x4_t u0) {
+	float32x4_t const a = vmulq_f32(u1, u1);
+	float32x4_t const b = vmulq_f32(u0, u0);
+	float32x4_t const p = vaddq_f32(a, b);
+	float32x4_t const q = vmulq_f32(a, b);
+	float32x4_t const p2 = vmulq_f32(p, p);
+	float32x4_t const s3 = vsubq_f32(p2, q);
+	float32x4_t const s4 = vmulq_f32(p, vsubq_f32(p2, vaddq_f32(q, q)));
+	float32x4_t const s5 = vsubq_f32(vmulq_f32(s3, s3), vmulq_f32(p2, q));
+	float32x4_t const t0 = vsubq_f32(vdupq_n_f32(4.5f), vmulq_n_f32(p, 30.f));
+	float32x4_t const t1 = vmulq_n_f32(s3, 72.f);
+	float32x4_t const t2 = vsubq_f32(vmulq_n_f32(s5, 25.6f), vmulq_n_f32(s4, 72.f));
+	float32x4_t const poly = vaddq_f32(vaddq_f32(t0, t1), t2);
+	return vmulq_f32(vaddq_f32(u1, u0), poly);
+}
+} // namespace fold_detail
+
+/// Scalar reference for foldBufferAntialiased<kNumChannels>().
+template <size_t kNumChannels>
+inline void foldBufferAntialiasedScalar(q31_t* startSample, q31_t const* endSample, q31_t level, float* lastInputs) {
+	static_assert(kNumChannels == 1 || kNumChannels == 2);
+	q31_t const fold_level = add_saturate(level, FOLD_MIN);
+	float const gain = static_cast<float>(fold_level) * (128.f / 2147483648.f);
+	size_t const count = static_cast<size_t>(endSample - startSample);
+	for (size_t i = 0; i < count; i++) {
+		size_t const ch = i % kNumChannels;
+		float const u = std::clamp((static_cast<float>(startSample[i]) * (1.f / 2147483648.f)) * gain, -1.f, 1.f);
+		float const y = fold_detail::foldAdaa1Sample(u, lastInputs[ch]);
+		lastInputs[ch] = u;
+		startSample[i] = static_cast<q31_t>(y * 16777216.f);
+	}
+}
+
+/// First-order antialiased (ADAA1) version of the polynomial wavefolder, 4 samples at a time in NEON float.
+/// Matches foldBufferPolyApproximation() on DC/low frequencies while strongly suppressing high-frequency aliasing.
+/// lastInputs holds the previous clamped normalized input per channel (zeros on reset).
+template <size_t kNumChannels>
+inline void foldBufferAntialiased(q31_t* startSample, q31_t* endSample, q31_t level, float* lastInputs) {
+	static_assert(kNumChannels == 1 || kNumChannels == 2);
+	q31_t const fold_level = add_saturate(level, FOLD_MIN);
+	float const gain = static_cast<float>(fold_level) * (128.f / 2147483648.f);
+	float32x4_t const negOne = vdupq_n_f32(-1.f);
+	float32x4_t const posOne = vdupq_n_f32(1.f);
+
+	float32x4_t carried = vdupq_n_f32(lastInputs[0]);
+	if constexpr (kNumChannels == 2) {
+		carried = vsetq_lane_f32(lastInputs[1], carried, 3);
+	}
+
+	q31_t* current_sample = startSample;
+	for (; endSample - current_sample >= 4; current_sample += 4) {
+		float32x4_t const c = vcvtq_n_f32_s32(vld1q_s32(current_sample), 31);
+		float32x4_t const u = vmaxq_f32(negOne, vminq_f32(posOne, vmulq_n_f32(c, gain)));
+		float32x4_t const uPrev = vextq_f32(carried, u, 4 - kNumChannels);
+		float32x4_t const y = fold_detail::foldAdaa1Neon(u, uPrev);
+		vst1q_s32(current_sample, vcvtq_n_s32_f32(y, 24));
+		carried = u;
+	}
+
+	if constexpr (kNumChannels == 1) {
+		lastInputs[0] = vgetq_lane_f32(carried, 3);
+	}
+	else {
+		lastInputs[0] = vgetq_lane_f32(carried, 2);
+		lastInputs[1] = vgetq_lane_f32(carried, 3);
+	}
+
+	if (current_sample < endSample) {
+		foldBufferAntialiasedScalar<kNumChannels>(current_sample, endSample, level, lastInputs);
+	}
+}
 /**
  * foldBuffer folds a whole buffer. Works for stereo too
  */

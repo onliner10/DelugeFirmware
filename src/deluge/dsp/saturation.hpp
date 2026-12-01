@@ -237,4 +237,139 @@ inline void compensateSaturationTreble(int32_t* buffer, size_t count, std::array
 	compensateSaturationTrebleScalar<kNumChannels>(&buffer[vector_count], count - vector_count, history);
 }
 
+/// Per-channel state for saturation conditioning: DC blocking (for asymmetric curves like TUBE/DIODE/TAPE) and
+/// complementary 1-pole bass pre/de-emphasis (for TAPE). Zero is silence.
+struct SaturationPostState {
+	std::array<int32_t, 2> dc{};
+	std::array<int32_t, 2> pre{};
+	std::array<int32_t, 2> de{};
+
+	void reset() {
+		dc.fill(0);
+		pre.fill(0);
+		de.fill(0);
+	}
+};
+
+/// One-pole DC blocker (~3.4 Hz at 44.1 kHz) per channel, overflow-safe at full scale and settling exactly to 0.
+constexpr int32_t kSaturationDCShift = 11;
+
+template <size_t kNumChannels>
+inline void removeSaturationDC(int32_t* buffer, size_t count, std::array<int32_t, 2>& state) {
+	static_assert(kNumChannels == 1 || kNumChannels == 2);
+	if constexpr (kNumChannels == 1) {
+		int32_t s = state[0];
+		for (size_t i = 0; i < count; i++) {
+			int64_t const diff = int64_t{buffer[i]} - s;
+			buffer[i] = detail::clampToInt32(diff);
+			s += static_cast<int32_t>((diff >> kSaturationDCShift) + (diff > 0));
+		}
+		state[0] = s;
+	}
+	else {
+		int32_t sL = state[0];
+		int32_t sR = state[1];
+		size_t i = 0;
+		for (; i + 1 < count; i += 2) {
+			int64_t const diffL = int64_t{buffer[i]} - sL;
+			buffer[i] = detail::clampToInt32(diffL);
+			sL += static_cast<int32_t>((diffL >> kSaturationDCShift) + (diffL > 0));
+
+			int64_t const diffR = int64_t{buffer[i + 1]} - sR;
+			buffer[i + 1] = detail::clampToInt32(diffR);
+			sR += static_cast<int32_t>((diffR >> kSaturationDCShift) + (diffR > 0));
+		}
+		if (i < count) {
+			int64_t const diffL = int64_t{buffer[i]} - sL;
+			buffer[i] = detail::clampToInt32(diffL);
+			sL += static_cast<int32_t>((diffL >> kSaturationDCShift) + (diffL > 0));
+		}
+		state[0] = sL;
+		state[1] = sR;
+	}
+}
+
+/// Complementary 1-pole bass pre-emphasis (~110 Hz, -6 dB below corner) and exact inverse de-emphasis (+6 dB below
+/// corner). Zero multiplies: just shifts and saturating adds. Without clipping in between, de(pre(x)) == x bit-for-bit.
+/// With clipping in between, sub-bass hits the shaper 6 dB cleaner (preventing low-end IMD mud) and is restored after.
+constexpr int32_t kTapeEmphasisShift = 6;
+
+template <size_t kNumChannels>
+inline void applyTapePreEmphasis(int32_t* buffer, size_t count, std::array<int32_t, 2>& state) {
+	static_assert(kNumChannels == 1 || kNumChannels == 2);
+	if constexpr (kNumChannels == 1) {
+		int32_t s = state[0];
+		for (size_t i = 0; i < count; i++) {
+			int32_t const x = buffer[i];
+			int64_t const diff = int64_t{x} - s;
+			buffer[i] = detail::clampToInt32(int64_t{x} - (s >> 1));
+			s += static_cast<int32_t>((diff >> kTapeEmphasisShift) + (diff > 0));
+		}
+		state[0] = s;
+	}
+	else {
+		int32_t sL = state[0];
+		int32_t sR = state[1];
+		size_t i = 0;
+		for (; i + 1 < count; i += 2) {
+			int32_t const xL = buffer[i];
+			int64_t const diffL = int64_t{xL} - sL;
+			buffer[i] = detail::clampToInt32(int64_t{xL} - (sL >> 1));
+			sL += static_cast<int32_t>((diffL >> kTapeEmphasisShift) + (diffL > 0));
+
+			int32_t const xR = buffer[i + 1];
+			int64_t const diffR = int64_t{xR} - sR;
+			buffer[i + 1] = detail::clampToInt32(int64_t{xR} - (sR >> 1));
+			sR += static_cast<int32_t>((diffR >> kTapeEmphasisShift) + (diffR > 0));
+		}
+		if (i < count) {
+			int32_t const xL = buffer[i];
+			int64_t const diffL = int64_t{xL} - sL;
+			buffer[i] = detail::clampToInt32(int64_t{xL} - (sL >> 1));
+			sL += static_cast<int32_t>((diffL >> kTapeEmphasisShift) + (diffL > 0));
+		}
+		state[0] = sL;
+		state[1] = sR;
+	}
+}
+
+template <size_t kNumChannels>
+inline void applyTapeDeEmphasis(int32_t* buffer, size_t count, std::array<int32_t, 2>& state) {
+	static_assert(kNumChannels == 1 || kNumChannels == 2);
+	if constexpr (kNumChannels == 1) {
+		int32_t s = state[0];
+		for (size_t i = 0; i < count; i++) {
+			int32_t const out = detail::clampToInt32(int64_t{buffer[i]} + (s >> 1));
+			int64_t const diff = int64_t{out} - s;
+			s += static_cast<int32_t>((diff >> kTapeEmphasisShift) + (diff > 0));
+			buffer[i] = out;
+		}
+		state[0] = s;
+	}
+	else {
+		int32_t sL = state[0];
+		int32_t sR = state[1];
+		size_t i = 0;
+		for (; i + 1 < count; i += 2) {
+			int32_t const outL = detail::clampToInt32(int64_t{buffer[i]} + (sL >> 1));
+			int64_t const diffL = int64_t{outL} - sL;
+			sL += static_cast<int32_t>((diffL >> kTapeEmphasisShift) + (diffL > 0));
+			buffer[i] = outL;
+
+			int32_t const outR = detail::clampToInt32(int64_t{buffer[i + 1]} + (sR >> 1));
+			int64_t const diffR = int64_t{outR} - sR;
+			sR += static_cast<int32_t>((diffR >> kTapeEmphasisShift) + (diffR > 0));
+			buffer[i + 1] = outR;
+		}
+		if (i < count) {
+			int32_t const outL = detail::clampToInt32(int64_t{buffer[i]} + (sL >> 1));
+			int64_t const diffL = int64_t{outL} - sL;
+			sL += static_cast<int32_t>((diffL >> kTapeEmphasisShift) + (diffL > 0));
+			buffer[i] = outL;
+		}
+		state[0] = sL;
+		state[1] = sR;
+	}
+}
+
 } // namespace deluge::dsp

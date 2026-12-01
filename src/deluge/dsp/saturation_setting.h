@@ -105,10 +105,15 @@ struct SaturationSetting {
 	}
 
 	/// A block of kNumChannels interleaved channels, in place. With trebleHistory, the treble the antialiasing takes
-	/// away is put back after it (compensateSaturationTreble()), with that state
+	/// away is put back after it (compensateSaturationTreble()), with that state. With postState, asymmetric curves
+	/// block DC and TAPE runs complementary bass pre/de-emphasis around the shaper.
 	template <size_t kNumChannels>
 	void applyBlock(int32_t* data, size_t count, uint32_t* workingValues,
-	                std::array<int32_t, 4>* trebleHistory = nullptr) const {
+	                std::array<int32_t, 4>* trebleHistory = nullptr, SaturationPostState* postState = nullptr) const {
+		bool const doEmphasis = postState != nullptr && usesTapeEmphasis(type);
+		if (doEmphasis) {
+			applyTapePreEmphasis<kNumChannels>(data, count, postState->pre);
+		}
 		size_t const vectorCount = count & ~size_t{3};
 		if (preGain != 0) {
 			for (size_t i = 0; i < vectorCount; i += 4) {
@@ -126,6 +131,12 @@ struct SaturationSetting {
 			for (size_t i = vectorCount; i < count; i++) {
 				data[i] = doublingMultiplyHigh(data[i], postGain);
 			}
+		}
+		if (postState != nullptr && isAsymmetricSaturation(type)) {
+			removeSaturationDC<kNumChannels>(data, count, postState->dc);
+		}
+		if (doEmphasis) {
+			applyTapeDeEmphasis<kNumChannels>(data, count, postState->de);
 		}
 		if (trebleHistory != nullptr) {
 			compensateSaturationTreble<kNumChannels>(data, count, *trebleHistory);

@@ -15,7 +15,11 @@ add_library(deluge_spec STATIC
 ../../src/deluge/hid/display/rainfall.cpp
 ../../src/deluge/dsp/reverb/freeverb/freeverb.cpp
 ../../src/deluge/dsp/oscillators/sine_osc.cpp
+../../src/deluge/dsp/filter/filter.cpp
 ../../src/deluge/dsp/filter/lpladder.cpp
+../../src/deluge/dsp/filter/matrix_ladder.cpp
+../../src/deluge/dsp/filter/matrix_filter.cpp
+../../src/deluge/dsp/filter/svf.cpp
 ../../src/deluge/dsp/reverb/fdn.cpp
 ../../src/deluge/dsp/saturation_curves.cpp
 mock_allocator.cpp

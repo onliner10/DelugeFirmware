@@ -19,9 +19,14 @@
 
 #include "dsp/filter/filter.h"
 #include "util/fixedpoint.h"
+#include <argon.hpp>
 
 namespace deluge::dsp::filter {
 
+/// Trapezoidal (TPT / Cytomic) 2-pole state-variable filter with smooth bandpass-feedback saturation and
+/// transparent soft output limiting. Unconditionally stable across the full audio range (~20 Hz .. ~22 kHz)
+/// at 1x sample rate, with independent frequency/Q control, 2-lane NEON stereo processing, and sub-block cutoff
+/// smoothing during fast sweeps.
 class SVFilter : public Filter<SVFilter> {
 public:
 	SVFilter() = default;
@@ -30,41 +35,40 @@ public:
 	void doFilter(q31_t* startSample, q31_t* endSample, int32_t sampleIncrememt);
 	void doFilterStereo(q31_t* startSample, q31_t* endSample);
 	void resetFilter() {
-		l = (SVFState){0, 0};
-		r = (SVFState){0, 0};
+		l = SVFState{0.f, 0.f};
+		r = SVFState{0.f, 0.f};
+		currentG_ = 0.f;
+		hasPrev_ = false;
 	}
 
 private:
 	struct SVFState {
-		q31_t low;
-		q31_t band;
+		float ic1;
+		float ic2;
 	};
-	// Per-buffer copy of the coefficients. The loops work on locals so stores to the q31_t sample buffer can't force
-	// the compiler to reload the q31_t members and store the state back every sample.
 	struct Coeffs {
-		q31_t fc;
-		q31_t q;
-		q31_t in;
-		q31_t c_low;
-		q31_t c_band;
-		q31_t c_high;
+		float a1;
+		float a2;
+		float a3;
+		float satGain;
+		float m0;
+		float m1;
+		float m2;
 	};
-	[[gnu::always_inline]] Coeffs getCoeffs() const { return Coeffs{fc, q, in, c_low, c_band, c_high}; }
-	template <bool kBand>
-	[[gnu::always_inline]] static inline q31_t doSVF(q31_t input, SVFState& state, const Coeffs& c);
-	template <bool kBand>
-	void doFilterT(q31_t* startSample, q31_t* endSample, int32_t sampleIncrement);
-	template <bool kBand>
-	void doFilterStereoT(q31_t* startSample, q31_t* endSample);
+	[[nodiscard]] Coeffs makeCoeffs(float g) const;
+	static void processMonoBlock(q31_t* startSample, int32_t numSamples, int32_t sampleIncrement, SVFState& state,
+	                             Coeffs const& c);
+	static void processStereoBlock(q31_t* startSample, int32_t numFrames, SVFState& sl, SVFState& sr, Coeffs const& c);
+
 	SVFState l;
 	SVFState r;
 
-	q31_t q;
-	q31_t in;
-	q31_t c_low;
-	q31_t c_band;
-	q31_t c_notch;
-	q31_t c_high;
-	bool band_mode;
+	float targetG_;
+	float currentG_;
+	float k_;
+	float c_low_;
+	float c_band_;
+	float c_high_;
+	bool hasPrev_;
 };
 } // namespace deluge::dsp::filter

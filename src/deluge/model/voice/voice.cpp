@@ -73,9 +73,10 @@ namespace {
 /// and the amplitude to come. FM has the amplitude in its oscillators already
 template <size_t kNumChannels>
 void saturatePreFilter(Sound& sound, int32_t* buffer, size_t count, uint32_t* workingValues,
-                       std::array<int32_t, 4>& trebleHistory, int32_t amplitude, bool amplitudeInOscillators) {
+                       std::array<int32_t, 4>& trebleHistory, dsp::SaturationPostState& postState, int32_t amplitude,
+                       bool amplitudeInOscillators) {
 	if (amplitudeInOscillators) {
-		sound.saturateBlock<kNumChannels>(buffer, count, workingValues, trebleHistory);
+		sound.saturateBlock<kNumChannels>(buffer, count, workingValues, trebleHistory, &postState);
 		return;
 	}
 	// As the post-filter path, where the samples get (x * amplitude >> 32) << 1, i.e. x * amplitude / 2^31. Not below
@@ -88,7 +89,7 @@ void saturatePreFilter(Sound& sound, int32_t* buffer, size_t count, uint32_t* wo
 	for (size_t i = vectorCount; i < count; i++) {
 		buffer[i] = static_cast<int32_t>((static_cast<int64_t>(buffer[i]) * amplitude) >> 31);
 	}
-	sound.saturateBlock<kNumChannels>(buffer, count, workingValues, trebleHistory);
+	sound.saturateBlock<kNumChannels>(buffer, count, workingValues, trebleHistory, &postState);
 	float const up = 2147483648.f / static_cast<float>(amplitude);
 	for (size_t i = 0; i < vectorCount; i += 4) {
 		vst1q_s32(&buffer[i], vcvtq_s32_f32(vmulq_n_f32(vcvtq_f32_s32(vld1q_s32(&buffer[i])), up))); // saturates
@@ -223,6 +224,8 @@ bool Voice::noteOn(ModelStackWithSoundFlags* modelStack, int32_t newNoteCodeBefo
 		lastSaturationTanHWorkingValue[0] = 2147483648;
 		lastSaturationTanHWorkingValue[1] = 2147483648;
 		saturationTrebleHistory.fill(0);
+		saturationPostState.reset();
+		lastFoldInput.fill(0.f);
 	}
 
 	// Porta
@@ -1585,11 +1588,13 @@ skipUnisonPart: {}
 		int32_t* const oscBufferEnd = oscBuffer + (numSamples << 1);
 		// fold
 		if (paramFinalValues[params::LOCAL_FOLD] > 0) {
-			dsp::foldBufferPolyApproximation(oscBuffer, oscBufferEnd, paramFinalValues[params::LOCAL_FOLD]);
+			dsp::foldBufferAntialiased<2>(oscBuffer, oscBufferEnd, paramFinalValues[params::LOCAL_FOLD],
+			                              lastFoldInput.data());
 		}
 		if (clipPre) {
 			saturatePreFilter<2>(sound, oscBuffer, numSamples << 1, lastSaturationTanHWorkingValue.data(),
-			                     saturationTrebleHistory, overallOscAmplitude, synthMode == SynthMode::FM);
+			                     saturationTrebleHistory, saturationPostState, overallOscAmplitude,
+			                     synthMode == SynthMode::FM);
 		}
 		// Filters
 		filterSet.renderLongStereo(oscBuffer, oscBufferEnd);
@@ -1637,7 +1642,7 @@ skipUnisonPart: {}
 			}
 
 			sound.saturateBlock<2>(oscBuffer, numSamples << 1, lastSaturationTanHWorkingValue.data(),
-			                       saturationTrebleHistory);
+			                       saturationTrebleHistory, &saturationPostState);
 
 			int32_t const* __restrict__ oscBufferPos = oscBuffer; // For traversal
 			StereoSample* __restrict__ outputSample = (StereoSample*)soundBuffer;
@@ -1675,12 +1680,13 @@ skipUnisonPart: {}
 		if (paramFinalValues[params::LOCAL_FOLD] > 0) {
 			q31_t foldAmount = paramFinalValues[params::LOCAL_FOLD];
 
-			dsp::foldBufferPolyApproximation(oscBuffer, oscBufferEnd, foldAmount);
+			dsp::foldBufferAntialiased<1>(oscBuffer, oscBufferEnd, foldAmount, lastFoldInput.data());
 		}
 
 		if (clipPre) {
 			saturatePreFilter<1>(sound, oscBuffer, numSamples, lastSaturationTanHWorkingValue.data(),
-			                     saturationTrebleHistory, overallOscAmplitude, synthMode == SynthMode::FM);
+			                     saturationTrebleHistory, saturationPostState, overallOscAmplitude,
+			                     synthMode == SynthMode::FM);
 		}
 		filterSet.renderLong(oscBuffer, oscBufferEnd, numSamples);
 
@@ -1732,7 +1738,7 @@ skipUnisonPart: {}
 			}
 
 			sound.saturateBlock<1>(oscBuffer, numSamples, lastSaturationTanHWorkingValue.data(),
-			                       saturationTrebleHistory);
+			                       saturationTrebleHistory, &saturationPostState);
 
 			int32_t const* __restrict__ oscBufferPos = oscBuffer; // For traversal
 			int32_t* __restrict__ outputSample = soundBuffer;

@@ -778,8 +778,8 @@ void GlobalEffectable::setupFilterSetConfig(int32_t* postFXVolume, ParamManager*
 		return getFinalParameterValueLinear(paramNeutralValues[params::LOCAL_HPF_MORPH], cableToExpParamShortcut(v));
 	});
 
-	// Morph only means something to the SVF modes
-	bool const lpfMorphs = (lpfMode == FilterMode::SVF_BAND || lpfMode == FilterMode::SVF_NOTCH);
+	// Morph drives SVF modes and acts as Drive on ladder LPF modes
+	bool const lpfMorphs = (lpfMode != FilterMode::OFF);
 	bool const hpfMorphs = (hpfMode == FilterMode::SVF_BAND || hpfMode == FilterMode::SVF_NOTCH);
 	bool doLPF = (unpatchedParams->getValue(params::UNPATCHED_LPF_FREQ) < 2147483602
 	              || (lpfMorphs && unpatchedParams->getValue(params::UNPATCHED_LPF_MORPH) > NEGATIVE_ONE_Q31));

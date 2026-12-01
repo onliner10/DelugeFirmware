@@ -19,6 +19,7 @@
 
 #include "definitions_cxx.hpp"
 #include "dsp/filter/filter_set.h"
+#include "dsp/saturation.hpp"
 #include "model/voice/voice_note_locks.h"
 #include "model/voice/voice_sample_playback_guide.h"
 #include "model/voice/voice_unison_part.h"
@@ -78,6 +79,10 @@ public:
 	std::array<uint32_t, 2> lastSaturationTanHWorkingValue;
 	/// The saturation's treble compensation state (see dsp::compensateSaturationTreble())
 	std::array<int32_t, 4> saturationTrebleHistory;
+	/// Per-channel DC blocker and tape pre/de-emphasis state for asymmetric/tape saturation curves
+	dsp::SaturationPostState saturationPostState;
+	/// Previous normalized clamped input per channel for the antialiased wavefolder (dsp::foldBufferAntialiased)
+	std::array<float, 2> lastFoldInput;
 
 	int32_t overallOscAmplitudeLastTime;
 	std::array<int32_t, kNumSources> sourceAmplitudesLastTime;

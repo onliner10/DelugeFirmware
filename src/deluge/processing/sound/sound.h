@@ -349,9 +349,10 @@ public:
 	/// own working value, and the treble compensation's state (used while that community feature is on). The
 	/// saturation amount must be greater than 0! Check before calling
 	template <size_t kNumChannels>
-	void saturateBlock(int32_t* data, size_t count, uint32_t* workingValues, std::array<int32_t, 4>& trebleHistory) {
+	void saturateBlock(int32_t* data, size_t count, uint32_t* workingValues, std::array<int32_t, 4>& trebleHistory,
+	                   deluge::dsp::SaturationPostState* postState = nullptr) {
 		getSaturationSetting().applyBlock<kNumChannels>(data, count, workingValues,
-		                                                saturationTreble_ ? &trebleHistory : nullptr);
+		                                                saturationTreble_ ? &trebleHistory : nullptr, postState);
 	}
 	/// The Saturation Treble community feature, read once per render
 	bool saturationTreble_ = false;
@@ -408,6 +409,7 @@ private:
 	/// Offset binary, so silence is 2147483648, as Voice::setup() resets its own to
 	std::array<uint32_t, 2> sharedSaturationState_{2147483648u, 2147483648u};
 	std::array<int32_t, 4> sharedSaturationTreble_{};
+	deluge::dsp::SaturationPostState sharedSaturationPostState_{};
 
 	uint32_t getGlobalLFOPhaseIncrement(LFO_ID lfoId, deluge::modulation::params::Global param);
 	void recalculateFineTuner();

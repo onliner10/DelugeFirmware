@@ -57,6 +57,7 @@ public:
 
 	std::array<uint32_t, 2> lastSaturationTanHWorkingValue = {2147483648u, 2147483648u};
 	std::array<int32_t, 4> saturationTrebleHistory{};
+	deluge::dsp::SaturationPostState saturationPostState{};
 	deluge::dsp::SaturationSetting saturationSetting_;
 
 protected:
