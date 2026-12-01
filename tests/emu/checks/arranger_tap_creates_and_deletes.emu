@@ -1,0 +1,33 @@
+# sd: empty
+# Arranger taps: a tap on an empty pad makes a clip instance, a tap on any pad of an existing instance deletes it
+# (it used to open the clip from any pad but the first). Hold + CLIP opens it.
+press 0,0; wait 0.3
+press SONG; wait 0.6
+press SONG; wait 0.8
+
+# Tap an empty pad: a 1-pad instance
+press 0,7; wait 0.3
+expect pad 0,7 on
+# Tap it: gone
+press 0,7; wait 0.3
+expect pad 0,7 off
+
+# A 4-pad instance, then a tap on its third pad deletes the whole of it
+press 0,7; wait 0.3
+down 0,7; press 3,7; up 0,7; wait 0.3
+expect pad 0,7 on
+expect pad 3,7 on
+press 2,7; wait 0.3
+expect pad 0,7 off
+expect pad 2,7 off
+expect pad 3,7 off
+expect oled 'CLIP DELETED'
+# Undo brings it back
+press BACK; wait 0.5
+expect pad 0,7 on
+expect pad 3,7 on
+
+# Hold a pad of it and press CLIP: opens the clip
+down 2,7; wait 0.2; press CLIP; up 2,7; wait 1
+expect nooled 'BARS'
+expect nolog 'FREEZE|\bE[0-9]{3}\b|HardFault|invariant broken'

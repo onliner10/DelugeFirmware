@@ -2100,28 +2100,11 @@ void ArrangerView::editPadAction(int32_t x, int32_t y, bool on) {
 						ClipInstance* clipInstance =
 						    output->clipInstances.getElement(pressedClipInstanceIndex); // Can't fail, I think?
 
-						// If pressed head, delete (including 1-pad-wide instances; hold + Clip or Select opens them)
-						if (pressedHead) {
-							deleteClipInstance(output, clipInstance);
-							display->displayPopup(
-							    deluge::l10n::get(deluge::l10n::String::STRING_FOR_ARRANGER_CLIP_DELETED));
-						}
-
-						// Otherwise, go into Clip
-						else {
-
-							// In this case, we leave the activeModControllableClip the same
-
-							// If Clip wasn't created yet, create it first. This does both AudioClips and
-							// InstrumentClips
-							if (!clipInstance->clip) {
-								createNewClipForClipInstance(output, clipInstance);
-							}
-
-							if (clipInstance->clip) {
-								transitionToClipView(clipInstance);
-							}
-						}
+						// A tap on an empty pad makes an instance, a tap on any pad of an existing one deletes it.
+						// Hold + CLIP, or hold + Select -> Open clip, opens it.
+						deleteClipInstance(output, clipInstance);
+						display->displayPopup(
+						    deluge::l10n::get(deluge::l10n::String::STRING_FOR_ARRANGER_CLIP_DELETED));
 					}
 				}
 			}
