@@ -54,14 +54,6 @@ ChordQuality getChordQuality(NoteSet& notes) {
 	}
 }
 
-ChordList::ChordList()
-    : chords{
-          kEmptyChord, kMajor,  kMinor,  k6,      k2,   k69,      kSus2,    kSus4,   k7,         k7Sus4,      k7Sus2,
-          kM7,         kMinor7, kMinor2, kMinor4, kDim, kFullDim, kAug,     kMinor6, kMinorMaj7, kMinor7b5,   kMinor9b5,
-          kMinor7b5b9, k9,      kM9,     kMinor9, k11,  kM11,     kMinor11, k13,     kM13,       kM13Sharp11, kMinor13,
-      } {
-}
-
 Voicing ChordList::getChordVoicing(int8_t chordNo) {
 	// Check if chord number is valid
 	chordNo = validateChordNo(chordNo);
@@ -313,6 +305,12 @@ PLACE_SDRAM_DATA const std::array<const Chord, 10> augmentedChords = {
 PLACE_SDRAM_DATA const std::array<const Chord, 10> otherChords = {
     kSus2,       kSus4,       kEmptyChord, kEmptyChord, kEmptyChord,
     kEmptyChord, kEmptyChord, kEmptyChord, kEmptyChord, kEmptyChord,
+};
+
+PLACE_SDRAM_DATA const Chord ChordList::chords[kUniqueChords] = {
+    kEmptyChord, kMajor,  kMinor,  k6,      k2,   k69,      kSus2,    kSus4,   k7,         k7Sus4,      k7Sus2,
+    kM7,         kMinor7, kMinor2, kMinor4, kDim, kFullDim, kAug,     kMinor6, kMinorMaj7, kMinor7b5,   kMinor9b5,
+    kMinor7b5b9, k9,      kM9,     kMinor9, k11,  kM11,     kMinor11, k13,     kM13,       kM13Sharp11, kMinor13,
 };
 
 } // namespace deluge::gui::ui::keyboard
