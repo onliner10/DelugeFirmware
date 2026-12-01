@@ -237,19 +237,100 @@ inline void compensateSaturationTreble(int32_t* buffer, size_t count, std::array
 	compensateSaturationTrebleScalar<kNumChannels>(&buffer[vector_count], count - vector_count, history);
 }
 
-/// Per-channel state for saturation conditioning: DC blocking (for asymmetric curves like TUBE/DIODE/TAPE) and
-/// complementary 1-pole bass pre/de-emphasis (for TAPE). Zero is silence.
+/// Per-channel state for saturation conditioning: DC blocking (for asymmetric curves like TUBE/DIODE/TAPE),
+/// complementary 1-pole bass pre/de-emphasis + split-band dynamic HF compression (for TAPE), and a linked stereo
+/// Q31 envelope (shared between TUBE dynamic bias shift and TAPE HF self-erasure). Zero is silence.
 struct SaturationPostState {
 	std::array<int32_t, 2> dc{};
 	std::array<int32_t, 2> pre{};
 	std::array<int32_t, 2> de{};
+	std::array<int32_t, 2> hfLow{}; ///< 1-pole ~5.1 kHz split filter state for TAPE HF compression
+	int32_t env{0};                 ///< Linked stereo Q31 envelope (0..INT32_MAX, normalized to saturator rail)
 
 	void reset() {
 		dc.fill(0);
 		pre.fill(0);
 		de.fill(0);
+		hfLow.fill(0);
+		env = 0;
 	}
 };
+
+/// Constants for TUBE dynamic bias shift (sub-block linked stereo envelope, Q31 normalized to rail = 2^(31-tanhShift))
+constexpr int32_t kTubeBiasThreshold = INT32_MAX / 24; ///< ~4.2% of rail: quiet signals stay exact unity linear
+constexpr int32_t kTubeEnvAttackShift = 9;             ///< ~512 frames (~11.6 ms at 44.1 kHz)
+constexpr int32_t kTubeEnvReleaseShift = 12;           ///< ~4096 frames (~92.9 ms at 44.1 kHz)
+
+/// Constants for TAPE split-band dynamic HF compression (~5.1 kHz 1-pole shelf, Q31 normalized to rail)
+constexpr int32_t kTapeHFThreshold = INT32_MAX / 20; ///< ~5% of rail: quiet highs stay untouched
+constexpr int32_t kTapeMaxHFAtten = static_cast<int32_t>(0.85 * 2147483647.0); ///< k_max = 0.425 (-5.6 dB @ 10 kHz)
+constexpr int32_t kTapeHFAttackShift = 4;                                      ///< ~16 frames (~0.36 ms at 44.1 kHz)
+constexpr int32_t kTapeHFReleaseShift = 9;                                     ///< ~512 frames (~11.6 ms at 44.1 kHz)
+
+namespace detail {
+/// Unsigned magnitude of an int32_t without signed-overflow UB at INT32_MIN.
+[[gnu::always_inline]] inline uint32_t absU32(int32_t x) {
+	return (x < 0) ? (0u - static_cast<uint32_t>(x)) : static_cast<uint32_t>(x);
+}
+
+/// Saturating shift-left of an unsigned magnitude into Q31 [0, INT32_MAX] relative to rail = 2^(31 - shift).
+[[gnu::always_inline]] inline int32_t normalizeAbsToRailQ31(uint32_t mag, uint32_t shift) {
+	if (shift >= 31) [[unlikely]] {
+		return (mag != 0) ? INT32_MAX : 0;
+	}
+	uint32_t const limit = static_cast<uint32_t>(INT32_MAX) >> shift;
+	return (mag >= limit) ? INT32_MAX : static_cast<int32_t>(mag << shift);
+}
+
+/// Saturating addition of a linearly ramped offset across `frames` frames (from startVal at frame -1 to endVal at
+/// frame frames - 1), preserving C0 continuity across sub-block boundaries.
+template <size_t kNumChannels>
+inline void addLinearRamp(int32_t* buffer, size_t frames, int32_t startVal, int32_t endVal) {
+	static_assert(kNumChannels == 1 || kNumChannels == 2);
+	size_t const samples = frames * kNumChannels;
+	if (startVal == endVal) {
+		if (startVal == 0) {
+			return;
+		}
+		int32x4_t const v = vdupq_n_s32(startVal);
+		size_t const vecCount = samples & ~size_t{3};
+		for (size_t i = 0; i < vecCount; i += 4) {
+			vst1q_s32(&buffer[i], vqaddq_s32(vld1q_s32(&buffer[i]), v));
+		}
+		for (size_t i = vecCount; i < samples; i++) {
+			buffer[i] = clampToInt32(int64_t{buffer[i]} + startVal);
+		}
+		return;
+	}
+
+	int64_t const delta = int64_t{endVal} - startVal;
+	if (frames == 16) [[likely]] {
+		for (size_t f = 0; f < 16; f++) {
+			int32_t const val = startVal + static_cast<int32_t>((delta * static_cast<int64_t>(f + 1)) >> 4);
+			if constexpr (kNumChannels == 1) {
+				buffer[f] = clampToInt32(int64_t{buffer[f]} + val);
+			}
+			else {
+				buffer[f * 2] = clampToInt32(int64_t{buffer[f * 2]} + val);
+				buffer[(f * 2) + 1] = clampToInt32(int64_t{buffer[(f * 2) + 1]} + val);
+			}
+		}
+		return;
+	}
+
+	auto const denom = static_cast<int64_t>(frames);
+	for (size_t f = 0; f < frames; f++) {
+		int32_t const val = startVal + static_cast<int32_t>((delta * static_cast<int64_t>(f + 1)) / denom);
+		if constexpr (kNumChannels == 1) {
+			buffer[f] = clampToInt32(int64_t{buffer[f]} + val);
+		}
+		else {
+			buffer[f * 2] = clampToInt32(int64_t{buffer[f * 2]} + val);
+			buffer[(f * 2) + 1] = clampToInt32(int64_t{buffer[(f * 2) + 1]} + val);
+		}
+	}
+}
+} // namespace detail
 
 /// One-pole DC blocker (~3.4 Hz at 44.1 kHz) per channel, overflow-safe at full scale and settling exactly to 0.
 constexpr int32_t kSaturationDCShift = 11;
@@ -370,6 +451,99 @@ inline void applyTapeDeEmphasis(int32_t* buffer, size_t count, std::array<int32_
 		state[0] = sL;
 		state[1] = sR;
 	}
+}
+
+/// a * b, both q31, as vqdmulh computes it: floor(2ab / 2^32). Scalar and NEON paths then agree bit for bit.
+[[gnu::always_inline]] inline int32_t doublingMultiplyHigh(int32_t a, int32_t b) {
+	return static_cast<int32_t>((static_cast<int64_t>(a) * b) >> 31);
+}
+
+/// Split-band dynamic HF compression (~5.1 kHz 1-pole shelf) modeling analog tape self-erasure / head-gap HF loss.
+///
+/// Uses a fixed-pole zero-multiply split filter s[n] = (s[n-1] + x[n]) / 2 and high-band halfDiff = (x[n] - s[n-1])/2
+/// (exact 0 dB at DC, -3 dB at 5.07 kHz). A fast-attack (~0.36 ms), crisp-release (~11.6 ms) linked stereo Q31
+/// envelope normalized to rail = 2^(31 - tanhShift) drives a smooth shelf attenuation y = x - atten * halfDiff:
+///   - Below kTapeHFThreshold (~5% of rail): atten == 0, bit-exact transparent (quiet highs stay bright).
+///   - At full HF saturation: k = atten/2 caps at 0.425 (-5.6 dB @ 10 kHz, -7.3 dB @ 15 kHz) with zero aliasing.
+template <size_t kNumChannels>
+inline void applyTapeHFCompression(int32_t* buffer, size_t count, uint32_t tanhShift, std::array<int32_t, 2>& hfLow,
+                                   int32_t& env) {
+	static_assert(kNumChannels == 1 || kNumChannels == 2);
+	constexpr int32_t kExcessCap = kTapeMaxHFAtten / 3;
+	int32_t e = env;
+
+	auto stepEnv = [&](int32_t levelQ31) {
+		int64_t const envDiff = int64_t{levelQ31} - e;
+		if (envDiff > 0) {
+			int32_t const step = static_cast<int32_t>(envDiff >> kTapeHFAttackShift);
+			e += (step > 0) ? step : 1;
+		}
+		else if (envDiff < 0) {
+			int32_t const step = static_cast<int32_t>((-envDiff) >> kTapeHFReleaseShift);
+			e -= (step > 0) ? step : 1;
+		}
+	};
+
+	if constexpr (kNumChannels == 1) {
+		int32_t s = hfLow[0];
+		for (size_t i = 0; i < count; i++) {
+			int32_t const x = buffer[i];
+			int64_t const diff = int64_t{x} - s;
+			int32_t const halfDiff = static_cast<int32_t>(diff >> 1);
+			s += halfDiff + (diff > 0);
+
+			stepEnv(detail::normalizeAbsToRailQ31(detail::absU32(halfDiff), tanhShift));
+			int32_t const excess = e - kTapeHFThreshold;
+			if (excess > 0) {
+				int32_t const atten = (excess >= kExcessCap) ? kTapeMaxHFAtten : (excess * 3);
+				buffer[i] = detail::clampToInt32(int64_t{x} - doublingMultiplyHigh(halfDiff, atten));
+			}
+		}
+		hfLow[0] = s;
+	}
+	else {
+		int32_t sL = hfLow[0];
+		int32_t sR = hfLow[1];
+		size_t i = 0;
+		for (; i + 1 < count; i += 2) {
+			int32_t const xL = buffer[i];
+			int64_t const diffL = int64_t{xL} - sL;
+			int32_t const halfDiffL = static_cast<int32_t>(diffL >> 1);
+			sL += halfDiffL + (diffL > 0);
+
+			int32_t const xR = buffer[i + 1];
+			int64_t const diffR = int64_t{xR} - sR;
+			int32_t const halfDiffR = static_cast<int32_t>(diffR >> 1);
+			sR += halfDiffR + (diffR > 0);
+
+			uint32_t const absL = detail::absU32(halfDiffL);
+			uint32_t const absR = detail::absU32(halfDiffR);
+			uint32_t const mag = (absL >> 1) + (absR >> 1) + ((absL & absR) & 1u);
+			stepEnv(detail::normalizeAbsToRailQ31(mag, tanhShift));
+
+			int32_t const excess = e - kTapeHFThreshold;
+			if (excess > 0) {
+				int32_t const atten = (excess >= kExcessCap) ? kTapeMaxHFAtten : (excess * 3);
+				buffer[i] = detail::clampToInt32(int64_t{xL} - doublingMultiplyHigh(halfDiffL, atten));
+				buffer[i + 1] = detail::clampToInt32(int64_t{xR} - doublingMultiplyHigh(halfDiffR, atten));
+			}
+		}
+		if (i < count) {
+			int32_t const xL = buffer[i];
+			int64_t const diffL = int64_t{xL} - sL;
+			int32_t const halfDiffL = static_cast<int32_t>(diffL >> 1);
+			sL += halfDiffL + (diffL > 0);
+			stepEnv(detail::normalizeAbsToRailQ31(detail::absU32(halfDiffL), tanhShift));
+			int32_t const excess = e - kTapeHFThreshold;
+			if (excess > 0) {
+				int32_t const atten = (excess >= kExcessCap) ? kTapeMaxHFAtten : (excess * 3);
+				buffer[i] = detail::clampToInt32(int64_t{xL} - doublingMultiplyHigh(halfDiffL, atten));
+			}
+		}
+		hfLow[0] = sL;
+		hfLow[1] = sR;
+	}
+	env = e;
 }
 
 } // namespace deluge::dsp

@@ -27,11 +27,6 @@
 
 namespace deluge::dsp {
 
-/// a * b, both q31, as vqdmulh computes it: floor(2ab / 2^32). Scalar and NEON paths then agree bit for bit.
-[[gnu::always_inline]] inline int32_t doublingMultiplyHigh(int32_t a, int32_t b) {
-	return static_cast<int32_t>((static_cast<int64_t>(a) * b) >> 31);
-}
-
 /// Saturation amount, stored in 1/4096 steps of the original 0..15 setting so the old whole steps stay exact.
 constexpr int32_t kSaturationStep = 4096;
 constexpr int32_t kSaturationMaxSteps = 15;
@@ -104,13 +99,135 @@ struct SaturationSetting {
 		return y;
 	}
 
+	/// TUBE dynamic bias shift + natural sag + exact LUT operating-point DC cancellation, in 16-frame sub-blocks.
+	///
+	/// Pushing biasedTanh(v, 0.25) positively by up to ~3/32 of rail (v_bias <= 0.36) simultaneously boosts even-order
+	/// harmonic bloom on loud transients and lowers local slope f'(v_bias) by ~1.5..3.5 dB (natural tube sag), while
+	/// subtracting the exact LUT value f(bias) cancels operating-point DC instantaneously (zero transient thump).
+	template <size_t kNumChannels>
+	void applyTubeDynamicShaper(int32_t* data, size_t count, uint32_t* workingValues, int32_t& env) const {
+		static_assert(kNumChannels == 1 || kNumChannels == 2);
+		constexpr size_t kSubBlockFrames = 16;
+
+		auto biasFromEnv = [shift = tanhShift](int32_t e) -> int32_t {
+			int32_t const excess = e - kTubeBiasThreshold;
+			if (excess <= 0) {
+				return 0;
+			}
+			// Max ~3/32 (~0.094) of rail (v_bias_max ≈ 0.36)
+			return (excess >> (shift + 4)) + (excess >> (shift + 5));
+		};
+
+		auto evalBiasDC = [&](int32_t b) -> int32_t {
+			if (b == 0) {
+				return 0;
+			}
+			uint32_t w =
+			    static_cast<uint32_t>(lshiftAndSaturateUnknown(b, static_cast<uint8_t>(tanhShift))) + 2147483648u;
+			int32_t dc = getTanHAntialiased(b, &w, tanhShift, table) << outShift;
+			if (postGain != 0) {
+				dc = doublingMultiplyHigh(dc, postGain);
+			}
+			return dc;
+		};
+
+		int32_t prevBias = biasFromEnv(env);
+		int32_t prevDC = evalBiasDC(prevBias);
+
+		size_t const totalFrames = count / kNumChannels;
+		size_t frameOffset = 0;
+		while (frameOffset < totalFrames) {
+			size_t const chunkFrames = std::min<size_t>(kSubBlockFrames, totalFrames - frameOffset);
+			size_t const chunkSamples = chunkFrames * kNumChannels;
+			int32_t* const chunk = data + (frameOffset * kNumChannels);
+
+			// 1. Linked stereo mean |x| over the sub-block, normalized to Q31 relative to rail = 2^(31 - tanhShift)
+			uint32_t meanAbs = 0;
+			if (chunkFrames == kSubBlockFrames) [[likely]] {
+				constexpr int kMeanShift = (kNumChannels == 1) ? 4 : 5; // divide by 16 (mono) or 32 (stereo)
+				uint32x4_t acc = vdupq_n_u32(0);
+				for (size_t i = 0; i < chunkSamples; i += 4) {
+					uint32x4_t const a = vreinterpretq_u32_s32(vqabsq_s32(vld1q_s32(&chunk[i])));
+					acc = vaddq_u32(acc, vshrq_n_u32(a, kMeanShift));
+				}
+				std::array<uint32_t, 4> lanes{};
+				vst1q_u32(lanes.data(), acc);
+				meanAbs = lanes[0] + lanes[1] + lanes[2] + lanes[3];
+			}
+			else {
+				uint64_t absSum = 0;
+				for (size_t i = 0; i < chunkSamples; i++) {
+					absSum += detail::absU32(chunk[i]);
+				}
+				meanAbs = static_cast<uint32_t>(absSum / chunkSamples);
+			}
+			int32_t const levelQ31 = detail::normalizeAbsToRailQ31(meanAbs, tanhShift);
+
+			// 2. Asymmetric attack (~11.6 ms) / release (~92.9 ms) envelope, time-constant invariant to chunkFrames
+			int64_t const diff = int64_t{levelQ31} - env;
+			if (diff > 0) {
+				int64_t const step = (diff * static_cast<int64_t>(chunkFrames)) >> kTubeEnvAttackShift;
+				env += static_cast<int32_t>(step > 0 ? step : 1);
+			}
+			else if (diff < 0) {
+				int64_t const step = ((-diff) * static_cast<int64_t>(chunkFrames)) >> kTubeEnvReleaseShift;
+				env -= static_cast<int32_t>(step > 0 ? step : 1);
+			}
+
+			int32_t const nextBias = biasFromEnv(env);
+			int32_t const nextDC = evalBiasDC(nextBias);
+
+			// 3. Apply linearly ramped +bias before shaper (C0 continuous across sub-block boundaries)
+			if (prevBias != 0 || nextBias != 0) {
+				detail::addLinearRamp<kNumChannels>(chunk, chunkFrames, prevBias, nextBias);
+			}
+
+			// 4. Antialiased waveshaper + fractional postGain
+			saturateTanHAntialiased<kNumChannels>(chunk, chunkSamples, workingValues, tanhShift, outShift, table);
+			if (postGain != 0) {
+				size_t const vecCount = chunkSamples & ~size_t{3};
+				for (size_t i = 0; i < vecCount; i += 4) {
+					vst1q_s32(&chunk[i], vqdmulhq_n_s32(vld1q_s32(&chunk[i]), postGain));
+				}
+				for (size_t i = vecCount; i < chunkSamples; i++) {
+					chunk[i] = doublingMultiplyHigh(chunk[i], postGain);
+				}
+			}
+
+			// 5. Subtract linearly ramped f(bias) to cancel operating-point DC instantaneously (zero thump)
+			if (prevDC != 0 || nextDC != 0) {
+				detail::addLinearRamp<kNumChannels>(chunk, chunkFrames, -prevDC, -nextDC);
+			}
+
+			prevBias = nextBias;
+			prevDC = nextDC;
+			frameOffset += chunkFrames;
+		}
+
+		// Trailing odd sample if a stereo buffer ever had an odd element count
+		size_t const processedSamples = totalFrames * kNumChannels;
+		if (processedSamples < count) {
+			saturateTanHAntialiasedScalar<kNumChannels>(&data[processedSamples], count - processedSamples,
+			                                            workingValues, tanhShift, outShift, table);
+			if (postGain != 0) {
+				for (size_t i = processedSamples; i < count; i++) {
+					data[i] = doublingMultiplyHigh(data[i], postGain);
+				}
+			}
+		}
+	}
+
 	/// A block of kNumChannels interleaved channels, in place. With trebleHistory, the treble the antialiasing takes
-	/// away is put back after it (compensateSaturationTreble()), with that state. With postState, asymmetric curves
-	/// block DC and TAPE runs complementary bass pre/de-emphasis around the shaper.
+	/// away is put back after it (compensateSaturationTreble()), with that state. With postState:
+	///  - asymmetric curves block DC after shaping,
+	///  - TUBE applies envelope-driven dynamic bias shift + sag with exact LUT operating-point DC cancellation,
+	///  - TAPE runs complementary bass pre/de-emphasis and split-band dynamic HF compression around the shaper.
 	template <size_t kNumChannels>
 	void applyBlock(int32_t* data, size_t count, uint32_t* workingValues,
 	                std::array<int32_t, 4>* trebleHistory = nullptr, SaturationPostState* postState = nullptr) const {
 		bool const doEmphasis = postState != nullptr && usesTapeEmphasis(type);
+		bool const doTapeHF = postState != nullptr && usesTapeHFCompression(type);
+		bool const doTubeBias = postState != nullptr && usesTubeBias(type) && tanhShift > 0;
 		if (doEmphasis) {
 			applyTapePreEmphasis<kNumChannels>(data, count, postState->pre);
 		}
@@ -123,13 +240,21 @@ struct SaturationSetting {
 				data[i] = doublingMultiplyHigh(data[i], preGain);
 			}
 		}
-		saturateTanHAntialiased<kNumChannels>(data, count, workingValues, tanhShift, outShift, table);
-		if (postGain != 0) {
-			for (size_t i = 0; i < vectorCount; i += 4) {
-				vst1q_s32(&data[i], vqdmulhq_n_s32(vld1q_s32(&data[i]), postGain));
-			}
-			for (size_t i = vectorCount; i < count; i++) {
-				data[i] = doublingMultiplyHigh(data[i], postGain);
+		if (doTapeHF) {
+			applyTapeHFCompression<kNumChannels>(data, count, tanhShift, postState->hfLow, postState->env);
+		}
+		if (doTubeBias) {
+			applyTubeDynamicShaper<kNumChannels>(data, count, workingValues, postState->env);
+		}
+		else {
+			saturateTanHAntialiased<kNumChannels>(data, count, workingValues, tanhShift, outShift, table);
+			if (postGain != 0) {
+				for (size_t i = 0; i < vectorCount; i += 4) {
+					vst1q_s32(&data[i], vqdmulhq_n_s32(vld1q_s32(&data[i]), postGain));
+				}
+				for (size_t i = vectorCount; i < count; i++) {
+					data[i] = doublingMultiplyHigh(data[i], postGain);
+				}
 			}
 		}
 		if (postState != nullptr && isAsymmetricSaturation(type)) {

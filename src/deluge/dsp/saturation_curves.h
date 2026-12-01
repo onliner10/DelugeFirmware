@@ -33,9 +33,9 @@ enum class SaturationType : uint8_t {
 	BASS,    ///< x / sqrt(1 + x^2): reaches full scale very slowly, so heavy drive stays smooth on low notes
 	FOLD,    ///< a sine all the way: past its peak the signal folds back down
 	CRUNCH,  ///< three passes of y (2 - |y|): a long, uneven knee with plenty of upper harmonics
-	TUBE,    ///< asymmetric triode soft clip: warm 2nd harmonic with softer positive peak compression
+	TUBE,    ///< asymmetric triode soft clip with envelope-driven dynamic bias shift and natural sag
 	DIODE,   ///< asymmetric silicon/germanium pedal clip: tight positive knee, wide soft negative rail
-	TAPE,    ///< warm asymmetric magnetic tape with bass-tightening pre/de-emphasis
+	TAPE,    ///< warm asymmetric magnetic tape with bass pre/de-emphasis and dynamic HF self-erasure
 };
 constexpr int32_t kNumSaturationTypes = 12;
 
@@ -44,9 +44,19 @@ constexpr int32_t kNumSaturationTypes = 12;
 	return type == SaturationType::TUBE || type == SaturationType::DIODE || type == SaturationType::TAPE;
 }
 
+/// Whether the curve uses envelope-driven dynamic bias shift + natural sag around the shaper.
+[[nodiscard]] constexpr bool usesTubeBias(SaturationType type) {
+	return type == SaturationType::TUBE;
+}
+
 /// Whether the curve uses complementary bass pre/de-emphasis around the shaper (tightens sub-bass before clipping
 /// to avoid intermodulation mud, then restores it cleanly after).
 [[nodiscard]] constexpr bool usesTapeEmphasis(SaturationType type) {
+	return type == SaturationType::TAPE;
+}
+
+/// Whether the curve uses split-band dynamic HF compression (~5.1 kHz shelf) before shaping to model tape self-erasure.
+[[nodiscard]] constexpr bool usesTapeHFCompression(SaturationType type) {
 	return type == SaturationType::TAPE;
 }
 

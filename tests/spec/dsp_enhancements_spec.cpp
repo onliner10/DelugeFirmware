@@ -121,6 +121,208 @@ size_t tapeEmphasisRoundTripMismatches() {
 	return mismatches;
 }
 
+// Measure small-signal gain and 2nd-harmonic ratio of TUBE when cold (env=0) vs charged, plus operating-point DC
+// cancellation during bias decay and exact settlement to 0 on silence.
+struct TubeMemoryMetrics {
+	double coldGain;
+	double hotGain;
+	double coldH2Db;
+	double hotH2Db;
+	double silentDecayPeakRatio;
+	int32_t envAfterSilence;
+	double stereoParityMaxDiff;
+};
+
+TubeMemoryMetrics measureTubeMemory() {
+	using namespace deluge::dsp;
+	constexpr double kFreq = 441.0;
+	SaturationSetting const s = SaturationSetting::make(2 * kSaturationStep, 5, 2, SaturationType::TUBE);
+	// rail = 2^(31 - 7) = 2^24 = 16,777,216. Probe = 3% of rail (below bias threshold -> stays cold when alone).
+	constexpr double kRail = static_cast<double>(1u << 24);
+	constexpr double kProbeAmp = 5.0e5;
+
+	auto runProbe = [&](int32_t initialEnv) {
+		constexpr size_t kN = 400; // 4 exact cycles at 441 Hz
+		std::vector<int32_t> buf(kN);
+		for (size_t i = 0; i < kN; i++) {
+			buf[i] = static_cast<int32_t>(std::sin(2.0 * M_PI * kFreq * static_cast<double>(i) / kFs) * kProbeAmp);
+		}
+		std::array<uint32_t, 2> w{2147483648u, 2147483648u};
+		SaturationPostState post{};
+		post.env = initialEnv;
+		s.applyBlock<1>(buf.data(), buf.size(), w.data(), nullptr, &post);
+		double const f1 = toneMagnitude(buf, 100, kFreq);
+		double const f2 = toneMagnitude(buf, 100, 2.0 * kFreq);
+		return std::pair{f1 / kProbeAmp, 20.0 * std::log10((f2 + 1e-9) / (f1 + 1e-9))};
+	};
+
+	auto [coldGain, coldH2Db] = runProbe(0);
+	auto [hotGain, hotH2Db] = runProbe(INT32_MAX / 2);
+
+	// Operating-point DC cancellation test: charge env to half full-scale, prime ADAA working value to bias,
+	// then decay over silence in 128-sample blocks. Without exact LUT cancellation this would emit a ~0.25*rail thump;
+	// with cancellation the output stays near 0 across the entire release tail.
+	SaturationPostState post{};
+	post.env = INT32_MAX / 2;
+	int32_t const initBias =
+	    ((post.env - kTubeBiasThreshold) >> (s.tanhShift + 4)) + ((post.env - kTubeBiasThreshold) >> (s.tanhShift + 5));
+	uint32_t const initW =
+	    static_cast<uint32_t>(lshiftAndSaturateUnknown(initBias, static_cast<uint8_t>(s.tanhShift))) + 2147483648u;
+	std::array<uint32_t, 2> w{initW, initW};
+
+	int32_t peakSilent = 0;
+	std::vector<int32_t> block(128, 0);
+	// ~100,000 samples (~2.27 s ≈ 24 * tau_rel) decays env from INT32_MAX/2 strictly to 0
+	for (int b = 0; b < 800; b++) {
+		std::fill(block.begin(), block.end(), 0);
+		s.applyBlock<1>(block.data(), block.size(), w.data(), nullptr, &post);
+		for (int32_t sample : block) {
+			peakSilent = std::max(peakSilent, std::abs(sample));
+		}
+	}
+
+	// Stereo linked parity: feeding identical L == R should match mono closely
+	constexpr size_t kStereoN = 256;
+	std::vector<int32_t> monoBuf(kStereoN);
+	std::vector<int32_t> stereoBuf(kStereoN * 2);
+	for (size_t i = 0; i < kStereoN; i++) {
+		int32_t const v = static_cast<int32_t>(std::sin(2.0 * M_PI * kFreq * static_cast<double>(i) / kFs) * 1.2e7);
+		monoBuf[i] = v;
+		stereoBuf[i * 2] = v;
+		stereoBuf[(i * 2) + 1] = v;
+	}
+	std::array<uint32_t, 2> wMono{2147483648u, 2147483648u};
+	std::array<uint32_t, 2> wStereo{2147483648u, 2147483648u};
+	SaturationPostState pMono{};
+	SaturationPostState pStereo{};
+	s.applyBlock<1>(monoBuf.data(), monoBuf.size(), wMono.data(), nullptr, &pMono);
+	s.applyBlock<2>(stereoBuf.data(), stereoBuf.size(), wStereo.data(), nullptr, &pStereo);
+	double maxDiff = 0.0;
+	for (size_t i = 0; i < kStereoN; i++) {
+		maxDiff = std::max(maxDiff, std::abs(static_cast<double>(monoBuf[i] - stereoBuf[i * 2])) / kRail);
+		maxDiff = std::max(maxDiff, std::abs(static_cast<double>(monoBuf[i] - stereoBuf[(i * 2) + 1])) / kRail);
+	}
+
+	return {
+	    .coldGain = coldGain,
+	    .hotGain = hotGain,
+	    .coldH2Db = coldH2Db,
+	    .hotH2Db = hotH2Db,
+	    .silentDecayPeakRatio = static_cast<double>(peakSilent) / kRail,
+	    .envAfterSilence = post.env,
+	    .stereoParityMaxDiff = maxDiff,
+	};
+}
+
+double boundaryJumpDb(deluge::dsp::SaturationType type, double freqHz) {
+	using namespace deluge::dsp;
+	constexpr size_t kN = 4096;
+	auto runAmount = [&](uint16_t amount) {
+		std::vector<int32_t> buf(kN);
+		for (size_t i = 0; i < kN; i++) {
+			buf[i] = static_cast<int32_t>(std::sin(2.0 * M_PI * freqHz * static_cast<double>(i) / kFs) * 1.2e7);
+		}
+		SaturationSetting const s = SaturationSetting::make(amount, 5, 2, type);
+		std::array<uint32_t, 2> w{2147483648u, 2147483648u};
+		SaturationPostState post{};
+		s.applyBlock<1>(buf.data(), buf.size(), w.data(), nullptr, &post);
+		return rmsOf(buf, 2048);
+	};
+	double const below = runAmount(2 * kSaturationStep - 1);
+	double const exact = runAmount(2 * kSaturationStep);
+	double const above = runAmount(2 * kSaturationStep + 1);
+	double const d1 = std::abs(20.0 * std::log10((exact + 1e-9) / (below + 1e-9)));
+	double const d2 = std::abs(20.0 * std::log10((above + 1e-9) / (exact + 1e-9)));
+	return std::max(d1, d2);
+}
+
+struct TapeHFMetrics {
+	size_t quietMismatches;
+	double loud10kAttenDb;
+	double loud441AttenDb;
+	int32_t hfLowAfterSilence;
+	int32_t envAfterSilence;
+};
+
+TapeHFMetrics measureTapeHF() {
+	using namespace deluge::dsp;
+	constexpr uint32_t kShift = 7; // rail = 2^24 = 16,777,216
+	constexpr size_t kN = 4410;    // exact integer cycles at 10 kHz and 441 Hz
+
+	// 1. Quiet 10 kHz tone (~2% of rail -> below kTapeHFThreshold): must be bit-exact untouched
+	std::vector<int32_t> quietIn(kN);
+	for (size_t i = 0; i < kN; i++) {
+		quietIn[i] = static_cast<int32_t>(std::sin(2.0 * M_PI * 10000.0 * static_cast<double>(i) / kFs) * 3.0e5);
+	}
+	std::vector<int32_t> quietOut = quietIn;
+	std::array<int32_t, 2> hfLow{};
+	int32_t env = 0;
+	applyTapeHFCompression<1>(quietOut.data(), quietOut.size(), kShift, hfLow, env);
+	size_t quietMismatches = 0;
+	for (size_t i = 0; i < kN; i++) {
+		quietMismatches += (quietOut[i] != quietIn[i]);
+	}
+
+	// 2. Loud 10 kHz tone (~85% of rail): should get strong dynamic HF smoothing (~4-6 dB)
+	std::vector<int32_t> loud10k(kN);
+	for (size_t i = 0; i < kN; i++) {
+		loud10k[i] = static_cast<int32_t>(std::sin(2.0 * M_PI * 10000.0 * static_cast<double>(i) / kFs) * 1.4e7);
+	}
+	double const in10k = toneMagnitude(loud10k, 1000, 10000.0);
+	hfLow.fill(0);
+	env = 0;
+	applyTapeHFCompression<1>(loud10k.data(), loud10k.size(), kShift, hfLow, env);
+	double const out10k = toneMagnitude(loud10k, 1000, 10000.0);
+	double const loud10kAttenDb = 20.0 * std::log10((in10k + 1e-9) / (out10k + 1e-9));
+
+	// Feed silence to verify exact settlement to 0
+	std::vector<int32_t> silence(12000, 0);
+	applyTapeHFCompression<1>(silence.data(), silence.size(), kShift, hfLow, env);
+	int32_t const hfLowEnd = hfLow[0];
+	int32_t const envEnd = env;
+
+	// 3. Loud 441 Hz tone (~85% of rail): midrange must be untouched (< 0.1 dB)
+	std::vector<int32_t> loud441(kN);
+	for (size_t i = 0; i < kN; i++) {
+		loud441[i] = static_cast<int32_t>(std::sin(2.0 * M_PI * 441.0 * static_cast<double>(i) / kFs) * 1.4e7);
+	}
+	double const in441 = toneMagnitude(loud441, 1000, 441.0);
+	hfLow.fill(0);
+	env = 0;
+	applyTapeHFCompression<1>(loud441.data(), loud441.size(), kShift, hfLow, env);
+	double const out441 = toneMagnitude(loud441, 1000, 441.0);
+	double const loud441AttenDb = std::abs(20.0 * std::log10((in441 + 1e-9) / (out441 + 1e-9)));
+
+	return {
+	    .quietMismatches = quietMismatches,
+	    .loud10kAttenDb = loud10kAttenDb,
+	    .loud441AttenDb = loud441AttenDb,
+	    .hfLowAfterSilence = hfLowEnd,
+	    .envAfterSilence = envEnd,
+	};
+}
+
+size_t classicBitExactWithPostState() {
+	using namespace deluge::dsp;
+	uint32_t seed = 9001;
+	std::vector<int32_t> a(256 * 2);
+	for (auto& x : a) {
+		x = static_cast<int32_t>(lcg(seed)) >> 4;
+	}
+	std::vector<int32_t> b = a;
+	SaturationSetting const s = SaturationSetting::make(3 * kSaturationStep + 1234, 5, 2, SaturationType::CLASSIC);
+	std::array<uint32_t, 2> wA{2147483648u, 2147483648u};
+	std::array<uint32_t, 2> wB = wA;
+	SaturationPostState post{};
+	s.applyBlock<2>(a.data(), a.size(), wA.data(), nullptr, nullptr);
+	s.applyBlock<2>(b.data(), b.size(), wB.data(), nullptr, &post);
+	size_t mismatches = 0;
+	for (size_t i = 0; i < a.size(); i++) {
+		mismatches += (a[i] != b[i]);
+	}
+	return mismatches;
+}
+
 // ---------------------------------------------------------------------------
 // 2. Algebraic ADAA1 wavefolder
 // ---------------------------------------------------------------------------
@@ -348,6 +550,40 @@ describe dsp_enhancements(
 	        "TAPE complementary pre/de-emphasis is a bit-exact round-trip when unclipped", _ {
 		        expect(tapeEmphasisRoundTripMismatches<1>()).to_equal(size_t{0});
 		        expect(tapeEmphasisRoundTripMismatches<2>()).to_equal(size_t{0});
+	        });
+
+	    it(
+	        "TUBE dynamic bias shift adds 2nd-harmonic bloom and sag without operating-point DC thump", _ {
+		        auto const m = measureTubeMemory();
+		        // Charged envelope produces ~1-4 dB smooth tube sag and stronger 2nd-harmonic bloom
+		        double const sagDb = 20.0 * std::log10((m.coldGain + 1e-9) / (m.hotGain + 1e-9));
+		        expect(sagDb).to_be_greater_than(0.8);
+		        expect(sagDb).to_be_less_than(4.5);
+		        expect(m.hotH2Db - m.coldH2Db).to_be_greater_than(3.0);
+		        // Exact LUT DC cancellation suppresses operating-point thump below -60 dB across bias decay
+		        expect(m.silentDecayPeakRatio).to_be_less_than(1e-3);
+		        // Envelope settles strictly to 0 on silence and linked stereo matches mono
+		        expect(m.envAfterSilence).to_equal(int32_t{0});
+		        expect(m.stereoParityMaxDiff).to_be_less_than(1e-4);
+	        });
+
+	    it(
+	        "TAPE split-band dynamic HF shelf stays transparent on quiet highs/mids and smooths loud 10 kHz", _ {
+		        auto const m = measureTapeHF();
+		        expect(m.quietMismatches).to_equal(size_t{0});
+		        expect(m.loud10kAttenDb).to_be_greater_than(3.5);
+		        expect(m.loud10kAttenDb).to_be_less_than(7.0);
+		        expect(m.loud441AttenDb).to_be_less_than(0.15);
+		        expect(m.hfLowAfterSilence).to_equal(int32_t{0});
+		        expect(m.envAfterSilence).to_equal(int32_t{0});
+	        });
+
+	    it(
+	        "TUBE and TAPE dynamic memory stay continuous across 6 dB Drive step boundaries and leave CLASSIC exact",
+	        _ {
+		        expect(boundaryJumpDb(deluge::dsp::SaturationType::TUBE, 441.0)).to_be_less_than(0.15);
+		        expect(boundaryJumpDb(deluge::dsp::SaturationType::TAPE, 10000.0)).to_be_less_than(0.15);
+		        expect(classicBitExactWithPostState()).to_equal(size_t{0});
 	        });
 
 	    it(
