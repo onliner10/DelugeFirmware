@@ -72,6 +72,7 @@ private:
 	uint32_t bufferWriteIndex;
 	int32_t _grainSize;
 	int32_t _grainRate;
+	int32_t grainSpawnCountdown{0};
 	int32_t _grainShift;
 	int32_t _grainFeedbackVol;
 	int32_t _grainVol;

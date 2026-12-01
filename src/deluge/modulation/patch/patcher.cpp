@@ -21,8 +21,6 @@
 #include "modulation/patch/patch_cable.h"
 #include "modulation/patch/patch_cable_set.h"
 #include "processing/sound/sound.h"
-#include <etl/vector.h>
-#include <utility>
 
 namespace params = deluge::modulation::params;
 
@@ -99,59 +97,49 @@ void Patcher::performPatchingImpl(uint32_t sourcesChanged, Sound& sound, ParamMa
 		rangeFinalValues[i] = getFinalParameterValueLinear(536870912, cables_combination);
 	}
 
-	// param_id, cable_combo
-	etl::vector<std::pair<int32_t, int32_t>, params::kNumParams> cable_combos;
-
-	// Now normal, actual params/destinations
-	for (; destination->destinationParamDescriptor.data < (config.firstHybridParam | 0xFFFFFF00); destination++) {
-		if ((destination->sources & sourcesChanged) == 0u) {
-			continue;
-		}
-
-		int32_t param = destination->destinationParamDescriptor.getJustTheParam();
-		cable_combos.push_back({param, combineCablesLinear<kLocks>(destination, param, sound, param_manager)});
-	}
-
-	for (; destination->sources != 0u; destination++) {
-		if ((destination->sources & sourcesChanged) == 0u) {
-			continue;
-		}
-
-		int32_t param = destination->destinationParamDescriptor.getJustTheParam();
-		cable_combos.push_back({param, combineCablesExp<kLocks>(destination, param, sound, param_manager)});
-	}
-
-	// sort by param_id
-	std::ranges::sort(cable_combos, std::less(), &std::pair<int32_t, int32_t>::first);
-
-	auto* iterator = cable_combos.begin();
-
-	// Now, turn those cableCombinations into paramFinalValues.
+	// Normal destinations are already sorted ascending by destinationParamDescriptor (0xFFFFFF00 | param) in
+	// PatchCableSet::setupPatching(), terminated by a sentinel with sources == 0 and data == 0xFFFFFFFF.
 	// Volume params
-	for (; iterator < cable_combos.end() && iterator->first < config.firstNonVolumeParam; iterator++) {
-		auto [param, combo] = *iterator;
+	for (; destination->destinationParamDescriptor.data < (config.firstNonVolumeParam | 0xFFFFFF00u); destination++) {
+		if ((destination->sources & sourcesChanged) == 0u) {
+			continue;
+		}
+		int32_t param = destination->destinationParamDescriptor.getJustTheParam();
+		int32_t combo = combineCablesLinear<kLocks>(destination, param, sound, param_manager);
 		param_final_values_[param - config.firstParam] = getFinalParameterValueVolume(paramNeutralValues[param], combo);
 	}
 
 	// Linear params
-	for (; iterator < cable_combos.end() && iterator->first < config.firstHybridParam; iterator++) {
-		auto [param, cable_combo] = *iterator;
-		param_final_values_[param - config.firstParam] =
-		    getFinalParameterValueLinear(paramNeutralValues[param], cable_combo);
+	for (; destination->destinationParamDescriptor.data < (config.firstHybridParam | 0xFFFFFF00u); destination++) {
+		if ((destination->sources & sourcesChanged) == 0u) {
+			continue;
+		}
+		int32_t param = destination->destinationParamDescriptor.getJustTheParam();
+		int32_t combo = combineCablesLinear<kLocks>(destination, param, sound, param_manager);
+		param_final_values_[param - config.firstParam] = getFinalParameterValueLinear(paramNeutralValues[param], combo);
 	}
 
 	// Hybrid params
-	for (; iterator < cable_combos.end() && iterator->first < config.firstExpParam; iterator++) {
-		auto [param, cable_combo] = *iterator;
-		param_final_values_[param - config.firstParam] =
-		    getFinalParameterValueHybrid(paramNeutralValues[param], cable_combo);
+	for (; destination->destinationParamDescriptor.data < (config.firstExpParam | 0xFFFFFF00u); destination++) {
+		if ((destination->sources & sourcesChanged) == 0u) {
+			continue;
+		}
+		int32_t param = destination->destinationParamDescriptor.getJustTheParam();
+		int32_t combo = combineCablesExp<kLocks>(destination, param, sound, param_manager);
+		param_final_values_[param - config.firstParam] = getFinalParameterValueHybrid(paramNeutralValues[param], combo);
 	}
 
 	// Exp params
-	for (; iterator < cable_combos.end() && iterator->first < config.endParams; iterator++) {
-		auto [param, cable_combo] = *iterator;
+	for (;
+	     destination->sources != 0u && destination->destinationParamDescriptor.data < (config.endParams | 0xFFFFFF00u);
+	     destination++) {
+		if ((destination->sources & sourcesChanged) == 0u) {
+			continue;
+		}
+		int32_t param = destination->destinationParamDescriptor.getJustTheParam();
+		int32_t combo = combineCablesExp<kLocks>(destination, param, sound, param_manager);
 		param_final_values_[param - config.firstParam] =
-		    getFinalParameterValueExpWithDumbEnvelopeHack(paramNeutralValues[param], cable_combo, param);
+		    getFinalParameterValueExpWithDumbEnvelopeHack(paramNeutralValues[param], combo, param);
 	}
 }
 

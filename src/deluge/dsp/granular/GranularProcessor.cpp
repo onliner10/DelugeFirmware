@@ -106,6 +106,9 @@ void GranularProcessor::setupGrainFX(int32_t grainRate, int32_t grainMix, int32_
 		_grainRate = ((360 * grainRateRaw >> 8) * grainRateRaw >> 8); // 0 - 180hz
 		_grainRate = std::max<int32_t>(1, _grainRate);
 		_grainRate = (kSampleRate << 1) / _grainRate;
+		if (grainSpawnCountdown >= _grainRate) {
+			grainSpawnCountdown = _grainRate - 1;
+		}
 	}
 	// if grain size changed, calculate density and re-calculate grain size
 	if (grain_size_changed) {
@@ -132,12 +135,17 @@ void GranularProcessor::setupGrainFX(int32_t grainRate, int32_t grainMix, int32_
 StereoSample GranularProcessor::processOneGrainSample(StereoSample currentSample) {
 	if (bufferWriteIndex >= kModFXGrainBufferSize) {
 		bufferWriteIndex = 0;
+		grainSpawnCountdown = 0;
 		wrapsToShutdown -= 1;
 	}
 	int32_t writeIndex = bufferWriteIndex; // % kModFXGrainBufferSize
-	if (bufferFull && bufferWriteIndex % _grainRate == 0) [[unlikely]] {
-		setupGrainsIfNeeded(writeIndex);
+	if (grainSpawnCountdown <= 0) [[unlikely]] {
+		grainSpawnCountdown = _grainRate;
+		if (bufferFull) {
+			setupGrainsIfNeeded(writeIndex);
+		}
 	}
+	grainSpawnCountdown--;
 
 	int32_t grains_l = 0;
 	int32_t grains_r = 0;
@@ -286,6 +294,7 @@ void GranularProcessor::clearGrainFXBuffer() {
 	}
 	grainInitialized = false;
 	bufferWriteIndex = 0;
+	grainSpawnCountdown = 0;
 	getBuffer();
 }
 GranularProcessor::GranularProcessor() {
@@ -320,6 +329,7 @@ void GranularProcessor::getBuffer() {
 	bufferFull =
 	    false; // "clear" the buffer by stopping grains from being generated until it's refilled with fresh data
 	bufferWriteIndex = 0;
+	grainSpawnCountdown = 0;
 }
 GranularProcessor::~GranularProcessor() {
 	if (grainBuffer) {
