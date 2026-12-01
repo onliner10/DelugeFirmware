@@ -749,6 +749,10 @@ void AudioClipView::changeUnderlyingSampleLength(AudioClip& clip, const Sample* 
 	*valueToChange = newEndPosSamples;
 
 	if (existingScope != nullptr) {
+		// The loop length was set (and recorded) by changeClipLength() before the end pos moved: set it again, without
+		// recording, so a playing clip resumes with playback bounds from the new end pos.
+		currentSong->setClipLength(&clip, newLength, ActionRef::none());
+
 		ActionRef action = existingScope->ref();
 		if (action) {
 			if (Consequence* newest = action.newestConsequence(); newest && newest->type == Consequence::CLIP_LENGTH) {
