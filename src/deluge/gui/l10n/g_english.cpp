@@ -1402,6 +1402,7 @@ PLACE_SDRAM_DATA Language english{
         {STRING_FOR_GESTURE_SELECTION_ACTIONS, "Selection actions"},
         {STRING_FOR_GESTURE_DESELECT_TIME, "Deselect, if just selected"},
         {STRING_FOR_GESTURE_OPEN_HELD_CLIP, "Open held clip"},
+        {STRING_FOR_GESTURE_EDIT_PAD_ALONE, "Edit just this pad"},
         {STRING_FOR_GESTURE_INSTANCE_ACTIONS, "Clip instance actions"},
         {STRING_FOR_ARRANGER_MENU, "Arrangement"},
         {STRING_FOR_COMMAND_SEARCH_HINT, "type, or pick a topic"},

@@ -19,7 +19,7 @@ expect pad 7,7 on
 
 # 1) Shift + pad 6 + pad 7: 2-pad range slice at the end of the clip, then undo
 down SHIFT; press 6,7; wait 0.2
-expect oled '2nd pad slice range'  # the OLED text reader drops the colon
+expect oled 'same pad'
 press 7,7; wait 0.3
 up SHIFT; wait 0.3
 expect pad 0,7 on
@@ -34,7 +34,7 @@ press BACK; wait 0.5
 
 # 3) Shift + pad 4 + Back: cancels pending anchor without modifying the clip
 down SHIFT; press 4,7; wait 0.2
-expect oled '2nd pad slice range'  # the OLED text reader drops the colon
+expect oled 'same pad'
 press BACK; wait 0.3
 up SHIFT; wait 0.3
 

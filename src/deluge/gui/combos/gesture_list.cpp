@@ -451,6 +451,7 @@ PLACE_SDRAM_RODATA constexpr ButtonGesture SwitchVersion{{.hold = gbtn::LEARN, .
 PLACE_SDRAM_RODATA constexpr ButtonGesture DeleteVersion{{.hold = gbtn::LEARN, .hold2 = gbtn::SHIFT, .input = gbtn::SESSION_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_DELETE_ARRANGEMENT_VERSION, .category = Category::ARRANGER, .keywords = "version alternative ab b forget remove"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture SelectionActions{{.input = gbtn::SELECT_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SELECTION_ACTIONS, .category = Category::ARRANGER, .applies = applies_timeselection, .keywords = "menu cut clear gap duplicate unique white loop name part deselect"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture DeselectTime{{.input = gbtn::BACK, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_DESELECT_TIME, .category = Category::ARRANGER, .applies = applies_timeselection, .keywords = "end selection done exit"}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture EditPadAlone{{.hold = gbtn::SHIFT, .hold2 = pad::CLIP, .input = gbtn::CLIP_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_EDIT_PAD_ALONE, .category = Category::ARRANGER, .keywords = "single one bar pad variation unique white slice open enter"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture OpenHeldClip{{.hold = pad::CLIP, .input = gbtn::CLIP_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_OPEN_HELD_CLIP, .category = Category::ARRANGER, .keywords = "enter edit single pad zoom"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture InstanceActions{{.hold = pad::CLIP, .input = gbtn::SELECT_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_INSTANCE_ACTIONS, .category = Category::ARRANGER, .keywords = "menu split open unique section session delete"}};
 } // namespace arranger
@@ -747,6 +748,7 @@ constexpr Gesture const* kAll[] = {
     &arranger::SelectionActions,
     &arranger::DeselectTime,
     &arranger::OpenHeldClip,
+    &arranger::EditPadAlone,
     &arranger::InstanceActions,
 };
 static_assert(isValidGestureTable(kAll));

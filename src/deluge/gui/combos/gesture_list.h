@@ -359,6 +359,7 @@ extern ButtonGesture const DeleteVersion;
 extern ButtonGesture const SelectionActions;
 extern ButtonGesture const DeselectTime;
 extern ButtonGesture const OpenHeldClip;
+extern ButtonGesture const EditPadAlone;
 extern ButtonGesture const InstanceActions;
 } // namespace arranger
 

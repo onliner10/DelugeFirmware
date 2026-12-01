@@ -1695,8 +1695,8 @@ void ArrangerView::renderUniqueSliceAnchorOLED(deluge::hid::display::oled_canvas
 
 	yPos += kTextTitleSizeY + 3;
 	char const* lines[3] = {
-	    "2nd pad: slice range",
-	    "Same pad: 1-pad only",
+	    "2nd/same pad: slice",
+	    "Clip: edit pad alone",
 	    "Shift up: whole clip",
 	};
 	for (char const* line : lines) {

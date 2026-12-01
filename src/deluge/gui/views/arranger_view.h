@@ -334,6 +334,7 @@ private:
 	                                 int8_t yDisplay);
 	bool makeSelectionUnique();
 	void commitPendingUniqueAnchor();
+	void editPendingUniqueAnchor();
 	bool uniqueSliceAnchorOutputValid();
 	void cancelPendingUniqueAnchor(bool showPopup);
 	void toggleClipInstanceUnique(Output* output, int32_t instancePos, int8_t yDisplay);
@@ -412,7 +413,9 @@ private:
 	void setNoSubMode();
 	void outputActivated(Output* output);
 	void outputDeactivated(Output* output);
-	void transitionToClipView(ClipInstance* clipInstance);
+	/// focusPos: an arrangement position (the pad tapped or held) to scroll the clip to, or -1 for the arranger's
+	/// scroll
+	void transitionToClipView(ClipInstance* clipInstance, int32_t focusPos = -1);
 	void deleteClipInstance(Output* output, int32_t clipInstanceIndex, ClipInstance* clipInstance, ActionRef action,
 	                        bool clearingWholeArrangement = false);
 	void clearArrangement();

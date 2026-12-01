@@ -146,6 +146,7 @@ PLACE_SDRAM_RODATA constexpr deluge::gui::combos::Gesture const* kGestures[] = {
     &deluge::gui::combos::gesture::arranger::SelectionActions,
     &deluge::gui::combos::gesture::arranger::DeselectTime,
     &deluge::gui::combos::gesture::arranger::OpenHeldClip,
+    &deluge::gui::combos::gesture::arranger::EditPadAlone,
     &deluge::gui::combos::gesture::arranger::InstanceActions,
 };
 } // namespace
@@ -366,6 +367,15 @@ ActionResult ArrangerView::handleButton(deluge::gui::combos::ButtonInput const& 
 		if (in.is(route::CancelUniqueSlice)) {
 			if (on) {
 				cancelPendingUniqueAnchor(true);
+			}
+			return ActionResult::DEALT_WITH;
+		}
+		if (in.is(route::EditUniqueSlice)) {
+			if (on) {
+				if (inCardRoutine) {
+					return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+				}
+				editPendingUniqueAnchor();
 			}
 			return ActionResult::DEALT_WITH;
 		}
@@ -956,7 +966,7 @@ void ArrangerView::openHeldClipInstance() {
 		createNewClipForClipInstance(output, clipInstance);
 	}
 	if (clipInstance->clip) {
-		transitionToClipView(clipInstance);
+		transitionToClipView(clipInstance, getPosFromSquare(xPressed));
 	}
 }
 
@@ -2100,11 +2110,28 @@ void ArrangerView::editPadAction(int32_t x, int32_t y, bool on) {
 						ClipInstance* clipInstance =
 						    output->clipInstances.getElement(pressedClipInstanceIndex); // Can't fail, I think?
 
-						// A tap on an empty pad makes an instance, a tap on any pad of an existing one deletes it.
-						// Hold + CLIP, or hold + Select -> Open clip, opens it.
-						deleteClipInstance(output, clipInstance);
-						display->displayPopup(
-						    deluge::l10n::get(deluge::l10n::String::STRING_FOR_ARRANGER_CLIP_DELETED));
+						// A tap on an instance's first pad deletes it (a 1-pad instance too: hold + CLIP opens that)
+						if (pressedHead) {
+							deleteClipInstance(output, clipInstance);
+							display->displayPopup(
+							    deluge::l10n::get(deluge::l10n::String::STRING_FOR_ARRANGER_CLIP_DELETED));
+						}
+
+						// On any other pad it opens the clip, at that pad
+						else {
+
+							// In this case, we leave the activeModControllableClip the same
+
+							// If Clip wasn't created yet, create it first. This does both AudioClips and
+							// InstrumentClips
+							if (!clipInstance->clip) {
+								createNewClipForClipInstance(output, clipInstance);
+							}
+
+							if (clipInstance->clip) {
+								transitionToClipView(clipInstance, getPosFromSquare(x));
+							}
+						}
 					}
 				}
 			}
@@ -2323,6 +2350,41 @@ void ArrangerView::cancelPendingUniqueAnchor(bool showPopup) {
 	if (showPopup) {
 		display->displayPopup(display->haveOLED() ? "Cancelled" : "CANC");
 	}
+}
+
+// Shift + pad (or two pads), then CLIP: that stretch of the clip becomes a white clip of its own and opens at once, so
+// what gets edited there plays just in that bar of the song, not wherever else the section clip is.
+void ArrangerView::editPendingUniqueAnchor() {
+	if (!uniqueSliceAnchor.active) {
+		return;
+	}
+	if (!uniqueSliceAnchorOutputValid()) {
+		uiNeedsRendering(this, 0xFFFFFFFF, 0);
+		renderDisplay();
+		return;
+	}
+	Output* output = uniqueSliceAnchor.output;
+	int32_t instancePos = uniqueSliceAnchor.instancePos;
+	int32_t sliceStart = uniqueSliceAnchor.anchorStart;
+	int32_t sliceEnd = uniqueSliceAnchor.anchorEnd;
+	int8_t yDisplay = uniqueSliceAnchor.yDisplay;
+	uniqueSliceAnchor.active = false;
+	uniqueSliceAnchor.padHeld = false;
+
+	deluge::gui::combos::used(deluge::gui::combos::gesture::arranger::EditPadAlone);
+	if (!makeClipInstanceRangeUnique(output, instancePos, sliceStart, sliceEnd, yDisplay)) {
+		uiNeedsRendering(this, 0xFFFFFFFF, 0);
+		renderDisplay();
+		return; // makeClipInstanceRangeUnique() says why, where there's something to say
+	}
+
+	ClipInstance* clipInstance = output->clipInstances.getElement(output->clipInstances.search(sliceStart + 1, LESS));
+	if (clipInstance == nullptr || clipInstance->clip == nullptr
+	    || clipInstance->pos + clipInstance->length <= sliceStart) {
+		return;
+	}
+	yPressedEffective = yDisplay;
+	transitionToClipView(clipInstance, sliceStart);
 }
 
 /// called from ArrangerView::editPadAction
@@ -2999,7 +3061,7 @@ void ArrangerView::renderDisplay() {
 }
 
 /// enter clip view
-void ArrangerView::transitionToClipView(ClipInstance* clipInstance) {
+void ArrangerView::transitionToClipView(ClipInstance* clipInstance, int32_t focusPos) {
 
 	Clip* clip = clipInstance->clip;
 	// it should already be this clip, but if it ever isn't it would be a disaster
@@ -3020,7 +3082,9 @@ void ArrangerView::transitionToClipView(ClipInstance* clipInstance) {
 
 	// Otherwise...
 	else {
-		int32_t newScroll = currentSong->xScroll[NAVIGATION_ARRANGEMENT] - clipInstance->pos;
+		// Show the part of the clip under the pad that was tapped or held, else what the arranger is scrolled to
+		int32_t newScroll =
+		    ((focusPos >= 0) ? focusPos : currentSong->xScroll[NAVIGATION_ARRANGEMENT]) - clipInstance->pos;
 		if (newScroll < 0) {
 			newScroll = 0;
 		}

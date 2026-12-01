@@ -1,33 +1,47 @@
 # sd: empty
-# Arranger taps: a tap on an empty pad makes a clip instance, a tap on any pad of an existing instance deletes it
-# (it used to open the clip from any pad but the first). Hold + CLIP opens it.
+# Arranger pads: a tap on an empty pad makes a clip instance, a tap on an instance's first pad deletes it, a tap on any
+# other pad of it opens the clip. Hold + CLIP opens any instance (the way in to a 1-pad one). Shift + pad, then CLIP,
+# makes just that pad's bar a white clip of its own and opens it.
 press 0,0; wait 0.3
 press SONG; wait 0.6
 press SONG; wait 0.8
 
-# Tap an empty pad: a 1-pad instance
+# Tap an empty pad: a 1-pad instance. Tap it (its first pad): gone. Undo brings it back
 press 0,7; wait 0.3
 expect pad 0,7 on
-# Tap it: gone
 press 0,7; wait 0.3
 expect pad 0,7 off
-
-# A 4-pad instance, then a tap on its third pad deletes the whole of it
-press 0,7; wait 0.3
-down 0,7; press 3,7; up 0,7; wait 0.3
-expect pad 0,7 on
-expect pad 3,7 on
-press 2,7; wait 0.3
-expect pad 0,7 off
-expect pad 2,7 off
-expect pad 3,7 off
 expect oled 'CLIP DELETED'
-# Undo brings it back
 press BACK; wait 0.5
 expect pad 0,7 on
+
+# Hold it + CLIP: opens the clip
+down 0,7; wait 0.2; press CLIP; up 0,7; wait 1
+expect nooled 'BARS'
+press SONG; wait 1
+expect oled 'BARS'
+
+# Make it 4 pads long: a tap on its third pad opens the clip, and it's all still there afterwards
+down 0,7; press 3,7; up 0,7; wait 0.3
+expect pad 3,7 on
+press 2,7; wait 1
+expect nooled 'BARS'
+press SONG; wait 1
+expect pad 0,7 on
+expect pad 2,7 on
 expect pad 3,7 on
 
-# Hold a pad of it and press CLIP: opens the clip
-down 2,7; wait 0.2; press CLIP; up 2,7; wait 1
+# Shift + its third pad, then CLIP: that bar alone becomes a white clip and opens
+down SHIFT; press 2,7; wait 0.2
+expect oled 'edit pad alone'
+press CLIP; up SHIFT; wait 1
 expect nooled 'BARS'
+expect oled 'WHITE'
+press SONG; wait 1
+# Back in the arranger that bar is an instance of its own: a tap on it deletes just that bar
+press 2,7; wait 0.3
+expect pad 0,7 on
+expect pad 1,7 on
+expect pad 2,7 off
+expect pad 3,7 on
 expect nolog 'FREEZE|\bE[0-9]{3}\b|HardFault|invariant broken'
