@@ -277,8 +277,10 @@ static void start_next(SDHNDL* hndl) {
 		return;
 	}
 
-	_sd_set_clock(hndl, 0, SD_CLOCK_DISABLE);
-	set_state(ASYNC_IDLE);
+	if (async.state != ASYNC_IDLE) {
+		_sd_set_clock(hndl, 0, SD_CLOCK_DISABLE);
+		set_state(ASYNC_IDLE);
+	}
 }
 
 /// Called from sd_int_handler(). Returns whether the interrupt was ours.
@@ -338,7 +340,7 @@ void sd_async_init(int sd_port, SdAsyncNextFn next, SdAsyncDoneFn done) {
 }
 
 void sd_async_kick(void) {
-	if (async.next == 0) {
+	if (async.next == 0 || async.state != ASYNC_IDLE) {
 		return;
 	}
 	ENTER_CRITICAL_SECTION();
@@ -366,6 +368,9 @@ void sd_async_resume(void) {
 }
 
 void sd_async_check_timeout(void) {
+	if (!is_active(async.state)) {
+		return;
+	}
 	ENTER_CRITICAL_SECTION();
 	if (is_active(async.state) && (int32_t)(getSystemTicks() - async.step_started) > (int32_t)ASYNC_TIMEOUT_TICKS) {
 		SDHNDL* hndl = _sd_get_hndls(async.sd_port);

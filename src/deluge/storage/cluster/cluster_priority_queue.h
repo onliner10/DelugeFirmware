@@ -58,6 +58,15 @@ public:
 class ClusterPriorityQueue : private std::priority_queue<qcluster, deluge::fast_vector<qcluster>, Compare> {
 
 public:
+	/// Pre-reserve queue storage at startup (before SD async interrupts run) to avoid allocations under disabled IRQs.
+	void reserve(size_t count) {
+		try {
+			this->c.reserve(count);
+		} catch (deluge::exception) {
+			// Best-effort pre-reservation; enqueueCluster() handles OOM gracefully.
+		}
+	}
+
 	/// Out of RAM for the queue, the Cluster isn't queued and stays unloaded, as after a card error - rather than throw
 	/// out through whatever was rendering or loading
 	Error enqueueCluster(Cluster& cluster, uint32_t priorityRating, const InterruptsDisabled&) {

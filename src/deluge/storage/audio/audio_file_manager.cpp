@@ -94,6 +94,8 @@ void AudioFileManager::firstCardRead() {
 void AudioFileManager::init() {
 
 	clusterBeingLoaded = nullptr;
+	// 127 * sizeof(qcluster) = 1016 bytes -> fits cleanly in a single 1024-byte allocator block.
+	loadingQueue.reserve(127);
 	sd_async_init(SD_PORT, sdAsyncNextRead, sdAsyncReadDone);
 
 	Error error = StorageManager::initSD();
@@ -1352,7 +1354,9 @@ void AudioFileManager::loadAnyEnqueuedClusters(bool mayProcessUserActionsBetween
 
 	sd_async_check_timeout();
 	sd_async_recover(); // If the last read failed
-	sd_async_kick();
+	if (!loadingQueue.empty()) {
+		sd_async_kick();
+	}
 }
 
 bool AudioFileManager::nextClusterRead(SdAsyncRead& read, const InterruptsDisabled& guard) {
@@ -1425,6 +1429,9 @@ void AudioFileManager::forgetClusterRead(Cluster const* cluster) {
 }
 
 void AudioFileManager::finishClusterReads() {
+	if (numClusterReads() == 0) {
+		return;
+	}
 	while (true) {
 		ClusterRead read{};
 		{
