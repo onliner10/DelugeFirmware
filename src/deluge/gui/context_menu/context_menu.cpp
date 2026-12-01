@@ -69,20 +69,40 @@ void ContextMenu::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) 
 	int32_t windowMinY = (OLED_MAIN_HEIGHT_PIXELS - windowHeight) >> 1;
 	int32_t windowMaxY = OLED_MAIN_HEIGHT_PIXELS - windowMinY;
 
-	canvas.clearAreaExact(windowMinX + 1, windowMinY + 1, windowMaxX - 1, windowMaxY - 1);
+	// Clear 1px outer halo + interior so the modal cleanly lifts off busy backgrounds
+	canvas.clearAreaExact(windowMinX - 1, windowMinY - 1, windowMaxX + 1, windowMaxY + 1);
 
-	canvas.drawRectangle(windowMinX, windowMinY, windowMaxX, windowMaxY);
-	canvas.drawHorizontalLine(windowMinY + 15, 22, OLED_MAIN_WIDTH_PIXELS - 30);
-	canvas.drawString(this->getTitle(), 22, windowMinY + 6, kTextSpacingX, kTextSpacingY);
+	canvas.drawRectangleRounded(windowMinX, windowMinY, windowMaxX, windowMaxY,
+	                            deluge::hid::display::oled_canvas::BorderRadius::SMALL);
+	canvas.drawHorizontalLine(windowMinY + 15, windowMinX + 1, windowMaxX - 1);
+	canvas.drawString(this->getTitle(), windowMinX + 6, windowMinY + 5, kTextSpacingX, kTextSpacingY, 0,
+	                  windowMaxX - 3);
 
 	int32_t textPixelY = windowMinY + 18;
 	int32_t actualCurrentOption = currentOption;
+
+	// Count available options and scroll offset for optional 2px scrollbar inside the modal
+	int32_t numAvailable = 0;
+	int32_t firstVisibleAvailable = 0;
+	for (size_t idx = 0; idx < options.size(); idx++) {
+		currentOption = static_cast<int32_t>(idx);
+		if (isCurrentOptionAvailable()) {
+			if (static_cast<int32_t>(idx) < scrollPos) {
+				firstVisibleAvailable++;
+			}
+			numAvailable++;
+		}
+	}
+
+	const bool hasScrollbar = (numAvailable > 2);
+	const int32_t optionRightX = hasScrollbar ? (windowMaxX - 5) : (windowMaxX - 2);
+	const int32_t invertWidth = optionRightX - (windowMinX + 4);
 
 	currentOption = scrollPos;
 	int32_t i = 0;
 
 	while (true) {
-		if (currentOption >= options.size()) {
+		if (currentOption >= static_cast<int32_t>(options.size())) {
 			break;
 		}
 		if (i >= 2) {
@@ -90,19 +110,18 @@ void ContextMenu::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) 
 		}
 
 		if (isCurrentOptionAvailable()) {
-			int32_t invertStartX = 22;
-			int32_t textPixelX = invertStartX + 1;
+			int32_t invertStartX = windowMinX + 4;
+			int32_t textPixelX = invertStartX + 2;
 			if (FlashStorage::accessibilityMenuHighlighting == MenuHighlighting::NO_INVERSION) {
 				textPixelX += kTextSpacingX;
 			}
 			canvas.drawString(options[currentOption], textPixelX, textPixelY, kTextSpacingX, kTextSpacingY, 0,
-			                  OLED_MAIN_WIDTH_PIXELS - 27);
+			                  optionRightX);
 			if (currentOption == actualCurrentOption) {
-				canvas.invertLeftEdgeForMenuHighlighting(invertStartX, OLED_MAIN_WIDTH_PIXELS - 44, textPixelY,
-				                                         textPixelY + 8);
-				deluge::hid::display::OLED::setupSideScroller(0, options[currentOption], textPixelX,
-				                                              OLED_MAIN_WIDTH_PIXELS - 27, textPixelY, textPixelY + 8,
-				                                              kTextSpacingX, kTextSpacingY, true);
+				canvas.invertLeftEdgeForMenuHighlighting(invertStartX, invertWidth, textPixelY, textPixelY + 8);
+				deluge::hid::display::OLED::setupSideScroller(0, options[currentOption], textPixelX, optionRightX,
+				                                              textPixelY, textPixelY + 8, kTextSpacingX, kTextSpacingY,
+				                                              true);
 			}
 			textPixelY += kTextSpacingY;
 			i++;
@@ -111,6 +130,10 @@ void ContextMenu::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) 
 	}
 
 	currentOption = actualCurrentOption;
+
+	if (hasScrollbar) {
+		canvas.drawScrollbar(windowMaxX - 2, windowMinY + 18, windowMaxY - 3, numAvailable, 2, firstVisibleAvailable);
+	}
 }
 
 void ContextMenu::selectEncoderAction(int8_t offset) {

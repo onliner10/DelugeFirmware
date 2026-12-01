@@ -52,17 +52,26 @@ void MenuItem::drawItemsForOled(std::span<std::string_view> options, const int32
 	int32_t baseY = (OLED_MAIN_HEIGHT_PIXELS == 64) ? 15 : 14;
 	baseY += OLED_MAIN_TOPMOST_PIXEL;
 
-	auto it = std::next(options.begin(), offset); // fast-forward to the first option visible
-	for (int32_t o = 0; o < OLED_HEIGHT_CHARS - 1 && o < options.size() - offset; o++) {
+	constexpr int32_t visibleRows = OLED_HEIGHT_CHARS - 1;
+	const int32_t totalItems = static_cast<int32_t>(options.size());
+	const bool hasScrollbar = (totalItems > visibleRows);
+	const int32_t rowWidth = hasScrollbar ? (OLED_MAIN_WIDTH_PIXELS - 3) : OLED_MAIN_WIDTH_PIXELS;
+
+	for (int32_t o = 0; o < visibleRows && o < totalItems - offset; o++) {
 		int32_t yPixel = o * kTextSpacingY + baseY;
 
-		image.drawString(options[o + offset], kTextSpacingX, yPixel, kTextSpacingX, kTextSpacingY);
+		image.drawString(options[o + offset], kTextSpacingX, yPixel, kTextSpacingX, kTextSpacingY, 0, rowWidth);
 
 		if (o == selectedOption) {
-			image.invertLeftEdgeForMenuHighlighting(0, OLED_MAIN_WIDTH_PIXELS, yPixel, yPixel + 8);
-			deluge::hid::display::OLED::setupSideScroller(0, options[o + offset], kTextSpacingX, OLED_MAIN_WIDTH_PIXELS,
-			                                              yPixel, yPixel + 8, kTextSpacingX, kTextSpacingY, true);
+			image.invertLeftEdgeForMenuHighlighting(0, rowWidth, yPixel, yPixel + 8);
+			deluge::hid::display::OLED::setupSideScroller(0, options[o + offset], kTextSpacingX, rowWidth, yPixel,
+			                                              yPixel + 8, kTextSpacingX, kTextSpacingY, true);
 		}
+	}
+
+	if (hasScrollbar) {
+		image.drawScrollbar(OLED_MAIN_WIDTH_PIXELS - 1, baseY, baseY + visibleRows * kTextSpacingY - 2, totalItems,
+		                    visibleRows, offset);
 	}
 }
 

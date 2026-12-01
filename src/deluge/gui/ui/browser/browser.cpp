@@ -1386,10 +1386,9 @@ void Browser::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
 		iconStartX = kTextSpacingX;
 	}
 
-	int32_t yPixel = (OLED_MAIN_HEIGHT_PIXELS == 64) ? 15 : 14;
-	yPixel += OLED_MAIN_TOPMOST_PIXEL;
-
-	int32_t maxChars = (uint32_t)(OLED_MAIN_WIDTH_PIXELS - textStartX) / (uint32_t)kTextSpacingX;
+	int32_t baseY = (OLED_MAIN_HEIGHT_PIXELS == 64) ? 15 : 14;
+	baseY += OLED_MAIN_TOPMOST_PIXEL;
+	int32_t yPixel = baseY;
 
 	bool isFolder = false;
 	bool isSelectedIndex = true;
@@ -1401,9 +1400,13 @@ void Browser::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
 		visibleRows = 1;
 	}
 
+	const int32_t totalItems = fileItems.getNumElements();
+	const bool hasScrollbar = (fileIndexSelected != -1 && totalItems > visibleRows);
+	const int32_t rowEndX = hasScrollbar ? (OLED_MAIN_WIDTH_PIXELS - 3) : OLED_MAIN_WIDTH_PIXELS;
+	int32_t maxChars = (uint32_t)(rowEndX - textStartX) / (uint32_t)kTextSpacingX;
+
 	// Empty folder in Load/Sample/DX browsers: show an explicit message instead of a file icon + empty cursor
-	if (fileIndexSelected == -1 && fileItems.getNumElements() == 0 && enteredText.isEmpty()
-	    && !mayDefaultToBrandNewNameOnEntry) {
+	if (fileIndexSelected == -1 && totalItems == 0 && enteredText.isEmpty() && !mayDefaultToBrandNewNameOnEntry) {
 		canvas.drawStringCentred("(Empty folder)", yPixel + kTextSpacingY, kTextSpacingX, kTextSpacingY);
 		return;
 	}
@@ -1420,7 +1423,7 @@ void Browser::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
 			{
 				int32_t i = o + scrollPosVertical;
 
-				if (i >= fileItems.getNumElements()) {
+				if (i >= totalItems) {
 					break;
 				}
 
@@ -1450,20 +1453,24 @@ searchForChar:
 			int32_t displayStringLength = (uintptr_t)finalCharAddress - (uintptr_t)displayName;
 
 			if (isSelectedIndex) {
-				drawTextForOLEDEditing(textStartX, OLED_MAIN_WIDTH_PIXELS, yPixel, maxChars, canvas);
+				drawTextForOLEDEditing(textStartX, rowEndX, yPixel, maxChars, canvas);
 				if (!enteredTextEditPos) {
-					deluge::hid::display::OLED::setupSideScroller(0, enteredText.get(), textStartX,
-					                                              OLED_MAIN_WIDTH_PIXELS, yPixel, yPixel + 8,
-					                                              kTextSpacingX, kTextSpacingY, true);
+					deluge::hid::display::OLED::setupSideScroller(0, enteredText.get(), textStartX, rowEndX, yPixel,
+					                                              yPixel + 8, kTextSpacingX, kTextSpacingY, true);
 				}
 			}
 			else {
 				canvas.drawString(std::string_view{displayName, static_cast<size_t>(displayStringLength)}, textStartX,
-				                  yPixel, kTextSpacingX, kTextSpacingY);
+				                  yPixel, kTextSpacingX, kTextSpacingY, 0, rowEndX);
 			}
 
 			yPixel += kTextSpacingY;
 		}
+	}
+
+	if (hasScrollbar) {
+		canvas.drawScrollbar(OLED_MAIN_WIDTH_PIXELS - 1, baseY, baseY + visibleRows * kTextSpacingY - 2, totalItems,
+		                     visibleRows, scrollPosVertical);
 	}
 }
 

@@ -61,11 +61,71 @@ void Submenu::renderInHorizontalMenu(const SlotPosition& slot) {
 	image.drawGraphicMultiLine(hid::display::OLED::submenuArrowIconBold, arrow_x, arrow_y, kSubmenuIconSpacingX);
 }
 
+namespace {
+void drawSubmenuItemsWithScrollbar(std::span<MenuItem*> options, int32_t selectedOption, int32_t totalItems,
+                                   int32_t firstVisible) {
+	deluge::hid::display::oled_canvas::Canvas& image = deluge::hid::display::OLED::main;
+
+	int32_t baseY = (OLED_MAIN_HEIGHT_PIXELS == 64) ? 15 : 14;
+	baseY += OLED_MAIN_TOPMOST_PIXEL;
+
+	constexpr int32_t visibleRows = OLED_HEIGHT_CHARS - 1;
+	const bool hasScrollbar = (totalItems > visibleRows);
+	const int32_t highlightWidth = hasScrollbar ? (OLED_MAIN_WIDTH_PIXELS - 3) : OLED_MAIN_WIDTH_PIXELS;
+
+	for (int32_t o = 0; o < visibleRows && o < static_cast<int32_t>(options.size()); o++) {
+		auto* menuItem = options[o];
+		int32_t yPixel = o * kTextSpacingY + baseY;
+
+		int32_t endX = OLED_MAIN_WIDTH_PIXELS - menuItem->getSubmenuItemTypeRenderLength();
+
+		// draw modulation indicator dot in left margin if this parameter is modulated (7SEG parity)
+		if (menuItem->shouldDrawDotOnName() != 255) {
+			image.drawRectangle(1, yPixel + 3, 3, yPixel + 5);
+			image.drawPixel(2, yPixel + 4);
+		}
+
+		// draw menu item string
+		// if we're rendering type the menu item string will be cut off (so it doesn't overlap)
+		// it will scroll below whenever you select that menu item
+		image.drawString(menuItem->getName(), kTextSpacingX, yPixel, kTextSpacingX, kTextSpacingY, 0, endX);
+
+		// draw the menu item type after the menu item string
+		menuItem->renderSubmenuItemTypeForOled(yPixel);
+
+		// if you've selected a menu item, invert the area to show that it is selected
+		// and setup scrolling in case that menu item is too long to display fully
+		if (o == selectedOption) {
+			image.invertLeftEdgeForMenuHighlighting(0, highlightWidth, yPixel, yPixel + 8);
+			deluge::hid::display::OLED::setupSideScroller(0, menuItem->getName(), kTextSpacingX, endX, yPixel,
+			                                              yPixel + 8, kTextSpacingX, kTextSpacingY, true);
+		}
+	}
+
+	if (hasScrollbar) {
+		image.drawScrollbar(OLED_MAIN_WIDTH_PIXELS - 1, baseY, baseY + visibleRows * kTextSpacingY - 2, totalItems,
+		                    visibleRows, firstVisible);
+	}
+}
+} // namespace
+
 void Submenu::drawPixelsForOled() {
 	// The walks below only stop if current_item_ points into our own items. A HorizontalMenuGroup points it into its
 	// child menus' items, so if one is ever drawn vertically, draw nothing rather than walking off through memory
 	if (current_item_ < items.begin() || current_item_ > items.end()) {
 		return;
+	}
+
+	// Count total relevant items and current item's relevant index for the scrollbar
+	int32_t totalRelevant = 0;
+	int32_t currentRelevantIdx = 0;
+	for (auto it = items.begin(); it != items.end(); ++it) {
+		if ((*it)->isRelevant(soundEditor.currentModControllable, soundEditor.currentSourceIndex)) {
+			if (it == current_item_) {
+				currentRelevantIdx = totalRelevant;
+			}
+			totalRelevant++;
+		}
 	}
 
 	// Collect items before the current item, this is possibly more than we need.
@@ -105,43 +165,12 @@ void Submenu::drawPixelsForOled() {
 	visible.insert(visible.begin(), before.end() - pos, before.end());
 	visible.insert(visible.begin() + pos, after.begin(), after.begin() + tail);
 
-	drawSubmenuItemsForOled(visible, pos);
+	int32_t firstVisible = std::max<int32_t>(0, currentRelevantIdx - static_cast<int32_t>(pos));
+	drawSubmenuItemsWithScrollbar(visible, static_cast<int32_t>(pos), totalRelevant, firstVisible);
 }
 
 void Submenu::drawSubmenuItemsForOled(std::span<MenuItem*> options, const int32_t selectedOption) {
-	deluge::hid::display::oled_canvas::Canvas& image = deluge::hid::display::OLED::main;
-
-	int32_t baseY = (OLED_MAIN_HEIGHT_PIXELS == 64) ? 15 : 14;
-	baseY += OLED_MAIN_TOPMOST_PIXEL;
-
-	for (int32_t o = 0; o < OLED_HEIGHT_CHARS - 1 && o < options.size(); o++) {
-		auto* menuItem = options[o];
-		int32_t yPixel = o * kTextSpacingY + baseY;
-
-		int32_t endX = OLED_MAIN_WIDTH_PIXELS - menuItem->getSubmenuItemTypeRenderLength();
-
-		// draw modulation indicator dot in left margin if this parameter is modulated (7SEG parity)
-		if (menuItem->shouldDrawDotOnName() != 255) {
-			image.drawRectangle(1, yPixel + 3, 3, yPixel + 5);
-			image.drawPixel(2, yPixel + 4);
-		}
-
-		// draw menu item string
-		// if we're rendering type the menu item string will be cut off (so it doesn't overlap)
-		// it will scroll below whenever you select that menu item
-		image.drawString(menuItem->getName(), kTextSpacingX, yPixel, kTextSpacingX, kTextSpacingY, 0, endX);
-
-		// draw the menu item type after the menu item string
-		menuItem->renderSubmenuItemTypeForOled(yPixel);
-
-		// if you've selected a menu item, invert the area to show that it is selected
-		// and setup scrolling in case that menu item is too long to display fully
-		if (o == selectedOption) {
-			image.invertLeftEdgeForMenuHighlighting(0, OLED_MAIN_WIDTH_PIXELS, yPixel, yPixel + 8);
-			deluge::hid::display::OLED::setupSideScroller(0, menuItem->getName(), kTextSpacingX, endX, yPixel,
-			                                              yPixel + 8, kTextSpacingX, kTextSpacingY, true);
-		}
-	}
+	drawSubmenuItemsWithScrollbar(options, selectedOption, static_cast<int32_t>(options.size()), 0);
 }
 
 bool Submenu::wrapAround() {

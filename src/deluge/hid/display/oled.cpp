@@ -154,7 +154,14 @@ void OLED::setupPopup(PopupType type, int32_t width, int32_t height, std::option
 	popup.clearAreaExact(popupMinX, popupMinY, popupMaxX, popupMaxY);
 
 	if (type != PopupType::NOTIFICATION) {
-		popup.drawRectangleRounded(popupMinX, popupMinY, popupMaxX, popupMaxY);
+		// When the popup has room, leave a 1px black outer halo so the rounded card lifts cleanly off busy screens
+		const bool hasHalo = (popupMaxX - popupMinX >= 8) && (popupMaxY - popupMinY >= 8);
+		if (hasHalo) {
+			popup.drawRectangleRounded(popupMinX + 1, popupMinY + 1, popupMaxX - 1, popupMaxY - 1);
+		}
+		else {
+			popup.drawRectangleRounded(popupMinX, popupMinY, popupMaxX, popupMaxY);
+		}
 	}
 }
 
