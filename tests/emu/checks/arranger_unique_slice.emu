@@ -1,0 +1,52 @@
+# sd: empty
+# Arranger partial unique slicing:
+# - Shift + pad A + pad B on one section clip turns only [A..B] into a white clip (exact loopLength)
+# - Shift + pad A + pad A turns just that 1 pad into a white clip
+# - Shift + pad A + Back cancels the pending anchor
+# - Shift + pad A then releasing Shift turns the whole clip white (classic behaviour)
+# - With an active Learn time selection, Shift + pad inside it slices that clip to the selection
+
+# Start in Clip View, put a note in, then switch to Song -> Arranger View
+press 0,0; wait 0.3
+press SONG; wait 0.6
+press SONG; wait 0.8
+
+# Place an 8-pad section clip on row 7 (bars 1..8 at default arranger zoom)
+press 0,7; wait 0.3
+down 0,7; press 7,7; up 0,7; wait 0.3
+expect pad 0,7 on
+expect pad 7,7 on
+
+# 1) Shift + pad 6 + pad 7: 2-pad range slice at the end of the clip, then undo
+down SHIFT; press 6,7; wait 0.2
+expect oled '2nd pad: slice range'
+press 7,7; wait 0.3
+up SHIFT; wait 0.3
+expect pad 0,7 on
+expect pad 6,7 on
+expect pad 7,7 on
+press BACK; wait 0.5
+
+# 2) Shift + pad 7 twice: 1-pad slice on the last bar, then undo
+down SHIFT; press 7,7; wait 0.2; press 7,7; wait 0.3; up SHIFT; wait 0.3
+expect pad 7,7 on
+press BACK; wait 0.5
+
+# 3) Shift + pad 4 + Back: cancels pending anchor without modifying the clip
+down SHIFT; press 4,7; wait 0.2
+expect oled '2nd pad: slice range'
+press BACK; wait 0.3
+up SHIFT; wait 0.3
+
+# 4) Shift + tap pad 2 + release Shift: classic whole-clip Make Unique, then undo
+down SHIFT; press 2,7; wait 0.2; up SHIFT; wait 0.4
+expect pad 0,7 on
+expect pad 7,7 on
+press BACK; wait 0.5
+
+# 5) Time selection (Learn + pads 6..7) + Shift + pad 6 inside selection: slices to selection
+down LEARN; press 6,7; wait 0.2; press 7,7; wait 0.2; up LEARN; wait 0.3
+down SHIFT; press 6,7; wait 0.3; up SHIFT; wait 0.3
+press BACK; wait 0.5
+
+expect nolog 'FREEZE|\bE[0-9]{3}\b|HardFault|invariant broken'

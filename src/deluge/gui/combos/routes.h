@@ -76,6 +76,7 @@ inline constexpr Route CreateKitClip{rbtn::KIT};
 inline constexpr Route CreateCvClip{rbtn::CV};
 inline constexpr Route CreateAudioClip{rbtn::SELECT_ENC};
 inline constexpr Route CancelClipCreation{rbtn::BACK};
+inline constexpr Route CancelUniqueSlice{rbtn::BACK};      // Arranger: Back cancels a pending Shift-unique slice anchor
 inline constexpr Route ShowScaleButton{rbtn::Y_ENC};      // Song / arranger: push ^v shows the scale
 inline constexpr Route SelectionUndoStep{rbtn::BACK};     // Clip view: undo closes the note selection's step
 inline constexpr Route RecordWithSaveHeld{rbtn::RECORD};  // Clip view, SAVE held: RECORD only exports (kits)

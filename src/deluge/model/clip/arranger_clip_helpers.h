@@ -214,4 +214,63 @@ int32_t findPrecedingSectionClipInstance(int32_t count, int32_t pos, GetPos&& ge
 	return -1;
 }
 
+struct UniqueSlicePlan {
+	bool valid;             // True if [rangeStart, rangeEnd) overlaps [instancePos, instancePos + instanceLength)
+	int32_t sliceStart;     // Clamped start of the unique white slice
+	int32_t sliceLength;    // Length of the unique white slice
+	int32_t sliceTurn;      // Ticks into clip's loop where the slice starts (0 if loop-aligned)
+	bool hasPrefix;         // Original instance keeps [instancePos, sliceStart)
+	int32_t prefixLength;   // sliceStart - instancePos
+	bool hasSuffix;         // Suffix piece at [sliceStart + sliceLength, instanceEnd)
+	int32_t suffixPos;      // sliceStart + sliceLength
+	int32_t suffixLength;   // instanceEnd - suffixPos
+	bool suffixNeedsCopy;   // True if suffix starts mid-loop or source clip is already white
+	int32_t suffixTurn;     // Ticks into clip's loop where the suffix starts
+	int32_t extraInstances; // Number of newly inserted ClipInstances (0, 1 or 2)
+};
+
+/// Plans slicing [rangeStart, rangeEnd) out of a clip instance [instancePos, instancePos + instanceLength) so only
+/// the clamped sub-range becomes a unique white clip. Any prefix keeps the original clip; any suffix keeps the
+/// original clip when aligned to loopLength (for section clips), or gets a turned white copy otherwise.
+inline UniqueSlicePlan planUniqueSlice(int32_t instancePos, int32_t instanceLength, int32_t loopLength,
+                                       bool isArrangementOnlyClip, int32_t rangeStart, int32_t rangeEnd) {
+	int32_t instanceEnd = instancePos + instanceLength;
+	int32_t sliceStart = std::max(instancePos, rangeStart);
+	int32_t sliceEnd = std::min(instanceEnd, rangeEnd);
+	if (sliceStart >= sliceEnd) {
+		return {};
+	}
+
+	int32_t sliceLength = sliceEnd - sliceStart;
+	int32_t sliceOffset = sliceStart - instancePos;
+	int32_t sliceTurn = (loopLength > 0) ? (sliceOffset % loopLength) : 0;
+
+	bool hasPrefix = (sliceStart > instancePos);
+	int32_t prefixLength = hasPrefix ? (sliceStart - instancePos) : 0;
+
+	bool hasSuffix = (sliceEnd < instanceEnd);
+	int32_t suffixPos = sliceEnd;
+	int32_t suffixLength = hasSuffix ? (instanceEnd - sliceEnd) : 0;
+	int32_t suffixOffset = sliceEnd - instancePos;
+	int32_t suffixTurn = (hasSuffix && loopLength > 0) ? (suffixOffset % loopLength) : 0;
+	bool suffixNeedsCopy = hasSuffix && (suffixTurn != 0 || isArrangementOnlyClip);
+
+	int32_t extraInstances = (hasPrefix ? 1 : 0) + (hasSuffix ? 1 : 0);
+
+	return {
+	    .valid = true,
+	    .sliceStart = sliceStart,
+	    .sliceLength = sliceLength,
+	    .sliceTurn = sliceTurn,
+	    .hasPrefix = hasPrefix,
+	    .prefixLength = prefixLength,
+	    .hasSuffix = hasSuffix,
+	    .suffixPos = suffixPos,
+	    .suffixLength = suffixLength,
+	    .suffixNeedsCopy = suffixNeedsCopy,
+	    .suffixTurn = suffixTurn,
+	    .extraInstances = extraInstances,
+	};
+}
+
 } // namespace deluge::arranger

@@ -42,6 +42,7 @@ constexpr SelectionAction kSelectionActions[] = {
     SelectionAction::CLEAR,
     SelectionAction::INSERT_GAP,
     SelectionAction::DUPLICATE,
+    SelectionAction::MAKE_UNIQUE,
     SelectionAction::LOOP,
     SelectionAction::MOVE_HERE,
     SelectionAction::COPY_HERE,
@@ -120,17 +121,18 @@ std::span<char const*> ArrangerTimeMenu::getOptions() {
 	options[3] = oled ? "Clear" : "CLR";
 	options[4] = oled ? "Insert gap" : "GAP";
 	options[5] = oled ? "Duplicate" : "DUPL";
-	options[6] = oled ? (looping ? "Stop looping" : "Loop") : (looping ? "UNLP" : "LOOP");
-	options[7] = moveText;
-	options[8] = copyText;
-	options[9] = oled ? "Jump to sel." : "JUMP";
-	options[10] = oled ? (named ? "Rename part" : "Name as part") : "NAME";
-	options[11] = oled ? "Parts..." : "PART";
-	options[12] = oled ? "Jump to start" : "HOME";
-	options[13] = oled ? "Deselect" : "DONE";
-	options[14] = switchText;
-	options[15] = deleteText;
-	options[16] = oled ? "Clear arranger" : "CLRA";
+	options[6] = oled ? "Make unique" : "UNIQ";
+	options[7] = oled ? (looping ? "Stop looping" : "Loop") : (looping ? "UNLP" : "LOOP");
+	options[8] = moveText;
+	options[9] = copyText;
+	options[10] = oled ? "Jump to sel." : "JUMP";
+	options[11] = oled ? (named ? "Rename part" : "Name as part") : "NAME";
+	options[12] = oled ? "Parts..." : "PART";
+	options[13] = oled ? "Jump to start" : "HOME";
+	options[14] = oled ? "Deselect" : "DONE";
+	options[15] = switchText;
+	options[16] = deleteText;
+	options[17] = oled ? "Clear arranger" : "CLRA";
 	return {options, static_cast<size_t>(kNumSelectionActions)};
 }
 
@@ -148,6 +150,8 @@ bool ArrangerTimeMenu::isCurrentOptionAvailable() {
 	case SelectionAction::NAME_PART:
 	case SelectionAction::DESELECT:
 		return hasSel;
+	case SelectionAction::MAKE_UNIQUE:
+		return hasSel && arrangerView.canMakeSelectionUnique();
 	case SelectionAction::MOVE_HERE:
 		return hasSel && arrangerView.canMoveSelectionHere();
 	case SelectionAction::COPY_HERE:

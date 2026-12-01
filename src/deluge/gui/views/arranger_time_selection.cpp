@@ -57,9 +57,11 @@
 #include "memory/general_memory_allocator.h"
 #include "model/action/action.h"
 #include "model/action/action_logger.h"
+#include "model/clip/arranger_clip_helpers.h"
 #include "model/clip/audio_clip.h"
 #include "model/clip/clip.h"
 #include "model/clip/clip_instance.h"
+#include "model/clip/instrument_clip.h"
 #include "model/model_stack.h"
 #include "model/output.h"
 #include "model/sample/sample.h"
@@ -626,9 +628,10 @@ bool ArrangerView::planTimeEdit(TimeEdit edit) {
 }
 
 // Makes a white copy of clip with its content turned by turn ticks, for a piece of an instance pieceLength long.
-// Refuses (discarding the copies made so far, with a popup) if it can't be made.
+// When exactLength is true, an InstrumentClip's loop is also repeated or trimmed to pieceLength so editing the white
+// slice shows just that bar/fill length. Refuses (discarding the copies made so far, with a popup) if it can't be made.
 bool ArrangerView::makeTurnedCopy(Output* output, Clip* clip, int32_t turn, int32_t pieceLength, int32_t instanceIndex,
-                                  int32_t pieceIndex) {
+                                  int32_t pieceIndex, bool exactLength) {
 	if (numTimeEditCopies >= kMaxTimeEditCopies) {
 		discardTimeEditCopies();
 		showRefusal(display->haveOLED() ? "Too many clips to cut" : "MANY");
@@ -665,6 +668,9 @@ bool ArrangerView::makeTurnedCopy(Output* output, Clip* clip, int32_t turn, int3
 		// Turn its content so the loop starts where the piece starts
 		if (turn != 0) {
 			possible = copy->shiftHorizontally(modelStack, -turn, true, true);
+		}
+		if (possible && exactLength && copy->type == ClipType::INSTRUMENT) {
+			static_cast<InstrumentClip*>(copy)->repeatOrChopToExactLength(modelStack, pieceLength);
 		}
 	}
 
@@ -1263,8 +1269,9 @@ void ArrangerView::toggleSelectionLoop() {
 // (lit up for a moment) and, while Shift is held, the column where Shift + <> adds or removes time
 void ArrangerView::renderTimeSelection(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth]) {
 	bool flashing = flashUntil != 0;
+	bool hasUniqueAnchor = uniqueSliceAnchor.active;
 	int32_t markerX = -1;
-	if (shiftMarkerShown) {
+	if (shiftMarkerShown && !hasUniqueAnchor) {
 		int32_t pos = shiftMarkerPos();
 		for (int32_t x = 0; x < kDisplayWidth && markerX < 0; x++) {
 			if (getPosFromSquare(x) <= pos && pos < getPosFromSquare(x + 1)) {
@@ -1272,7 +1279,7 @@ void ArrangerView::renderTimeSelection(uint32_t whichRows, RGB image[][kDisplayW
 			}
 		}
 	}
-	if (!timeSelectionActive && !flashing && markerX < 0) {
+	if (!timeSelectionActive && !flashing && markerX < 0 && !hasUniqueAnchor) {
 		return;
 	}
 
@@ -1280,6 +1287,7 @@ void ArrangerView::renderTimeSelection(uint32_t whichRows, RGB image[][kDisplayW
 	bool inTime[kDisplayWidth];
 	bool isLoopEdge[kDisplayWidth];
 	bool inFlash[kDisplayWidth];
+	bool inUniqueAnchor[kDisplayWidth];
 	bool anyInTime = false;
 	for (int32_t x = 0; x < kDisplayWidth; x++) {
 		int32_t from = getPosFromSquare(x);
@@ -1290,6 +1298,7 @@ void ArrangerView::renderTimeSelection(uint32_t whichRows, RGB image[][kDisplayW
 		                && ((from <= timeSelectionStart && timeSelectionStart < to)
 		                    || (from < timeSelectionEnd && timeSelectionEnd <= to));
 		inFlash[x] = flashing && from < flashEnd && to > flashStart;
+		inUniqueAnchor[x] = hasUniqueAnchor && from < uniqueSliceAnchor.anchorEnd && to > uniqueSliceAnchor.anchorStart;
 	}
 
 	// If the active selection is scrolled completely off screen, mark the edge towards it
@@ -1308,10 +1317,14 @@ void ArrangerView::renderTimeSelection(uint32_t whichRows, RGB image[][kDisplayW
 		if (!(whichRows & (1 << yDisplay))) {
 			continue;
 		}
+		bool isAnchorRow = hasUniqueAnchor && outputsOnScreen[yDisplay] == uniqueSliceAnchor.output;
 		for (int32_t x = 0; x < kDisplayWidth; x++) {
 			RGB& colour = image[yDisplay][x];
 			bool empty = colour == deluge::gui::colours::black;
-			if (x == markerX) {
+			if (isAnchorRow && inUniqueAnchor[x]) {
+				colour = deluge::gui::colours::white;
+			}
+			else if (x == markerX) {
 				colour = empty ? RGB::monochrome(160) : RGB::blend(colour, deluge::gui::colours::white, 32768);
 			}
 			else if (inFlash[x]) {
@@ -1654,8 +1667,55 @@ void ArrangerView::renderShiftMarkerOLED(deluge::hid::display::oled_canvas::Canv
 	deluge::hid::display::OLED::markChanged();
 }
 
+// While a Shift + pad unique-slice anchor is armed: show which pad is anchored and how to finish or cancel
+void ArrangerView::renderUniqueSliceAnchorOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
+	deluge::hid::display::OLED::clearMainImage();
+
+	char range[24];
+	formatTimeRange(uniqueSliceAnchor.anchorStart, uniqueSliceAnchor.anchorEnd, range, sizeof(range));
+	char title[48];
+	if (uniqueSliceAnchor.output != nullptr && !uniqueSliceAnchor.output->name.isEmpty()) {
+		snprintf(title, sizeof(title), "%s: %s", uniqueSliceAnchor.output->name.get(), range);
+		if (canvas.getStringWidthInPixels(title, kTextTitleSizeY) > OLED_MAIN_WIDTH_PIXELS
+		    && canvas.getStringWidthInPixels(title, kTextSpacingY) > OLED_MAIN_WIDTH_PIXELS) {
+			snprintf(title, sizeof(title), "%s", range);
+		}
+	}
+	else {
+		snprintf(title, sizeof(title), "%s", range);
+	}
+
+	int32_t yPos = OLED_MAIN_TOPMOST_PIXEL + 1;
+	if (canvas.getStringWidthInPixels(title, kTextTitleSizeY) <= OLED_MAIN_WIDTH_PIXELS) {
+		canvas.drawStringCentred(title, yPos, kTextTitleSpacingX, kTextTitleSizeY);
+	}
+	else {
+		canvas.drawStringCentred(title, yPos + 1, kTextSpacingX, kTextSpacingY);
+	}
+
+	yPos += kTextTitleSizeY + 3;
+	char const* lines[3] = {
+	    "2nd pad: slice range",
+	    "Same pad: 1-pad only",
+	    "Shift up: whole clip",
+	};
+	for (char const* line : lines) {
+		canvas.drawString(line, 0, yPos, kTextSpacingX, kTextSpacingY);
+		yPos += kTextSpacingY;
+	}
+	deluge::hid::display::OLED::markChanged();
+}
+
 // From graphicsRoutine: shows and hides the Shift marker, and ends the flash of a stretch just edited
 void ArrangerView::timeSelectionGraphicsRoutine() {
+	if (uniqueSliceAnchor.active) {
+		if (getCurrentUI() != this || currentUIMode != UI_MODE_NONE) {
+			cancelPendingUniqueAnchor(false);
+		}
+		else if (!deluge::gui::combos::held(deluge::gui::combos::route::Shift)) {
+			commitPendingUniqueAnchor();
+		}
+	}
 	bool wantMarker = getCurrentUI() == this && currentUIMode == UI_MODE_NONE
 	                  && deluge::gui::combos::held(deluge::gui::combos::route::ShiftMarker) && !timeSelectionGrab.held;
 	if (wantMarker != shiftMarkerShown) {
@@ -1787,6 +1847,11 @@ void ArrangerView::doSelectionAction(SelectionAction selectionAction) {
 			moveSelectedTime(timeSelectionEnd, true);
 		}
 		break;
+	case SelectionAction::MAKE_UNIQUE:
+		if (timeSelectionActive) {
+			makeSelectionUnique();
+		}
+		break;
 	case SelectionAction::LOOP:
 		if (timeSelectionActive) {
 			toggleSelectionLoop();
@@ -1893,5 +1958,280 @@ bool ArrangerView::splitClipInstanceAt(Output* output, int32_t instancePos, int3
 	display->displayPopup(display->haveOLED() ? "Clip split" : "SPLT");
 	flashTime(splitPos, splitPos + static_cast<int32_t>(currentSong->xZoom[NAVIGATION_ARRANGEMENT]));
 	uiNeedsRendering(this, 0xFFFFFFFF, 0);
+	return true;
+}
+
+// Plans the white clone(s) needed to turn [rangeStart, rangeEnd) of output->clipInstances[instanceIndex] into an
+// exact-length unique white clip, leaving any prefix and (when aligned to loopLength) suffix as the original section
+// clip. Must be called before mutating clipInstances; discards copies and shows a refusal popup on failure.
+bool ArrangerView::planInstanceSliceUnique(Output* output, int32_t instanceIndex, int32_t rangeStart, int32_t rangeEnd,
+                                           int32_t* outExtraInstances) {
+	*outExtraInstances = 0;
+	ClipInstance* clipInstance = output->clipInstances.getElement(instanceIndex);
+	if (clipInstance == nullptr || clipInstance->clip == nullptr) {
+		return true;
+	}
+	Clip* clip = clipInstance->clip;
+	deluge::arranger::UniqueSlicePlan plan = deluge::arranger::planUniqueSlice(
+	    clipInstance->pos, clipInstance->length, clip->loopLength, clip->isArrangementOnlyClip(), rangeStart, rangeEnd);
+	if (!plan.valid) {
+		return true;
+	}
+	if (clip->getCurrentlyRecordingLinearly()) {
+		discardTimeEditCopies();
+		showRefusal(display->haveOLED() ? "Stop recording first" : "REC");
+		return false;
+	}
+
+	if (!makeTurnedCopy(output, clip, plan.sliceTurn, plan.sliceLength, instanceIndex, 1, true)) {
+		return false;
+	}
+
+	if (plan.suffixNeedsCopy) {
+		if (!makeTurnedCopy(output, clip, plan.suffixTurn, plan.suffixLength, instanceIndex, 2, false)) {
+			return false;
+		}
+	}
+	*outExtraInstances = plan.extraInstances;
+	return true;
+}
+
+// Applies a planned unique slice on output->clipInstances[instanceIndex]. Clip creations are recorded before instance
+// mutations, and the existing instance is shrunk before new pieces are inserted, so forward, undo and redo never
+// overlap or reference a deleted clip.
+void ArrangerView::applyInstanceSliceUnique(Output* output, int32_t instanceIndex, int32_t rangeStart, int32_t rangeEnd,
+                                            ActionRef action) {
+	ClipInstance* clipInstance = output->clipInstances.getElement(instanceIndex);
+	if (clipInstance == nullptr || clipInstance->clip == nullptr) {
+		return;
+	}
+	int32_t pos = clipInstance->pos;
+	int32_t end = pos + clipInstance->length;
+	Clip* oldClip = clipInstance->clip;
+	deluge::arranger::UniqueSlicePlan plan = deluge::arranger::planUniqueSlice(
+	    pos, clipInstance->length, oldClip->loopLength, oldClip->isArrangementOnlyClip(), rangeStart, rangeEnd);
+	if (!plan.valid) {
+		return;
+	}
+
+	arrangement.rowEdited(output, pos, end, oldClip, nullptr);
+
+	Clip* sliceClip = takeBlockCopy(output, instanceIndex, 1, action);
+	if (sliceClip == nullptr) {
+		return;
+	}
+	Clip* suffixClip = plan.hasSuffix ? takeBlockCopy(output, instanceIndex, 2, action) : nullptr;
+	if (plan.hasSuffix && suffixClip == nullptr) {
+		suffixClip = oldClip;
+	}
+
+	if (plan.hasPrefix) {
+		clipInstance->change(action, output, pos, plan.prefixLength, oldClip);
+		insertClipInstancePiece(output, plan.sliceStart, plan.sliceLength, sliceClip, action);
+		if (plan.hasSuffix) {
+			insertClipInstancePiece(output, plan.suffixPos, plan.suffixLength, suffixClip, action);
+		}
+	}
+	else {
+		clipInstance->change(action, output, pos, plan.sliceLength, sliceClip);
+		if (plan.hasSuffix) {
+			insertClipInstancePiece(output, plan.suffixPos, plan.suffixLength, suffixClip, action);
+		}
+	}
+
+	if (arrangement.hasPlaybackActive()) {
+		int32_t livePos = arrangement.getLivePos();
+		if (livePos >= pos && livePos < end) {
+			int32_t activeIdx = output->clipInstances.search(livePos + 1, LESS);
+			ClipInstance* activeCi = output->clipInstances.getElement(activeIdx);
+			if (activeCi != nullptr && activeCi->pos <= livePos && activeCi->pos + activeCi->length > livePos) {
+				arrangement.rowEdited(output, activeCi->pos, activeCi->pos + activeCi->length, nullptr, activeCi);
+			}
+		}
+	}
+}
+
+bool ArrangerView::makeClipInstanceRangeUnique(Output* output, int32_t instancePos, int32_t rangeStart,
+                                               int32_t rangeEnd, int8_t yDisplay) {
+	if (output == nullptr || currentSong == nullptr) {
+		return false;
+	}
+	bool outputExists = false;
+	for (Output* o = currentSong->firstOutput; o != nullptr; o = o->next) {
+		if (o == output) {
+			outputExists = true;
+			break;
+		}
+	}
+	if (!outputExists) {
+		return false;
+	}
+
+	int32_t idx = output->clipInstances.search(instancePos, GREATER_OR_EQUAL);
+	ClipInstance* clipInstance = output->clipInstances.getElement(idx);
+	if (clipInstance == nullptr || clipInstance->pos != instancePos || clipInstance->clip == nullptr
+	    || clipInstance->clip->isArrangementOnlyClip()) {
+		return false;
+	}
+
+	int32_t pos = clipInstance->pos;
+	int32_t end = pos + clipInstance->length;
+	int32_t sliceStart = std::max(pos, rangeStart);
+	int32_t sliceEnd = std::min(end, rangeEnd);
+	if (sliceStart >= sliceEnd) {
+		return false;
+	}
+
+	numTimeEditCopies = 0;
+	int32_t extraInstances = 0;
+	if (!planInstanceSliceUnique(output, idx, sliceStart, sliceEnd, &extraInstances)) {
+		return false;
+	}
+	if (extraInstances > 0 && !output->clipInstances.ensureEnoughSpaceAllocated(extraInstances)) {
+		discardTimeEditCopies();
+		display->displayError(Error::INSUFFICIENT_RAM);
+		return false;
+	}
+
+	ActionScope actionScope(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
+	ActionRef action = actionScope.ref();
+	if (!action) {
+		actionLogger.resetHistory(UndoBarrier::LOW_MEMORY);
+	}
+	lastInteractedClipInstance = nullptr;
+	view.setActiveModControllableTimelineCounter(currentSong);
+
+	applyInstanceSliceUnique(output, idx, sliceStart, sliceEnd, action);
+	discardTimeEditCopies();
+	actionLogger.closeAction(ActionType::CLIP_INSTANCE_EDIT);
+
+	bool wholeClip = (sliceStart == pos && sliceEnd == end);
+	if (display->haveOLED()) {
+		if (wholeClip) {
+			display->displayPopup("Made unique (white clip)");
+		}
+		else {
+			char lenText[20];
+			formatTimeLength(sliceEnd - sliceStart, lenText, sizeof(lenText));
+			char buffer[48];
+			snprintf(buffer, sizeof(buffer), "Made unique (%s)", lenText);
+			display->displayPopup(buffer);
+		}
+	}
+	else {
+		display->displayPopup("UNIQ");
+	}
+	flashTime(sliceStart, sliceEnd);
+	if (yDisplay >= 0 && yDisplay < kDisplayHeight) {
+		uiNeedsRendering(this, 1u << yDisplay, 0);
+	}
+	else {
+		uiNeedsRendering(this, 0xFFFFFFFF, 0);
+	}
+	renderDisplay();
+	return true;
+}
+
+bool ArrangerView::canMakeSelectionUnique() const {
+	if (!timeSelectionActive || currentSong == nullptr) {
+		return false;
+	}
+	for (Output* output = currentSong->firstOutput; output != nullptr; output = output->next) {
+		int32_t first = firstInstanceEndingAfter(output, timeSelectionStart);
+		int32_t count = output->clipInstances.getNumElements();
+		for (int32_t i = first; i < count; i++) {
+			ClipInstance* ci = output->clipInstances.getElement(i);
+			if (ci->pos >= timeSelectionEnd) {
+				break;
+			}
+			if (ci->clip != nullptr && !ci->clip->isArrangementOnlyClip()
+			    && !ci->clip->getCurrentlyRecordingLinearly()) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+bool ArrangerView::makeSelectionUnique() {
+	if (!timeSelectionActive || currentSong == nullptr) {
+		return false;
+	}
+
+	numTimeEditCopies = 0;
+	int32_t totalClips = 0;
+	for (Output* output = currentSong->firstOutput; output != nullptr; output = output->next) {
+		int32_t first = firstInstanceEndingAfter(output, timeSelectionStart);
+		int32_t count = output->clipInstances.getNumElements();
+		int32_t trackExtra = 0;
+		for (int32_t i = first; i < count; i++) {
+			ClipInstance* ci = output->clipInstances.getElement(i);
+			if (ci->pos >= timeSelectionEnd) {
+				break;
+			}
+			if (ci->clip == nullptr || ci->clip->isArrangementOnlyClip()) {
+				continue;
+			}
+			int32_t extra = 0;
+			if (!planInstanceSliceUnique(output, i, timeSelectionStart, timeSelectionEnd, &extra)) {
+				return false;
+			}
+			trackExtra += extra;
+			totalClips++;
+		}
+		if (trackExtra > 0 && !output->clipInstances.ensureEnoughSpaceAllocated(trackExtra)) {
+			discardTimeEditCopies();
+			display->displayError(Error::INSUFFICIENT_RAM);
+			return false;
+		}
+	}
+
+	if (totalClips == 0) {
+		showRefusal(display->haveOLED() ? "No section clips here" : "NONE");
+		return false;
+	}
+
+	SelectionState before = selectionState();
+	ActionScope actionScope(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
+	ActionRef action = actionScope.ref();
+	if (!action) {
+		actionLogger.resetHistory(UndoBarrier::LOW_MEMORY);
+	}
+	lastInteractedClipInstance = nullptr;
+	view.setActiveModControllableTimelineCounter(currentSong);
+
+	// Walk backwards on each track so inserting pieces after index i never shifts earlier indices we still need
+	for (Output* output = currentSong->firstOutput; output != nullptr; output = output->next) {
+		int32_t first = firstInstanceEndingAfter(output, timeSelectionStart);
+		int32_t count = output->clipInstances.getNumElements();
+		int32_t last = first;
+		while (last < count && output->clipInstances.getElement(last)->pos < timeSelectionEnd) {
+			last++;
+		}
+		for (int32_t i = last - 1; i >= first; i--) {
+			ClipInstance* ci = output->clipInstances.getElement(i);
+			if (ci->clip == nullptr || ci->clip->isArrangementOnlyClip()) {
+				continue;
+			}
+			applyInstanceSliceUnique(output, i, timeSelectionStart, timeSelectionEnd, action);
+		}
+	}
+
+	recordSelectionForUndo(action, before, before);
+	discardTimeEditCopies();
+	actionLogger.closeAction(ActionType::CLIP_INSTANCE_EDIT);
+
+	if (display->haveOLED()) {
+		char buffer[48];
+		snprintf(buffer, sizeof(buffer), "Made unique (%d clip%s)", static_cast<int>(totalClips),
+		         totalClips == 1 ? "" : "s");
+		display->displayPopup(buffer);
+	}
+	else {
+		display->displayPopup("UNIQ");
+	}
+	flashTime(timeSelectionStart, timeSelectionEnd);
+	uiNeedsRendering(this, 0xFFFFFFFF, 0);
+	renderDisplay();
 	return true;
 }

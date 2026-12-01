@@ -187,6 +187,9 @@ void ArrangerView::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas)
 	else if (currentUIMode == UI_MODE_HOLDING_ARRANGEMENT_ROW) {
 		renderHeldInstanceOLED(canvas);
 	}
+	else if (uniqueSliceAnchor.active && currentUIMode == UI_MODE_NONE) {
+		renderUniqueSliceAnchorOLED(canvas);
+	}
 	else if (shiftMarkerShown && currentUIMode == UI_MODE_NONE) {
 		renderShiftMarkerOLED(canvas);
 	}
@@ -342,6 +345,27 @@ ActionResult ArrangerView::handleButton(deluge::gui::combos::ButtonInput const& 
 	// do not action anybutton presses except BACK to cancel the process
 	if (!in.is(route::CancelStemExport) && stemExport.processStarted) {
 		return ActionResult::DEALT_WITH;
+	}
+
+	if (uniqueSliceAnchor.active) {
+		if (in.is(route::Shift)) {
+			if (!on) {
+				if (inCardRoutine) {
+					return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+				}
+				commitPendingUniqueAnchor();
+			}
+			return ActionResult::NOT_DEALT_WITH; // Let Buttons::commandToggleShift run
+		}
+		if (in.is(route::CancelUniqueSlice)) {
+			if (on) {
+				cancelPendingUniqueAnchor(true);
+			}
+			return ActionResult::DEALT_WITH;
+		}
+		if (on) {
+			cancelPendingUniqueAnchor(false);
+		}
 	}
 
 	OutputType newOutputType;
@@ -1110,6 +1134,8 @@ bool ArrangerView::opened() {
 	}
 	timeSelectionGesture.hasAnchor = false;
 	timeSelectionGrab.held = false;
+	uniqueSliceAnchor.active = false;
+	uniqueSliceAnchor.padHeld = false;
 
 	mustRedrawTickSquares = true;
 
@@ -1148,6 +1174,8 @@ void ArrangerView::focusRegained() {
 	// A UI opened on top (e.g. the sound editor) may have eaten the held pad's release, which would leave a later
 	// plain tap moving the selection
 	timeSelectionGrab.held = false;
+	uniqueSliceAnchor.active = false;
+	uniqueSliceAnchor.padHeld = false;
 	if (timeSelectionActive) {
 		indicator_leds::setLedState(IndicatorLED::LEARN, true);
 	}
@@ -1996,11 +2024,15 @@ void ArrangerView::editPadAction(int32_t x, int32_t y, bool on) {
 	Output* output = outputsOnScreen[y];
 	uint32_t xScroll = currentSong->xScroll[NAVIGATION_ARRANGEMENT];
 
-	// Shift button pressed - clone ClipInstance to white / unique
+	// Shift button pressed - clone ClipInstance (or a 2-pad / time-selected slice of it) to white / unique
 	if (deluge::gui::combos::kPad.is(deluge::gui::combos::gesture::arranger::MakeUnique)
 	    && (currentUIMode == UI_MODE_NONE)) {
 		if (on) {
 			cloneClipInstanceToWhite(output, x, y, xScroll);
+		}
+		else if (uniqueSliceAnchor.active && uniqueSliceAnchor.padHeld && x == uniqueSliceAnchor.heldX
+		         && y == uniqueSliceAnchor.heldY) {
+			uniqueSliceAnchor.padHeld = false;
 		}
 	}
 
@@ -2096,56 +2128,193 @@ void ArrangerView::editPadAction(int32_t x, int32_t y, bool on) {
 }
 
 /// called from ArrangerView::editPadAction
-/// converts an existing clip instance to white when holding shift and pressing a clip instance pad
+/// converts an existing clip instance (or a selected / 2-pad slice of it) to white when holding shift and pressing pads
 void ArrangerView::cloneClipInstanceToWhite(Output* output, int32_t x, int32_t y, int32_t xScroll) {
 	int32_t squareStart = getPosFromSquare(x, xScroll);
 	int32_t squareEnd = getPosFromSquare(x + 1, xScroll);
 
 	int32_t i = output->clipInstances.search(squareEnd, LESS);
 	ClipInstance* clipInstance = output->clipInstances.getElement(i);
-	if (clipInstance && clipInstance->pos + clipInstance->length >= squareStart) {
-		Clip* oldClip = clipInstance->clip;
+	if (!clipInstance || clipInstance->pos + clipInstance->length <= squareStart) {
+		return;
+	}
 
+	Clip* oldClip = clipInstance->clip;
+	if (oldClip == nullptr || oldClip->getCurrentlyRecordingLinearly()) {
+		return;
+	}
+
+	// A white clip goes the other way: it becomes a section clip
+	if (oldClip->isArrangementOnlyClip()) {
+		if (uniqueSliceAnchor.active) {
+			commitPendingUniqueAnchor();
+			i = output->clipInstances.search(squareEnd, LESS);
+			clipInstance = output->clipInstances.getElement(i);
+			if (clipInstance == nullptr || clipInstance->pos + clipInstance->length <= squareStart
+			    || clipInstance->clip == nullptr || !clipInstance->clip->isArrangementOnlyClip()) {
+				return;
+			}
+			oldClip = clipInstance->clip;
+		}
 		// The pad is held after this, so Select, a length press or Song act on this instance: point at it, and don't
 		// let a stale flag from an earlier press delete or enter it when it's released.
 		pressedClipInstanceIndex = i;
 		pressedHead = (clipInstance->pos >= squareStart);
 		actionOnDepress = false;
 
-		// A white clip goes the other way: it becomes a section clip
-		if (oldClip != nullptr && oldClip->isArrangementOnlyClip() && !oldClip->getCurrentlyRecordingLinearly()) {
-			deluge::gui::combos::used(deluge::gui::combos::gesture::arranger::MakeSection);
-			if (makeClipIntoSectionClip(output, oldClip)) {
-				recordEditPadPress(output, clipInstance, x, y, xScroll);
-				// Every instance of this clip changes colour
-				uiNeedsRendering(this);
-				// Shift + pad does the opposite on a white clip than on a section one: say which happened
-				char buffer[40];
-				snprintf(buffer, sizeof(buffer), display->haveOLED() ? "White clip is now section %d" : "SEC%d",
-				         static_cast<int>(oldClip->section) + 1);
-				display->displayPopup(buffer);
+		deluge::gui::combos::used(deluge::gui::combos::gesture::arranger::MakeSection);
+		if (makeClipIntoSectionClip(output, oldClip)) {
+			recordEditPadPress(output, clipInstance, x, y, xScroll);
+			// Every instance of this clip changes colour
+			uiNeedsRendering(this);
+			// Shift + pad does the opposite on a white clip than on a section one: say which happened
+			char buffer[40];
+			snprintf(buffer, sizeof(buffer), display->haveOLED() ? "White clip is now section %d" : "SEC%d",
+			         static_cast<int>(oldClip->section) + 1);
+			display->displayPopup(buffer);
+		}
+		return;
+	}
+
+	// Active time selection and pad inside it: immediately slice this clip to the selected time range
+	if (timeSelectionActive && squareStart < timeSelectionEnd && squareEnd > timeSelectionStart) {
+		if (uniqueSliceAnchor.active) {
+			commitPendingUniqueAnchor();
+			i = output->clipInstances.search(squareEnd, LESS);
+			clipInstance = output->clipInstances.getElement(i);
+			if (clipInstance == nullptr || clipInstance->pos + clipInstance->length <= squareStart
+			    || clipInstance->clip == nullptr || clipInstance->clip->isArrangementOnlyClip()) {
+				return;
 			}
+		}
+		deluge::gui::combos::used(deluge::gui::combos::gesture::arranger::MakeUnique);
+		makeClipInstanceRangeUnique(output, clipInstance->pos, timeSelectionStart, timeSelectionEnd,
+		                            static_cast<int8_t>(y));
+		return;
+	}
+
+	// Second Shift+pad on the same section clip instance: make [anchor..thisPad] unique (same pad = 1-pad slice)
+	if (uniqueSliceAnchor.active && uniqueSliceAnchor.output == output
+	    && uniqueSliceAnchor.instancePos == clipInstance->pos) {
+		int32_t rangeStart = std::min(uniqueSliceAnchor.anchorStart, squareStart);
+		int32_t rangeEnd = std::max(uniqueSliceAnchor.anchorEnd, squareEnd);
+		uniqueSliceAnchor.active = false;
+		uniqueSliceAnchor.padHeld = false;
+		deluge::gui::combos::used(deluge::gui::combos::gesture::arranger::MakeUnique);
+		makeClipInstanceRangeUnique(output, clipInstance->pos, rangeStart, rangeEnd, static_cast<int8_t>(y));
+		return;
+	}
+
+	// Tapping a different clip while another clip's anchor is pending commits the earlier clip as whole-clip unique
+	if (uniqueSliceAnchor.active) {
+		commitPendingUniqueAnchor();
+		i = output->clipInstances.search(squareEnd, LESS);
+		clipInstance = output->clipInstances.getElement(i);
+		if (clipInstance == nullptr || clipInstance->pos + clipInstance->length <= squareStart
+		    || clipInstance->clip == nullptr || clipInstance->clip->isArrangementOnlyClip()) {
 			return;
 		}
+	}
 
-		if (oldClip && !oldClip->isArrangementOnlyClip() && !oldClip->getCurrentlyRecordingLinearly()) {
-			ActionScope actionScope(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
-			ActionRef action = actionScope.ref();
-			if (!action) {
-				actionLogger.resetHistory(
-				    UndoBarrier::LOW_MEMORY); // Can't record it, and earlier steps would no longer match
-			}
+	// If the entire instance fits within this single pad, no sub-slice is possible at this zoom: convert immediately
+	bool fitsSinglePad = (clipInstance->pos >= squareStart && clipInstance->pos + clipInstance->length <= squareEnd);
+	if (fitsSinglePad) {
+		pressedClipInstanceIndex = i;
+		pressedHead = (clipInstance->pos >= squareStart);
+		actionOnDepress = false;
 
-			Error error = arrangement.doUniqueCloneOnClipInstance(clipInstance, clipInstance->length, true, action);
-			if (error != Error::NONE) {
-				display->displayError(error);
-			}
-			else {
-				recordEditPadPress(output, clipInstance, x, y, xScroll);
-				uiNeedsRendering(this, 1 << y, 0);
-				display->displayPopup(display->haveOLED() ? "Made unique (white clip)" : "UNIQ");
-			}
+		deluge::gui::combos::used(deluge::gui::combos::gesture::arranger::MakeUnique);
+		ActionScope actionScope(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
+		ActionRef action = actionScope.ref();
+		if (!action) {
+			actionLogger.resetHistory(
+			    UndoBarrier::LOW_MEMORY); // Can't record it, and earlier steps would no longer match
 		}
+
+		Error error = arrangement.doUniqueCloneOnClipInstance(clipInstance, clipInstance->length, true, action);
+		if (error != Error::NONE) {
+			display->displayError(error);
+		}
+		else {
+			recordEditPadPress(output, clipInstance, x, y, xScroll);
+			uiNeedsRendering(this, 1 << y, 0);
+			display->displayPopup(display->haveOLED() ? "Made unique (white clip)" : "UNIQ");
+		}
+		return;
+	}
+
+	// Multi-pad section clip: arm the slice anchor. A second pad on this clip slices [pad1..pad2]; releasing Shift
+	// (or tapping another clip) makes the whole clip unique as before.
+	uniqueSliceAnchor.active = true;
+	uniqueSliceAnchor.output = output;
+	uniqueSliceAnchor.instancePos = clipInstance->pos;
+	uniqueSliceAnchor.anchorStart = squareStart;
+	uniqueSliceAnchor.anchorEnd = squareEnd;
+	uniqueSliceAnchor.yDisplay = static_cast<int8_t>(y);
+	uniqueSliceAnchor.padHeld = true;
+	uniqueSliceAnchor.heldX = static_cast<int8_t>(x);
+	uniqueSliceAnchor.heldY = static_cast<int8_t>(y);
+	uiNeedsRendering(this, 0xFFFFFFFF, 0);
+	renderDisplay();
+}
+
+void ArrangerView::commitPendingUniqueAnchor() {
+	if (!uniqueSliceAnchor.active) {
+		return;
+	}
+	Output* output = uniqueSliceAnchor.output;
+	int32_t instancePos = uniqueSliceAnchor.instancePos;
+	bool stillHeld = uniqueSliceAnchor.padHeld;
+	int8_t heldX = uniqueSliceAnchor.heldX;
+	int8_t heldY = uniqueSliceAnchor.heldY;
+	uniqueSliceAnchor.active = false;
+	uniqueSliceAnchor.padHeld = false;
+
+	int32_t idx = -1;
+	ClipInstance* clipInstance = findValidInstance(output, instancePos, &idx);
+	if (clipInstance == nullptr || clipInstance->clip == nullptr || clipInstance->clip->isArrangementOnlyClip()
+	    || clipInstance->clip->getCurrentlyRecordingLinearly()) {
+		uiNeedsRendering(this, 0xFFFFFFFF, 0);
+		renderDisplay();
+		return;
+	}
+
+	deluge::gui::combos::used(deluge::gui::combos::gesture::arranger::MakeUnique);
+	ActionScope actionScope(ActionType::CLIP_INSTANCE_EDIT, ActionAddition::NOT_ALLOWED);
+	ActionRef action = actionScope.ref();
+	if (!action) {
+		actionLogger.resetHistory(UndoBarrier::LOW_MEMORY); // Can't record it, and earlier steps would no longer match
+	}
+
+	Error error = arrangement.doUniqueCloneOnClipInstance(clipInstance, clipInstance->length, true, action);
+	if (error != Error::NONE) {
+		display->displayError(error);
+		uiNeedsRendering(this, 0xFFFFFFFF, 0);
+		renderDisplay();
+		return;
+	}
+
+	if (stillHeld && heldY >= 0 && heldY < kDisplayHeight && outputsOnScreen[heldY] == output) {
+		pressedClipInstanceIndex = idx;
+		pressedHead = (clipInstance->pos >= getPosFromSquare(heldX));
+		actionOnDepress = false;
+		recordEditPadPress(output, clipInstance, heldX, heldY, currentSong->xScroll[NAVIGATION_ARRANGEMENT]);
+	}
+	uiNeedsRendering(this, 0xFFFFFFFF, 0);
+	renderDisplay();
+	display->displayPopup(display->haveOLED() ? "Made unique (white clip)" : "UNIQ");
+}
+
+void ArrangerView::cancelPendingUniqueAnchor(bool showPopup) {
+	if (!uniqueSliceAnchor.active) {
+		return;
+	}
+	uniqueSliceAnchor.active = false;
+	uniqueSliceAnchor.padHeld = false;
+	uiNeedsRendering(this, 0xFFFFFFFF, 0);
+	renderDisplay();
+	if (showPopup) {
+		display->displayPopup(display->haveOLED() ? "Cancelled" : "CANC");
 	}
 }
 
@@ -2769,6 +2938,8 @@ void ArrangerView::exitSubModeWithoutAction(UI* ui) {
 	if (ui == nullptr) {
 		ui = this;
 	}
+	uniqueSliceAnchor.active = false;
+	uniqueSliceAnchor.padHeld = false;
 
 	// First, stop any stuttering. This may then put us back in one of the subModes dealt with below
 	if (isUIModeActive(UI_MODE_STUTTERING)) {
@@ -3543,6 +3714,9 @@ ActionResult ArrangerView::timerCallback() {
 }
 
 void ArrangerView::selectEncoderAction(int8_t offset) {
+	if (uniqueSliceAnchor.active) {
+		cancelPendingUniqueAnchor(false);
+	}
 	// Learn + Select steps through the parts
 	if (partsSelectEncoder(offset)) {
 		return;
@@ -3808,6 +3982,9 @@ cant:
 static const uint32_t horizontalEncoderScrollUIModes[] = {UI_MODE_HOLDING_ARRANGEMENT_ROW, UI_MODE_MIDI_LEARN, 0};
 
 ActionResult ArrangerView::horizontalEncoderAction(int32_t offset) {
+	if (uniqueSliceAnchor.active) {
+		cancelPendingUniqueAnchor(false);
+	}
 
 	// Encoder button pressed...
 	if (isUIModeActiveExclusively(UI_MODE_HOLDING_HORIZONTAL_ENCODER_BUTTON)) {
@@ -4200,6 +4377,9 @@ static const uint32_t verticalEncoderUIModes[] = {UI_MODE_HOLDING_ARRANGEMENT_RO
                                                   UI_MODE_HOLDING_ARRANGEMENT_ROW, UI_MODE_VIEWING_RECORD_ARMING, 0};
 
 ActionResult ArrangerView::verticalEncoderAction(int32_t offset, bool inCardRoutine) {
+	if (uniqueSliceAnchor.active) {
+		cancelPendingUniqueAnchor(false);
+	}
 
 	if (deluge::gui::combos::kTurnY.is(deluge::gui::combos::gesture::arranger::TransposeSong)) {
 		if (currentUIMode == UI_MODE_NONE) {

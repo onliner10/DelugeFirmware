@@ -301,3 +301,91 @@ TEST(ArrangerClipHelpersTests, FindPrecedingSectionClipInstanceRespectsPositionA
 	CHECK_EQUAL(2, findBefore(15)); // Skips empty at pos 12, finds Sec 3 at pos 8
 	CHECK_EQUAL(4, findBefore(20)); // Finds Sec 2 at pos 16
 }
+
+TEST(ArrangerClipHelpersTests, PlanUniqueSliceTailFillOnEightBarClip) {
+	// 8-bar clip instance [0, 800) backed by an 8-bar loop (800 ticks); slice last 2 bars [600, 800) for a fill
+	auto plan = planUniqueSlice(0, 800, 800, false, 600, 800);
+	CHECK_TRUE(plan.valid);
+	CHECK_EQUAL(600, plan.sliceStart);
+	CHECK_EQUAL(200, plan.sliceLength);
+	CHECK_EQUAL(600, plan.sliceTurn); // Rotated 6 bars into the 8-bar loop
+	CHECK_TRUE(plan.hasPrefix);
+	CHECK_EQUAL(600, plan.prefixLength);
+	CHECK_FALSE(plan.hasSuffix);
+	CHECK_FALSE(plan.suffixNeedsCopy);
+	CHECK_EQUAL(1, plan.extraInstances);
+
+	// 8-bar clip instance [0, 800) backed by a 1-bar loop (100 ticks); slice last 1 bar [700, 800)
+	auto aligned = planUniqueSlice(0, 800, 100, false, 700, 800);
+	CHECK_TRUE(aligned.valid);
+	CHECK_EQUAL(700, aligned.sliceStart);
+	CHECK_EQUAL(100, aligned.sliceLength);
+	CHECK_EQUAL(0, aligned.sliceTurn); // Loop-aligned
+	CHECK_TRUE(aligned.hasPrefix);
+	CHECK_EQUAL(700, aligned.prefixLength);
+	CHECK_FALSE(aligned.hasSuffix);
+	CHECK_EQUAL(1, aligned.extraInstances);
+}
+
+TEST(ArrangerClipHelpersTests, PlanUniqueSliceMiddleDistinguishesLoopAlignedVsMidLoopSuffix) {
+	// 8-bar instance [100, 900) backed by a 2-bar loop (200 ticks); slice bars 3-4 -> [300, 500)
+	// Prefix [100, 300) = 200 (aligned), Slice [300, 500) = 200 (turn 0), Suffix [500, 900) = 400 (offset 400 % 200 ==
+	// 0)
+	auto aligned = planUniqueSlice(100, 800, 200, false, 300, 500);
+	CHECK_TRUE(aligned.valid);
+	CHECK_TRUE(aligned.hasPrefix);
+	CHECK_EQUAL(200, aligned.prefixLength);
+	CHECK_EQUAL(300, aligned.sliceStart);
+	CHECK_EQUAL(200, aligned.sliceLength);
+	CHECK_EQUAL(0, aligned.sliceTurn);
+	CHECK_TRUE(aligned.hasSuffix);
+	CHECK_EQUAL(500, aligned.suffixPos);
+	CHECK_EQUAL(400, aligned.suffixLength);
+	CHECK_FALSE(aligned.suffixNeedsCopy); // Suffix stays the original section clip!
+	CHECK_EQUAL(2, aligned.extraInstances);
+
+	// Same 8-bar instance [100, 900), now backed by an 8-bar loop (800 ticks); slice [300, 500)
+	auto midLoop = planUniqueSlice(100, 800, 800, false, 300, 500);
+	CHECK_TRUE(midLoop.valid);
+	CHECK_TRUE(midLoop.hasPrefix);
+	CHECK_EQUAL(200, midLoop.prefixLength);
+	CHECK_EQUAL(200, midLoop.sliceTurn);
+	CHECK_TRUE(midLoop.hasSuffix);
+	CHECK_EQUAL(500, midLoop.suffixPos);
+	CHECK_EQUAL(400, midLoop.suffixLength);
+	CHECK_TRUE(midLoop.suffixNeedsCopy); // Suffix starts 4 bars into an 8-bar loop -> needs turned copy
+	CHECK_EQUAL(400, midLoop.suffixTurn);
+	CHECK_EQUAL(2, midLoop.extraInstances);
+}
+
+TEST(ArrangerClipHelpersTests, PlanUniqueSliceHeadWholeClampedAndEmptyRanges) {
+	// Head slice [0, 100) of [0, 800) with 4-bar loop (400 ticks): no prefix, suffix starts mid-loop at 100
+	auto head = planUniqueSlice(0, 800, 400, false, 0, 100);
+	CHECK_TRUE(head.valid);
+	CHECK_FALSE(head.hasPrefix);
+	CHECK_EQUAL(0, head.sliceStart);
+	CHECK_EQUAL(100, head.sliceLength);
+	CHECK_EQUAL(0, head.sliceTurn);
+	CHECK_TRUE(head.hasSuffix);
+	CHECK_EQUAL(100, head.suffixPos);
+	CHECK_EQUAL(700, head.suffixLength);
+	CHECK_TRUE(head.suffixNeedsCopy);
+	CHECK_EQUAL(100, head.suffixTurn);
+	CHECK_EQUAL(1, head.extraInstances);
+
+	// Range wider than the clip clamps to the whole clip: 0 extra instances, no prefix or suffix
+	auto whole = planUniqueSlice(200, 400, 400, false, 0, 1000);
+	CHECK_TRUE(whole.valid);
+	CHECK_FALSE(whole.hasPrefix);
+	CHECK_FALSE(whole.hasSuffix);
+	CHECK_EQUAL(200, whole.sliceStart);
+	CHECK_EQUAL(400, whole.sliceLength);
+	CHECK_EQUAL(0, whole.sliceTurn);
+	CHECK_EQUAL(0, whole.extraInstances);
+
+	// Non-overlapping range returns invalid
+	auto missBefore = planUniqueSlice(200, 400, 400, false, 0, 200);
+	CHECK_FALSE(missBefore.valid);
+	auto missAfter = planUniqueSlice(200, 400, 400, false, 600, 800);
+	CHECK_FALSE(missAfter.valid);
+}

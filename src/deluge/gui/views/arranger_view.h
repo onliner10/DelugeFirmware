@@ -183,6 +183,7 @@ public:
 		CLEAR,
 		INSERT_GAP,
 		DUPLICATE,
+		MAKE_UNIQUE,
 		LOOP,
 		MOVE_HERE,
 		COPY_HERE,
@@ -197,6 +198,7 @@ public:
 		CLEAR_ARRANGEMENT
 	};
 	void doSelectionAction(SelectionAction selectionAction);
+	[[nodiscard]] bool canMakeSelectionUnique() const;
 	[[nodiscard]] bool selectionIsLooping() const;
 	void formatSelectionTitle(char* buffer, int32_t bufferSize);
 	[[nodiscard]] bool selectionIsPart() { return selectedPartName() != nullptr; }
@@ -228,6 +230,9 @@ public:
 		if (timeSelectionSong == song) {
 			timeSelectionSong = nullptr;
 		}
+		uniqueSliceAnchor.active = false;
+		uniqueSliceAnchor.padHeld = false;
+		uniqueSliceAnchor.output = nullptr;
 	}
 
 private:
@@ -302,7 +307,7 @@ private:
 	                         ParamNode* scratch, int32_t* maxNodes);
 	Clip* takeBlockCopy(Output* output, int32_t instanceIndex, int32_t pieceIndex, ActionRef action);
 	bool makeTurnedCopy(Output* output, Clip* clip, int32_t turn, int32_t pieceLength, int32_t instanceIndex,
-	                    int32_t pieceIndex);
+	                    int32_t pieceIndex, bool exactLength = false);
 	void timeSelectionLearnButton(bool on);
 	void timeSelectionPadPress(int32_t x);
 	bool editSelectedTime(TimeEdit edit);
@@ -313,13 +318,23 @@ private:
 	void insertClipInstancePiece(Output* output, int32_t pos, int32_t length, Clip* clip, ActionRef action);
 	void renderTimeSelection(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth]);
 	void renderTimeSelectionOLED(deluge::hid::display::oled_canvas::Canvas& canvas);
+	void renderUniqueSliceAnchorOLED(deluge::hid::display::oled_canvas::Canvas& canvas);
 	void popupTimeSelection();
 
-	// Single-instance menu / actions
+	// Single-instance menu / actions & partial unique slicing
 	void openHeldClipInstance();
 	void deleteHeldClipInstance();
 	void openInstanceMenu();
 	bool splitClipInstanceAt(Output* output, int32_t instancePos, int32_t splitPos);
+	bool planInstanceSliceUnique(Output* output, int32_t instanceIndex, int32_t rangeStart, int32_t rangeEnd,
+	                             int32_t* outExtraInstances);
+	void applyInstanceSliceUnique(Output* output, int32_t instanceIndex, int32_t rangeStart, int32_t rangeEnd,
+	                              ActionRef action);
+	bool makeClipInstanceRangeUnique(Output* output, int32_t instancePos, int32_t rangeStart, int32_t rangeEnd,
+	                                 int8_t yDisplay);
+	bool makeSelectionUnique();
+	void commitPendingUniqueAnchor();
+	void cancelPendingUniqueAnchor(bool showPopup);
 	void toggleClipInstanceUnique(Output* output, int32_t instancePos, int8_t yDisplay);
 	void moveClipInstanceToSession(Output* output, int32_t instancePos, int8_t yDisplay);
 	void deleteClipInstanceAt(Output* output, int32_t instancePos);
@@ -349,6 +364,21 @@ private:
 		int8_t x = 0;
 		int8_t y = 0;
 	} timeSelectionGrab;
+
+	// Shift + pad on a multi-pad section clip arms this anchor: a second pad on the same clip (or the same pad again
+	// for a 1-pad slice) turns just [pad1..pad2] into a white clip; releasing Shift or tapping another clip turns the
+	// whole clip white as before. Back cancels.
+	struct {
+		bool active = false;
+		Output* output = nullptr;
+		int32_t instancePos = 0;
+		int32_t anchorStart = 0;
+		int32_t anchorEnd = 0;
+		int8_t yDisplay = 0;
+		bool padHeld = false;
+		int8_t heldX = 0;
+		int8_t heldY = 0;
+	} uniqueSliceAnchor;
 
 	// White copies of clips, their content turned to start where a piece of an instance starts mid-loop. Made before
 	// an edit changes anything (at most one per track for cut / gap / clear; one per moved piece for move / copy),
