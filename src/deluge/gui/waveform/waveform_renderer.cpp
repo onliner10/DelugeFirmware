@@ -20,6 +20,7 @@
 #include "gui/colour/colour.h"
 #include "gui/waveform/waveform_peak_math.h"
 #include "gui/waveform/waveform_render_data.h"
+#include "hid/display/oled_canvas/canvas.h"
 #include "io/debug/log.h"
 #include "model/sample/sample.h"
 #include "model/sample/sample_recorder.h"
@@ -47,6 +48,26 @@ WaveformRenderer::WaveformRenderer() {
 }
 
 namespace {
+
+struct OledWaveformCache {
+	static constexpr int32_t kMaxCols = 128;
+	static constexpr uint8_t kColUnloaded = 0;
+	static constexpr uint8_t kColValid = 1;
+	static constexpr uint8_t kColBeyond = 2;
+
+	Sample const* sample = nullptr;
+	uint64_t lengthInSamples = 0;
+	int64_t xScrollSamples = -1;
+	uint64_t totalWindowSamples = 0;
+	int32_t width = 0;
+	bool reversed = false;
+	bool hasUnloadedCols = false;
+	int8_t minPeak[kMaxCols]{};
+	int8_t maxPeak[kMaxCols]{};
+	uint8_t status[kMaxCols]{};
+};
+
+PLACE_SDRAM_BSS OledWaveformCache oledWaveformCache{};
 
 /// @brief Slides cached per-column peaks across after the view scrolled by a whole number of columns.
 ///
@@ -107,6 +128,211 @@ bool WaveformRenderer::renderFullScreen(Sample* sample, uint64_t xScroll, uint64
 	}
 
 	return true;
+}
+
+void WaveformRenderer::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas, Sample* sample,
+                                  int64_t xScrollSamples, uint64_t totalWindowSamples, int32_t xMin, int32_t yMin,
+                                  int32_t xMax, int32_t yMax, bool reversed) {
+	if (xMax < xMin || yMax < yMin) {
+		return;
+	}
+	int32_t width = std::min<int32_t>(xMax - xMin + 1, OledWaveformCache::kMaxCols);
+	int32_t midY = (yMin + yMax) / 2;
+	int32_t halfH = std::max<int32_t>((yMax - yMin) / 2, 1);
+
+	// Center zero-crossing reference axis
+	canvas.drawDottedHorizontalLine(midY, xMin, xMin + width - 1);
+
+	if (sample == nullptr || sample->lengthInSamples == 0 || totalWindowSamples == 0 || sample->byteDepth < 1
+	    || sample->byteDepth > 4 || sample->numChannels < 1 || sample->numChannels > 2) {
+		return;
+	}
+
+	uint64_t numValidSamples = sample->lengthInSamples;
+	int32_t frameSize = sample->byteDepth * sample->numChannels;
+	uint64_t numValidBytes = numValidSamples * static_cast<uint64_t>(frameSize);
+	int32_t endClusters =
+	    std::min<int32_t>(sample->getFirstClusterIndexWithNoAudioData(), sample->clusters.getNumElements());
+
+	bool cacheMatches = (oledWaveformCache.sample == sample && oledWaveformCache.lengthInSamples == numValidSamples
+	                     && oledWaveformCache.xScrollSamples == xScrollSamples
+	                     && oledWaveformCache.totalWindowSamples == totalWindowSamples
+	                     && oledWaveformCache.width == width && oledWaveformCache.reversed == reversed);
+
+	if (!cacheMatches || oledWaveformCache.hasUnloadedCols) {
+		if (!cacheMatches) {
+			oledWaveformCache.sample = sample;
+			oledWaveformCache.lengthInSamples = numValidSamples;
+			oledWaveformCache.xScrollSamples = xScrollSamples;
+			oledWaveformCache.totalWindowSamples = totalWindowSamples;
+			oledWaveformCache.width = width;
+			oledWaveformCache.reversed = reversed;
+		}
+
+		bool anyUnloaded = false;
+		for (int32_t col = 0; col < width; col++) {
+			if (cacheMatches && oledWaveformCache.status[col] != OledWaveformCache::kColUnloaded) {
+				continue;
+			}
+
+			int32_t srcCol = reversed ? (width - 1 - col) : col;
+			int64_t colStartSample =
+			    xScrollSamples + static_cast<int64_t>((static_cast<uint64_t>(srcCol) * totalWindowSamples) / width);
+			int64_t colEndSample =
+			    xScrollSamples + static_cast<int64_t>((static_cast<uint64_t>(srcCol + 1) * totalWindowSamples) / width);
+			if (colEndSample <= colStartSample) {
+				colEndSample = colStartSample + 1;
+			}
+
+			if (colStartSample >= static_cast<int64_t>(numValidSamples) || colEndSample <= 0) {
+				oledWaveformCache.status[col] = OledWaveformCache::kColBeyond;
+				continue;
+			}
+			colStartSample = std::max<int64_t>(colStartSample, 0);
+			colEndSample = std::min<int64_t>(colEndSample, static_cast<int64_t>(numValidSamples));
+
+			int64_t colStartByte = colStartSample * frameSize + sample->audioDataStartPosBytes;
+			int64_t colEndByte = colEndSample * frameSize + sample->audioDataStartPosBytes;
+			int32_t colStartCluster = static_cast<int32_t>(colStartByte >> Cluster::size_magnitude);
+			int32_t colEndCluster = static_cast<int32_t>((colEndByte - 1) >> Cluster::size_magnitude);
+
+			if (colStartCluster < 0 || colStartCluster >= endClusters) {
+				oledWaveformCache.status[col] = OledWaveformCache::kColBeyond;
+				continue;
+			}
+			colEndCluster = std::clamp<int32_t>(colEndCluster, colStartCluster, endClusters - 1);
+
+			int32_t numClustersSpan = colEndCluster - colStartCluster;
+			int32_t clusterIndexToDo = colStartCluster;
+			int32_t startByteInCluster = static_cast<int32_t>(colStartByte & (Cluster::size - 1));
+			int32_t endByteInCluster = static_cast<int32_t>(colEndByte & (Cluster::size - 1));
+
+			if (numClustersSpan == 0) {
+				if (endByteInCluster == 0) {
+					endByteInCluster = static_cast<int32_t>(Cluster::size);
+				}
+			}
+			else if (numClustersSpan == 1) {
+				int32_t bytesInFirst = static_cast<int32_t>(Cluster::size) - startByteInCluster;
+				int32_t bytesInSecond = static_cast<int32_t>(colEndByte & (Cluster::size - 1));
+				if (bytesInFirst >= bytesInSecond) {
+					endByteInCluster = static_cast<int32_t>(Cluster::size);
+				}
+				else {
+					clusterIndexToDo = colEndCluster;
+					startByteInCluster = firstFrameOffset(clusterStart(clusterIndexToDo, Cluster::size_magnitude),
+					                                      sample->audioDataStartPosBytes, frameSize);
+					endByteInCluster = bytesInSecond;
+				}
+			}
+			else {
+				// Multi-cluster span: pick middle cluster for representative coarse peak
+				clusterIndexToDo = colStartCluster + (numClustersSpan >> 1);
+				startByteInCluster = firstFrameOffset(clusterStart(clusterIndexToDo, Cluster::size_magnitude),
+				                                      sample->audioDataStartPosBytes, frameSize);
+				endByteInCluster = static_cast<int32_t>(Cluster::size);
+			}
+
+			if (clusterIndexToDo == endClusters - 1) {
+				int32_t limit =
+				    lastClusterEnd(numValidBytes, sample->audioDataStartPosBytes, static_cast<int32_t>(Cluster::size));
+				endByteInCluster = std::min(endByteInCluster, limit);
+			}
+
+			SampleCluster* sc = sample->clusters.getElement(clusterIndexToDo);
+			if (sc == nullptr) {
+				oledWaveformCache.status[col] = OledWaveformCache::kColUnloaded;
+				anyUnloaded = true;
+				continue;
+			}
+
+			// Prefer exact scanPeak() if the Cluster is resident in RAM (strictly zero SD I/O)
+			if (numClustersSpan <= 1 && sc->cluster != nullptr && sc->cluster->loaded && !sc->cluster->unloadable
+			    && startByteInCluster < endByteInCluster) {
+				Peak peak = scanPeak(sc->cluster->data, startByteInCluster, endByteInCluster, sample->byteDepth,
+				                     sample->numChannels);
+				if (peak.min <= peak.max) {
+					oledWaveformCache.minPeak[col] = coarsePeak(peak.min);
+					oledWaveformCache.maxPeak[col] = coarsePeak(peak.max);
+					oledWaveformCache.status[col] = OledWaveformCache::kColValid;
+					continue;
+				}
+			}
+
+			// Otherwise use already-investigated SampleCluster peaks (also handles multi-cluster spans cheaply)
+			if (sc->investigatedWholeLength || sc->minValue <= sc->maxValue) {
+				int8_t minVal = sc->minValue;
+				int8_t maxVal = sc->maxValue;
+				if (numClustersSpan >= 2) {
+					int32_t step = std::max<int32_t>(numClustersSpan / 4, 1);
+					for (int32_t ci = colStartCluster; ci <= colEndCluster; ci += step) {
+						SampleCluster* sci = sample->clusters.getElement(ci);
+						if (sci != nullptr && (sci->investigatedWholeLength || sci->minValue <= sci->maxValue)) {
+							minVal = std::min(minVal, sci->minValue);
+							maxVal = std::max(maxVal, sci->maxValue);
+						}
+					}
+				}
+				oledWaveformCache.minPeak[col] = minVal;
+				oledWaveformCache.maxPeak[col] = maxVal;
+				oledWaveformCache.status[col] = OledWaveformCache::kColValid;
+				continue;
+			}
+
+			// Fallback for multi-cluster span whose selected cluster IS in RAM even if not yet investigated
+			if (sc->cluster != nullptr && sc->cluster->loaded && !sc->cluster->unloadable
+			    && startByteInCluster < endByteInCluster) {
+				Peak peak = scanPeak(sc->cluster->data, startByteInCluster, endByteInCluster, sample->byteDepth,
+				                     sample->numChannels);
+				if (peak.min <= peak.max) {
+					oledWaveformCache.minPeak[col] = coarsePeak(peak.min);
+					oledWaveformCache.maxPeak[col] = coarsePeak(peak.max);
+					oledWaveformCache.status[col] = OledWaveformCache::kColValid;
+					continue;
+				}
+			}
+
+			oledWaveformCache.status[col] = OledWaveformCache::kColUnloaded;
+			anyUnloaded = true;
+		}
+		oledWaveformCache.hasUnloadedCols = anyUnloaded;
+	}
+
+	// Normalize amplitude so quiet samples remain legible
+	int32_t normPeak = sample->getMaxPeakFromZero();
+	if (normPeak <= 0) {
+		for (int32_t col = 0; col < width; col++) {
+			if (oledWaveformCache.status[col] == OledWaveformCache::kColValid) {
+				normPeak = std::max<int32_t>(
+				    normPeak, std::max<int32_t>(std::abs(static_cast<int32_t>(oledWaveformCache.minPeak[col])),
+				                                std::abs(static_cast<int32_t>(oledWaveformCache.maxPeak[col]))));
+			}
+		}
+	}
+	normPeak = std::clamp<int32_t>(normPeak, 16, 128);
+
+	for (int32_t col = 0; col < width; col++) {
+		int32_t x = xMin + col;
+		uint8_t st = oledWaveformCache.status[col];
+		if (st == OledWaveformCache::kColBeyond) {
+			continue;
+		}
+		if (st == OledWaveformCache::kColUnloaded) {
+			int32_t bandTop = std::max<int32_t>(midY - 2, yMin);
+			int32_t bandBot = std::min<int32_t>(midY + 2, yMax);
+			canvas.drawDitheredVerticalLine(x, bandTop, bandBot, deluge::hid::display::oled_canvas::Dither::Percent25);
+			continue;
+		}
+
+		int32_t yTop = midY - (static_cast<int32_t>(oledWaveformCache.maxPeak[col]) * halfH) / normPeak;
+		int32_t yBot = midY - (static_cast<int32_t>(oledWaveformCache.minPeak[col]) * halfH) / normPeak;
+		yTop = std::clamp<int32_t>(yTop, yMin, yMax);
+		yBot = std::clamp<int32_t>(yBot, yMin, yMax);
+		if (yTop > yBot) {
+			std::swap(yTop, yBot);
+		}
+		canvas.drawVerticalLine(x, yTop, yBot);
+	}
 }
 
 // Returns false if had trouble loading some (will often not be all) Clusters

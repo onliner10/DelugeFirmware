@@ -1130,6 +1130,7 @@ void SampleMarkerEditor::renderMarkerInCol(int32_t xDisplay,
 
 void SampleMarkerEditor::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
 	using deluge::hid::display::OLED;
+	using deluge::hid::display::oled_canvas::Dither;
 
 	MarkerColumn cols[kNumMarkerTypes];
 	getColsOnScreen(cols);
@@ -1158,101 +1159,115 @@ void SampleMarkerEditor::renderOLED(deluge::hid::display::oled_canvas::Canvas& c
 		__builtin_unreachable();
 	}
 
-	canvas.drawScreenTitle(markerTypeText);
+	constexpr int32_t topY = OLED_MAIN_TOPMOST_PIXEL;
+	constexpr int32_t botY = OLED_MAIN_HEIGHT_PIXELS - 1;
 
+	// Header row: active marker name left, lock icon right if loop-locked
+	canvas.drawString(markerTypeText, 2, topY + 1, kTextSpacingX, kTextSpacingY);
 	if (isLoopLocked()) {
-		canvas.drawGraphicMultiLine(OLED::lockIcon, OLED_MAIN_WIDTH_PIXELS - 10, OLED_MAIN_TOPMOST_PIXEL + 1, 7);
-		canvas.invertArea(OLED_MAIN_WIDTH_PIXELS - 10, 7, OLED_MAIN_TOPMOST_PIXEL + 9, OLED_MAIN_TOPMOST_PIXEL + 9);
+		canvas.drawGraphicMultiLine(OLED::lockIcon, OLED_MAIN_WIDTH_PIXELS - 10, topY + 1, 7);
+		canvas.invertArea(OLED_MAIN_WIDTH_PIXELS - 10, 7, topY + 9, topY + 9);
+	}
+	canvas.drawDottedHorizontalLine(topY + 11, 1, OLED_MAIN_WIDTH_PIXELS - 2);
+
+	// Cached non-blocking OLED waveform preview + marker overlays
+	constexpr int32_t waveLeft = 2;
+	constexpr int32_t waveRight = OLED_MAIN_WIDTH_PIXELS - 3;
+	constexpr int32_t waveTop = topY + 15;
+	constexpr int32_t waveBot = botY - 8;
+
+	Sample* sample = waveformBasicNavigator.sample;
+	uint64_t totalWindow = static_cast<uint64_t>(std::max<int64_t>(waveformBasicNavigator.xZoom, 1)) * kDisplayWidth;
+	waveformRenderer.renderOLED(canvas, sample, waveformBasicNavigator.xScroll, totalWindow, waveLeft, waveTop,
+	                            waveRight, waveBot, false);
+
+	if (sample != nullptr && totalWindow > 0) {
+		auto drawMarkerLine = [&](MarkerType m, bool isActive) {
+			const auto idx = util::to_underlying(m);
+			if (cols[idx].colOnScreen == kInvalidColumn) {
+				return;
+			}
+			int64_t rel = static_cast<int64_t>(cols[idx].pos) - waveformBasicNavigator.xScroll;
+			if (rel < 0 || rel > static_cast<int64_t>(totalWindow)) {
+				return;
+			}
+			int32_t mx = waveLeft + static_cast<int32_t>((rel * (waveRight - waveLeft)) / totalWindow);
+			mx = std::clamp(mx, waveLeft, waveRight);
+			if (isActive) {
+				// Top caret pointing down at the active marker
+				canvas.drawHorizontalLine(waveTop - 2, std::max<int32_t>(mx - 1, 0),
+				                          std::min<int32_t>(mx + 1, OLED_MAIN_WIDTH_PIXELS - 1));
+				canvas.drawPixel(mx, waveTop - 1);
+				// 1 px contrast halo on either side keeps the marker legible inside loud waveform peaks
+				for (int32_t y = waveTop; y <= waveBot; y++) {
+					if (mx - 1 >= waveLeft) {
+						canvas.clearPixel(mx - 1, y);
+					}
+					if (mx + 1 <= waveRight) {
+						canvas.clearPixel(mx + 1, y);
+					}
+				}
+				canvas.drawVerticalLine(mx, waveTop, waveBot);
+			}
+			else {
+				canvas.drawDitheredVerticalLine(mx, waveTop, waveBot, Dither::Percent50);
+			}
+		};
+
+		// Draw inactive markers first so the active marker line always wins on overlap
+		for (int32_t i = 0; i < kNumMarkerTypes; i++) {
+			auto m = static_cast<MarkerType>(i);
+			if (m != markerType) {
+				drawMarkerLine(m, false);
+			}
+		}
+		drawMarkerLine(markerType, true);
 	}
 
-	int32_t smallTextSpacingX = kTextSpacingX;
-	int32_t smallTextSizeY = kTextSpacingY;
-	int32_t yPixel = OLED_MAIN_TOPMOST_PIXEL + 17;
-	int32_t xPixel = 1;
-
+	// Format exact marker time string into a stack buffer
+	char timeBuf[28];
+	timeBuf[0] = '\0';
 	uint32_t hours = 0;
 	uint32_t minutes = 0;
-	uint64_t hundredmilliseconds =
-	    (uint64_t)markerPosSamples * 100000 / waveformBasicNavigator.sample->sampleRate; // mSec
-
+	uint64_t hundredmilliseconds = (sample != nullptr && sample->sampleRate > 0)
+	                                   ? (static_cast<uint64_t>(markerPosSamples) * 100000 / sample->sampleRate)
+	                                   : 0;
+	size_t tPos = 0;
 	if (hundredmilliseconds >= 6000000) {
-		minutes = hundredmilliseconds / 6000000;
-		hundredmilliseconds -= (uint64_t)minutes * 6000000;
-
+		minutes = static_cast<uint32_t>(hundredmilliseconds / 6000000);
+		hundredmilliseconds -= static_cast<uint64_t>(minutes) * 6000000;
 		if (minutes >= 60) {
 			hours = minutes / 60;
 			minutes -= hours * 60;
-
-			char buffer[12];
-			intToString(hours, buffer);
-			canvas.drawString(buffer, xPixel, yPixel, smallTextSpacingX, smallTextSizeY);
-			xPixel += strlen(buffer) * smallTextSpacingX;
-
-			canvas.drawChar('h', xPixel, yPixel, smallTextSpacingX, smallTextSizeY);
-			xPixel += smallTextSpacingX * 2;
+			tPos += static_cast<size_t>(
+			    snprintf(timeBuf + tPos, sizeof(timeBuf) - tPos, "%uh ", static_cast<unsigned>(hours)));
 		}
-
-		char buffer[12];
-		intToString(minutes, buffer);
-		canvas.drawString(buffer, xPixel, yPixel, smallTextSpacingX, smallTextSizeY);
-		xPixel += strlen(buffer) * smallTextSpacingX;
-
-		canvas.drawChar('m', xPixel, yPixel, smallTextSpacingX, smallTextSizeY);
-		xPixel += smallTextSpacingX * 2;
+		tPos += static_cast<size_t>(
+		    snprintf(timeBuf + tPos, sizeof(timeBuf) - tPos, "%um ", static_cast<unsigned>(minutes)));
 	}
-	else {
-		goto printSeconds;
-	}
-
-	if (hundredmilliseconds) {
-printSeconds:
+	if (hundredmilliseconds || (hours == 0 && minutes == 0)) {
 		int32_t numDecimalPlaces;
-
-		// Maybe we just want to display->millisecond resolution (that's S with 3 decimal places)...
 		if (hours || minutes || hundredmilliseconds >= 100000) {
 			hundredmilliseconds /= 100;
 			numDecimalPlaces = 3;
 		}
-
-		// Or, display milliseconds with 2 decimal places - very fine resolution.
 		else {
 			numDecimalPlaces = 2;
 		}
-
-		char buffer[13];
-		intToString(hundredmilliseconds, buffer, numDecimalPlaces + 1);
-		int32_t length = strlen(buffer);
-		memmove(&buffer[length - numDecimalPlaces + 1], &buffer[length - numDecimalPlaces], numDecimalPlaces + 1);
-		buffer[length - numDecimalPlaces] = '.';
-
-		canvas.drawString(buffer, xPixel, yPixel, smallTextSpacingX, smallTextSizeY);
-		xPixel += (length + 1) * smallTextSpacingX;
-
-		if (hours || minutes) {
-			canvas.drawChar('s', xPixel, yPixel, smallTextSpacingX, smallTextSizeY);
-		}
-		else {
-			xPixel += smallTextSpacingX;
-			char const* secString = (numDecimalPlaces == 2) ? "msec" : "sec";
-			canvas.drawString(secString, xPixel, yPixel, smallTextSpacingX, smallTextSizeY);
-		}
+		char numBuf[16];
+		intToString(static_cast<int32_t>(hundredmilliseconds), numBuf, numDecimalPlaces + 1);
+		size_t len = strlen(numBuf);
+		memmove(&numBuf[len - numDecimalPlaces + 1], &numBuf[len - numDecimalPlaces], numDecimalPlaces + 1);
+		numBuf[len - numDecimalPlaces] = '.';
+		char const* unit = (hours || minutes) ? "s" : ((numDecimalPlaces == 2) ? "ms" : "s");
+		snprintf(timeBuf + tPos, sizeof(timeBuf) - tPos, "%s%s", numBuf, unit);
 	}
 
-	yPixel += 11;
-
-	// Sample count
-	xPixel = 1;
-
-	canvas.drawChar('(', xPixel, yPixel, smallTextSpacingX, smallTextSizeY);
-	xPixel += smallTextSpacingX;
-
-	char buffer[12];
-	intToString(markerPosSamples, buffer);
-	canvas.drawString(buffer, xPixel, yPixel, smallTextSpacingX, smallTextSizeY);
-	xPixel += smallTextSpacingX * (strlen(buffer) + 1);
-
-	canvas.drawString("smpl)", xPixel, yPixel, smallTextSpacingX, smallTextSizeY);
-	xPixel += smallTextSpacingX * 6;
+	// Bottom telemetry row: sample count left, exact timestamp right
+	char smplBuf[20];
+	snprintf(smplBuf, sizeof(smplBuf), "%u smpl", static_cast<unsigned>(markerPosSamples));
+	canvas.drawString(smplBuf, 2, botY - 5, kTextSmallSpacingX, kTextSmallSizeY);
+	canvas.drawStringAlignRight(timeBuf, botY - 5, kTextSmallSpacingX, kTextSmallSizeY, OLED_MAIN_WIDTH_PIXELS - 2);
 }
 
 void SampleMarkerEditor::loopUnlock() {

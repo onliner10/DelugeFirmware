@@ -125,9 +125,8 @@ void AudioClipView::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas
 	Output* output = curClip.output;
 	deluge::hid::display::OLED::clearMainImage();
 
-	// Top row: AUDIO + Section / clip length
+	// Top row: track/AUDIO label left + Section / clip length right
 	int32_t topY = OLED_MAIN_TOPMOST_PIXEL + 1;
-	canvas.drawString("AUDIO", 2, topY, kTextSpacingX, kTextSpacingY);
 	int32_t barLength = std::max<int32_t>(static_cast<int32_t>(currentSong->getBarLength()), 1);
 	char rightTop[20];
 	int32_t bars = curClip.loopLength / barLength;
@@ -142,26 +141,49 @@ void AudioClipView::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas
 	}
 	canvas.drawStringAlignRight(rightTop, topY, kTextSpacingX, kTextSpacingY, OLED_MAIN_WIDTH_PIXELS - 2);
 
-	// Middle: Output name
-	int32_t nameY = (OLED_MAIN_HEIGHT_PIXELS == 64) ? (OLED_MAIN_TOPMOST_PIXEL + 17) : (OLED_MAIN_TOPMOST_PIXEL + 13);
 	char const* name = (output != nullptr && !output->name.isEmpty()) ? output->name.get() : "Audio";
-	if (canvas.getStringWidthInPixels(name, kTextTitleSizeY) <= OLED_MAIN_WIDTH_PIXELS) {
-		canvas.drawStringCentred(name, nameY, kTextTitleSpacingX, kTextTitleSizeY);
+	Sample* sample = getSample();
+
+	if (sample != nullptr && sample->lengthInSamples > 0) {
+		// Loaded audio clip: output name in top header + cached monochrome waveform in middle + filename at bottom
+		int32_t rightW = canvas.getStringWidthInPixels(rightTop, kTextSpacingY);
+		int32_t maxNameX = std::max<int32_t>(OLED_MAIN_WIDTH_PIXELS - rightW - 6, 2);
+		canvas.drawString(name, 2, topY, kTextSpacingX, kTextSpacingY, 0, maxNameX);
+		canvas.drawDottedHorizontalLine(OLED_MAIN_TOPMOST_PIXEL + 11, 1, OLED_MAIN_WIDTH_PIXELS - 2);
+
+		int64_t xScrollSamples = 0;
+		int64_t xZoomSamples = 1;
+		curClip.getScrollAndZoomInSamples(currentSong->xScroll[NAVIGATION_CLIP], currentSong->xZoom[NAVIGATION_CLIP],
+		                                  &xScrollSamples, &xZoomSamples);
+		uint64_t totalWindow = static_cast<uint64_t>(std::max<int64_t>(xZoomSamples, 1)) * kDisplayWidth;
+
+		int32_t waveTop = OLED_MAIN_TOPMOST_PIXEL + 14;
+		int32_t waveBot = OLED_MAIN_HEIGHT_PIXELS - 9;
+		waveformRenderer.renderOLED(canvas, sample, xScrollSamples, totalWindow, 2, waveTop, OLED_MAIN_WIDTH_PIXELS - 3,
+		                            waveBot, curClip.sampleControls.isCurrentlyReversed());
 	}
 	else {
-		canvas.drawString(name, 0, nameY, kTextTitleSpacingX, kTextTitleSizeY);
-		deluge::hid::display::OLED::setupSideScroller(0, name, 0, OLED_MAIN_WIDTH_PIXELS, nameY,
-		                                              nameY + kTextTitleSizeY, kTextTitleSpacingX, kTextTitleSizeY,
-		                                              false);
+		canvas.drawString("AUDIO", 2, topY, kTextSpacingX, kTextSpacingY);
+
+		// Middle: Output name
+		int32_t nameY =
+		    (OLED_MAIN_HEIGHT_PIXELS == 64) ? (OLED_MAIN_TOPMOST_PIXEL + 17) : (OLED_MAIN_TOPMOST_PIXEL + 13);
+		if (canvas.getStringWidthInPixels(name, kTextTitleSizeY) <= OLED_MAIN_WIDTH_PIXELS) {
+			canvas.drawStringCentred(name, nameY, kTextTitleSpacingX, kTextTitleSizeY);
+		}
+		else {
+			canvas.drawString(name, 0, nameY, kTextTitleSpacingX, kTextTitleSizeY);
+			deluge::hid::display::OLED::setupSideScroller(0, name, 0, OLED_MAIN_WIDTH_PIXELS, nameY,
+			                                              nameY + kTextTitleSizeY, kTextTitleSpacingX, kTextTitleSizeY,
+			                                              false);
+		}
+
+		int32_t dividerY = OLED_MAIN_HEIGHT_PIXELS - 10;
+		canvas.drawDottedHorizontalLine(dividerY, 0, OLED_MAIN_WIDTH_PIXELS - 1);
 	}
 
 	// Bottom status bar: sample filename or empty prompt
-	int32_t dividerY = OLED_MAIN_HEIGHT_PIXELS - 10;
-	for (int32_t x = 0; x < OLED_MAIN_WIDTH_PIXELS; x += 2) {
-		canvas.drawPixel(x, dividerY);
-	}
-	int32_t botY = OLED_MAIN_HEIGHT_PIXELS - 7;
-	Sample* sample = getSample();
+	int32_t botY = OLED_MAIN_HEIGHT_PIXELS - 6;
 	char const* sampleLabel = "Empty - Rec / Load";
 	if (sample != nullptr && !sample->filePath.isEmpty()) {
 		char const* path = sample->filePath.get();

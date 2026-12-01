@@ -29,6 +29,10 @@ class MultisampleRange;
 class SampleRecorder;
 struct WaveformRenderData;
 
+namespace deluge::hid::display::oled_canvas {
+class Canvas;
+}
+
 struct MarkerColumn {
 	int32_t pos; // Unscrolled
 	int32_t colOnScreen;
@@ -44,6 +48,14 @@ public:
 	                      RGB thisImage[][kDisplayWidth + kSideBarWidth], WaveformRenderData* data,
 	                      SampleRecorder* recorder = nullptr, std::optional<RGB> rgb = std::nullopt,
 	                      bool reversed = false, int32_t xEnd = kDisplayWidth);
+	/// @brief Renders a cached monochrome waveform preview to the OLED canvas without blocking on SD I/O.
+	///
+	/// Reuses waveform_peak_math.h (scanPeak/coarsePeak) on Clusters already resident in RAM and falls back to
+	/// SampleCluster's cached min/max peaks when a Cluster is not currently resident. Unloaded/uninvestigated regions
+	/// are drawn with a gentle 25% screen-space dither placeholder.
+	void renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas, Sample* sample, int64_t xScrollSamples,
+	                uint64_t totalWindowSamples, int32_t xMin, int32_t yMin, int32_t xMax, int32_t yMax,
+	                bool reversed = false);
 	/// @brief Renders a Sample's waveform as one row of brightness, as song row view shows it.
 	///
 	/// Doesn't wait on the SD card unless @p recorder is set: Clusters not in memory are enqueued, and until they've
