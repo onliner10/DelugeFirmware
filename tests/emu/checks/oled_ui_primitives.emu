@@ -10,8 +10,10 @@
 press SELECT; wait 0.6
 expect oled 'SOUND'
 oled
-turn SELECT 7; wait 0.5
-expect oled 'FX'
+# One detent at a time: seven in one turn sometimes moved the menu only six items (onto FILTERS)
+turn SELECT 1; wait 0.1; turn SELECT 1; wait 0.1; turn SELECT 1; wait 0.1; turn SELECT 1; wait 0.1
+turn SELECT 1; wait 0.1; turn SELECT 1; wait 0.1; turn SELECT 1; wait 0.5
+expect oled '[FX'
 
 # 2. HorizontalMenu (FX > DELAY): page pips, LUT knob arc + in-knob value, page flip
 press SELECT; wait 0.6
