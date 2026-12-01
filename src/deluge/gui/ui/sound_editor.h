@@ -211,7 +211,6 @@ private:
 	uint8_t sourceShortcutBlinkFrequencies[2][kDisplayHeight];
 	uint8_t sourceShortcutBlinkColours[2][kDisplayHeight];
 	bool source_shortcut_blink_alternates[2][kDisplayHeight];
-	bool undoClearedThisSession = false;
 };
 
 extern SoundEditor soundEditor;

@@ -605,6 +605,7 @@ moveAfterClipInstance:
 				openUI(&context_menu::clip_settings::clipSettings);
 			}
 			else if (currentUIMode == UI_MODE_CLIP_PRESSED_IN_SONG_VIEW) {
+				actionLogger.resetHistory(UndoBarrier::MENU);
 				performActionOnPadRelease = false;
 
 				Clip* clip = getClipForLayout();

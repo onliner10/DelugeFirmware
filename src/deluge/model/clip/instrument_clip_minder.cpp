@@ -639,6 +639,8 @@ void InstrumentClipMinder::drawActualNoteCode(int16_t noteCode) {
 }
 
 void InstrumentClipMinder::cycleThroughScales() {
+	// Holding SCALE used to set this barrier on press; it now goes with each scale change, and cycling is one
+	actionLogger.resetHistory(UndoBarrier::SCALE); // Can't undo past this!
 	displayScaleName(currentSong->cycleThroughScales());
 }
 

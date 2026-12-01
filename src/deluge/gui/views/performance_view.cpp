@@ -302,6 +302,7 @@ void PerformanceView::focusRegained() {
 
 	if (!successfullyReadDefaultsFromFile) {
 		readDefaultsFromFile();
+		actionLogger.resetHistory(UndoBarrier::NONE);
 	}
 
 	setLedStates();

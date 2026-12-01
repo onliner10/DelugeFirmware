@@ -842,7 +842,10 @@ void ActionLogger::deleteAllLogs(UndoBarrier reason) {
 }
 
 void ActionLogger::resetHistory(UndoBarrier why) {
-	if (currentSong != nullptr && why != UndoBarrier::NONE && why != UndoBarrier::LOW_MEMORY) {
+	// A MENU barrier is set on just opening a clip's menu, which changes nothing; the menu marks the song dirty itself
+	// when a value is edited (SoundEditor::notifyMenuEdit()).
+	if (currentSong != nullptr && why != UndoBarrier::NONE && why != UndoBarrier::LOW_MEMORY
+	    && why != UndoBarrier::MENU) {
 		currentSong->markDirty();
 	}
 	if (openScopes > 0) {

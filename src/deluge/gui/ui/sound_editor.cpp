@@ -2112,8 +2112,6 @@ bool SoundEditor::setup(Clip* clip, const MenuItem* item, int32_t sourceIndex) {
 		}
 	}
 
-	undoClearedThisSession = false;
-
 	MenuItem* newItem;
 
 	if (item) {
@@ -2121,6 +2119,10 @@ bool SoundEditor::setup(Clip* clip, const MenuItem* item, int32_t sourceIndex) {
 	}
 	else {
 		if (clip) {
+			// Menu edits aren't all undoable (sample, synth mode, ...), and older undo steps can refer to what they
+			// change: don't let undo go back past entering a clip's menu.
+			actionLogger.resetHistory(UndoBarrier::MENU);
+
 			if (clip->type == ClipType::INSTRUMENT) {
 				if (currentUIMode == UI_MODE_NOTES_PRESSED) {
 					newItem = &noteEditorRootMenu;
@@ -2292,10 +2294,6 @@ void SoundEditor::notifyMenuEdit() {
 	}
 	if (currentSong != nullptr) {
 		currentSong->markDirty();
-	}
-	if (!undoClearedThisSession) {
-		actionLogger.resetHistory(UndoBarrier::MENU);
-		undoClearedThisSession = true;
 	}
 }
 
