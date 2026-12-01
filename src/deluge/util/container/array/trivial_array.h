@@ -30,11 +30,11 @@
 /// ring-buffer logic in the non-template `ResizeableArray` base (zero code bloat).
 template <typename T>
 requires std::is_trivially_copyable_v<T>
-class TypedResizeableArray : public ResizeableArray {
+class TrivialArray : public ResizeableArray {
 public:
 	using value_type = T;
 
-	explicit TypedResizeableArray(int32_t maxNumEmptySpacesToKeep = 16, int32_t numExtraSpacesToAllocate = 15)
+	explicit TrivialArray(int32_t maxNumEmptySpacesToKeep = 16, int32_t numExtraSpacesToAllocate = 15)
 	    : ResizeableArray(sizeof(T), maxNumEmptySpacesToKeep, numExtraSpacesToAllocate) {}
 
 	/// Unchecked typed pointer to element at `index`, using the compile-time constant `sizeof(T)` stride.
@@ -102,12 +102,11 @@ public:
 /// `ParamNode`).
 template <typename T>
 requires(std::is_trivially_copyable_v<T> && sizeof(T) >= sizeof(int32_t))
-class TypedOrderedResizeableArrayWith32bitKey : public OrderedResizeableArrayWith32bitKey {
+class OrderedArray : public OrderedResizeableArrayWith32bitKey {
 public:
 	using value_type = T;
 
-	explicit TypedOrderedResizeableArrayWith32bitKey(int32_t maxNumEmptySpacesToKeep = 16,
-	                                                 int32_t numExtraSpacesToAllocate = 15)
+	explicit OrderedArray(int32_t maxNumEmptySpacesToKeep = 16, int32_t numExtraSpacesToAllocate = 15)
 	    : OrderedResizeableArrayWith32bitKey(sizeof(T), maxNumEmptySpacesToKeep, numExtraSpacesToAllocate) {}
 
 	/// Unchecked typed pointer to element at `index`, using the compile-time constant `sizeof(T)` stride.

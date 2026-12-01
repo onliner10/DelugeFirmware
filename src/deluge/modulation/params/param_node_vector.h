@@ -18,10 +18,10 @@
 #pragma once
 
 #include "modulation/params/param_node.h"
-#include "util/container/array/typed_resizeable_array.h"
+#include "util/container/array/trivial_array.h"
 #include <utility>
 
-class ParamNodeVector : public TypedOrderedResizeableArrayWith32bitKey<ParamNode> {
+class ParamNodeVector : public OrderedArray<ParamNode> {
 public:
 	ParamNodeVector() = default;
 };

@@ -18,11 +18,11 @@
 #pragma once
 
 #include "definitions_cxx.hpp"
-#include "util/container/array/typed_resizeable_array.h"
+#include "util/container/array/trivial_array.h"
 
 class Clip;
 
-class ClipArray final : public TypedResizeableArray<Clip*> {
+class ClipArray final : public TrivialArray<Clip*> {
 public:
 	ClipArray() = default;
 	inline Error insertClipAtIndex(Clip* clip, int32_t index) { return insertValueAtIndex(clip, index); }

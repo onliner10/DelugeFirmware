@@ -20,7 +20,7 @@
 #include <cstring>
 
 Error NoteVector::insertAtIndex(int32_t i, int32_t numToInsert, void* thingNotToStealFrom) {
-	Error error = TypedOrderedResizeableArrayWith32bitKey<Note>::insertAtIndex(i, numToInsert, thingNotToStealFrom);
+	Error error = OrderedArray<Note>::insertAtIndex(i, numToInsert, thingNotToStealFrom);
 	if (error == Error::NONE) {
 		for (int32_t n = i; n < i + numToInsert; n++) {
 			Note* note = elementAtUnchecked(n);

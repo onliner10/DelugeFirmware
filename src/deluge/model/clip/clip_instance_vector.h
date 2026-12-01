@@ -18,9 +18,9 @@
 #pragma once
 
 #include "model/clip/clip_instance.h"
-#include "util/container/array/typed_resizeable_array.h"
+#include "util/container/array/trivial_array.h"
 
-class ClipInstanceVector : public TypedOrderedResizeableArrayWith32bitKey<ClipInstance> {
+class ClipInstanceVector : public OrderedArray<ClipInstance> {
 public:
 	ClipInstanceVector();
 };

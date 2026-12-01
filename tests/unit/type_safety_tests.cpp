@@ -11,7 +11,7 @@
 #include "playback/playback_handler.h"
 #include "storage/DX7Cartridge.h"
 #include "util/bounded_index.h"
-#include "util/container/array/typed_resizeable_array.h"
+#include "util/container/array/trivial_array.h"
 #include "util/overloaded.h"
 #include "util/scoped_value.h"
 
@@ -375,7 +375,7 @@ TEST(TypeSafetyTests, ParamDescriptorDefaultIsNullAndAccessorsAreOptional) {
 	CHECK_TRUE(withTwo.bottomLevelSource() == PatchSource::VELOCITY);
 }
 
-// --- Wave 2: PlaybackClockMode, ParamManager::Layout, and TypedResizeableArray<T> proofs ---
+// --- Wave 2: PlaybackClockMode, ParamManager::Layout, and TrivialArray<T> / OrderedArray<T> proofs ---
 
 namespace {
 
@@ -390,10 +390,10 @@ struct PolymorphicType {
 };
 
 template <typename T>
-concept CanUseTypedResizeableArray = requires { typename TypedResizeableArray<T>; };
+concept CanUseTrivialArray = requires { typename TrivialArray<T>; };
 
 template <typename T>
-concept CanUseTypedOrdered32 = requires { typename TypedOrderedResizeableArrayWith32bitKey<T>; };
+concept CanUseOrderedArray = requires { typename OrderedArray<T>; };
 
 template <typename T>
 concept HasAllowJibberish = requires(T& pm) { pm.getPatchCableSetAllowJibberish(); };
@@ -409,25 +409,25 @@ static_assert(std::is_same_v<decltype(PlaybackHandler::timeNextTriggerClockOutTi
 static_assert(sizeof(ParamManager::Layout) == 1);
 static_assert(!HasAllowJibberish<ParamManager>, "getPatchCableSetAllowJibberish must stay deleted");
 
-// TypedResizeableArray<T> / TypedOrderedResizeableArrayWith32bitKey<T>
-static_assert(CanUseTypedResizeableArray<int32_t>);
-static_assert(CanUseTypedResizeableArray<void*>);
-static_assert(CanUseTypedResizeableArray<Note>);
-static_assert(CanUseTypedResizeableArray<ClipInstance>);
-static_assert(CanUseTypedResizeableArray<ParamNode>);
-static_assert(!CanUseTypedResizeableArray<NonTrivialDtorType>);
-static_assert(!CanUseTypedResizeableArray<PolymorphicType>);
-static_assert(!CanUseTypedResizeableArray<std::string>);
+// TrivialArray<T> / OrderedArray<T>
+static_assert(CanUseTrivialArray<int32_t>);
+static_assert(CanUseTrivialArray<void*>);
+static_assert(CanUseTrivialArray<Note>);
+static_assert(CanUseTrivialArray<ClipInstance>);
+static_assert(CanUseTrivialArray<ParamNode>);
+static_assert(!CanUseTrivialArray<NonTrivialDtorType>);
+static_assert(!CanUseTrivialArray<PolymorphicType>);
+static_assert(!CanUseTrivialArray<std::string>);
 
-static_assert(CanUseTypedOrdered32<Note>);
-static_assert(CanUseTypedOrdered32<ClipInstance>);
-static_assert(CanUseTypedOrdered32<ParamNode>);
-static_assert(!CanUseTypedOrdered32<uint8_t>, "ordered 32-bit key array requires sizeof(T) >= 4");
-static_assert(!CanUseTypedOrdered32<NonTrivialDtorType>);
-static_assert(!CanUseTypedOrdered32<PolymorphicType>);
-static_assert(!CanUseTypedOrdered32<std::string>);
+static_assert(CanUseOrderedArray<Note>);
+static_assert(CanUseOrderedArray<ClipInstance>);
+static_assert(CanUseOrderedArray<ParamNode>);
+static_assert(!CanUseOrderedArray<uint8_t>, "ordered 32-bit key array requires sizeof(T) >= 4");
+static_assert(!CanUseOrderedArray<NonTrivialDtorType>);
+static_assert(!CanUseOrderedArray<PolymorphicType>);
+static_assert(!CanUseOrderedArray<std::string>);
 
-static_assert(sizeof(TypedResizeableArray<int32_t>) == sizeof(ResizeableArray));
-static_assert(sizeof(TypedOrderedResizeableArrayWith32bitKey<Note>) == sizeof(OrderedResizeableArrayWith32bitKey));
+static_assert(sizeof(TrivialArray<int32_t>) == sizeof(ResizeableArray));
+static_assert(sizeof(OrderedArray<Note>) == sizeof(OrderedResizeableArrayWith32bitKey));
 
 } // namespace

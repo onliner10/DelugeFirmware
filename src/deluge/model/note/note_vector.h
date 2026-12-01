@@ -21,9 +21,9 @@
 
 #include "definitions_cxx.hpp"
 #include "model/note/note.h"
-#include "util/container/array/typed_resizeable_array.h"
+#include "util/container/array/trivial_array.h"
 
-class NoteVector : public TypedOrderedResizeableArrayWith32bitKey<Note> {
+class NoteVector : public OrderedArray<Note> {
 public:
 	NoteVector() = default;
 
