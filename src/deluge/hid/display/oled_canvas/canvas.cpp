@@ -25,9 +25,9 @@
 #include <array>
 #include <hid/display/oled.h>
 #include <math.h>
-#include <vector>
 
 using deluge::hid::display::oled_canvas::Canvas;
+using deluge::hid::display::oled_canvas::Dither;
 
 namespace {
 constexpr int32_t kMaxX = OLED_MAIN_WIDTH_PIXELS - 1;
@@ -43,6 +43,17 @@ bool clipRect(int32_t& minX, int32_t& minY, int32_t& maxX, int32_t& maxY) {
 	minY = std::clamp<int32_t>(minY, 0, kMaxY);
 	maxY = std::clamp<int32_t>(maxY, 0, kMaxY);
 	return true;
+}
+
+/// Screen-space vertical 8-pixel page mask for column x. Because each OLED page is 8px tall (a multiple of 4),
+/// the mask repeats identically across every page, guaranteeing seamless tiling between adjacent dithered regions.
+constexpr uint8_t ditherColumnMask(int32_t x, Dither density) noexcept {
+	if (density == Dither::Percent50) {
+		return (x & 1) ? 0xAAu : 0x55u;
+	}
+	// 4x4 staggered Bayer-like 25% pattern: 1 of 4 pixels lit per row and per column, no adjacent lit pixels
+	constexpr uint8_t kDither25[4] = {0x11u, 0x44u, 0x22u, 0x88u};
+	return kDither25[x & 3];
 }
 
 int32_t getPreviousCharSpacingAdjustmentInPixels(uint8_t previous_char, uint8_t current_char, int32_t text_height);
@@ -774,7 +785,10 @@ int32_t getPreviousCharSpacingAdjustmentInPixels(uint8_t previous_char, uint8_t 
 
 // Calculate the width of a string in pixels, taking into account character widths, spacing, and kerning adjustments
 int32_t Canvas::getStringWidthInPixels(char const* string, int32_t textHeight) {
-	std::string_view str{string};
+	return getStringWidthInPixels(std::string_view{string}, textHeight);
+}
+
+int32_t Canvas::getStringWidthInPixels(std::string_view str, int32_t textHeight) {
 	// Initialize variables to track the total advance width and the maximum glyph end position
 	int32_t advance_x = 0;
 	int32_t max_glyph_end_x = 0;
@@ -825,36 +839,44 @@ int32_t Canvas::getStringWidthInPixels(char const* string, int32_t textHeight) {
 
 void Canvas::drawGraphicMultiLine(uint8_t const* graphic, int32_t startX, int32_t startY, int32_t width, int32_t height,
                                   int32_t numBytesTall, bool reversed) {
-	if (reversed) {
-		std::vector<uint8_t> reversedGraphic(width * numBytesTall);
-		for (int32_t col = 0; col < width; ++col) {
-			int32_t inputIndex = col * numBytesTall;
-			int32_t reversedCol = width - 1 - col;
-			int32_t outputIndex = reversedCol * numBytesTall;
-			for (int32_t byte = 0; byte < numBytesTall; ++byte) {
-				reversedGraphic[outputIndex + byte] = graphic[inputIndex + byte];
-			}
+	if (width <= 0 || height <= 0 || numBytesTall <= 0 || startX >= OLED_MAIN_WIDTH_PIXELS
+	    || startY >= OLED_MAIN_HEIGHT_PIXELS) {
+		return;
+	}
+
+	int32_t origWidth = width;
+	int32_t colStride = reversed ? -numBytesTall : numBytesTall;
+	uint8_t const* colBase = reversed ? (graphic + (origWidth - 1) * numBytesTall) : graphic;
+
+	if (startX < 0) {
+		int32_t skipCols = -startX;
+		if (skipCols >= width) {
+			return;
 		}
-		return drawGraphicMultiLine(reversedGraphic.data(), startX, startY, width, height, numBytesTall);
+		colBase += skipCols * colStride;
+		width -= skipCols;
+		startX = 0;
+	}
+
+	if (width > OLED_MAIN_WIDTH_PIXELS - startX) {
+		width = OLED_MAIN_WIDTH_PIXELS - startX;
 	}
 
 	int32_t rowOnDisplay = startY >> 3;
 	int32_t yOffset = startY & 7;
 	int32_t rowOnGraphic = 0;
 
-	if (width > OLED_MAIN_WIDTH_PIXELS - startX) {
-		width = OLED_MAIN_WIDTH_PIXELS - startX;
-	}
-
 	// First row
-	uint8_t* __restrict__ currentPos = &image_[rowOnDisplay][startX];
-	uint8_t const* endPos = currentPos + width;
-	uint8_t const* __restrict__ graphicPos = graphic;
+	if (rowOnDisplay >= 0) {
+		uint8_t* __restrict__ currentPos = &image_[rowOnDisplay][startX];
+		uint8_t const* endPos = currentPos + width;
+		uint8_t const* __restrict__ graphicPos = colBase;
 
-	while (currentPos < endPos) {
-		*currentPos |= (*graphicPos << yOffset);
-		currentPos++;
-		graphicPos += numBytesTall;
+		while (currentPos < endPos) {
+			*currentPos |= static_cast<uint8_t>(*graphicPos << yOffset);
+			currentPos++;
+			graphicPos += colStride;
+		}
 	}
 
 	int32_t yOffsetNegative = 8 - yOffset;
@@ -871,31 +893,35 @@ void Canvas::drawGraphicMultiLine(uint8_t const* graphic, int32_t startX, int32_
 			return; // If no more of graphic to draw...
 		}
 
-		currentPos = &image_[rowOnDisplay][startX];
-		endPos = currentPos + width;
-		graphicPos = graphic++; // Takes value before we increment
-
 		if (rowOnGraphic >= numBytesTall) {
 			break; // If only drawing that remains is final row of graphic...
 		}
 
-		while (currentPos < endPos) {
-			// Cleverly read 2 bytes in one go. Doesn't really speed things up. I should try addressing display
-			// vertically, so I can do 32 bits in one go on both the graphic and the display...
-			uint32_t data = *(uint16_t*)graphicPos;
-			*currentPos |= data >> yOffsetNegative;
+		if (rowOnDisplay >= 0) {
+			uint8_t* __restrict__ currentPos = &image_[rowOnDisplay][startX];
+			uint8_t const* endPos = currentPos + width;
+			uint8_t const* __restrict__ graphicPos = colBase + (rowOnGraphic - 1);
 
-			//*currentPos |= (*graphicPos >> yOffsetNegative) | (*(graphicPos + 1) << yOffset);
-			currentPos++;
-			graphicPos += numBytesTall;
+			while (currentPos < endPos) {
+				uint32_t data = static_cast<uint32_t>(graphicPos[0]) | (static_cast<uint32_t>(graphicPos[1]) << 8);
+				*currentPos |= static_cast<uint8_t>(data >> yOffsetNegative);
+				currentPos++;
+				graphicPos += colStride;
+			}
 		}
 	}
 
 	// Final row
-	while (currentPos < endPos) {
-		*currentPos |= (*graphicPos >> yOffsetNegative);
-		currentPos++;
-		graphicPos += numBytesTall;
+	if (rowOnDisplay >= 0 && yOffset > 0) {
+		uint8_t* __restrict__ currentPos = &image_[rowOnDisplay][startX];
+		uint8_t const* endPos = currentPos + width;
+		uint8_t const* __restrict__ graphicPos = colBase + (numBytesTall - 1);
+
+		while (currentPos < endPos) {
+			*currentPos |= static_cast<uint8_t>(*graphicPos >> yOffsetNegative);
+			currentPos++;
+			graphicPos += colStride;
+		}
 	}
 }
 
@@ -919,6 +945,137 @@ void Canvas::drawScreenTitle(std::string_view title, bool drawSeparator) {
 	if (drawSeparator) {
 		drawHorizontalLine(kScreenTitleSeparatorY, 0, OLED_MAIN_WIDTH_PIXELS - 1);
 	}
+}
+
+void Canvas::fillAreaDithered(int32_t minX, int32_t minY, int32_t maxX, int32_t maxY, Dither density) {
+	if (!clipRect(minX, minY, maxX, maxY)) {
+		return;
+	}
+
+	int32_t firstRowY = minY >> 3;
+	int32_t lastRowY = maxY >> 3;
+
+	uint8_t firstRowMask = static_cast<uint8_t>(0xFFu << (minY & 7));
+	uint8_t lastRowMask = static_cast<uint8_t>(0xFFu >> (7 - (maxY & 7)));
+
+	for (int32_t rowY = firstRowY; rowY <= lastRowY; rowY++) {
+		uint8_t rowMask = 0xFFu;
+		if (rowY == firstRowY) {
+			rowMask &= firstRowMask;
+		}
+		if (rowY == lastRowY) {
+			rowMask &= lastRowMask;
+		}
+
+		uint8_t* __restrict__ dest = &image_[rowY][minX];
+		for (int32_t x = minX; x <= maxX; x++, dest++) {
+			*dest |= static_cast<uint8_t>(rowMask & ditherColumnMask(x, density));
+		}
+	}
+}
+
+void Canvas::drawDitheredVerticalLine(int32_t pixelX, int32_t startY, int32_t endY, Dither density) {
+	if (pixelX < 0 || pixelX > kMaxX || endY < startY || endY < 0 || startY > kMaxY) {
+		return;
+	}
+
+	startY = std::clamp<int32_t>(startY, 0, kMaxY);
+	endY = std::clamp<int32_t>(endY, 0, kMaxY);
+	if (endY < startY) {
+		return;
+	}
+
+	uint8_t colMask = ditherColumnMask(pixelX, density);
+	if (colMask == 0) {
+		return;
+	}
+
+	int32_t firstRowY = startY >> 3;
+	int32_t lastRowY = endY >> 3;
+
+	uint8_t firstRowMask = static_cast<uint8_t>(0xFFu << (startY & 7));
+	uint8_t lastRowMask = static_cast<uint8_t>(0xFFu >> (7 - (endY & 7)));
+
+	for (int32_t rowY = firstRowY; rowY <= lastRowY; rowY++) {
+		uint8_t rowMask = colMask;
+		if (rowY == firstRowY) {
+			rowMask &= firstRowMask;
+		}
+		if (rowY == lastRowY) {
+			rowMask &= lastRowMask;
+		}
+		image_[rowY][pixelX] |= rowMask;
+	}
+}
+
+void Canvas::drawDottedHorizontalLine(int32_t pixelY, int32_t startX, int32_t endX, int32_t step) {
+	if (pixelY < 0 || pixelY > kMaxY || endX < startX || endX < 0 || startX > kMaxX || step < 1) {
+		return;
+	}
+
+	startX = std::clamp<int32_t>(startX, 0, kMaxX);
+	endX = std::clamp<int32_t>(endX, 0, kMaxX);
+	uint8_t mask = static_cast<uint8_t>(1u << (pixelY & 7));
+	uint8_t* __restrict__ row = image_[pixelY >> 3];
+
+	// Align to screen-space multiples of step so adjacent dotted segments stay phase-locked
+	int32_t x = startX;
+	if (step > 1) {
+		int32_t rem = x % step;
+		if (rem != 0) {
+			x += step - rem;
+		}
+	}
+	for (; x <= endX; x += step) {
+		row[x] |= mask;
+	}
+}
+
+bool Canvas::drawScrollbar(int32_t xRight, int32_t topY, int32_t bottomY, int32_t totalItems, int32_t visibleItems,
+                           int32_t firstVisible) {
+	if (totalItems <= visibleItems || visibleItems <= 0 || bottomY - topY < 4 || xRight < 1 || xRight > kMaxX) {
+		return false;
+	}
+
+	int32_t trackHeight = bottomY - topY + 1;
+	int32_t maxFirst = totalItems - visibleItems;
+	int32_t clampedFirst = std::clamp<int32_t>(firstVisible, 0, maxFirst);
+
+	// 1px dotted track on xRight (screen-space alternating pixels)
+	drawDitheredVerticalLine(xRight, topY, bottomY, Dither::Percent50);
+
+	// 2px solid thumb on xRight-1..xRight
+	int32_t thumbHeight = (trackHeight * visibleItems + totalItems / 2) / totalItems;
+	thumbHeight = std::clamp<int32_t>(thumbHeight, 3, trackHeight - 1);
+	int32_t travel = trackHeight - thumbHeight;
+	int32_t thumbTop = topY + (clampedFirst * travel + maxFirst / 2) / maxFirst;
+	int32_t thumbBottom = thumbTop + thumbHeight - 1;
+
+	drawVerticalLine(xRight - 1, thumbTop, thumbBottom);
+	drawVerticalLine(xRight, thumbTop, thumbBottom);
+	return true;
+}
+
+int32_t Canvas::measurePillBadgeWidth(std::string_view text, bool small) {
+	int32_t textHeight = small ? kTextSmallSizeY : kTextSpacingY;
+	return getStringWidthInPixels(text, textHeight) + 4;
+}
+
+int32_t Canvas::drawPillBadge(std::string_view text, int32_t x, int32_t y, bool inverted, bool small) {
+	int32_t textWidth = small ? kTextSmallSpacingX : kTextSpacingX;
+	int32_t textHeight = small ? kTextSmallSizeY : kTextSpacingY;
+	int32_t badgeWidth = getStringWidthInPixels(text, textHeight) + 4;
+	int32_t badgeHeight = textHeight + 2;
+
+	clearAreaExact(x, y, x + badgeWidth - 1, y + badgeHeight - 1);
+	drawString(text, x + 2, y + 1, textWidth, textHeight);
+	if (inverted) {
+		invertAreaRounded(x, badgeWidth, y, y + badgeHeight - 1, BorderRadius::SMALL);
+	}
+	else {
+		drawRectangleRounded(x, y, x + badgeWidth - 1, y + badgeHeight - 1, BorderRadius::SMALL);
+	}
+	return badgeWidth;
 }
 
 void Canvas::invertArea(int32_t xMin, int32_t width, int32_t startY, int32_t endY) {

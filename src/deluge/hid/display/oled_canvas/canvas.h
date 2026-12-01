@@ -36,6 +36,11 @@ enum BorderRadius : uint8_t {
 	BIG = 1    //< 2px
 };
 
+enum class Dither : uint8_t {
+	Percent25, //< 4x4 ordered Bayer-like 25% screen-space fill (flicker-free on OLED)
+	Percent50, //< 50% checkerboard screen-space fill (use sparingly)
+};
+
 struct Point {
 	int32_t x;
 	int32_t y;
@@ -225,6 +230,9 @@ public:
 	/// @param textHeight The height for each character in the string
 	int32_t getStringWidthInPixels(char const* string, int32_t textHeight);
 
+	/// Returns width of a string view in pixels
+	int32_t getStringWidthInPixels(std::string_view str, int32_t textHeight);
+
 	/// Draw a "graphic".
 	///
 	/// The provided \ref graphic array is used as a bit mask and added to the existing content.
@@ -258,6 +266,27 @@ public:
 	///
 	/// @param text Title text
 	void drawScreenTitle(std::string_view text, bool drawSeparator = true);
+
+	/// Fill an inclusive rectangle with a screen-space dither pattern (byte-wise per OLED page).
+	void fillAreaDithered(int32_t minX, int32_t minY, int32_t maxX, int32_t maxY, Dither density = Dither::Percent25);
+
+	/// Draw a screen-space dithered vertical line (inclusive endpoints, byte-wise per OLED page).
+	void drawDitheredVerticalLine(int32_t pixelX, int32_t startY, int32_t endY, Dither density = Dither::Percent25);
+
+	/// Draw a screen-space dotted horizontal line (inclusive endpoints).
+	void drawDottedHorizontalLine(int32_t pixelY, int32_t startX, int32_t endX, int32_t step = 2);
+
+	/// Draw a compact 1-2px vertical scrollbar along xRight (1px dotted track at xRight, 2px thumb at
+	/// xRight-1..xRight). Draws nothing and returns false when totalItems <= visibleItems.
+	bool drawScrollbar(int32_t xRight, int32_t topY, int32_t bottomY, int32_t totalItems, int32_t visibleItems,
+	                   int32_t firstVisible);
+
+	/// Measure pixel width of a pill/keycap badge for the given text.
+	int32_t measurePillBadgeWidth(std::string_view text, bool small = true);
+
+	/// Draw a compact pill badge (inverted=true) or outlined keycap (inverted=false) at (x, y).
+	/// Returns the rendered badge width in pixels.
+	int32_t drawPillBadge(std::string_view text, int32_t x, int32_t y, bool inverted = true, bool small = true);
 
 	/// Invert an area of the canvas.
 	///
