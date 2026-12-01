@@ -79,25 +79,34 @@ public:
 		}
 
 		oled_canvas::Canvas& image = OLED::main;
-		image.drawLine(bass_x0, bass_y1, bass_x1, bass_y1);
-		image.drawLine(bass_x1, bass_y1, bass_x2, bass_y2);
-		image.drawLine(bass_x2, bass_y2, treble_x2, treble_y2);
-		image.drawLine(treble_x2, treble_y2, treble_x1, treble_y1);
-		image.drawLine(treble_x1, treble_y1, treble_x0, treble_y1);
 
-		// Draw reference lines
-		if (std::abs(center_y - bass_y1) > 1) {
-			for (uint8_t x = 0; x <= bass_x2; x++) {
-				if (x % 6 == 3 && std::abs(x - bass_x2) > 1 && std::abs(x - treble_x2) > 1) {
-					image.drawPixel(x, center_y);
+		// Fill between curve and 0 dB center axis using 25% screen-space dither so boost vs cut reads immediately
+		auto draw_eq_segment = [&](int32_t x0, int32_t y0, int32_t x1, int32_t y1) {
+			int32_t last_x = -1;
+			auto fill_to_center = [&](oled_canvas::Point pt) {
+				if (pt.y < center_y - 1) {
+					if (pt.x != last_x) {
+						image.drawDitheredVerticalLine(pt.x, pt.y + 1, center_y - 1, oled_canvas::Dither::Percent25);
+					}
 				}
-			}
-		}
-		if (std::abs(center_y - treble_y1) > 1) {
-			for (uint8_t x = 0; x <= end_x; x++) {
-				if (x % 6 == 3 && std::abs(x - bass_x2) > 1 && std::abs(x - treble_x2) > 1) {
-					image.drawPixel(x, center_y);
+				else if (pt.y > center_y + 1) {
+					image.drawDitheredVerticalLine(pt.x, center_y + 1, pt.y - 1, oled_canvas::Dither::Percent25);
 				}
+				last_x = pt.x;
+			};
+			image.drawLine(x0, y0, x1, y1, {.point_callback = fill_to_center});
+		};
+
+		draw_eq_segment(bass_x0, bass_y1, bass_x1, bass_y1);
+		draw_eq_segment(bass_x1, bass_y1, bass_x2, bass_y2);
+		draw_eq_segment(bass_x2, bass_y2, treble_x2, treble_y2);
+		draw_eq_segment(treble_x2, treble_y2, treble_x1, treble_y1);
+		draw_eq_segment(treble_x1, treble_y1, treble_x0, treble_y1);
+
+		// Draw 0 dB center reference line and vertical band dividers
+		for (uint8_t x = start_x; x <= end_x; x += 4) {
+			if (std::abs(x - bass_x2) > 1 && std::abs(x - treble_x2) > 1) {
+				image.drawPixel(x, center_y);
 			}
 		}
 		for (uint8_t y = start_y - 1; y <= end_y + 1; y += 4) {

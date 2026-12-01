@@ -75,6 +75,17 @@ public:
 		const int32_t selected_pos = std::distance(items.begin(), std::ranges::find(items, currentItem));
 		selected_x_ = -1, selected_y_ = -1;
 
+		// Subtle dotted 0-level reference axis across the graph width
+		image.drawDottedHorizontalLine(base_y, start_x, static_cast<int32_t>(end_x));
+
+		auto fill_plateau = [&](float x0, float x1, int32_t y) {
+			const int32_t ix0 = static_cast<int32_t>(x0);
+			const int32_t ix1 = static_cast<int32_t>(x1);
+			if (ix1 >= ix0 && y + 1 <= base_y - 1) {
+				image.fillAreaDithered(ix0, y + 1, ix1, base_y - 1, oled_canvas::Dither::Percent25);
+			}
+		};
+
 		// AR rises to its level; every other mode to full
 		const float attack_level = (config.mode == EnvelopeMode::AR) ? sustain_level : 1.f;
 		const int32_t attack_y = level_y(attack_level);
@@ -85,6 +96,7 @@ public:
 			const float hold_x = round(attack_x + decay_width);
 			// The decay gets the room the release would have had, so the line ends where the release knob says
 			const float decay_end_x = round(hold_x + release / 50.0f * (end_x - hold_x));
+			fill_plateau(attack_x, hold_x, start_y);
 			image.drawLine(attack_x, start_y, hold_x, start_y);
 			drawSegment(hold_x, 1.f, decay_end_x, 0.f, config.shape.decay);
 			image.drawLine(decay_end_x, base_y, end_x, base_y);
@@ -102,6 +114,7 @@ public:
 			// Up to the level while held, down on release
 			constexpr float sustain_x = start_x + max_segment_width * 3;
 			const float release_x = round(sustain_x + release / 50.0f * (end_x - sustain_x));
+			fill_plateau(attack_x, sustain_x, sustain_y);
 			image.drawLine(attack_x, sustain_y, sustain_x, sustain_y);
 			drawSegment(sustain_x, sustain_level, release_x, 0.f, config.shape.release);
 			image.drawLine(release_x, base_y, end_x, base_y);
@@ -117,6 +130,7 @@ public:
 			// Up to full with the input fully on, resting at the level with it off, down on release
 			constexpr float sustain_x = start_x + max_segment_width * 3;
 			const float release_x = round(sustain_x + release / 50.0f * (end_x - sustain_x));
+			fill_plateau(attack_x, sustain_x, start_y);
 			image.drawLine(attack_x, start_y, sustain_x, start_y);
 			drawSegment(sustain_x, 1.f, release_x, 0.f, config.shape.release);
 			image.drawLine(release_x, base_y, end_x, base_y);
@@ -140,6 +154,7 @@ public:
 			const float release_x = round(sustain_x + release / 50.0f * (end_x - sustain_x));
 
 			drawSegment(attack_x, 1.f, decay_x, sustain_level, config.shape.decay);
+			fill_plateau(decay_x, sustain_x, sustain_y);
 			image.drawLine(decay_x, sustain_y, sustain_x, sustain_y);
 			drawSegment(sustain_x, sustain_level, release_x, 0.f, config.shape.release);
 			image.drawLine(release_x, base_y, end_x, base_y);
@@ -174,11 +189,18 @@ private:
 		constexpr int32_t kSteps = 12;
 		int32_t last_x = static_cast<int32_t>(x0);
 		int32_t last_y = y(from);
+		int32_t last_filled_x = -1;
+		auto fill_under = [&](oled_canvas::Point pt) {
+			if (pt.x != last_filled_x && pt.y + 1 <= kGraphBaseY - 1) {
+				image.drawDitheredVerticalLine(pt.x, pt.y + 1, kGraphBaseY - 1, oled_canvas::Dither::Percent25);
+				last_filled_x = pt.x;
+			}
+		};
 		for (int32_t i = 1; i <= kSteps; i++) {
 			float t = static_cast<float>(i) / kSteps;
 			int32_t this_x = static_cast<int32_t>(round(x0 + (x1 - x0) * t));
 			int32_t this_y = y(from + (to - from) * curve.rising(t));
-			image.drawLine(last_x, last_y, this_x, this_y);
+			image.drawLine(last_x, last_y, this_x, this_y, {.point_callback = fill_under});
 			last_x = this_x;
 			last_y = this_y;
 		}

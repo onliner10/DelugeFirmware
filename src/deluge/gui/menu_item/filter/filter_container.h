@@ -87,16 +87,12 @@ public:
 		image.drawRectangleRounded(min_x - 1, start_y - 1, max_x + 1, end_y + 1);
 
 		auto draw_segment = [&](int32_t x0, int32_t y0, int32_t x1, int32_t y1) {
-			oled_canvas::Point last_point{-1, -1};
+			int32_t last_x = -1;
 			auto draw_fill_pattern = [&](oled_canvas::Point point) {
-				if (last_point.x != point.x && point.x % 3 == 0) {
-					for (int32_t y = point.y; y <= end_y; y++) {
-						if (y % 3 == 1) {
-							image.drawPixel(point.x, y);
-						}
-					}
+				if (last_x != point.x && point.y + 1 <= end_y) {
+					image.drawDitheredVerticalLine(point.x, point.y + 1, end_y, oled_canvas::Dither::Percent25);
 				}
-				last_point = point;
+				last_x = point.x;
 			};
 			image.drawLine(x0, y0, x1, y1, {.min_x = min_x, .max_x = max_x, .point_callback = draw_fill_pattern});
 		};
