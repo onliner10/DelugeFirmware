@@ -140,11 +140,13 @@
 #include "gui/menu_item/note/param_locks.h"
 #include "gui/menu_item/note/probability.h"
 #include "gui/menu_item/note/velocity.h"
+#include "gui/menu_item/note_row/euclidean.h"
 #include "gui/menu_item/note_row/fill.h"
 #include "gui/menu_item/note_row/iterance_divisor.h"
 #include "gui/menu_item/note_row/iterance_preset.h"
 #include "gui/menu_item/note_row/iterance_step_toggle.h"
 #include "gui/menu_item/note_row/probability.h"
+#include "gui/menu_item/note_row/rotate.h"
 #include "gui/menu_item/osc/audio_recorder.h"
 #include "gui/menu_item/osc/pulse_width.h"
 #include "gui/menu_item/osc/retrigger_phase.h"
@@ -1702,6 +1704,8 @@ PLACE_SDRAM_BSS menu_item::Submenu noteRowCustomIteranceRootMenu{
 PLACE_SDRAM_BSS note_row::Probability noteRowProbabilityMenu{STRING_FOR_NOTE_ROW_EDITOR_PROBABILITY};
 PLACE_SDRAM_BSS note_row::IterancePreset noteRowIteranceMenu{STRING_FOR_NOTE_ROW_EDITOR_ITERANCE};
 PLACE_SDRAM_BSS note_row::Fill noteRowFillMenu{STRING_FOR_NOTE_ROW_EDITOR_FILL};
+PLACE_SDRAM_BSS note_row::Euclidean noteRowEuclideanMenu{STRING_FOR_NOTE_ROW_EDITOR_EUCLIDEAN};
+PLACE_SDRAM_BSS note_row::Rotate noteRowRotateMenu{STRING_FOR_NOTE_ROW_EDITOR_ROTATE};
 
 // Root menu for Note Row Editor
 PLACE_SDRAM_BSS HorizontalMenu noteRowEditorRootMenu{STRING_FOR_NOTE_ROW_EDITOR,
@@ -1710,6 +1714,8 @@ PLACE_SDRAM_BSS HorizontalMenu noteRowEditorRootMenu{STRING_FOR_NOTE_ROW_EDITOR,
                                                          &noteRowProbabilityMenu,
                                                          &noteRowIteranceMenu,
                                                          &noteRowFillMenu,
+                                                         &noteRowEuclideanMenu,
+                                                         &noteRowRotateMenu,
                                                      }};
 
 PLACE_SDRAM_BSS menu_item::midi::ProgramSubMenu midiProgramMenu{STRING_FOR_MIDI_PROGRAM_MENU_TITLE,

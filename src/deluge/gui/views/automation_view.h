@@ -176,6 +176,8 @@ public:
 	int32_t lastPadSelectedKnobPos;
 
 	bool isNoteVelocityEditorShortcut(int32_t x, int32_t y);
+	void returnToOverview();
+	void clearAutomationFromSearch();
 
 private:
 	void endAutomationEditPadPresses();
@@ -189,7 +191,7 @@ private:
 	void handleMidiButtonAction(OutputType outputType, bool on);
 	void handleCVButtonAction(OutputType outputType, bool on);
 	bool handleHorizontalEncoderButtonAction(deluge::gui::combos::ButtonInput const& in, bool isAudioClip);
-	bool handleBackAndHorizontalEncoderButtonComboAction(Clip* clip, bool on);
+	bool handleBackAndHorizontalEncoderButtonComboAction(Clip* clip, bool on, bool fromButton = true);
 	void handleVerticalEncoderButtonAction(bool on);
 	void handleSelectEncoderButtonAction(bool on);
 	void handleAffectEntireButtonAction(bool on);

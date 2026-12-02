@@ -1431,21 +1431,40 @@ passToOthers:
 	return ActionResult::DEALT_WITH;
 }
 
+void AutomationView::returnToOverview() {
+	if (inNoteEditor()) {
+		endNoteEditorPadPresses();
+	}
+	initParameterSelection();
+	blinkShortcuts();
+	uiNeedsRendering(&automationView);
+}
+
+void AutomationView::clearAutomationFromSearch() {
+	Clip* clip = onArrangerView ? nullptr : currentClip().orNull();
+	if (!onArrangerView && clip == nullptr) {
+		return;
+	}
+	if (handleBackAndHorizontalEncoderButtonComboAction(clip, true, false) && !onArrangerView && clip != nullptr
+	    && clip->type == ClipType::INSTRUMENT) {
+		ActionScope actionScope(ActionType::CLIP_CLEAR, ActionAddition::NOT_ALLOWED);
+		ActionRef action = actionScope.ref();
+		char modelStackMemory[MODEL_STACK_MAX_SIZE];
+		ModelStackWithTimelineCounter* modelStack =
+		    setupModelStackWithTimelineCounter(modelStackMemory, currentSong, clip);
+		bool clearAutomation = !inNoteEditor();
+		bool clearSequenceAndMPE = inNoteEditor();
+		static_cast<InstrumentClip*>(clip)->clear(action, modelStack, clearAutomation, clearSequenceAndMPE);
+		display->displayPopup(l10n::get(inNoteEditor() ? l10n::String::STRING_FOR_NOTES_CLEARED
+		                                               : l10n::String::STRING_FOR_AUTOMATION_CLEARED));
+	}
+	uiNeedsRendering(&automationView);
+}
+
 // called by button action for SESSION_VIEW
 void AutomationView::handleSessionButtonAction(Clip* clip, bool on) {
-	// if shift is pressed, go back to automation overview
-	if (on && held(deluge::gui::combos::route::Shift)) {
-		// Note edits store the selected note row, not the physical pad row used by overview releases.
-		// End them while leaving the editor, before discarding that context.
-		if (inNoteEditor()) {
-			endNoteEditorPadPresses();
-		}
-		initParameterSelection();
-		blinkShortcuts();
-		uiNeedsRendering(&automationView);
-	}
 	// go back to song / arranger view
-	else if (on && (currentUIMode == UI_MODE_NONE || (currentUIMode == UI_MODE_NOTES_PRESSED && padSelectionOn))) {
+	if (on && (currentUIMode == UI_MODE_NONE || (currentUIMode == UI_MODE_NOTES_PRESSED && padSelectionOn))) {
 		if (padSelectionOn) {
 			// Song / Arranger View cannot release the automation editor's held pads.
 			endAutomationEditPadPresses();
@@ -1707,11 +1726,13 @@ bool AutomationView::handleHorizontalEncoderButtonAction(deluge::gui::combos::Bu
 }
 
 // called by button action for back with UI_MODE_HOLDING_HORIZONTAL_ENCODER_BUTTON
-bool AutomationView::handleBackAndHorizontalEncoderButtonComboAction(Clip* clip, bool on) {
+bool AutomationView::handleBackAndHorizontalEncoderButtonComboAction(Clip* clip, bool on, bool fromButton) {
 	// only allow clearing of a clip if you're on the automation overview
 	if (on && onAutomationOverview()) {
 		if (onArrangerView || clip->type == ClipType::AUDIO) {
-			deluge::gui::combos::used(deluge::gui::combos::gesture::automation::ClearAutomation);
+			if (fromButton) {
+				deluge::gui::combos::used(deluge::gui::combos::gesture::automation::ClearAutomation);
+			}
 			// clear all arranger automation
 			if (onArrangerView) {
 				ActionScope actionScope(ActionType::ARRANGEMENT_CLEAR, ActionAddition::NOT_ALLOWED);
@@ -1743,7 +1764,9 @@ bool AutomationView::handleBackAndHorizontalEncoderButtonComboAction(Clip* clip,
 		return true;
 	}
 	else if (on && inAutomationEditor()) {
-		deluge::gui::combos::used(deluge::gui::combos::gesture::automation::ClearAutomation);
+		if (fromButton) {
+			deluge::gui::combos::used(deluge::gui::combos::gesture::automation::ClearAutomation);
+		}
 		// delete automation of current parameter selected
 
 		char modelStackMemory[MODEL_STACK_MAX_SIZE];

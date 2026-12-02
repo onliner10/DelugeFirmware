@@ -30,6 +30,7 @@
 #include "gui/views/audio_clip_view.h"
 #include "gui/views/automation_view.h"
 #include "gui/views/instrument_clip_view.h"
+#include "gui/views/performance_view.h"
 #include "gui/views/session_view.h"
 #include "gui/views/view.h"
 #include "hid/buttons.h"
@@ -208,6 +209,9 @@ Sources sourcesHere() {
 	else if (root == &arrangerView) {
 		sources.gestures[2] = c::timelineGestures();
 		sources.gestures[3] = c::arrangerGestures();
+	}
+	else if (root == &performanceView) {
+		sources.gestures[2] = c::performanceGestures();
 	}
 	return sources;
 }
@@ -390,11 +394,10 @@ CommandSearchUI::CommandSearchUI() : QwertyUI() {
 }
 
 bool CommandSearchUI::canOpen() {
-	// Not the performance view: shift + keyboard is its editing mode
 	RootUI* root = getRootUI();
 	return display->haveOLED() && getCurrentUI() == root
 	       && (root == &instrumentClipView || root == &automationView || root == &keyboardScreen
-	           || root == &audioClipView || root == &sessionView || root == &arrangerView);
+	           || root == &audioClipView || root == &sessionView || root == &arrangerView || root == &performanceView);
 }
 
 bool CommandSearchUI::opened() {

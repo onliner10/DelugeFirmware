@@ -21,6 +21,7 @@
 #include "gui/colour/colour.h"
 #include "gui/ui/browser/browser.h"
 #include "gui/ui_timer_manager.h"
+#include "hid/buttons.h"
 #include "hid/display/display.h"
 #include "hid/display/oled.h"
 #include "hid/led/indicator_leds.h"
@@ -338,12 +339,16 @@ ActionResult QwertyUI::padAction(int32_t x, int32_t y, int32_t on) {
 					}
 				}
 
-				// If holding shift...
+				// If holding shift (hardware/sticky Shift button or on-grid Shift pads)...
 				if (y == kQwertyHomeRow + 2) {
-					if (matrixDriver.isPadPressed(1, kQwertyHomeRow - 1)
+					bool hardwareShift = Buttons::isShiftButtonPressed();
+					if (hardwareShift || matrixDriver.isPadPressed(1, kQwertyHomeRow - 1)
 					    || matrixDriver.isPadPressed(2, kQwertyHomeRow - 1)
 					    || matrixDriver.isPadPressed(13, kQwertyHomeRow - 1)
 					    || matrixDriver.isPadPressed(14, kQwertyHomeRow - 1)) {
+						if (hardwareShift) {
+							Buttons::ignoreCurrentShiftForSticky();
+						}
 
 						// Apply that to keys which have a shift character
 						if (newChar == '-') {

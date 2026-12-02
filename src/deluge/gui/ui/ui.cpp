@@ -18,6 +18,7 @@
 #include "gui/ui/root_ui.h"
 #include "gui/ui/skipback_ui.h"
 #include "gui/ui_timer_manager.h"
+#include "gui/views/instrument_clip_view.h"
 #include "gui/views/view.h"
 #include "hid/display/display.h"
 #include "hid/display/oled.h"
@@ -468,6 +469,9 @@ bool isNoUIModeActive() {
 
 // You can safely call this even if you don't know whether said UI mode is active.
 void exitUIMode(uint32_t uiMode) {
+	if (uiMode == UI_MODE_NOTES_PRESSED || uiMode == UI_MODE_AUDITIONING) {
+		instrumentClipView.resetProbIteranceMode();
+	}
 	if (uiMode > EXCLUSIVE_UI_MODES_MASK) {
 		currentUIMode = currentUIMode & ~uiMode;
 	}
@@ -479,6 +483,9 @@ void exitUIMode(uint32_t uiMode) {
 }
 
 void enterUIMode(uint32_t uiMode) {
+	if ((uiMode == UI_MODE_NOTES_PRESSED || uiMode == UI_MODE_AUDITIONING) && !isUIModeActive(uiMode)) {
+		instrumentClipView.resetProbIteranceMode();
+	}
 	if (uiMode > EXCLUSIVE_UI_MODES_MASK) {
 		currentUIMode |= uiMode;
 	}

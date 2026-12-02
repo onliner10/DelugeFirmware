@@ -11,11 +11,13 @@
 #include "gui/menu_item/note/param_locks.h"
 #include "gui/menu_item/note/probability.h"
 #include "gui/menu_item/note/velocity.h"
+#include "gui/menu_item/note_row/euclidean.h"
 #include "gui/menu_item/note_row/fill.h"
 #include "gui/menu_item/note_row/iterance_divisor.h"
 #include "gui/menu_item/note_row/iterance_preset.h"
 #include "gui/menu_item/note_row/iterance_step_toggle.h"
 #include "gui/menu_item/note_row/probability.h"
+#include "gui/menu_item/note_row/rotate.h"
 #include "gui/menu_item/osc/audio_recorder.h"
 #include "gui/menu_item/osc/source/wave_index.h"
 #include "gui/menu_item/osc/sync.h"
@@ -110,6 +112,8 @@ extern gui::menu_item::note_row::IteranceStepToggle noteRowCustomIteranceStep6;
 extern gui::menu_item::note_row::IteranceStepToggle noteRowCustomIteranceStep7;
 extern gui::menu_item::note_row::IteranceStepToggle noteRowCustomIteranceStep8;
 extern gui::menu_item::note_row::Fill noteRowFillMenu;
+extern gui::menu_item::note_row::Euclidean noteRowEuclideanMenu;
+extern gui::menu_item::note_row::Rotate noteRowRotateMenu;
 
 extern gui::menu_item::PatchCables patchCablesMenu;
 extern gui::menu_item::source::patched_param::ModulatorLevel modulator0Volume;

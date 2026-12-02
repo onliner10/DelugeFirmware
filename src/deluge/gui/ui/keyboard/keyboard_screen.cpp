@@ -74,7 +74,7 @@ PLACE_SDRAM_RODATA constexpr deluge::gui::combos::Gesture const* kGestures[] = {
     &deluge::gui::combos::gesture::keyboard::Layout,
     &deluge::gui::combos::gesture::keyboard::SongView,
     &deluge::gui::combos::gesture::keyboard::ToggleOverlay,
-    &deluge::gui::combos::gesture::keyboard::ReturnTarget,
+    &deluge::gui::combos::gesture::keyboard::ClipView,
     &deluge::gui::combos::gesture::keyboard::ToKit,
     &deluge::gui::combos::gesture::keyboard::ToSynth,
     &deluge::gui::combos::gesture::keyboard::ToMidi,
@@ -570,18 +570,14 @@ ActionResult KeyboardScreen::handleButton(deluge::gui::combos::ButtonInput const
 		}
 	}
 
-	// toggle UI to go back to after you exit keyboard mode between automation instrument clip view and regular
-	// instrument clip view
-	else if (in.is(gesture::keyboard::ReturnTarget)) {
-		if (on) {
-			if (clip().onAutomationClipView) {
-				clip().onAutomationClipView = false;
-				indicator_leds::setLedState(IndicatorLED::CLIP_VIEW, true);
+	// Clip view button: go straight to Clip View (KEYBOARD still returns to Automation if entered from there)
+	else if (in.is(gesture::keyboard::ClipView) && !held(route::Shift)) {
+		if (on && currentUIMode == UI_MODE_NONE) {
+			if (inCardRoutine) {
+				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 			}
-			else {
-				clip().onAutomationClipView = true;
-				indicator_leds::blinkLed(IndicatorLED::CLIP_VIEW);
-			}
+			instrumentClipView.recalculateColours();
+			changeRootUI(&instrumentClipView);
 		}
 	}
 

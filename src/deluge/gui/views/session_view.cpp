@@ -111,8 +111,6 @@ PLACE_SDRAM_RODATA constexpr deluge::gui::combos::Gesture const* kGestures[] = {
     &deluge::gui::combos::gesture::session::DeleteClip,
     &deluge::gui::combos::gesture::session::SectionRepeats,
     &deluge::gui::combos::gesture::session::ClipSettings,
-    &deluge::gui::combos::gesture::session::ClipSettingsRow,
-    &deluge::gui::combos::gesture::session::ClipToAudio,
     &deluge::gui::combos::gesture::session::SongFx,
     &deluge::gui::combos::gesture::session::ClipType,
     &deluge::gui::combos::gesture::session::ClipPreset,
@@ -603,7 +601,6 @@ moveAfterClipInstance:
 				}
 			}
 			else if (currentUIMode == UI_MODE_HOLDING_STATUS_PAD) {
-				deluge::gui::combos::used(deluge::gui::combos::gesture::session::ClipSettingsRow);
 				context_menu::clip_settings::clipSettings.setupAndCheckAvailability();
 				openUI(&context_menu::clip_settings::clipSettings);
 			}
@@ -613,16 +610,12 @@ moveAfterClipInstance:
 				Clip* clip = getClipForLayout();
 				if (currentSong->sessionLayout == SessionLayoutType::SessionLayoutTypeGrid) {
 					requestRendering(this, 0xFFFFFFFF, 0xFFFFFFFF);
-					if (clip != nullptr) {
-						deluge::gui::combos::used(deluge::gui::combos::gesture::session::ClipSettings);
-						context_menu::clip_settings::clipSettings.clip = clip;
-						context_menu::clip_settings::clipSettings.setupAndCheckAvailability();
-						openUI(&context_menu::clip_settings::clipSettings);
-					}
 				}
-				else if (clip != nullptr) {
-					deluge::gui::combos::used(deluge::gui::combos::gesture::session::ClipToAudio);
-					replaceInstrumentClipWithAudioClip(clip);
+				if (clip != nullptr) {
+					deluge::gui::combos::used(deluge::gui::combos::gesture::session::ClipSettings);
+					context_menu::clip_settings::clipSettings.clip = clip;
+					context_menu::clip_settings::clipSettings.setupAndCheckAvailability();
+					openUI(&context_menu::clip_settings::clipSettings);
 				}
 			}
 			else if (currentUIMode == UI_MODE_NONE) {
@@ -4962,7 +4955,8 @@ ActionResult SessionView::gridMoveHeldTrack(int32_t offset) {
 }
 
 ActionResult SessionView::gridHandleScroll(int32_t offsetX, int32_t offsetY) {
-	// Holding a clip: the scroll encoders move what is held, pushing the vertical one changes the track colour
+	// Holding a clip: the scroll encoders move what is held, Shift + ^v changes track colour (as everywhere else),
+	// and pushing + turning ^v inserts/removes an empty pad
 	if (currentUIMode == UI_MODE_CLIP_PRESSED_IN_SONG_VIEW && gridFirstPadActive()) {
 		if (offsetY != 0) {
 			if (deluge::gui::combos::kTurnY.is(deluge::gui::combos::gesture::session::TrackColour)) {
@@ -5109,7 +5103,7 @@ ActionResult SessionView::gridMoveHeldSections(int32_t offset) {
 	return gridShiftHeldSections(track, offset);
 }
 
-// Shift + holding a clip and turning the vertical encoder down inserts an empty pad at the held clip: it and every
+// Push ^v + holding a clip and turning the vertical encoder down inserts an empty pad at the held clip: it and every
 // clip below it in the track move down one section. Turning up takes the empty pad above back out again, and does
 // nothing when there is a clip there, so it never moves a clip that wasn't pushed down.
 ActionResult SessionView::gridInsertEmptyAtHeld(int32_t offset) {

@@ -76,11 +76,14 @@ public:
 		floating_.clear();
 		dx_ = 0;
 		clip_ = nullptr;
+		selectionMark_ = 0;
 	}
 	/// Keeps the selection but closes the undo step: the next edit starts a new one
 	void endSession();
 	/// Undo is about to take back the session's edits: puts the selection back where they started, and ends it
 	void undoing();
+	/// Whether making or narrowing the selection is the newest thing done, so Back deselects instead of undoing
+	[[nodiscard]] bool isSelectionNewest() const;
 
 	[[nodiscard]] bool containsRow(int32_t visualRow) const {
 		return range_.allRows || (visualRow >= range_.rowLo && visualRow <= range_.rowHi);
@@ -150,6 +153,7 @@ private:
 
 	InstrumentClip* clip_ = nullptr;
 	Range range_;
+	ActionId selectionMark_ = 0; ///< newestActionId() when the selection was made or narrowed
 
 	// Session
 	ActionId session_ = 0; // The session's undo step, while it's the newest

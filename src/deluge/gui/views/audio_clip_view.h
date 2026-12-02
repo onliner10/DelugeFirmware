@@ -52,6 +52,7 @@ public:
 	void sampleNeedsReRendering(Sample* sample) override;
 	void selectEncoderAction(int8_t offset) override;
 	void setClipLengthEqualToSampleLength();
+	void clearClip();
 	void adjustLoopLength(int32_t newLength);
 	ActionResult horizontalEncoderAction(int32_t offset) override;
 	ActionResult editClipLengthWithoutTimestretching(int32_t offset);

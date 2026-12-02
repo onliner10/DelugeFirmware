@@ -41,6 +41,7 @@ void ClipNoteSelection::select(InstrumentClip* clip, const Range& range) {
 	endSession();
 	clip_ = clip;
 	range_ = range;
+	selectionMark_ = actionLogger.newestActionId();
 }
 
 void ClipNoteSelection::setRows(int32_t rowLo, int32_t rowHi) {
@@ -48,11 +49,17 @@ void ClipNoteSelection::setRows(int32_t rowLo, int32_t rowHi) {
 	range_.allRows = false;
 	range_.rowLo = std::min(rowLo, rowHi);
 	range_.rowHi = std::max(rowLo, rowHi);
+	selectionMark_ = actionLogger.newestActionId();
 }
 
 void ClipNoteSelection::clear() {
 	endSession();
 	clip_ = nullptr;
+	selectionMark_ = 0;
+}
+
+bool ClipNoteSelection::isSelectionNewest() const {
+	return isActive() && actionLogger.newestActionId() == selectionMark_;
 }
 
 void ClipNoteSelection::endSession() {

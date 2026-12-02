@@ -20,13 +20,17 @@
 #include "extern.h"
 #include "gui/combos/tables.h"
 #include "gui/context_menu/arranger_time_menu.h"
+#include "gui/context_menu/confirm_action.h"
 #include "gui/ui/keyboard/keyboard_screen.h"
 #include "gui/ui/load/load_song_ui.h"
+#include "gui/ui/menus.h"
 #include "gui/ui/root_ui.h"
 #include "gui/ui/save/save_song_ui.h"
 #include "gui/ui/skipback_ui.h"
+#include "gui/ui/sound_editor.h"
 #include "gui/ui/ui.h"
 #include "gui/views/arranger_view.h"
+#include "gui/views/audio_clip_view.h"
 #include "gui/views/automation_view.h"
 #include "gui/views/clip_overlay.h"
 #include "gui/views/instrument_clip_view.h"
@@ -189,6 +193,176 @@ ActionResult run_loop_time() {
 	arrangerView.doSelectionAction(ArrangerView::SelectionAction::LOOP);
 	return ActionResult::DEALT_WITH;
 }
+
+ActionResult run_clear_tempo_automation() {
+	playbackHandler.commandClearTempoAutomation();
+	return ActionResult::DEALT_WITH;
+}
+
+ActionResult run_show_swing() {
+	playbackHandler.commandDisplaySwingInterval();
+	return ActionResult::DEALT_WITH;
+}
+
+ActionResult run_show_tempo() {
+	playbackHandler.commandDisplayTempo();
+	return ActionResult::DEALT_WITH;
+}
+
+ActionResult run_new_fm_synth() {
+	instrumentClipView.createNewInstrument(OutputType::SYNTH, true);
+	return ActionResult::DEALT_WITH;
+}
+
+ActionResult run_clear_instrument_clip() {
+	auto clip = currentInstrumentClip();
+	if (!clip) {
+		return ActionResult::DEALT_WITH;
+	}
+	ActionScope actionScope(ActionType::CLIP_CLEAR, ActionAddition::NOT_ALLOWED);
+	ActionRef action = actionScope.ref();
+	char modelStackMemory[MODEL_STACK_MAX_SIZE];
+	ModelStackWithTimelineCounter* modelStack =
+	    setupModelStackWithTimelineCounter(modelStackMemory, currentSong, &(*clip));
+	(*clip).clear(action, modelStack, !FlashStorage::automationClear, true);
+	display->displayPopup(deluge::l10n::get(FlashStorage::automationClear
+	                                            ? deluge::l10n::String::STRING_FOR_NOTES_CLEARED
+	                                            : deluge::l10n::String::STRING_FOR_CLIP_CLEARED));
+	uiNeedsRendering(&instrumentClipView, 0xFFFFFFFF, 0);
+	return ActionResult::DEALT_WITH;
+}
+
+ActionResult run_deselect_notes() {
+	instrumentClipView.clearNoteSelection();
+	display->displayPopup(display->haveOLED() ? "Selection ended" : "DONE");
+	return ActionResult::DEALT_WITH;
+}
+
+ActionResult run_automation_overview() {
+	automationView.returnToOverview();
+	return ActionResult::DEALT_WITH;
+}
+
+ActionResult run_automation_to_clip() {
+	if (automationView.onArrangerView) {
+		changeRootUI(&arrangerView);
+	}
+	else if (currentAudioClip()) {
+		changeRootUI(&audioClipView);
+	}
+	else {
+		changeRootUI(&instrumentClipView);
+	}
+	return ActionResult::DEALT_WITH;
+}
+
+ActionResult run_clear_automation() {
+	automationView.clearAutomationFromSearch();
+	return ActionResult::DEALT_WITH;
+}
+
+ActionResult run_clip_view() {
+	instrumentClipView.recalculateColours();
+	changeRootUI(&instrumentClipView);
+	return ActionResult::DEALT_WITH;
+}
+
+ActionResult run_keyboard_back() {
+	auto clip = currentInstrumentClip();
+	if (!clip) {
+		return ActionResult::DEALT_WITH;
+	}
+	instrumentClipView.recalculateColours();
+	changeRootUI((*clip).onAutomationClipView ? static_cast<RootUI*>(&automationView)
+	                                          : static_cast<RootUI*>(&instrumentClipView));
+	return ActionResult::DEALT_WITH;
+}
+
+ActionResult run_keyboard_new_synth() {
+	if (instrumentClipView.createNewInstrument(OutputType::SYNTH)) {
+		keyboardScreen.selectLayout(0);
+	}
+	return ActionResult::DEALT_WITH;
+}
+
+ActionResult run_keyboard_new_kit() {
+	if (instrumentClipView.createNewInstrument(OutputType::KIT)) {
+		keyboardScreen.selectLayout(0);
+	}
+	return ActionResult::DEALT_WITH;
+}
+
+ActionResult run_length_to_sample() {
+	audioClipView.setClipLengthEqualToSampleLength();
+	return ActionResult::DEALT_WITH;
+}
+
+ActionResult run_clear_audio_clip() {
+	audioClipView.clearClip();
+	return ActionResult::DEALT_WITH;
+}
+
+ActionResult run_session_enter_clip() {
+	sessionView.transitionToViewForClip();
+	return ActionResult::DEALT_WITH;
+}
+
+ActionResult run_arranger_automation() {
+	automationView.onArrangerView = true;
+	changeRootUI(&automationView);
+	return ActionResult::DEALT_WITH;
+}
+
+ActionResult run_performance_enter_clip() {
+	performanceView.enterClipView();
+	return ActionResult::DEALT_WITH;
+}
+
+ActionResult run_leave_performance() {
+	performanceView.exitPerformanceView();
+	return ActionResult::DEALT_WITH;
+}
+
+ActionResult run_performance_editing_mode() {
+	performanceView.cycleEditingMode();
+	return ActionResult::DEALT_WITH;
+}
+
+ActionResult run_performance_fx_menu() {
+	if (playbackHandler.recording == RecordingMode::ARRANGEMENT) {
+		display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_RECORDING_TO_ARRANGEMENT));
+	}
+	else if (!performanceView.defaultEditingMode && soundEditor.setup(nullptr, &soundEditorRootMenuPerformanceView)) {
+		display->setNextTransitionDirection(1);
+		openUI(&soundEditor);
+	}
+	return ActionResult::DEALT_WITH;
+}
+
+ActionResult run_save_performance_layout() {
+	if (performanceView.savePerformanceViewLayout()) {
+		display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_PERFORM_DEFAULTS_SAVED));
+	}
+	return ActionResult::DEALT_WITH;
+}
+
+ActionResult run_load_performance_layout() {
+	gui::context_menu::confirmAction.openLoadPerformanceLayout();
+	return ActionResult::DEALT_WITH;
+}
+
+ActionResult run_reset_performance_fx() {
+	if (performanceView.editingParam) {
+		gui::context_menu::confirmAction.openResetPerformanceFx();
+	}
+	else {
+		char modelStackMemory[MODEL_STACK_MAX_SIZE];
+		ModelStackWithThreeMainThings* modelStack =
+		    currentSong->setupModelStackWithSongAsTimelineCounter(modelStackMemory);
+		performanceView.resetPerformanceView(modelStack);
+	}
+	return ActionResult::DEALT_WITH;
+}
 } // namespace
 
 bool applies_kit() {
@@ -325,9 +499,9 @@ PLACE_SDRAM_RODATA constexpr ButtonGesture PlayFromStartCross{{.hold = gbtn::CRO
 PLACE_SDRAM_RODATA constexpr ButtonGesture PlayRecordOutput{{.hold = gbtn::RECORD, .input = gbtn::PLAY, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_PLAY_AND_RESAMPLE, .category = Category::RECORD, .keywords = "record output bounce"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture RecordOutput{{.hold = gbtn::SHIFT, .input = gbtn::RECORD, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_RESAMPLE, .category = Category::RECORD, .keywords = "record output bounce"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture Record{{.input = gbtn::RECORD, .action = Action::TAP, .name = l10n::String::STRING_FOR_GESTURE_RECORD, .category = Category::RECORD, .keywords = "arm overdub"}};
-PLACE_SDRAM_RODATA constexpr ButtonGesture ClearTempoAutomation{{.hold = gbtn::SHIFT, .input = gbtn::TEMPO_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_CLEAR_TEMPO_AUTOMATION, .category = Category::PLAYBACK, .keywords = "bpm"}};
-PLACE_SDRAM_RODATA constexpr ButtonGesture ShowSwing{{.hold = gbtn::TAP_TEMPO, .input = gbtn::TEMPO_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SHOW_SWING_INTERVAL, .category = Category::PLAYBACK, .keywords = "groove"}};
-PLACE_SDRAM_RODATA constexpr ButtonGesture ShowTempo{{.input = gbtn::TEMPO_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SHOW_TEMPO, .category = Category::PLAYBACK, .keywords = "bpm"}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture ClearTempoAutomation{{.hold = gbtn::SHIFT, .input = gbtn::TEMPO_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_CLEAR_TEMPO_AUTOMATION, .category = Category::PLAYBACK, .keywords = "bpm", .run = run_clear_tempo_automation}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture ShowSwing{{.hold = gbtn::TAP_TEMPO, .input = gbtn::TEMPO_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SHOW_SWING_INTERVAL, .category = Category::PLAYBACK, .keywords = "groove", .run = run_show_swing}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture ShowTempo{{.input = gbtn::TEMPO_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SHOW_TEMPO, .category = Category::PLAYBACK, .keywords = "bpm", .run = run_show_tempo}};
 PLACE_SDRAM_RODATA constexpr TurnGesture SwingInterval{{.hold = gbtn::TAP_TEMPO, .input = gbtn::TEMPO_ENC, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_SWING_INTERVAL, .category = Category::PLAYBACK, .keywords = "groove"}};
 PLACE_SDRAM_RODATA constexpr TurnGesture NudgeSync{{.hold = gbtn::X_ENC, .input = gbtn::TEMPO_ENC, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_NUDGE_CLOCK_SYNC, .category = Category::PLAYBACK, .keywords = "phase external"}};
 PLACE_SDRAM_RODATA constexpr TurnGesture SwingAmount{{.hold = gbtn::SHIFT, .input = gbtn::TEMPO_ENC, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_SWING_AMOUNT, .category = Category::PLAYBACK, .keywords = "groove shuffle"}};
@@ -381,7 +555,7 @@ PLACE_SDRAM_RODATA constexpr ButtonGesture ToKit{{.input = gbtn::KIT, .action = 
 PLACE_SDRAM_RODATA constexpr ButtonGesture ToSynth{{.input = gbtn::SYNTH, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_CHANGE_TO_SYNTH, .category = Category::SOUND, .keywords = "type"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture ToMidi{{.input = gbtn::MIDI, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_CHANGE_TO_MIDI, .category = Category::SOUND, .keywords = "type"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture ToCv{{.input = gbtn::CV, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_CHANGE_TO_CV, .category = Category::SOUND, .keywords = "gate type"}};
-PLACE_SDRAM_RODATA constexpr ButtonGesture NewFmSynth{{.hold = gbtn::MOD7, .input = gbtn::SYNTH, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_NEW_FM_SYNTH, .category = Category::SOUND, .applies = applies_dx7, .keywords = "dx7 create"}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture NewFmSynth{{.hold = gbtn::MOD7, .input = gbtn::SYNTH, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_NEW_FM_SYNTH, .category = Category::SOUND, .applies = applies_dx7, .keywords = "dx7 create", .run = run_new_fm_synth}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture SynthRow{{.hold = pad::AUDITION, .input = gbtn::SYNTH, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SYNTH_KIT_ROW, .category = Category::ROWS, .applies = applies_kit, .keywords = "drum preset"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture MidiRow{{.hold = pad::AUDITION, .input = gbtn::MIDI, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_MIDI_KIT_ROW, .category = Category::ROWS, .applies = applies_kit, .keywords = "drum"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture GateRow{{.hold = pad::AUDITION, .input = gbtn::CV, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_GATE_KIT_ROW, .category = Category::ROWS, .applies = applies_kit, .keywords = "drum cv"}};
@@ -425,7 +599,7 @@ PLACE_SDRAM_RODATA constexpr TurnGesture RowLength{{.hold = pad::AUDITION, .inpu
 PLACE_SDRAM_RODATA constexpr TurnGesture RotateRow{{.hold = pad::AUDITION, .hold2 = gbtn::X_ENC, .input = gbtn::X_ENC, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_ROTATE_ROW, .category = Category::ROWS, .keywords = "shift"}};
 PLACE_SDRAM_RODATA constexpr TurnGesture Quantize{{.hold = pad::AUDITION, .input = gbtn::TEMPO_ENC, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_QUANTIZE_HUMANIZE, .category = Category::NOTES, .applies = applies_quantize, .keywords = "timing"}};
 PLACE_SDRAM_RODATA constexpr TurnGesture DrumParam{{.hold = pad::AUDITION, .input = gbtn::MOD_ENCODER_0, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_MIDI_GATE_DRUM_PARAM, .category = Category::ROWS, .applies = applies_kit, .keywords = "knob"}};
-PLACE_SDRAM_RODATA constexpr ButtonGesture ClearClip{{.hold = gbtn::X_ENC, .input = gbtn::BACK, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_CLEAR_CLIP, .category = Category::CLIP, .keywords = "delete notes erase"}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture ClearClip{{.hold = gbtn::X_ENC, .input = gbtn::BACK, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_CLEAR_CLIP, .category = Category::CLIP, .keywords = "delete notes erase", .run = run_clear_instrument_clip}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture SoundMenu{{.input = gbtn::SELECT_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SOUND_MENU, .category = Category::SOUND, .keywords = "editor settings"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture AffectEntire{{.input = gbtn::AFFECT_ENTIRE, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_AFFECT_ENTIRE, .category = Category::ROWS, .applies = applies_kit, .keywords = "whole kit"}};
 PLACE_SDRAM_RODATA constexpr PadGesture SelectNotes{{.hold = gbtn::LEARN, .input = pad::GRID, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SELECT_NOTES, .category = Category::NOTES, .keywords = "range region area two pads"}};
@@ -437,18 +611,19 @@ PLACE_SDRAM_RODATA constexpr TurnGesture SelectionSemitone{{.hold = gbtn::SHIFT,
 PLACE_SDRAM_RODATA constexpr TurnGesture SelectionOctave{{.hold = gbtn::Y_ENC, .input = gbtn::Y_ENC, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_SELECTION_BY_OCTAVE, .category = Category::NOTES, .applies = applies_selection, .keywords = "transpose notes range"}};
 PLACE_SDRAM_RODATA constexpr TurnGesture SelectionVelocity{{.input = gbtn::SELECT_ENC, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_SELECTION_VELOCITY, .category = Category::NOTES, .applies = applies_selection, .keywords = "notes range loudness"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture DeleteSelection{{.hold = gbtn::SHIFT, .input = gbtn::SAVE, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_DELETE_SELECTED_NOTES, .category = Category::NOTES, .applies = applies_selection, .keywords = "range erase"}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture DeselectNotes{{.input = gbtn::BACK, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_DESELECT_TIME, .category = Category::NOTES, .applies = applies_selection, .keywords = "end selection done exit", .run = run_deselect_notes}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture EndSelection{{.input = gbtn::LEARN, .action = Action::TAP, .name = l10n::String::STRING_FOR_GESTURE_END_SELECTION, .category = Category::NOTES, .applies = applies_selection, .keywords = "deselect range"}};
 } // namespace instrumentClip
 namespace automation {
-PLACE_SDRAM_RODATA constexpr ButtonGesture Overview{{.hold = gbtn::SHIFT, .input = gbtn::CLIP_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_AUTOMATION_OVERVIEW, .category = Category::AUTOMATION, .keywords = "params"}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture Overview{{.hold = gbtn::SHIFT, .input = gbtn::CLIP_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_AUTOMATION_OVERVIEW, .category = Category::AUTOMATION, .keywords = "params", .run = run_automation_overview}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture SongView{{.input = gbtn::SESSION_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SONG_VIEW, .category = Category::VIEWS, .keywords = "session arranger", .run = run_song_view}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture KeyboardView{{.input = gbtn::KEYBOARD, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_KEYBOARD_VIEW, .category = Category::VIEWS, .run = run_keyboard_view}};
-PLACE_SDRAM_RODATA constexpr ButtonGesture ClipView{{.input = gbtn::CLIP_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_BACK_TO_CLIP_VIEW, .category = Category::VIEWS, .keywords = "exit"}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture ClipView{{.input = gbtn::CLIP_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_BACK_TO_CLIP_VIEW, .category = Category::VIEWS, .keywords = "exit", .run = run_automation_to_clip}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture LoopView{{.hold = gbtn::SHIFT, .input = gbtn::CROSS_SCREEN_EDIT, .action = Action::TAP, .name = l10n::String::STRING_FOR_GESTURE_LOOP_VIEW, .category = Category::PLAYBACK, .applies = applies_instrument, .keywords = "play window bar"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture CopyAutomation{{.hold = gbtn::LEARN, .input = gbtn::X_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_COPY_AUTOMATION, .category = Category::AUTOMATION, .keywords = "param"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture PasteAutomation{{.hold = gbtn::LEARN, .hold2 = gbtn::SHIFT, .input = gbtn::X_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_PASTE_AUTOMATION, .category = Category::AUTOMATION, .keywords = "param"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture DoubleClip{{.hold = gbtn::SHIFT, .input = gbtn::X_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_DOUBLE_CLIP, .category = Category::CLIP, .applies = applies_instrument, .keywords = "multiply length"}};
-PLACE_SDRAM_RODATA constexpr ButtonGesture ClearAutomation{{.hold = gbtn::X_ENC, .input = gbtn::BACK, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_CLEAR_AUTOMATION, .category = Category::AUTOMATION, .keywords = "delete param"}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture ClearAutomation{{.hold = gbtn::X_ENC, .input = gbtn::BACK, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_CLEAR_AUTOMATION, .category = Category::AUTOMATION, .keywords = "delete param", .run = run_clear_automation}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture SoundMenu{{.input = gbtn::SELECT_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SOUND_MENU, .category = Category::SOUND, .keywords = "editor"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture FoldVelocity{{.input = gbtn::AFFECT_ENTIRE, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_FOLD_VELOCITY_EDITOR, .category = Category::NOTES, .applies = applies_instrument, .keywords = "note"}};
 PLACE_SDRAM_RODATA constexpr PadGesture Interpolation{{.hold = gbtn::SHIFT, .input = pad::GRID, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_INTERPOLATION, .category = Category::AUTOMATION, .keywords = "smooth ramp", .padX = 0, .padY = 6}};
@@ -475,17 +650,17 @@ PLACE_SDRAM_RODATA constexpr ButtonGesture ScaleMode{{.input = gbtn::SCALE_MODE,
 PLACE_SDRAM_RODATA constexpr ButtonGesture RootNote{{.hold = pad::NOTE, .input = gbtn::SCALE_MODE, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SET_ROOT_NOTE, .category = Category::SCALE, .applies = applies_notkit, .keywords = "key"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture CycleScales{{.hold = gbtn::SCALE_MODE, .input = gbtn::SELECT_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_CYCLE_SCALES, .category = Category::SCALE, .applies = applies_notkit, .keywords = "key"}};
 PLACE_SDRAM_RODATA constexpr TurnGesture RootNoteTurn{{.hold = gbtn::SCALE_MODE, .input = gbtn::SELECT_ENC, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_CHANGE_ROOT_NOTE, .category = Category::SCALE, .applies = applies_notkit, .keywords = "key"}};
-PLACE_SDRAM_RODATA constexpr ButtonGesture BackToClip{{.input = gbtn::KEYBOARD, .action = Action::TAP, .name = l10n::String::STRING_FOR_GESTURE_BACK_TO_CLIP, .category = Category::VIEWS, .keywords = "exit"}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture BackToClip{{.input = gbtn::KEYBOARD, .action = Action::TAP, .name = l10n::String::STRING_FOR_GESTURE_BACK_TO_CLIP, .category = Category::VIEWS, .keywords = "exit", .run = run_keyboard_back}};
 PLACE_SDRAM_RODATA constexpr TurnGesture Layout{{.hold = gbtn::KEYBOARD, .input = gbtn::SELECT_ENC, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_KEYBOARD_LAYOUT, .category = Category::KEYBOARD, .keywords = "isomorphic piano chord"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture SongView{{.input = gbtn::SESSION_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SONG_VIEW, .category = Category::VIEWS, .keywords = "session arranger", .run = run_song_view}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture ToggleOverlay{{.hold = gbtn::SHIFT, .input = gbtn::CLIP_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_SHORTCUT_TOGGLE_OVERLAY, .category = Category::KEYBOARD, .applies = applies_notkit, .keywords = "ghost harmony chord guide reference", .run = run_toggle_overlay}};
-PLACE_SDRAM_RODATA constexpr ButtonGesture ReturnTarget{{.input = gbtn::CLIP_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_RETURN_TO_AUTOMATION, .category = Category::VIEWS, .keywords = "clip view"}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture ClipView{{.input = gbtn::CLIP_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_BACK_TO_CLIP_VIEW, .category = Category::VIEWS, .keywords = "clip view exit", .run = run_clip_view}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture ToKit{{.input = gbtn::KIT, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_CHANGE_TO_KIT, .category = Category::SOUND, .keywords = "type"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture ToSynth{{.input = gbtn::SYNTH, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_CHANGE_TO_SYNTH, .category = Category::SOUND, .keywords = "type"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture ToMidi{{.input = gbtn::MIDI, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_CHANGE_TO_MIDI, .category = Category::SOUND, .keywords = "type"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture ToCv{{.input = gbtn::CV, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_CHANGE_TO_CV, .category = Category::SOUND, .keywords = "type"}};
-PLACE_SDRAM_RODATA constexpr ButtonGesture NewSynth{{.hold = gbtn::SHIFT, .input = gbtn::SYNTH, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_NEW_SYNTH, .category = Category::SOUND, .keywords = "create"}};
-PLACE_SDRAM_RODATA constexpr ButtonGesture NewKit{{.hold = gbtn::SHIFT, .input = gbtn::KIT, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_NEW_KIT, .category = Category::SOUND, .keywords = "create drums"}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture NewSynth{{.hold = gbtn::SHIFT, .input = gbtn::SYNTH, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_NEW_SYNTH, .category = Category::SOUND, .keywords = "create", .run = run_keyboard_new_synth}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture NewKit{{.hold = gbtn::SHIFT, .input = gbtn::KIT, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_NEW_KIT, .category = Category::SOUND, .keywords = "create drums", .run = run_keyboard_new_kit}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture BrowseDrumSample{{.hold = pad::NOTE, .input = gbtn::LOAD, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_BROWSE_DRUM_SAMPLE, .category = Category::ROWS, .applies = applies_kit, .keywords = "file"}};
 PLACE_SDRAM_RODATA constexpr PadGesture Resample{{.hold = gbtn::RECORD, .input = pad::NOTE, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_RESAMPLE, .category = Category::RECORD, .keywords = "record output"}};
 PLACE_SDRAM_RODATA constexpr TurnGesture Colours{{.hold = gbtn::SHIFT, .input = gbtn::Y_ENC, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_PAD_COLOURS, .category = Category::KEYBOARD, .keywords = "color hue"}};
@@ -502,9 +677,9 @@ namespace audioClip {
 PLACE_SDRAM_RODATA constexpr ButtonGesture SongView{{.input = gbtn::SESSION_VIEW, .action = Action::TAP, .name = l10n::String::STRING_FOR_GESTURE_SONG_VIEW, .category = Category::VIEWS, .keywords = "session arranger", .run = run_song_view}};
 PLACE_SDRAM_RODATA constexpr PadGesture RunMacro{{.hold = gbtn::SESSION_VIEW, .input = pad::MUTE, .action = Action::TAP, .name = l10n::String::STRING_FOR_GESTURE_RUN_SESSION_MACRO, .category = Category::SONG, .keywords = "sidebar"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture AutomationView{{.input = gbtn::CLIP_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_AUTOMATION_VIEW, .category = Category::VIEWS, .keywords = "param", .run = run_automation_view}};
-PLACE_SDRAM_RODATA constexpr ButtonGesture LengthToSample{{.hold = gbtn::Y_ENC, .input = gbtn::X_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_LENGTH_TO_SAMPLE, .category = Category::CLIP, .keywords = "remove timestretch"}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture LengthToSample{{.hold = gbtn::Y_ENC, .input = gbtn::X_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_LENGTH_TO_SAMPLE, .category = Category::CLIP, .keywords = "remove timestretch", .run = run_length_to_sample}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture SoundMenu{{.input = gbtn::SELECT_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SOUND_MENU, .category = Category::SOUND, .keywords = "editor"}};
-PLACE_SDRAM_RODATA constexpr ButtonGesture ClearClip{{.hold = gbtn::X_ENC, .input = gbtn::BACK, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_CLEAR_CLIP, .category = Category::CLIP, .keywords = "delete sample"}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture ClearClip{{.hold = gbtn::X_ENC, .input = gbtn::BACK, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_CLEAR_CLIP, .category = Category::CLIP, .keywords = "delete sample", .run = run_clear_audio_clip}};
 PLACE_SDRAM_RODATA constexpr PadGesture GrabTempo{{.hold = gbtn::TEMPO_ENC, .input = pad::GRID, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_TEMPO_FROM_CLIP, .category = Category::PLAYBACK, .keywords = "grab bpm"}};
 PLACE_SDRAM_RODATA constexpr PadGesture EndPoint{{.input = pad::GRID, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SET_END_POINT, .category = Category::CLIP, .keywords = "marker trim"}};
 PLACE_SDRAM_RODATA constexpr PadGesture TrimStart{{.input = pad::GRID, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_TRIM_START, .category = Category::CLIP, .applies = applies_trimstart, .keywords = "marker"}};
@@ -514,7 +689,7 @@ PLACE_SDRAM_RODATA constexpr TurnGesture LengthNoStretch{{.hold = gbtn::SHIFT, .
 PLACE_SDRAM_RODATA constexpr TurnGesture ClipColour{{.hold = gbtn::SHIFT, .input = gbtn::Y_ENC, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_CLIP_COLOUR, .category = Category::CLIP, .keywords = "color"}};
 } // namespace audioClip
 namespace session {
-PLACE_SDRAM_RODATA constexpr ButtonGesture EnterClip{{.input = gbtn::CLIP_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_ENTER_CLIP, .category = Category::SONG, .keywords = "edit"}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture EnterClip{{.input = gbtn::CLIP_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_ENTER_CLIP, .category = Category::SONG, .keywords = "edit", .run = run_session_enter_clip}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture RecordArrangement{{.hold = gbtn::RECORD, .input = gbtn::SESSION_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_RECORD_ARRANGEMENT, .category = Category::RECORD, .keywords = "arranger"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture ClipToArranger{{.hold = pad::CLIP, .input = gbtn::SESSION_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_COPY_CLIP_TO_ARRANGER, .category = Category::ARRANGER, .applies = applies_rows}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture ArrangerView{{.input = gbtn::SESSION_VIEW, .action = Action::TAP, .name = l10n::String::STRING_FOR_GESTURE_ARRANGER_VIEW, .category = Category::VIEWS, .keywords = "timeline", .run = run_arranger_view}};
@@ -523,9 +698,7 @@ PLACE_SDRAM_RODATA constexpr ButtonGesture RecordArming{{.input = gbtn::RECORD, 
 PLACE_SDRAM_RODATA constexpr ButtonGesture ExportStems{{.hold = gbtn::SAVE, .input = gbtn::RECORD, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_EXPORT_CLIP_STEMS, .category = Category::RECORD, .keywords = "bounce render", .run = run_export_clip_stems}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture DeleteClip{{.hold = pad::CLIP, .input = gbtn::SAVE, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_DELETE_CLIP, .category = Category::SONG, .keywords = "remove"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture SectionRepeats{{.hold = pad::SECTION, .input = gbtn::SELECT_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SECTION_REPEATS, .category = Category::SONG, .keywords = "loop count infinite"}};
-PLACE_SDRAM_RODATA constexpr ButtonGesture ClipSettings{{.hold = pad::CLIP, .input = gbtn::SELECT_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_CLIP_SETTINGS, .category = Category::SONG, .applies = applies_grid, .keywords = "menu"}};
-PLACE_SDRAM_RODATA constexpr ButtonGesture ClipSettingsRow{{.hold = pad::MUTE, .input = gbtn::SELECT_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_CLIP_SETTINGS, .category = Category::SONG, .applies = applies_rows, .keywords = "menu"}};
-PLACE_SDRAM_RODATA constexpr ButtonGesture ClipToAudio{{.hold = pad::CLIP, .input = gbtn::SELECT_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_EMPTY_CLIP_TO_AUDIO, .category = Category::SONG, .applies = applies_rows, .keywords = "convert audio track"}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture ClipSettings{{.hold = pad::CLIP, .input = gbtn::SELECT_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_CLIP_SETTINGS, .category = Category::SONG, .keywords = "menu audio convert rename launch"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture SongFx{{.input = gbtn::SELECT_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SONG_FX_MENU, .category = Category::SOUND, .keywords = "master global"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture ClipType{{.hold = pad::CLIP, .input = gbtn::SYNTH, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_CHANGE_CLIP_TYPE, .category = Category::SOUND, .keywords = "kit midi cv"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture ClipPreset{{.hold = pad::CLIP, .hold2 = gbtn::LOAD, .input = gbtn::SYNTH, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_LOAD_PRESET_INTO_CLIP, .category = Category::SOUND, .keywords = "kit"}};
@@ -545,9 +718,9 @@ PLACE_SDRAM_RODATA constexpr TurnGesture ArmNextSection{{.input = gbtn::SELECT_E
 PLACE_SDRAM_RODATA constexpr TurnGesture TransposeSong{{.hold = gbtn::Y_ENC, .input = gbtn::Y_ENC, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_TRANSPOSE_SONG, .category = Category::SCALE, .keywords = "pitch key"}};
 PLACE_SDRAM_RODATA constexpr TurnGesture MoveSection{{.hold = pad::SECTION, .input = gbtn::Y_ENC, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_MOVE_SECTION, .category = Category::SONG, .applies = applies_grid, .keywords = "reorder"}};
 PLACE_SDRAM_RODATA constexpr TurnGesture ClipColour{{.hold = pad::CLIP, .hold2 = gbtn::SHIFT, .input = gbtn::Y_ENC, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_CLIP_COLOUR, .category = Category::SONG, .applies = applies_rows, .keywords = "color"}};
-PLACE_SDRAM_RODATA constexpr TurnGesture TrackColour{{.hold = pad::CLIP, .hold2 = gbtn::Y_ENC, .input = gbtn::Y_ENC, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_TRACK_COLOUR, .category = Category::SONG, .applies = applies_grid, .keywords = "color hue column"}};
+PLACE_SDRAM_RODATA constexpr TurnGesture TrackColour{{.hold = pad::CLIP, .hold2 = gbtn::SHIFT, .input = gbtn::Y_ENC, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_TRACK_COLOUR, .category = Category::SONG, .applies = applies_grid, .keywords = "color hue column"}};
 PLACE_SDRAM_RODATA constexpr TurnGesture DragClip{{.hold = pad::CLIP, .input = gbtn::Y_ENC, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_DRAG_CLIP, .category = Category::SONG, .keywords = "move"}};
-PLACE_SDRAM_RODATA constexpr TurnGesture InsertEmptyPad{{.hold = pad::CLIP, .hold2 = gbtn::SHIFT, .input = gbtn::Y_ENC, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_INSERT_EMPTY_PAD, .category = Category::SONG, .applies = applies_grid, .keywords = "insert gap push down make room"}};
+PLACE_SDRAM_RODATA constexpr TurnGesture InsertEmptyPad{{.hold = pad::CLIP, .hold2 = gbtn::Y_ENC, .input = gbtn::Y_ENC, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_INSERT_EMPTY_PAD, .category = Category::SONG, .applies = applies_grid, .keywords = "insert gap push down make room"}};
 PLACE_SDRAM_RODATA constexpr TurnGesture ReorderTrack{{.hold = pad::CLIP, .input = gbtn::X_ENC, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_REORDER_TRACK, .category = Category::SONG, .applies = applies_grid, .keywords = "move"}};
 PLACE_SDRAM_RODATA constexpr PadGesture SoloClip{{.hold = gbtn::X_ENC, .input = pad::CLIP, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SOLO_CLIP, .category = Category::SONG, .applies = applies_grid}};
 PLACE_SDRAM_RODATA constexpr PadGesture LaunchClipNow{{.hold = gbtn::SHIFT, .input = pad::CLIP, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_LAUNCH_CLIP_NOW, .category = Category::SONG, .applies = applies_grid, .keywords = "immediate"}};
@@ -556,7 +729,7 @@ PLACE_SDRAM_RODATA constexpr PadGesture ArmClipGrid{{.hold = gbtn::RECORD, .inpu
 namespace arranger {
 PLACE_SDRAM_RODATA constexpr ButtonGesture SongView{{.input = gbtn::SESSION_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SONG_VIEW, .category = Category::VIEWS, .keywords = "session", .run = run_session_view}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture ClipToSession{{.hold = pad::CLIP, .input = gbtn::SESSION_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_MOVE_CLIP_TO_SESSION, .category = Category::ARRANGER}};
-PLACE_SDRAM_RODATA constexpr ButtonGesture ArrangerAutomation{{.input = gbtn::CLIP_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_ARRANGER_AUTOMATION, .category = Category::AUTOMATION, .keywords = "param"}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture ArrangerAutomation{{.input = gbtn::CLIP_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_ARRANGER_AUTOMATION, .category = Category::AUTOMATION, .keywords = "param", .run = run_arranger_automation}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture AffectEntire{{.input = gbtn::AFFECT_ENTIRE, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_AFFECT_ENTIRE, .category = Category::ARRANGER, .keywords = "song knobs"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture FollowPlayhead{{.input = gbtn::CROSS_SCREEN_EDIT, .action = Action::TAP, .name = l10n::String::STRING_FOR_GESTURE_FOLLOW_PLAYHEAD, .category = Category::ARRANGER, .keywords = "auto scroll jump back return cursor"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture ExportMixdown{{.hold = gbtn::SAVE, .input = gbtn::RECORD, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_EXPORT_MIXDOWN_STEMS, .category = Category::RECORD, .keywords = "bounce render", .run = run_export_mixdown}};
@@ -603,15 +776,16 @@ PLACE_SDRAM_RODATA constexpr ButtonGesture OpenHeldClip{{.hold = pad::CLIP, .inp
 PLACE_SDRAM_RODATA constexpr ButtonGesture InstanceActions{{.hold = pad::CLIP, .input = gbtn::SELECT_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_INSTANCE_ACTIONS, .category = Category::ARRANGER, .keywords = "menu split open unique section session delete"}};
 } // namespace arranger
 namespace performance {
-PLACE_SDRAM_RODATA constexpr ButtonGesture EnterClip{{.input = gbtn::CLIP_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_ENTER_CLIP, .category = Category::VIEWS, .keywords = "edit"}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture EnterClip{{.input = gbtn::CLIP_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_ENTER_CLIP, .category = Category::VIEWS, .keywords = "edit", .run = run_performance_enter_clip}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture RecordArrangement{{.hold = gbtn::RECORD, .input = gbtn::SESSION_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_RECORD_ARRANGEMENT, .category = Category::RECORD, .keywords = "arranger"}};
-PLACE_SDRAM_RODATA constexpr ButtonGesture ResetFx{{.hold = gbtn::X_ENC, .input = gbtn::BACK, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_RESET_PERFORMANCE_FX, .category = Category::SOUND, .keywords = "performance clear held"}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture SongView{{.input = gbtn::SESSION_VIEW, .action = Action::TAP, .name = l10n::String::STRING_FOR_GESTURE_SONG_VIEW, .category = Category::VIEWS, .keywords = "session arranger exit", .run = run_leave_performance}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture ResetFx{{.hold = gbtn::X_ENC, .input = gbtn::BACK, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_RESET_PERFORMANCE_FX, .category = Category::SOUND, .keywords = "performance clear held", .run = run_reset_performance_fx}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture LeaveEditing{{.input = gbtn::BACK, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_LEAVE_EDITING_MODE, .category = Category::SOUND, .keywords = "performance exit"}};
-PLACE_SDRAM_RODATA constexpr ButtonGesture SaveLayout{{.hold = gbtn::SAVE, .input = gbtn::KEYBOARD, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SAVE_FX_LAYOUT, .category = Category::FILES, .keywords = "performance defaults"}};
-PLACE_SDRAM_RODATA constexpr ButtonGesture LoadLayout{{.hold = gbtn::LOAD, .input = gbtn::KEYBOARD, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_LOAD_FX_LAYOUT, .category = Category::FILES, .keywords = "performance defaults"}};
-PLACE_SDRAM_RODATA constexpr ButtonGesture FxMenu{{.input = gbtn::SELECT_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_PERFORM_FX_MENU, .category = Category::SOUND, .keywords = "performance settings"}};
-PLACE_SDRAM_RODATA constexpr ButtonGesture EditingMode{{.hold = gbtn::SHIFT, .input = gbtn::KEYBOARD, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_PERFORMANCE_EDITING_MODE, .category = Category::SOUND, .keywords = "performance values params"}};
-PLACE_SDRAM_RODATA constexpr ButtonGesture Leave{{.input = gbtn::KEYBOARD, .action = Action::TAP, .name = l10n::String::STRING_FOR_GESTURE_LEAVE_PERFORMANCE_VIEW, .category = Category::VIEWS, .keywords = "exit song arranger"}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture SaveLayout{{.hold = gbtn::SAVE, .input = gbtn::KEYBOARD, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SAVE_FX_LAYOUT, .category = Category::FILES, .keywords = "performance defaults", .run = run_save_performance_layout}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture LoadLayout{{.hold = gbtn::LOAD, .input = gbtn::KEYBOARD, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_LOAD_FX_LAYOUT, .category = Category::FILES, .keywords = "performance defaults", .run = run_load_performance_layout}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture FxMenu{{.input = gbtn::SELECT_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_PERFORM_FX_MENU, .category = Category::SOUND, .keywords = "performance settings", .run = run_performance_fx_menu}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture EditingMode{{.input = gbtn::CROSS_SCREEN_EDIT, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_PERFORMANCE_EDITING_MODE, .category = Category::SOUND, .keywords = "performance values params", .run = run_performance_editing_mode}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture Leave{{.input = gbtn::KEYBOARD, .action = Action::TAP, .name = l10n::String::STRING_FOR_GESTURE_LEAVE_PERFORMANCE_VIEW, .category = Category::VIEWS, .keywords = "exit song arranger", .run = run_leave_performance}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture ShowScale{{.input = gbtn::Y_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SHOW_SCALE, .category = Category::SCALE, .keywords = "key root", .run = run_show_scale}};
 PLACE_SDRAM_RODATA constexpr PadGesture FxParamMenu{{.hold = gbtn::SHIFT, .input = pad::GRID, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_FX_PARAM_MENU, .category = Category::SOUND, .keywords = "performance shortcut"}};
 } // namespace performance
@@ -621,6 +795,7 @@ PLACE_SDRAM_RODATA constexpr PadGesture FxParamMenu{{.hold = gbtn::SHIFT, .input
 constexpr Gesture const* kAll[] = {
     &performance::EnterClip,
     &performance::RecordArrangement,
+    &performance::SongView,
     &performance::ResetFx,
     &performance::LeaveEditing,
     &performance::SaveLayout,
@@ -744,6 +919,7 @@ constexpr Gesture const* kAll[] = {
     &instrumentClip::SelectionOctave,
     &instrumentClip::SelectionVelocity,
     &instrumentClip::DeleteSelection,
+    &instrumentClip::DeselectNotes,
     &instrumentClip::EndSelection,
     &automation::Overview,
     &automation::SongView,
@@ -782,7 +958,7 @@ constexpr Gesture const* kAll[] = {
     &keyboard::Layout,
     &keyboard::SongView,
     &keyboard::ToggleOverlay,
-    &keyboard::ReturnTarget,
+    &keyboard::ClipView,
     &keyboard::ToKit,
     &keyboard::ToSynth,
     &keyboard::ToMidi,
@@ -823,8 +999,6 @@ constexpr Gesture const* kAll[] = {
     &session::DeleteClip,
     &session::SectionRepeats,
     &session::ClipSettings,
-    &session::ClipSettingsRow,
-    &session::ClipToAudio,
     &session::SongFx,
     &session::ClipType,
     &session::ClipPreset,

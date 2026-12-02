@@ -473,7 +473,7 @@ ActionResult AudioClipView::handleButton(deluge::gui::combos::ButtonInput const&
 	}
 
 	// Clip view button
-	else if (in.is(gesture::audioClip::AutomationView)) {
+	else if (in.is(gesture::audioClip::AutomationView) && !held(route::Shift)) {
 		if (on && currentUIMode == UI_MODE_NONE) {
 			if (inCardRoutine) {
 				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
@@ -535,35 +535,7 @@ dontDeactivateMarker:
 			if (inCardRoutine) {
 				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 			}
-
-			// Clear Clip
-			ActionScope actionScope(ActionType::CLIP_CLEAR, ActionAddition::NOT_ALLOWED);
-			ActionRef action = actionScope.ref();
-
-			char modelStackMemory[MODEL_STACK_MAX_SIZE];
-			ModelStackWithTimelineCounter* modelStack =
-			    setupModelStackWithTimelineCounter(modelStackMemory, currentSong, &clip());
-
-			clip().clear(action, modelStack, !FlashStorage::automationClear, true);
-
-			// New default as part of Automation Clip View Implementation
-			// If this is enabled, then when you are in Audio Clip View, clearing
-			// a clip will only clear the Audio Sample (automations remain intact). If this is enabled, if you want to
-			// clear automations, you will enter Automation Clip View and clear the clip there. If this is enabled, the
-			// message displayed on the OLED screen is adjusted to reflect the nature of what is being cleared
-			if (FlashStorage::automationClear) {
-				display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_SAMPLE_CLEARED));
-			}
-			else {
-				display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_CLIP_CLEARED));
-			}
-			endMarkerVisible = false;
-			startMarkerVisible = false;
-			uiTimerManager.unsetTimer(TimerName::UI_SPECIFIC);
-			uiNeedsRendering(this, 0xFFFFFFFF, 0);
-			if (display->haveOLED() && getCurrentUI() == this) {
-				renderUIsForOled();
-			}
+			clearClip();
 		}
 	}
 	else {
@@ -899,6 +871,31 @@ void AudioClipView::setClipLengthEqualToSampleLength() {
 	}
 	else {
 		display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_NO_SAMPLE));
+	}
+}
+
+void AudioClipView::clearClip() {
+	ActionScope actionScope(ActionType::CLIP_CLEAR, ActionAddition::NOT_ALLOWED);
+	ActionRef action = actionScope.ref();
+
+	char modelStackMemory[MODEL_STACK_MAX_SIZE];
+	ModelStackWithTimelineCounter* modelStack =
+	    setupModelStackWithTimelineCounter(modelStackMemory, currentSong, &clip());
+
+	clip().clear(action, modelStack, !FlashStorage::automationClear, true);
+
+	if (FlashStorage::automationClear) {
+		display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_SAMPLE_CLEARED));
+	}
+	else {
+		display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_CLIP_CLEARED));
+	}
+	endMarkerVisible = false;
+	startMarkerVisible = false;
+	uiTimerManager.unsetTimer(TimerName::UI_SPECIFIC);
+	uiNeedsRendering(this, 0xFFFFFFFF, 0);
+	if (display->haveOLED() && getCurrentUI() == this) {
+		renderUIsForOled();
 	}
 }
 

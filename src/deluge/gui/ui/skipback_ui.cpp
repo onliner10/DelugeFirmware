@@ -164,7 +164,7 @@ void SkipbackUI::selectEncoderAction(int8_t offset) {
 }
 
 ActionResult SkipbackUI::horizontalEncoderAction(int32_t offset) {
-	if (xEncoderHeld || Buttons::isShiftButtonPressed()) {
+	if (xEncoderHeld) {
 		// Zoom, keeping the middle where it is
 		int64_t const middle = viewStart + zoom * kDisplayWidth / 2;
 		int64_t const maxZoom = std::max<int64_t>(kMinZoom, (capture.numFrames * 2) / kDisplayWidth);
@@ -195,7 +195,7 @@ ActionResult SkipbackUI::buttonAction(hid::Button b, bool on, bool inCardRoutine
 	if (inCardRoutine) {
 		return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 	}
-	if (b == SELECT_ENC) {
+	if (b == SELECT_ENC || b == SAVE) {
 		saveAndExit();
 	}
 	else if (b == BACK) {
@@ -362,8 +362,8 @@ void SkipbackUI::renderOLED(hid::display::oled_canvas::Canvas& canvas) {
 	}
 	yPixel += kTextSpacingY;
 
-	// The audition pads play and stop the range; Back leaves, as everywhere
-	canvas.drawString(sb::isPreviewing() ? "AUD:stop SEL:save" : "AUD:play SEL:save", 0, yPixel, kTextSpacingX,
+	// The audition pads play and stop the range; Select or Save saves it; Back leaves, as everywhere
+	canvas.drawString(sb::isPreviewing() ? "AUD:stop SAVE/SEL" : "AUD:play SAVE/SEL", 0, yPixel, kTextSpacingX,
 	                  kTextSizeYUpdated);
 }
 

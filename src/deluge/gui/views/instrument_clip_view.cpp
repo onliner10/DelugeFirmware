@@ -182,6 +182,7 @@ PLACE_SDRAM_RODATA constexpr deluge::gui::combos::Gesture const* kGestures[] = {
     &deluge::gui::combos::gesture::instrumentClip::SelectionOctave,
     &deluge::gui::combos::gesture::instrumentClip::SelectionVelocity,
     &deluge::gui::combos::gesture::instrumentClip::DeleteSelection,
+    &deluge::gui::combos::gesture::instrumentClip::DeselectNotes,
     &deluge::gui::combos::gesture::instrumentClip::EndSelection,
     &deluge::gui::combos::gesture::view::ParamLockNotes,
 };
@@ -576,7 +577,7 @@ PLACE_SDRAM_RODATA constexpr Shortcut kShortcuts[] = {
     {Held::LEARN, button::MOD_ENCODER_0, kNoButton,     STRING_FOR_SHORTCUT_COPY_AUTOMATION, Category::AUTOMATION,  nullptr,         S::copyAutomation, "knob param"},
     {Held::LEARN, button::MOD_ENCODER_1, kNoButton,     STRING_FOR_SHORTCUT_COPY_AUTOMATION, Category::AUTOMATION,  nullptr,         S::copyAutomation, "knob param"},
     {Held::LEARN, button::SCALE_MODE,    kNoButton,     STRING_FOR_SHORTCUT_LEARN_SCALE, Category::SCALE,      S::isNotKitClip, S::learnUserScale, "key notes"},
-    {Held::SHIFT, button::X_ENC,         button::CROSS_SCREEN_EDIT, STRING_FOR_SHORTCUT_PASTE_NOTES, Category::NOTES, S::noUIMode, S::pasteNotesWithCross},
+    {Held::SHIFT, button::X_ENC,         button::CROSS_SCREEN_EDIT, STRING_FOR_SHORTCUT_PASTE_NOTES_MERGE, Category::NOTES, S::noUIMode, S::pasteNotesWithCross, "merge combine overlay duplicate"},
     {Held::SHIFT, button::CROSS_SCREEN_EDIT, kNoButton, STRING_FOR_LOOP_VIEW_ON, Category::PLAYBACK,              S::noUIMode,     S::loopView, "play window bar section repeat", true},
     {Held::SHIFT, button::CLIP_VIEW,     kNoButton,     STRING_FOR_SHORTCUT_TOGGLE_OVERLAY, Category::CLIP,     S::canToggleOverlay, S::toggleOverlay, "ghost harmony chord guide reference"},
     {Held::SHIFT, button::X_ENC,         kNoButton,     STRING_FOR_SHORTCUT_DOUBLE_CLIP, Category::CLIP,      S::noUIMode,         S::doubleClip, "multiply length repeat copy"},
@@ -624,6 +625,17 @@ ActionResult InstrumentClipView::handleButton(deluge::gui::combos::ButtonInput c
 			indicator_leds::setLedState(IndicatorLED::LEARN, true);
 		}
 		return result;
+	}
+
+	// Back with a selection just made ends it (like ArrangerTimeSelection); once edited, Back undoes as always
+	if (in.is(gesture::instrumentClip::DeselectNotes) && on && currentUIMode == UI_MODE_NONE && noteSelectionUsable()
+	    && noteSelection.isSelectionNewest() && !held(route::Shift) && !held(route::XPushed)) {
+		if (inCardRoutine) {
+			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+		}
+		clearNoteSelection();
+		display->displayPopup(display->haveOLED() ? "Selection ended" : "DONE");
+		return ActionResult::DEALT_WITH;
 	}
 
 	// Undo / redo: whatever the note selection did so far is one step, closed now
@@ -703,7 +715,7 @@ ActionResult InstrumentClipView::handleButton(deluge::gui::combos::ButtonInput c
 	}
 
 	// Clip view button
-	else if (in.is(gesture::instrumentClip::AutomationView)) {
+	else if (in.is(gesture::instrumentClip::AutomationView) && !held(route::Shift)) {
 		D_PRINTLN("InstrumentClipView::buttonAction(CLIP_VIEW)");
 		if (on && currentUIMode == UI_MODE_NONE) {
 			if (inCardRoutine) {
@@ -2237,19 +2249,16 @@ void InstrumentClipView::selectEncoderAction(int8_t offset) {
 }
 
 void InstrumentClipView::handleProbabilityOrIteranceEditing(int8_t offset, bool editNoteRow) {
-	bool hasProbabilityPopup = display->hasPopupOfType(PopupType::PROBABILITY);
-	bool hasIterancePopup = display->hasPopupOfType(PopupType::ITERANCE);
-	bool hasPopup = hasProbabilityPopup || hasIterancePopup;
+	if (probIteranceMode == ProbIteranceMode::NONE) {
+		if (offset < 0) {
+			probIteranceMode = ProbIteranceMode::PROBABILITY;
+		}
+		else if (offset > 0) {
+			probIteranceMode = ProbIteranceMode::ITERANCE;
+		}
+	}
 
-	// if there's no probability or iterance pop-up yet and we're turning encoder left, edit probability
-	// if there's a probability pop-up, continue editing probability
-	bool shouldEditProbability = (!hasPopup && (offset < 0)) || hasProbabilityPopup;
-
-	// if there's no probability or iterance pop-up yet and we're turning encoder right, edit iterance
-	// if there's an iterance pop-up, continue editing iterance
-	bool shouldEditIterance = (!hasPopup && (offset > 0)) || hasIterancePopup;
-
-	if (shouldEditProbability) {
+	if (probIteranceMode == ProbIteranceMode::PROBABILITY) {
 		if (editNoteRow) {
 			setNoteRowProbabilityWithOffset(offset);
 		}
@@ -2257,7 +2266,7 @@ void InstrumentClipView::handleProbabilityOrIteranceEditing(int8_t offset, bool 
 			adjustNoteProbabilityWithOffset(offset);
 		}
 	}
-	else if (shouldEditIterance) {
+	else if (probIteranceMode == ProbIteranceMode::ITERANCE) {
 		if (editNoteRow) {
 			setNoteRowIteranceWithOffset(offset, false);
 		}
@@ -8602,7 +8611,8 @@ void InstrumentClipView::commandEuclidean(int32_t offset) {
 }
 
 // Check UI mode is appropriate before calling this
-void InstrumentClipView::editNumEuclideanEvents(ModelStackWithNoteRow* modelStack, int32_t offset, int32_t yDisplay) {
+void InstrumentClipView::editNumEuclideanEvents(ModelStackWithNoteRow* modelStack, int32_t offset, int32_t yDisplay,
+                                                bool showPopup) {
 
 	int32_t newNumNotes = 0;
 
@@ -8737,21 +8747,23 @@ noteRowChanged:
 	}
 displayNewNumNotes:
 	// Tell the user about it in text
-	if (display->haveOLED()) {
-		char buffer[34];
-		strcpy(buffer, "Events: ");
-		char* pos = strchr(buffer, 0);
-		intToString(newNumNotes, pos);
-		pos = strchr(buffer, 0);
-		strcpy(pos, " of ");
-		pos = strchr(buffer, 0);
-		intToString(numStepsAvailable, pos);
-		display->popupTextTemporary(buffer);
-	}
-	else {
-		char buffer[12];
-		intToString(newNumNotes, buffer);
-		display->displayPopup(buffer, 0, true);
+	if (showPopup) {
+		if (display->haveOLED()) {
+			char buffer[34];
+			strcpy(buffer, "Events: ");
+			char* pos = strchr(buffer, 0);
+			intToString(newNumNotes, pos);
+			pos = strchr(buffer, 0);
+			strcpy(pos, " of ");
+			pos = strchr(buffer, 0);
+			intToString(numStepsAvailable, pos);
+			display->popupTextTemporary(buffer);
+		}
+		else {
+			char buffer[12];
+			intToString(newNumNotes, buffer);
+			display->displayPopup(buffer, 0, true);
+		}
 	}
 
 	// Render it
@@ -8764,7 +8776,7 @@ displayNewNumNotes:
 
 // Check UI mode is appropriate before calling this
 void InstrumentClipView::rotateNoteRowHorizontally(ModelStackWithNoteRow* modelStack, int32_t offset, int32_t yDisplay,
-                                                   bool shouldDisplayDirectionEvenIfNoNoteRow) {
+                                                   bool shouldDisplayDirectionEvenIfNoNoteRow, bool showPopup) {
 
 	NoteRow* noteRow = modelStack->getNoteRowAllowNull();
 	if (!noteRow) {
@@ -8796,8 +8808,8 @@ void InstrumentClipView::rotateNoteRowHorizontally(ModelStackWithNoteRow* modelS
 
 		// Render change
 		if (yDisplay >= 0 && yDisplay < kDisplayHeight) {
-			// this could be called from automation view velocity editor
-			uiNeedsRendering(currentUI, 1 << yDisplay, 0);
+			// this could be called from automation view velocity editor or the note row editor
+			uiNeedsRendering(getRootUI(), 1 << yDisplay, 0);
 		}
 
 		// If possible, just modify a previous Action to add this new shift amount to it.
@@ -8822,13 +8834,15 @@ void InstrumentClipView::rotateNoteRowHorizontally(ModelStackWithNoteRow* modelS
 	}
 
 displayMessage:
-	if (display->haveOLED()) {
-		char const* message = (offset > 0) ? "Rotated right" : "Rotated left";
-		display->popupTextTemporary(message);
-	}
-	else {
-		char const* message = (offset > 0) ? "RIGHT" : "LEFT";
-		display->displayPopup(message, 0);
+	if (showPopup) {
+		if (display->haveOLED()) {
+			char const* message = (offset > 0) ? "Rotated right" : "Rotated left";
+			display->popupTextTemporary(message);
+		}
+		else {
+			char const* message = (offset > 0) ? "RIGHT" : "LEFT";
+			display->displayPopup(message, 0);
+		}
 	}
 }
 

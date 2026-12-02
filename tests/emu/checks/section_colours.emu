@@ -13,13 +13,13 @@ press SAVE; wait 0.8; idle
 load-song /SONGS/SONG1.XML
 wait 1
 
-# Switch to Grid View, copy clip across sections, and cycle section colour with hold + press-turn Y
+# Switch to Grid View, copy clip across sections, and cycle section colour with hold + Shift + turn Y
 press SONG; wait 0.8
 down SONG; turn SELECT 1; wait 0.4; up SONG; wait 0.8
 expect pad 0,7 on
 down 0,7; wait 0.2; press 0,6; wait 0.3; up 0,7; wait 0.5
 expect pad 0,6 on
-down 0,6; down Y; turn Y 1; up Y; up 0,6; wait 0.4
+down 0,6; down SHIFT; turn Y 1; up SHIFT; up 0,6; wait 0.4
 
 # Enter Section 1 Clip View and return to Song Rows, then change section in Rows
 press 0,6; wait 0.8

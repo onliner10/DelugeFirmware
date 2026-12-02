@@ -192,6 +192,7 @@ extern TurnGesture const SelectionSemitone;
 extern TurnGesture const SelectionOctave;
 extern TurnGesture const SelectionVelocity;
 extern ButtonGesture const DeleteSelection;
+extern ButtonGesture const DeselectNotes;
 extern ButtonGesture const EndSelection;
 } // namespace instrumentClip
 
@@ -236,7 +237,7 @@ extern ButtonGesture const BackToClip;
 extern TurnGesture const Layout;
 extern ButtonGesture const SongView;
 extern ButtonGesture const ToggleOverlay;
-extern ButtonGesture const ReturnTarget;
+extern ButtonGesture const ClipView;
 extern ButtonGesture const ToKit;
 extern ButtonGesture const ToSynth;
 extern ButtonGesture const ToMidi;
@@ -283,8 +284,6 @@ extern ButtonGesture const ExportStems;
 extern ButtonGesture const DeleteClip;
 extern ButtonGesture const SectionRepeats;
 extern ButtonGesture const ClipSettings;
-extern ButtonGesture const ClipSettingsRow;
-extern ButtonGesture const ClipToAudio;
 extern ButtonGesture const SongFx;
 extern ButtonGesture const ClipType;
 extern ButtonGesture const ClipPreset;
@@ -366,6 +365,7 @@ extern ButtonGesture const InstanceActions;
 namespace performance { // Handled in gui/views/performance_view.cpp
 extern ButtonGesture const EnterClip;
 extern ButtonGesture const RecordArrangement;
+extern ButtonGesture const SongView;
 extern ButtonGesture const ResetFx;
 extern ButtonGesture const LeaveEditing;
 extern ButtonGesture const SaveLayout;

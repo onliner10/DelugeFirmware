@@ -57,9 +57,9 @@
 namespace {
 namespace perf = deluge::gui::combos::gesture::performance;
 PLACE_SDRAM_RODATA constexpr deluge::gui::combos::Gesture const* kGestures[] = {
-    &perf::EnterClip,  &perf::RecordArrangement, &perf::ResetFx,     &perf::LeaveEditing,
-    &perf::SaveLayout, &perf::LoadLayout,        &perf::FxMenu,      &perf::EditingMode,
-    &perf::Leave,      &perf::ShowScale,         &perf::FxParamMenu,
+    &perf::EnterClip,  &perf::RecordArrangement, &perf::SongView, &perf::ResetFx,     &perf::LeaveEditing,
+    &perf::SaveLayout, &perf::LoadLayout,        &perf::FxMenu,   &perf::EditingMode, &perf::Leave,
+    &perf::ShowScale,  &perf::FxParamMenu,
 };
 } // namespace
 
@@ -805,15 +805,17 @@ void PerformanceView::setCentralLEDStates() {
 	indicator_leds::setLedState(IndicatorLED::MIDI, false);
 	indicator_leds::setLedState(IndicatorLED::CV, false);
 	indicator_leds::setLedState(IndicatorLED::SCALE_MODE, false);
-	indicator_leds::setLedState(IndicatorLED::CROSS_SCREEN_EDIT, false);
 	// if you're in the default editing mode (editing param values, or param layout)
-	// blink keyboard button to show that you're in editing mode
+	// light/blink CROSS (and blink KEYBOARD) to show that you're in editing mode
 	// if there are changes to save while in editing mode, blink save button
-	// if you're not in editing mode, light up keyboard button to show that you're
-	// in performance view but not editing mode. also turn off save button led
-	// as we only blink save button when we're in editing mode
 	// blink back button to indicate that you can back out of this mode to the previous UI
 	if (defaultEditingMode) {
+		if (editingParam) {
+			indicator_leds::blinkLed(IndicatorLED::CROSS_SCREEN_EDIT);
+		}
+		else {
+			indicator_leds::setLedState(IndicatorLED::CROSS_SCREEN_EDIT, true);
+		}
 		indicator_leds::blinkLed(IndicatorLED::KEYBOARD);
 		indicator_leds::blinkLed(IndicatorLED::BACK);
 		if (anyChangesToSave) {
@@ -824,9 +826,76 @@ void PerformanceView::setCentralLEDStates() {
 		}
 	}
 	else {
+		indicator_leds::setLedState(IndicatorLED::CROSS_SCREEN_EDIT, false);
 		indicator_leds::setLedState(IndicatorLED::KEYBOARD, true);
 		indicator_leds::setLedState(IndicatorLED::SAVE, false);
 		indicator_leds::setLedState(IndicatorLED::BACK, false);
+	}
+}
+
+void PerformanceView::exitPerformanceView() {
+	char modelStackMemory[MODEL_STACK_MAX_SIZE];
+	ModelStackWithThreeMainThings* modelStack = currentSong->setupModelStackWithSongAsTimelineCounter(modelStackMemory);
+	releaseViewOnExit(modelStack);
+	if (currentSong->lastClipInstanceEnteredStartPos != -1) {
+		if (automationView.onArrangerView) {
+			changeRootUI(&automationView);
+		}
+		else {
+			changeRootUI(&arrangerView);
+		}
+	}
+	else {
+		changeRootUI(&sessionView);
+	}
+}
+
+void PerformanceView::enterClipView() {
+	if (playbackHandler.recording == RecordingMode::ARRANGEMENT) {
+		return;
+	}
+	if (currentSong->lastClipInstanceEnteredStartPos == -1) {
+		char modelStackMemory[MODEL_STACK_MAX_SIZE];
+		ModelStackWithThreeMainThings* modelStack =
+		    currentSong->setupModelStackWithSongAsTimelineCounter(modelStackMemory);
+		releaseViewOnExit(modelStack);
+		sessionView.transitionToViewForClip(); // May fail if no currentClip
+	}
+}
+
+void PerformanceView::cycleEditingMode() {
+	char modelStackMemory[MODEL_STACK_MAX_SIZE];
+	ModelStackWithThreeMainThings* modelStack = currentSong->setupModelStackWithSongAsTimelineCounter(modelStackMemory);
+	if (defaultEditingMode && editingParam) {
+		defaultEditingMode = false;
+		editingParam = false;
+		indicator_leds::setLedState(IndicatorLED::CROSS_SCREEN_EDIT, false);
+		indicator_leds::setLedState(IndicatorLED::KEYBOARD, true);
+
+		display->setNextTransitionDirection(-1);
+		close();
+	}
+	else {
+		bool inEditingMode = defaultEditingMode;
+		if (defaultEditingMode) {
+			editingParam = true;
+		}
+		defaultEditingMode = true;
+		if (!editingParam) {
+			// reset performance view when you switch modes
+			// but not when in param editing mode cause that would reset param assignments to FX columns
+			resetPerformanceView(modelStack);
+		}
+		if (!inEditingMode) {
+			display->setNextTransitionDirection(1);
+			openUI(&performanceView);
+		}
+		else {
+			setCentralLEDStates();
+			updateLayoutChangeStatus();
+			renderViewDisplay();
+			uiNeedsRendering(this, 0xFFFFFFFF, 0); // refresh main pads only
+		}
 	}
 }
 
@@ -845,7 +914,7 @@ ActionResult PerformanceView::handleButton(deluge::gui::combos::ButtonInput cons
 	}
 
 	// Clip-view button
-	if (in.is(gesture::performance::EnterClip)) {
+	if (in.is(gesture::performance::EnterClip) && !held(route::Shift)) {
 		if (on && ((currentUIMode == UI_MODE_NONE) || isUIModeActive(UI_MODE_STUTTERING))
 		    && playbackHandler.recording != RecordingMode::ARRANGEMENT) {
 			if (inCardRoutine) {
@@ -865,7 +934,7 @@ ActionResult PerformanceView::handleButton(deluge::gui::combos::ButtonInput cons
 #ifdef arrangerViewButtonX
 	else if (b == arrangerView) {
 #else
-	else if (in.is(route::PerformanceSongButton) && !held(route::Shift)) {
+	else if (in.is(gesture::performance::SongView) && !held(route::Shift)) {
 #endif
 		if (inCardRoutine) {
 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
@@ -925,6 +994,9 @@ ActionResult PerformanceView::handleButton(deluge::gui::combos::ButtonInput cons
 					view.setModLedStates();
 					playbackHandler.setLedStates();
 				}
+				else {
+					exitPerformanceView();
+				}
 
 				sessionButtonUsed = false;
 			}
@@ -950,6 +1022,7 @@ ActionResult PerformanceView::handleButton(deluge::gui::combos::ButtonInput cons
 		if (on) {
 			defaultEditingMode = false;
 			editingParam = false;
+			indicator_leds::setLedState(IndicatorLED::CROSS_SCREEN_EDIT, false);
 			indicator_leds::setLedState(IndicatorLED::KEYBOARD, true);
 			display->setNextTransitionDirection(-1);
 			close();
@@ -1015,72 +1088,25 @@ ActionResult PerformanceView::handleButton(deluge::gui::combos::ButtonInput cons
 		}
 	}
 
-	// enter/exit Performance View when used on its own
-	// enter/cycle/exit editing modes when used while holding shift button
+	// enter/cycle/exit FX editing modes (LIVE -> EDIT VAL -> EDIT PRM -> LIVE)
+	else if (in.is(gesture::performance::EditingMode) && !held(route::Shift)) {
+		if (on && ((currentUIMode == UI_MODE_NONE) || isUIModeActive(UI_MODE_STUTTERING))) {
+			cycleEditingMode();
+		}
+	}
+
+	// exit Performance View when KEYBOARD is pressed on its own (SHIFT + KEYBOARD opens Command Search)
 	else if (in.is(gesture::performance::Leave)) {
 		if (on) {
-			if (in.is(gesture::performance::EditingMode)) {
-				if (defaultEditingMode && editingParam) {
-					defaultEditingMode = false;
-					editingParam = false;
-					indicator_leds::setLedState(IndicatorLED::KEYBOARD, true);
-
-					display->setNextTransitionDirection(-1);
-					close();
-				}
-				else {
-					bool inEditingMode = defaultEditingMode;
-					if (defaultEditingMode) {
-						editingParam = true;
-					}
-					defaultEditingMode = true;
-					if (!editingParam) {
-						// reset performance view when you switch modes
-						// but not when in param editing mode cause that would reset param assignments to FX columns
-						resetPerformanceView(modelStack);
-					}
-					if (!inEditingMode) {
-						display->setNextTransitionDirection(1);
-						openUI(&performanceView);
-					}
-					else {
-						updateLayoutChangeStatus();
-						renderViewDisplay();
-						uiNeedsRendering(this, 0xFFFFFFFF, 0); // refresh main pads only
-					}
-				}
-			}
-			else {
-				releaseViewOnExit(modelStack);
-				if (currentSong->lastClipInstanceEnteredStartPos != -1) {
-					if (automationView.onArrangerView) {
-						changeRootUI(&automationView);
-					}
-					else {
-						changeRootUI(&arrangerView);
-					}
-				}
-				else {
-					changeRootUI(&sessionView);
-				}
+			if (!held(route::Shift)) {
+				exitPerformanceView();
 			}
 		}
 		else if (timeKeyboardShortcutPress != 0) {
 			// if you released the keyboard button and it was held for longer than hold time
 			// switch back to arranger or session view (it just peeks performance view)
 			if (((AudioEngine::audioSampleTimer - timeKeyboardShortcutPress) >= FlashStorage::holdTime)) {
-				releaseViewOnExit(modelStack);
-				if (currentSong->lastClipInstanceEnteredStartPos != -1) {
-					if (automationView.onArrangerView) {
-						changeRootUI(&automationView);
-					}
-					else {
-						changeRootUI(&arrangerView);
-					}
-				}
-				else {
-					changeRootUI(&sessionView);
-				}
+				exitPerformanceView();
 			}
 		}
 	}

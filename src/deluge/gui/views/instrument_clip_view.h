@@ -320,6 +320,9 @@ public:
 	void displayVelocity(int32_t velocityValue, int32_t velocityChange);
 	void popupVelocity(char const* displayString);
 
+	enum class ProbIteranceMode : uint8_t { NONE, PROBABILITY, ITERANCE };
+	ProbIteranceMode probIteranceMode = ProbIteranceMode::NONE;
+	void resetProbIteranceMode() { probIteranceMode = ProbIteranceMode::NONE; }
 	void handleProbabilityOrIteranceEditing(int8_t offset, bool editNoteRow);
 	void adjustNoteProbabilityWithOffset(int32_t offset);
 	void adjustNoteIteranceWithOffset(int32_t offset, bool allowTogglingBetweenPresetsAndCustom = true);
@@ -363,9 +366,12 @@ public:
 	ModelStackWithNoteRow* createNoteRowForYDisplay(ModelStackWithTimelineCounter* modelStack, int32_t yDisplay);
 	ModelStackWithNoteRow* getOrCreateNoteRowForYDisplay(ModelStackWithTimelineCounter* modelStack, int32_t yDisplay);
 	void commandEuclidean(int32_t offset);
-	void editNumEuclideanEvents(ModelStackWithNoteRow* modelStack, int32_t offset, int32_t yDisplay);
+	void editNumEuclideanEvents(ModelStackWithNoteRow* modelStack, int32_t offset, int32_t yDisplay,
+	                            bool showPopup = true);
 	void editNoteRowLength(int32_t offset);
 	void rotateNoteRowHorizontally(int32_t offset);
+	void rotateNoteRowHorizontally(ModelStackWithNoteRow* modelStack, int32_t offset, int32_t yDisplay,
+	                               bool shouldDisplayDirectionEvenIfNoNoteRow = false, bool showPopup = true);
 	void editNoteRowLength(ModelStackWithNoteRow* modelStack, int32_t offset, int32_t yDisplay);
 	void noteRowChanged(InstrumentClip* clip, NoteRow* noteRow) override;
 
@@ -437,9 +443,6 @@ private:
 	ScaleType copiedScaleType{};
 	int16_t copiedYNoteOfBottomRow{};
 
-	void rotateNoteRowHorizontally(ModelStackWithNoteRow* modelStack, int32_t offset, int32_t yDisplay,
-	                               bool shouldDisplayDirectionEvenIfNoNoteRow = false);
-
 	Drum* getNextDrum(Drum* oldDrum, bool mayBeNone = false);
 	Drum* flipThroughAvailableDrums(int32_t newOffset, Drum* drum, bool mayBeNone = false);
 	NoteRow* getOrCreateEmptyNoteRowForKit(ModelStackWithTimelineCounter* modelStack, int32_t yDisplay,
@@ -469,12 +472,12 @@ private:
 public:
 	/// For command search: whether the note selection gestures apply now
 	bool hasNoteSelection() { return noteSelectionUsable(); }
+	void clearNoteSelection();
 	/// The clip is leaving the song (see lifetime::notifyUi()): a selection on it goes
 	void forgetClip(Clip const* clip);
 	[[nodiscard]] InstrumentClip* noteSelectionClip() const { return noteSelection.clip(); }
 
 private:
-	void clearNoteSelection();
 	void noteSelectionEdited(ClipNoteSelection::Result result);
 	void noteSelectionFollow(bool inCardRoutine);
 	void popupNoteSelectionCount();

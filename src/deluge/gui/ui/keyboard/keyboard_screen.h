@@ -74,6 +74,7 @@ public:
 	UIType getUIContextType() override { return UIType::INSTRUMENT_CLIP; }
 	UIModControllableContext getUIModControllableContext() override { return UIModControllableContext::CLIP; }
 	void checkNewInstrument(Instrument* newInstrument);
+	void selectLayout(int8_t offset);
 
 private:
 	bool opened() override;
@@ -94,7 +95,6 @@ private:
 
 	void renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) override;
 
-	void selectLayout(int8_t offset);
 	void enterScaleMode(int32_t selectedRootNote = kDefaultCalculateRootNote);
 	void exitScaleMode();
 	void drawNoteCode(int32_t noteCode);

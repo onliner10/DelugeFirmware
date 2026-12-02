@@ -113,6 +113,9 @@ public:
 	void resetPerformanceView(ModelStackWithThreeMainThings* modelStack);
 	void confirmResetPerformanceView();
 	void confirmLoadPerformanceLayout();
+	void exitPerformanceView();
+	void cycleEditingMode();
+	void enterClipView();
 	bool defaultEditingMode;
 	bool editingParam; // if you're not editing a param, you're editing a value
 

@@ -106,7 +106,6 @@ inline constexpr Route AutomationYButton{rbtn::Y_ENC};    // Automation, note ed
 inline constexpr Route AutomationPlayRelease{rbtn::PLAY}; // Automation, 7-segment: redraw when playback stops
 inline constexpr Route KeyboardXPushed{rbtn::X_ENC};        // Keyboard view: layouts read whether <> is pushed
 inline constexpr Route KeyboardPressedHere{rbtn::KEYBOARD}; // Performance view: a new press isn't the peek from song view
-inline constexpr Route PerformanceSongButton{rbtn::SESSION_VIEW}; // Performance view: SONG only ends arrangement recording
 inline constexpr Route PerformanceXPushed{rbtn::X_ENC};    // Performance view: <> held, for Reset FX values
 inline constexpr Route PerformancePlayAfter{rbtn::PLAY};   // Performance view, after the usual handling: stutter stops
 inline constexpr Route PerformanceUndoAfter{rbtn::BACK};   // Performance view, after undo: redraw
