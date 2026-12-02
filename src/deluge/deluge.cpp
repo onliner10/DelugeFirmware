@@ -646,6 +646,10 @@ void registerTasks() {
 	// formerly part of cluster loading (why? no idea), actions undo/redo midi commands
 	addRepeatingTask([]() { playbackHandler.slowRoutine(); }, p++, 0.01, 0.09, 0.1, "playback slow routine",
 	                 RESOURCE_SD);
+	// Lowest-priority SD task: flushes Skipback's RAM tail in <=32 KiB chunks and refills preview cache, yielding to
+	// sample streaming and all higher-priority SD callers.
+	addRepeatingTask(&deluge::skipback::cardRoutine, p++, 0.005, 0.01, 0.05, "skipback card",
+	                 RESOURCE_SD | RESOURCE_SD_ROUTINE);
 	// 31-39: Idle priority (40 for dyn tasks)
 	p = 31;
 	addRepeatingTask(&(PIC::flush), p++, 0.001, 0.001, 0.02, "PIC flush", RESOURCE_NONE);
@@ -693,6 +697,7 @@ void mainLoop() {
 		AudioEngine::slowRoutine();
 
 		audioRecorder.slowRoutine();
+		deluge::skipback::cardRoutine();
 	}
 }
 extern "C" int32_t deluge_main(void) {
@@ -1091,6 +1096,7 @@ extern "C" void sdCardInserted(void) {
 
 extern "C" void sdCardEjected(void) {
 	audioFileManager.setCardEjected();
+	deluge::skipback::onCardEjected();
 }
 
 extern "C" void loadAnyEnqueuedClustersRoutine() {

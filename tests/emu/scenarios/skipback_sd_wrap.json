@@ -1,0 +1,26 @@
+{
+  "name": "skipback-sd-wrap",
+  "sd": "skipback_sd_wrap",
+  "steps": [
+    {"wait_log": "skipback: sd active"},
+    {"pad": [0, 3]},
+    {"pad": [4, 4]},
+    {"pad": [8, 5]},
+    {"pad": [12, 6]},
+    {"press": "PLAY"},
+    {"wait": 9.0},
+    {"assert_led": ["PLAY", true]},
+    {"press": "PLAY"},
+    {"wait": 0.4},
+    {"chord": ["RECORD", "SELECT_ENC"]},
+    {"wait": 0.5},
+    {"assert_log": "skipback\\[freeze\\]: mode=SD"},
+    {"pad": [17, 0]},
+    {"wait": 1.0},
+    {"pad": [17, 0]},
+    {"wait": 0.2},
+    {"press": "SELECT_ENC"},
+    {"wait_log": "skipback: saved main=0"},
+    {"assert_no_log": "freezeWithError|Data Abort|E258|E259|sd_error"}
+  ]
+}

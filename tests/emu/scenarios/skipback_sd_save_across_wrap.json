@@ -1,0 +1,21 @@
+{
+  "name": "skipback-sd-save-across-wrap",
+  "sd": "skipback_sd_wrap",
+  "steps": [
+    {"wait_log": "skipback: sd active"},
+    {"pad": [0, 3]},
+    {"pad": [4, 4]},
+    {"pad": [8, 5]},
+    {"pad": [12, 6]},
+    {"press": "PLAY"},
+    {"wait": 8.5},
+    {"chord": ["RECORD", "SELECT_ENC"]},
+    {"wait": 0.5},
+    {"assert_log": "skipback\\[freeze\\]: mode=SD"},
+    {"press": "SAVE"},
+    {"wait_log": "skipback: saved main=0"},
+    {"press": "PLAY"},
+    {"wait": 0.3},
+    {"assert_no_log": "freezeWithError|Data Abort|E258|E259|sd_error"}
+  ]
+}

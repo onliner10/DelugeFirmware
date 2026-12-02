@@ -1,0 +1,22 @@
+{
+  "name": "skipback-sd-eject",
+  "sd": "skipback_sd",
+  "steps": [
+    {"wait_log": "skipback: sd active"},
+    {"wait": 0.5},
+    {"press": "LOAD"},
+    {"wait": 1.5},
+    {"press": "SELECT_ENC"},
+    {"wait_log": "aaa3"},
+    {"wait": 0.5},
+    {"assert_led": ["KIT", true]},
+    {"press": "PLAY"},
+    {"wait": 1.5},
+    {"assert_led": ["PLAY", true]},
+    {"eject_sd": true},
+    {"wait": 1.5},
+    {"assert_led": ["PLAY", true]},
+    {"assert_log": "skipback\\[sd_error\\]"},
+    {"assert_no_log": "freezeWithError|Data Abort|E258|E259"}
+  ]
+}

@@ -226,8 +226,8 @@ void RuntimeFeatureSettings::init() {
 	skipback.value = 0;
 	bool const oled = display->haveOLED();
 	skipback.options = {
-	    {l10n::getView(STRING_FOR_OFF), 0}, {oled ? "10 seconds" : "10S", 10}, {oled ? "20 seconds" : "20S", 20},
-	    {oled ? "30 seconds" : "30S", 30},  {oled ? "60 seconds" : "60S", 60},
+	    {l10n::getView(STRING_FOR_OFF), 0},   {oled ? "30 seconds" : "30S", 30},    {oled ? "60 seconds" : "60S", 60},
+	    {oled ? "120 seconds" : "120S", 120}, {oled ? "240 seconds" : "240S", 240},
 	};
 	// Whose audio skipback keeps: the selected clip's track, or the master output. The line input's is kept anyway
 	auto& skipbackSource = settings[RuntimeFeatureSettingType::SkipbackSource];
@@ -241,6 +241,12 @@ void RuntimeFeatureSettings::init() {
 	skipbackRecord.xmlName = "skipbackRecord";
 	skipbackRecord.value = 0;
 	skipbackRecord.options = {{oled ? "Always" : "ALWA", 0}, {oled ? "While playing" : "PLAY", 1}};
+	// Where skipback keeps its ring: SD card (default, <= ~1 MB/ring RAM) or RAM (legacy / A/B testing)
+	auto& skipbackStorage = settings[RuntimeFeatureSettingType::SkipbackStorage];
+	skipbackStorage.displayName = STRING_FOR_COMMUNITY_FEATURE_SKIPBACK_STORAGE;
+	skipbackStorage.xmlName = "skipbackStorage";
+	skipbackStorage.value = 0;
+	skipbackStorage.options = {{oled ? "SD card" : "SD", 0}, {oled ? "RAM" : "RAM", 1}};
 
 	// Shortcut Overlay
 	auto& overlay = settings[RuntimeFeatureSettingType::ShortcutOverlay];

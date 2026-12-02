@@ -78,19 +78,20 @@ Setting menuShortcutOverlay(RuntimeFeatureSettingType::ShortcutOverlay);
 SettingToggle menuFastPresetScrolling(RuntimeFeatureSettingType::FastPresetScrolling);
 SettingToggle menuBiggerOutputQueue(RuntimeFeatureSettingType::BiggerOutputQueue);
 SettingToggle menuCharacterFx(RuntimeFeatureSettingType::CharacterFx);
-// Skipback allocates or frees its RAM as soon as the length changes, and starts over when the source or when it
-// keeps does
+// Skipback applies changes when leaving the setting screen (endSession) so scrolling through durations doesn't
+// preallocate on every encoder click
 class SkipbackSetting final : public Setting {
 public:
 	using Setting::Setting;
-	void writeCurrentValue() override {
-		Setting::writeCurrentValue();
+	void endSession() override {
+		Setting::endSession();
 		deluge::skipback::applySetting();
 	}
 };
 SkipbackSetting menuSkipback(RuntimeFeatureSettingType::Skipback);
 SkipbackSetting menuSkipbackSource(RuntimeFeatureSettingType::SkipbackSource);
 SkipbackSetting menuSkipbackRecord(RuntimeFeatureSettingType::SkipbackRecord);
+SkipbackSetting menuSkipbackStorage(RuntimeFeatureSettingType::SkipbackStorage);
 SettingToggle menuSafeDelayFeedback(RuntimeFeatureSettingType::SafeDelayFeedback);
 SettingToggle menuSaturationTreble(RuntimeFeatureSettingType::SaturationTreble);
 
@@ -139,10 +140,11 @@ std::array<MenuItem*, 6> audioEntries{
     &menuTrimFromStartOfAudioClip, &menuSyncScalingAction,
 };
 
-std::array<MenuItem*, 3> skipbackEntries{
+std::array<MenuItem*, 4> skipbackEntries{
     &menuSkipback,
     &menuSkipbackSource,
     &menuSkipbackRecord,
+    &menuSkipbackStorage,
 };
 
 std::array<MenuItem*, 2> systemEntries{

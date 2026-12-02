@@ -360,6 +360,7 @@ bool SampleLowLevelReader::moveOnToNextCluster(SamplePlaybackGuide* guide, Sampl
 	}
 
 	if (!clusters[0]->loaded) {
+		audioFileManager.lateClusterCount++;
 		D_PRINTLN("late  %s  p  %ld", clusters[0]->sample->filePath.get(), clusters[0]->clusterIndex);
 
 		return false;

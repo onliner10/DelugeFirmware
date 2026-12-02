@@ -1,0 +1,33 @@
+{
+  "name": "skipback-sd-load-song",
+  "sd": "skipback_sd",
+  "steps": [
+    {"wait_log": "skipback: sd active"},
+    {"pad": [0, 3]},
+    {"pad": [8, 5]},
+    {"press": "PLAY"},
+    {"wait": 1.5},
+    {"press": "PLAY"},
+    {"wait": 0.3},
+    {"press": "LOAD"},
+    {"wait": 1.5},
+    {"press": "SELECT_ENC"},
+    {"wait": 0.5},
+    {"turn": ["SELECT_ENC", -1]},
+    {"wait": 0.3},
+    {"press": "SELECT_ENC"},
+    {"wait_log": "aaa3"},
+    {"wait": 0.5},
+    {"assert_led": ["KIT", true]},
+    {"press": "PLAY"},
+    {"wait": 2.0},
+    {"chord": ["RECORD", "SELECT_ENC"]},
+    {"wait": 0.5},
+    {"assert_log": "skipback\\[freeze\\]: mode=SD"},
+    {"press": "BACK"},
+    {"wait": 0.3},
+    {"press": "PLAY"},
+    {"wait": 0.3},
+    {"assert_no_log": "freezeWithError|Data Abort|E258|E259|sd_error"}
+  ]
+}

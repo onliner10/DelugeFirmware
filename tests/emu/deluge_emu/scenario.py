@@ -59,6 +59,14 @@ def _step(emu, verb, arg):
         assert not m, f"firmware log unexpectedly matched {arg!r}: {m.group(0)!r}"
     elif verb == "wait_sd_idle":
         assert dz.wait_sd_idle(quiet=float(arg or 1.0)), "SD card never went idle"
+    elif verb == "eject_sd":
+        # Eject the SD card medium via QMP (flips sdbus_get_inserted -> false)
+        blocks = dz.q.execute("query-block") or []
+        sd_dev = next(
+            (b["device"] for b in blocks if "sd" in b.get("device", "")), None
+        )
+        assert sd_dev, f"no SD block device found in query-block: {blocks!r}"
+        dz.q.execute("eject", device=sd_dev, force=True)
     elif verb == "snapshot":
         emu.snapshot(prefix=f"{arg}-")
     elif verb == "screenshot":

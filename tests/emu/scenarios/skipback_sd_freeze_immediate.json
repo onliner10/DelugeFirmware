@@ -1,0 +1,19 @@
+{
+  "name": "skipback-sd-freeze-immediate",
+  "sd": "skipback_sd",
+  "steps": [
+    {"wait_log": "skipback: sd active"},
+    {"press": "PLAY"},
+    {"wait": 0.2},
+    {"chord": ["RECORD", "SELECT_ENC"]},
+    {"wait": 0.4},
+    {"assert_log": "skipback\\[freeze\\]: mode=SD"},
+    {"pad": [17, 0]},
+    {"wait": 0.4},
+    {"press": "BACK"},
+    {"wait": 0.3},
+    {"press": "PLAY"},
+    {"wait": 0.2},
+    {"assert_no_log": "freezeWithError|Data Abort|E258|E259|sd_error"}
+  ]
+}

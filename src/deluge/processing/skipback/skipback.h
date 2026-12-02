@@ -35,18 +35,31 @@ class Output;
 /// It keeps all the time, or (Skipback Record: While playing) only while the transport plays: each play starts it
 /// over, and what a play kept stays after Stop, until the next.
 ///
-/// The Community Features setting picks how many seconds. Off by default, and while it's off nothing is allocated and
-/// nothing is done. While it's on the audio costs 16-bit stereo in SDRAM (176 KB a second, taken from the sample cache)
-/// and a copy of each render; nothing touches the SD card until the user saves.
+/// The Community Features setting picks how many seconds (Off / 30 / 60 / 120 / 240 s). Off by default, and while
+/// it's off nothing is allocated and nothing is done. By default (Skipback Storage: SD card), audio streams through a
+/// small RAM tail buffer (<= ~1 MB per ring including waveform peaks) into a preallocated circular file
+/// (SETTINGS/SKIPBACK.BIN) written in small chunks from the main thread while yielding to sample streaming. The legacy
+/// RAM mode remains selectable via Skipback Storage for A/B verification.
 ///
 /// Record + Select opens the skipback screen (gui/ui/skipback_ui.h), which freezes what's kept, so the user can pick
 /// and audition a range. Saving it writes the audio to SAMPLES/SKIPBACK and puts it in a new audio clip, and puts the
 /// notes played in that range into a new clip next to the clip of each instrument they were played on.
 namespace deluge::skipback {
 
-/// Allocates or frees the rings to match the setting, and whether something's plugged into the line input. Not from
-/// the audio routine.
+/// Allocates or frees the buffers (and preallocates/reuses the SD ring file) to match the setting. Not from the audio
+/// routine; if called while the card is busy, defers SD work to cardRoutine().
 void applySetting();
+
+/// Background SD card maintenance (flushing completed RAM tail chunks to the ring file and refilling the preview
+/// cache). Must run on the main thread with RESOURCE_SD | RESOURCE_SD_ROUTINE, never from the audio routine.
+void cardRoutine();
+
+/// ISR-safe notification from sdCardEjected(); cardRoutine() performs the actual teardown on the main thread.
+void onCardEjected();
+
+/// Prints diagnostic counters (max write duration, max tail fill, overflows, streaming yields, late clusters) via
+/// D_PRINTLN.
+void logDiagnostics(char const* tag = "stats");
 
 bool isOn();
 

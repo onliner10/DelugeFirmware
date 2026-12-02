@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<runtimeFeatureSettings
+	firmwareVersion="c1.3.0"
+	earliestCompatibleFirmware="4.1.3">
+	<setting name="skipback" value="6"></setting>
+	<setting name="skipbackSource" value="1"></setting>
+	<setting name="skipbackRecord" value="0"></setting>
+	<setting name="skipbackStorage" value="0"></setting>
+</runtimeFeatureSettings>

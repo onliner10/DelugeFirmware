@@ -118,6 +118,7 @@ add_executable(UnitTests
         zones_playing_notes_tests.cpp
         delay_feedback_tests.cpp
         host_sync_tests.cpp
+        skipback_ring_math_tests.cpp
         dx7_cartridge_tests.cpp
         type_safety_tests.cpp
         maybe_tests.cpp

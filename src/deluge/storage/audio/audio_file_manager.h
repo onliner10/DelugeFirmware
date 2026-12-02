@@ -186,6 +186,8 @@ public:
 
 	util::EnumIndexedArray<int32_t, AudioRecordingFolder, kNumAudioRecordingFolders> highestUsedAudioRecordingNumber;
 	std::bitset<kNumAudioRecordingFolders> highestUsedAudioRecordingNumberNeedsReChecking;
+	/// Diagnostic count of mid-playback streaming clusters that were not loaded in time when needed
+	uint32_t lateClusterCount = 0;
 	void firstCardRead();
 
 private:
