@@ -12,6 +12,7 @@ public:
 	void selectEncoderAction(int32_t offset) final;
 	void readValueAgain() final;
 	MenuItem* selectButtonPress() final;
+	void deletePress();
 	uint8_t shouldBlinkPatchingSourceShortcut(PatchSource s, uint8_t* colour) final;
 
 	void drawPixelsForOled() final;

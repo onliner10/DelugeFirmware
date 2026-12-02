@@ -79,7 +79,7 @@ ActionResult HorizontalMenu::buttonAction(hid::Button b, bool on, bool inCardRou
 	}
 
 	static double last_navigation_buttons_press_time = 0.0;
-	constexpr double navigation_buttons_debounce_threshold = 0.14;
+	constexpr double navigation_buttons_debounce_threshold = 0.06;
 	const double time = getSystemTime();
 
 	if (util::one_of(b, SYNTH, KIT, MIDI, CV, CROSS_SCREEN_EDIT, SCALE_MODE)
@@ -348,7 +348,8 @@ void HorizontalMenu::selectEncoderAction(int32_t offset) {
 		return;
 	}
 
-	child->selectEncoderAction(offset * calcNextKnobSpeed(offset));
+	const int32_t step = (std::abs(offset) > 1) ? offset : static_cast<int32_t>(offset * calcNextKnobSpeed(offset));
+	child->selectEncoderAction(step);
 	soundEditor.notifyMenuEdit();
 	focusChild(child);
 	displayNotification(child);
@@ -388,27 +389,39 @@ void HorizontalMenu::switchVisiblePage(int32_t direction) {
 }
 
 void HorizontalMenu::switchHorizontalMenu(int32_t direction, std::span<HorizontalMenu* const> chain) {
-	const auto it = std::ranges::find(chain, this);
-	const int32_t current_menu_pos = std::distance(chain.begin(), it);
-	int32_t target_menu_pos = current_menu_pos + direction;
-
-	// Wrap around
-	const int32_t count = static_cast<int32_t>(chain.size());
-	target_menu_pos = (target_menu_pos % count + count) % count;
-
-	const auto target_menu = chain[target_menu_pos];
-	const auto total_pages = target_menu->preparePaging(target_menu->items, nullptr).totalPages;
-	if (total_pages == 0) {
-		// No relevant items on the switched menu, go to the next menu
-		return switchHorizontalMenu(direction >= 0 ? ++direction : --direction, chain);
+	auto it = std::ranges::find_if(chain, [&](HorizontalMenu* m) {
+		return m == this || (current_item_ != items.end() && m->hasItem(*current_item_));
+	});
+	if (it == chain.end()) {
+		return;
 	}
 
+	const int32_t count = static_cast<int32_t>(chain.size());
+	const int32_t current_menu_pos = static_cast<int32_t>(std::distance(chain.begin(), it));
+	const int32_t step = (direction >= 0) ? 1 : -1;
+
+	HorizontalMenu* target_menu = nullptr;
+	for (int32_t tries = 1; tries < count; ++tries) {
+		int32_t candidate_pos = ((current_menu_pos + step * tries) % count + count) % count;
+		HorizontalMenu* candidate = chain[candidate_pos];
+		if (candidate->preparePaging(candidate->items, nullptr).totalPages > 0) {
+			target_menu = candidate;
+			break;
+		}
+	}
+	if (target_menu == nullptr || target_menu == this) {
+		return;
+	}
+
+	endSession();
 	target_menu->beginSession(nullptr);
 
 	// For Mod FX menu we want to switch straight to the selected FX's controls that are on the second page
 	auto desired_page = util::one_of<Submenu*>(target_menu, {&modFXMenu, &globalModFXMenu}) ? 1 : 0;
 	target_menu->selectMenuItem(desired_page, 0);
-	initializeItem(*current_item_);
+	if (target_menu->current_item_ != target_menu->items.end()) {
+		target_menu->initializeItem(*target_menu->current_item_);
+	}
 
 	soundEditor.menuItemNavigationRecord[soundEditor.navigationDepth] = target_menu;
 	renderUIsForOled();

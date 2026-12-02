@@ -22,18 +22,22 @@
 
 class Clip;
 class InstrumentClip;
+class Output;
 
 namespace deluge::gui::context_menu {
 
-/// Confirmation prompt for destructive or irreversible actions (deleting clips/kit rows, resetting performance FX,
-/// loading a song over unsaved work). Defaults to "Cancel" so an accidental press of Select is always safe.
+/// Confirmation prompt for destructive or irreversible actions (deleting clips/kit rows/tracks, resetting/loading
+/// performance FX, loading a song over unsaved work). Defaults to "Cancel" so an accidental press of Select is always
+/// safe.
 class ConfirmAction final : public ContextMenu {
 public:
 	enum class Action : uint8_t {
 		DELETE_SESSION_CLIP,
 		DELETE_KIT_ROW,
 		DELETE_UNUSED_KIT_ROWS,
+		DELETE_ARRANGER_TRACK,
 		RESET_PERFORMANCE_FX,
+		LOAD_PERFORMANCE_LAYOUT,
 		LOAD_UNSAVED_SONG,
 	};
 
@@ -42,7 +46,9 @@ public:
 	void openDeleteClip(Clip* clip);
 	void openDeleteKitRow(InstrumentClip* clip, int32_t noteRowIndex, int32_t yDisplay);
 	void openDeleteUnusedKitRows();
+	void openDeleteArrangerTrack(Output* output);
 	void openResetPerformanceFx();
+	void openLoadPerformanceLayout();
 	void openLoadUnsavedSong();
 
 	char const* getTitle() override;
@@ -56,6 +62,7 @@ private:
 	Action pendingAction = Action::DELETE_SESSION_CLIP;
 	Clip* targetClip = nullptr;
 	InstrumentClip* targetInstrumentClip = nullptr;
+	Output* targetOutput = nullptr;
 	int32_t targetRowIndex = -1;
 	int32_t targetYDisplay = 0;
 };

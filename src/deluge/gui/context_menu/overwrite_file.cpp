@@ -31,16 +31,19 @@ char const* OverwriteFile::getTitle() {
 std::span<char const*> OverwriteFile::getOptions() {
 	using enum l10n::String;
 	if (display->haveOLED()) {
-		static char const* options[] = {l10n::get(STRING_FOR_OK)};
-		return {options, 1};
+		static char const* options[] = {"Cancel", l10n::get(STRING_FOR_OVERWRITE)};
+		return {options, 2};
 	}
 	else {
-		static char const* options[] = {l10n::get(STRING_FOR_OVERWRITE)};
-		return {options, 1};
+		static char const* options[] = {"NO", l10n::get(STRING_FOR_OVERWRITE)};
+		return {options, 2};
 	}
 }
 
 bool OverwriteFile::acceptCurrentOption() {
+	if (currentOption == 0) {
+		return false; // Cancel
+	}
 	bool dealtWith = currentSaveUI->performSave(true);
 
 	return dealtWith;
@@ -50,6 +53,11 @@ ActionResult OverwriteFile::padAction(int32_t x, int32_t y, int32_t on) {
 	if (on && y == kQwertyHomeRow && x >= 14 && x < 16) {
 		if (sdRoutineLock) {
 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+		}
+		if (currentOption == 0) {
+			display->setNextTransitionDirection(-1);
+			close();
+			return ActionResult::DEALT_WITH;
 		}
 		currentSaveUI->performSave(true);
 		// even if that fails we've still handled the press

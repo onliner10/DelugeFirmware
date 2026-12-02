@@ -265,7 +265,7 @@ void ArrangerView::clearTimeSelection() {
 	timeSelectionGrab.used = true; // Its release mustn't do anything now
 	if (arrangement.hasLoop()) {
 		arrangement.clearLoop();
-		display->displayPopup(display->haveOLED() ? "Loop off" : "LOOP");
+		display->displayPopup(display->haveOLED() ? "Loop off" : "LPOF");
 	}
 	if (!wasActive) {
 		return;
@@ -1239,7 +1239,7 @@ bool ArrangerView::timeSelectionPlayButton() {
 void ArrangerView::toggleSelectionLoop() {
 	if (arrangement.hasLoop()) {
 		arrangement.clearLoop();
-		display->displayPopup(display->haveOLED() ? "Loop off" : "LOOP");
+		display->displayPopup(display->haveOLED() ? "Loop off" : "LPOF");
 		renderDisplay();
 		uiNeedsRendering(this, 0xFFFFFFFF, 0);
 		return;
@@ -1260,7 +1260,7 @@ void ArrangerView::toggleSelectionLoop() {
 			playbackHandler.forceResetPlayPos(currentSong); // Restarts in the loop
 		}
 	}
-	display->displayPopup(display->haveOLED() ? "Looping" : "LOOP");
+	display->displayPopup(display->haveOLED() ? "Looping" : "LPON");
 	renderDisplay();
 	uiNeedsRendering(this, 0xFFFFFFFF, 0);
 }

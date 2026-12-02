@@ -60,8 +60,6 @@ InstrumentClip& Slicer::clip() {
 
 void Slicer::focusRegained() {
 
-	actionLogger.resetHistory(UndoBarrier::SAMPLE);
-
 	numClips = 16;
 
 	numManualSlice = 1;
@@ -95,7 +93,8 @@ void Slicer::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
 
 	canvas.drawRectangle(windowMinX, windowMinY, windowMaxX, windowMaxY);
 	canvas.drawHorizontalLine(windowMinY + 15, 26, OLED_MAIN_WIDTH_PIXELS - 22);
-	canvas.drawString("Num. slices", 30, windowMinY + 6, kTextSpacingX, kTextSpacingY);
+	canvas.drawString(slicerMode == SLICER_MODE_REGION ? "Region slices" : "Manual slices", 26, windowMinY + 6,
+	                  kTextSpacingX, kTextSpacingY);
 
 	char buffer[12];
 	intToString(slicerMode == SLICER_MODE_REGION ? numClips : numManualSlice, buffer);
@@ -226,7 +225,9 @@ ActionResult Slicer::horizontalEncoderAction(int32_t offset) {
 
 	if (slicerMode == SLICER_MODE_MANUAL) {
 		int32_t newPos = manualSlicePoints[currentSlice].startPos;
-		newPos += ((Buttons::isShiftButtonPressed() == true) ? 10 : 100) * offset;
+		int32_t coarseStep = std::max<int32_t>(100, waveformBasicNavigator.sample->lengthInSamples / 256);
+		int32_t step = Buttons::isShiftButtonPressed() ? 100 : coarseStep;
+		newPos += step * offset;
 
 		if (currentSlice > 0 && currentSlice < numManualSlice - 1) {
 			if (newPos <= manualSlicePoints[currentSlice - 1].startPos + 1)
@@ -283,13 +284,20 @@ ActionResult Slicer::verticalEncoderAction(int32_t offset, bool inCardRoutine) {
 
 void Slicer::selectEncoderAction(int8_t offset) {
 	if (slicerMode == SLICER_MODE_REGION) {
-		numClips += offset;
-		if (numClips == 257) {
-			numClips = 2;
+		int32_t step = Buttons::isShiftButtonPressed() ? (offset * 5) : offset;
+		int32_t next = static_cast<int32_t>(numClips) + step;
+		if (std::abs(step) == 1) {
+			if (next > 256) {
+				next = 2;
+			}
+			else if (next < 2) {
+				next = 256;
+			}
 		}
-		else if (numClips == 1) {
-			numClips = 256;
+		else {
+			next = std::clamp<int32_t>(next, 2, 256);
 		}
+		numClips = static_cast<int16_t>(next);
 	}
 	else { // SLICER_MODE_MANUAL
 		if (offset < 0) {
@@ -429,31 +437,38 @@ ActionResult Slicer::buttonAction(deluge::hid::Button b, bool on, bool inCardRou
 		if (inCardRoutine) {
 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 		}
-		if (slicerMode == SLICER_MODE_MANUAL) {
-			RGB myImage[kDisplayHeight][kDisplayWidth + kSideBarWidth];
-			waveformRenderer.renderFullScreen(waveformBasicNavigator.sample, waveformBasicNavigator.xScroll,
-			                                  waveformBasicNavigator.xZoom, PadLEDs::image,
-			                                  &waveformBasicNavigator.renderData);
-			currentSong->requireKit().firstDrum->killAllVoices(); // stop
-			Kit& kit = currentSong->requireKit();
-			Drum* drum = kit.firstDrum;
-			SoundDrum* soundDrum = (SoundDrum*)drum;
-			MultisampleRange* range = (MultisampleRange*)soundDrum->sources[0].getOrCreateFirstRange();
-			Sample* sample = (Sample*)range->sampleHolder.audioFile;
-			range->sampleHolder.startPos = 0;
-			if (sample != nullptr) { // Null if preview() failed to load it
-				range->sampleHolder.endPos = sample->lengthInSamples;
-			}
-			range->sampleHolder.transpose = 0;
-		}
-
-		display->setNextTransitionDirection(-1);
-		close();
+		return exitUI();
 	}
 	else {
 		return ActionResult::NOT_DEALT_WITH;
 	}
 
+	return ActionResult::DEALT_WITH;
+}
+
+ActionResult Slicer::exitUI() {
+	if (sdRoutineLock) {
+		return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+	}
+	if (slicerMode == SLICER_MODE_MANUAL) {
+		waveformRenderer.renderFullScreen(waveformBasicNavigator.sample, waveformBasicNavigator.xScroll,
+		                                  waveformBasicNavigator.xZoom, PadLEDs::image,
+		                                  &waveformBasicNavigator.renderData);
+		currentSong->requireKit().firstDrum->killAllVoices(); // stop
+		Kit& kit = currentSong->requireKit();
+		Drum* drum = kit.firstDrum;
+		SoundDrum* soundDrum = (SoundDrum*)drum;
+		MultisampleRange* range = (MultisampleRange*)soundDrum->sources[0].getOrCreateFirstRange();
+		Sample* sample = (Sample*)range->sampleHolder.audioFile;
+		range->sampleHolder.startPos = 0;
+		if (sample != nullptr) { // Null if preview() failed to load it
+			range->sampleHolder.endPos = sample->lengthInSamples;
+		}
+		range->sampleHolder.transpose = 0;
+	}
+
+	display->setNextTransitionDirection(-1);
+	close();
 	return ActionResult::DEALT_WITH;
 }
 
@@ -610,6 +625,8 @@ getOut:
 		display->displayError(error);
 		return;
 	}
+
+	actionLogger.resetHistory(UndoBarrier::SAMPLE);
 
 	Kit& kit = currentSong->requireKit();
 	Error loadError = Error::NONE; // A slice whose sample didn't load stays silent, but slicing carries on

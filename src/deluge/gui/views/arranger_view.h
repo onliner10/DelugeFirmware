@@ -205,6 +205,7 @@ public:
 	void selectPart(int32_t i);
 	[[nodiscard]] int32_t selectedPartIndex() const;
 	void confirmDeleteOtherVersion();
+	void confirmDeleteOutput(Output* output);
 	void clearArrangementConfirmed();
 	void requestClearArrangement();
 	void formatTimeRange(int32_t start, int32_t end, char* buffer, int32_t bufferSize);

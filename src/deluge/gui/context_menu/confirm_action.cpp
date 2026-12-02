@@ -17,12 +17,14 @@
 
 #include "gui/context_menu/confirm_action.h"
 #include "gui/ui/load/load_song_ui.h"
+#include "gui/views/arranger_view.h"
 #include "gui/views/instrument_clip_view.h"
 #include "gui/views/performance_view.h"
 #include "gui/views/session_view.h"
 #include "hid/display/display.h"
 #include "model/clip/clip.h"
 #include "model/clip/instrument_clip.h"
+#include "model/output.h"
 #include "model/song/song.h"
 
 namespace deluge::gui::context_menu {
@@ -53,8 +55,17 @@ void ConfirmAction::openDeleteUnusedKitRows() {
 	openCommon(Action::DELETE_UNUSED_KIT_ROWS);
 }
 
+void ConfirmAction::openDeleteArrangerTrack(Output* output) {
+	targetOutput = output;
+	openCommon(Action::DELETE_ARRANGER_TRACK);
+}
+
 void ConfirmAction::openResetPerformanceFx() {
 	openCommon(Action::RESET_PERFORMANCE_FX);
+}
+
+void ConfirmAction::openLoadPerformanceLayout() {
+	openCommon(Action::LOAD_PERFORMANCE_LAYOUT);
 }
 
 void ConfirmAction::openLoadUnsavedSong() {
@@ -70,8 +81,12 @@ char const* ConfirmAction::getTitle() {
 		return oled ? "Delete kit row?" : "DELR";
 	case Action::DELETE_UNUSED_KIT_ROWS:
 		return oled ? "Delete unused?" : "DELU";
+	case Action::DELETE_ARRANGER_TRACK:
+		return oled ? "Delete track?" : "DELT";
 	case Action::RESET_PERFORMANCE_FX:
 		return oled ? "Reset all FX?" : "RSTF";
+	case Action::LOAD_PERFORMANCE_LAYOUT:
+		return oled ? "Load FX layout?" : "LDFX";
 	case Action::LOAD_UNSAVED_SONG:
 		return oled ? "Unsaved! Load?" : "UNSV";
 	}
@@ -92,8 +107,14 @@ std::span<char const*> ConfirmAction::getOptions() {
 	case Action::DELETE_UNUSED_KIT_ROWS:
 		options[1] = oled ? "Delete (no undo)" : "YES";
 		break;
+	case Action::DELETE_ARRANGER_TRACK:
+		options[1] = oled ? "Delete (no undo)" : "YES";
+		break;
 	case Action::RESET_PERFORMANCE_FX:
 		options[1] = oled ? "Reset layout" : "YES";
+		break;
+	case Action::LOAD_PERFORMANCE_LAYOUT:
+		options[1] = oled ? "Load (no undo)" : "YES";
 		break;
 	case Action::LOAD_UNSAVED_SONG:
 		options[1] = oled ? "Discard & load" : "YES";
@@ -107,11 +128,13 @@ bool ConfirmAction::acceptCurrentOption() {
 	int32_t picked = currentOption;
 	Clip* clip = targetClip;
 	InstrumentClip* instClip = targetInstrumentClip;
+	Output* output = targetOutput;
 	int32_t rowIndex = targetRowIndex;
 	int32_t yDisp = targetYDisplay;
 
 	targetClip = nullptr;
 	targetInstrumentClip = nullptr;
+	targetOutput = nullptr;
 	targetRowIndex = -1;
 
 	if (picked == 0) {
@@ -134,8 +157,16 @@ bool ConfirmAction::acceptCurrentOption() {
 	case Action::DELETE_UNUSED_KIT_ROWS:
 		instrumentClipView.confirmDeleteUnusedKitRows();
 		break;
+	case Action::DELETE_ARRANGER_TRACK:
+		if (output != nullptr) {
+			arrangerView.confirmDeleteOutput(output);
+		}
+		break;
 	case Action::RESET_PERFORMANCE_FX:
 		performanceView.confirmResetPerformanceView();
+		break;
+	case Action::LOAD_PERFORMANCE_LAYOUT:
+		performanceView.confirmLoadPerformanceLayout();
 		break;
 	case Action::LOAD_UNSAVED_SONG:
 		loadSongUI.performLoad(true);

@@ -1,8 +1,12 @@
 #include "patch_cables.h"
 #include "gui/ui/sound_editor.h"
 #include "gui/ui_timer_manager.h"
+#include "gui/views/automation_view.h"
 #include "hid/display/display.h"
 #include "hid/display/oled.h"
+#include "model/action/action_logger.h"
+#include "model/model_stack.h"
+#include "modulation/automation/auto_param.h"
 #include "modulation/params/param_manager.h"
 #include "modulation/patch/patch_cable_set.h"
 #include "patch_cable_strength/range.h"
@@ -113,7 +117,13 @@ void PatchCables::selectEncoderAction(int32_t offset) {
 		return; // Nothing to select (std::clamp with hi = -1 below would give -1)
 	}
 
-	int32_t newValue = std::clamp<int32_t>(currentValue + offset, 0, set->numPatchCables - 1);
+	int32_t newValue;
+	if (std::abs(offset) == 1 && set->numPatchCables > 1) {
+		newValue = (currentValue + offset + set->numPatchCables) % set->numPatchCables;
+	}
+	else {
+		newValue = std::clamp<int32_t>(currentValue + offset, 0, set->numPatchCables - 1);
+	}
 
 	// if no change, just exit
 	if (newValue == currentValue) {
@@ -144,6 +154,9 @@ ActionResult PatchCables::timerCallback() {
 void PatchCables::blinkShortcuts() {
 	PatchCableSet* set = soundEditor.currentParamManager->getPatchCableSet();
 	if (currentValue < 0 || currentValue >= set->numPatchCables) {
+		blinkSrc = PatchSource::NOT_AVAILABLE;
+		blinkSrc2 = PatchSource::NOT_AVAILABLE;
+		soundEditor.resetSourceBlinks();
 		return; // No cable selected (e.g. there are none)
 	}
 	PatchCable* cable = &set->patchCables[currentValue];
@@ -210,6 +223,53 @@ MenuItem* PatchCables::selectButtonPress() {
 		source_selection::rangeMenu.s = cable->from;
 		return &patch_cable_strength::rangeMenu;
 	}
+}
+
+void PatchCables::deletePress() {
+	PatchCableSet* set = soundEditor.currentParamManager->getPatchCableSet();
+	if (currentValue < 0 || currentValue >= set->numPatchCables) {
+		return;
+	}
+	PatchCable* cable = &set->patchCables[currentValue];
+	ParamDescriptor desc = cable->destinationParamDescriptor;
+	ParamDescriptor paramIdDesc;
+	if (desc.isJustAParam()) {
+		paramIdDesc.setToHaveParamAndSource(desc.getJustTheParam(), cable->from);
+	}
+	else {
+		paramIdDesc.setToHaveParamAndTwoSources(desc.getJustTheParam(), desc.getTopLevelSource(), cable->from);
+	}
+
+	char modelStackMemory[MODEL_STACK_MAX_SIZE];
+	ModelStackWithThreeMainThings* modelStack = soundEditor.getCurrentModelStack(modelStackMemory);
+	ParamCollectionSummary* paramSetSummary = modelStack->paramManager->getPatchCableSetSummary();
+	ModelStackWithParamCollection* modelStackWithParamCollection =
+	    modelStack->addParamCollectionSummary(paramSetSummary);
+	ModelStackWithParamId* modelStackWithParamId = modelStackWithParamCollection->addParamId(paramIdDesc.data);
+	ModelStackWithAutoParam* modelStackWithParam =
+	    paramSetSummary->paramCollection->getAutoParamFromId(modelStackWithParamId, false);
+
+	if (!modelStackWithParam || !modelStackWithParam->autoParam) {
+		return;
+	}
+
+	if (modelStackWithParam->autoParam->isAutomated()) {
+		ActionScope actionScope(ActionType::AUTOMATION_DELETE, ActionAddition::NOT_ALLOWED);
+		modelStackWithParam->autoParam->deleteAutomation(actionScope.ref(), modelStackWithParam, false);
+		modelStackWithParam = paramSetSummary->paramCollection->getAutoParamFromId(modelStackWithParamId, false);
+	}
+	if (modelStackWithParam && modelStackWithParam->autoParam) {
+		if (modelStackWithParam->autoParam->getCurrentValue() != 0) {
+			actionLogger.recordUnautomatedParamChange(modelStackWithParam);
+		}
+		modelStackWithParam->autoParam->setCurrentValueWithNoReversionOrRecording(modelStackWithParam, 0);
+	}
+
+	if (getRootUI() == &automationView) {
+		uiNeedsRendering(&automationView);
+	}
+	display->displayPopup(display->haveOLED() ? "Cable deleted" : "DEL");
+	readValueAgain();
 }
 
 } // namespace deluge::gui::menu_item

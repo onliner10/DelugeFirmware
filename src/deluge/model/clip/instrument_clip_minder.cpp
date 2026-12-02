@@ -85,18 +85,19 @@ void InstrumentClipMinder::selectEncoderAction(int32_t offset) {
 			ModelStackWithThreeMainThings* modelStackWithThreeMainThings = modelStack->addOtherTwoThingsButNoNoteRow(
 			    instrument, &currentSong->requireInstrumentClip().paramManager);
 
+			int32_t ccOffset = held(deluge::gui::combos::route::Shift) ? (offset * 5) : offset;
 			int32_t newCC;
 
 			// The gold knob is held in this mode (that's what the gestures' holds say)
 			if (!held(deluge::gui::combos::route::SelectPushed)) {
 				deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::KnobMidiCc);
-				newCC = instrument->changeControlNumberForModKnob(offset, editingMIDICCForWhichModKnob,
+				newCC = instrument->changeControlNumberForModKnob(ccOffset, editingMIDICCForWhichModKnob,
 				                                                  instrument->modKnobMode);
 				view.setKnobIndicatorLevels();
 			}
 			else {
 				deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::MoveCcAutomation);
-				newCC = instrument->moveAutomationToDifferentCC(offset, editingMIDICCForWhichModKnob,
+				newCC = instrument->moveAutomationToDifferentCC(ccOffset, editingMIDICCForWhichModKnob,
 				                                                instrument->modKnobMode, modelStackWithThreeMainThings);
 				if (newCC == -1) {
 					display->displayPopup(
@@ -173,6 +174,7 @@ bool InstrumentClipMinder::createNewInstrument(OutputType newOutputType, bool is
 	// only impose this restriction if switching to/from kit clip
 	if ((oldOutputType != newOutputType) && ((oldOutputType == OutputType::KIT) || (newOutputType == OutputType::KIT))
 	    && (!clip->isEmpty() || !clip->output->isEmpty())) {
+		display->displayPopup(display->haveOLED() ? "Clear clip to switch Kit" : "CLER");
 		return false;
 	}
 
@@ -435,6 +437,9 @@ ActionResult loadInstrumentOfType(Button b) {
 	      && (!clip->isEmpty() || !clip->output->isEmpty()))) {
 		loadInstrumentPresetUI.setupLoadInstrument(newOutputType, instrument, clip);
 		openUI(&loadInstrumentPresetUI);
+	}
+	else {
+		display->displayPopup(display->haveOLED() ? "Clear clip to switch Kit" : "CLER");
 	}
 	return ActionResult::DEALT_WITH;
 }

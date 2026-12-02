@@ -10,6 +10,8 @@
 #include "gui/menu_item/menu_item.h"
 #include "gui/menu_item/mpe/zone_num_member_channels.h"
 #include "gui/menu_item/multi_range.h"
+#include "gui/menu_item/patch_cable_strength/range.h"
+#include "gui/menu_item/patch_cable_strength/regular.h"
 #include "gui/ui/audio_recorder.h"
 #include "gui/ui/browser/sample_browser.h"
 #include "gui/ui/keyboard/keyboard_screen.h"
@@ -752,6 +754,13 @@ ActionResult SoundEditor::buttonAction(deluge::hid::Button b, bool on, bool inCa
 				else if (getCurrentMenuItem() == &noteParamLockValueMenu) {
 					noteParamLockValueMenu.deletePress();
 				}
+				else if (getCurrentMenuItem() == &patchCablesMenu) {
+					patchCablesMenu.deletePress();
+				}
+				else if (getCurrentMenuItem() == &menu_item::patch_cable_strength::regularMenu
+				         || getCurrentMenuItem() == &menu_item::patch_cable_strength::rangeMenu) {
+					static_cast<menu_item::PatchCableStrength*>(getCurrentMenuItem())->deletePress();
+				}
 			}
 			else {
 				openUI(&saveInstrumentPresetUI);
@@ -1412,7 +1421,7 @@ void SoundEditor::selectEncoderAction(int8_t offset) {
 		}
 
 		try {
-			item->selectEncoderAction(item->isSubmenu() ? offset : scaledOffset);
+			item->selectEncoderAction(scaledOffset);
 		} catch (deluge::exception) {
 			// Out of RAM building the item's list of options, before it changed anything: skip this turn
 			return;
@@ -1691,6 +1700,18 @@ ActionResult SoundEditor::potentialShortcutPadAction(int32_t x, int32_t y, bool 
 					    secondLayerItem != nullptr) {
 						item = secondLayerItem;
 					}
+				}
+			}
+		}
+		else if (item != nullptr && ((x == 5 && y == 7) || (x == 7 && y == 5))) {
+			// Also support second-layer shortcuts for Stutter Direction and Compressor Ratio on Audio/KitGlobalFX/Song
+			secondLayerShortcutsToggled =
+			    getCurrentMenuItem() != nullptr && x == currentParamShortcutX && y == currentParamShortcutY
+			        ? !secondLayerShortcutsToggled
+			        : false;
+			if (secondLayerShortcutsToggled) {
+				if (const auto secondLayerItem = paramShortcutsForSoundsSecondLayer[x][y]; secondLayerItem != nullptr) {
+					item = secondLayerItem;
 				}
 			}
 		}
@@ -2080,12 +2101,10 @@ bool SoundEditor::setup(Clip* clip, const MenuItem* item, int32_t sourceIndex) {
 					}
 				}
 
-				// Otherwise, do nothing
+				// Otherwise, explain why the menu didn't open
 				else {
-					if (item == &sequenceDirectionMenu) {
-						display->displayPopup(
-						    deluge::l10n::get(deluge::l10n::String::STRING_FOR_SELECT_A_ROW_OR_AFFECT_ENTIRE));
-					}
+					display->displayPopup(
+					    deluge::l10n::get(deluge::l10n::String::STRING_FOR_SELECT_A_ROW_OR_AFFECT_ENTIRE));
 					return false;
 				}
 			}
@@ -2513,12 +2532,8 @@ HorizontalMenu* SoundEditor::maybeGetParentMenu(MenuItem* item) {
 	return *it;
 }
 
-std::optional<std::span<HorizontalMenu* const>> SoundEditor::getCurrentHorizontalMenusChain(bool checkNavigationDepth) {
-	if (checkNavigationDepth && navigationDepth > 0) {
-		// If a horizontal menu was accessed from the sound menu,
-		// we shouldn't allow switching between menus in the chain because the sound menu has different hierarchy
-		return std::nullopt;
-	}
+std::optional<std::span<HorizontalMenu* const>>
+SoundEditor::getCurrentHorizontalMenusChain(bool /*checkNavigationDepth*/) {
 	if (!display->haveOLED() || runtimeFeatureSettings.get(HorizontalMenus) == Off) {
 		return std::nullopt;
 	}

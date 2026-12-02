@@ -23,6 +23,7 @@
 #include "gui/colour/section_colour.h"
 #include "gui/context_menu/arranger_time_menu.h"
 #include "gui/context_menu/audio_input_selector.h"
+#include "gui/context_menu/confirm_action.h"
 #include "gui/context_menu/stem_export/cancel_stem_export.h"
 #include "gui/menu_item/colour.h"
 #include "gui/ui/keyboard/keyboard_screen.h"
@@ -749,8 +750,6 @@ void ArrangerView::deleteOutput() {
 		return;
 	}
 
-	char const* errorMessage;
-
 	if (currentSong->getNumOutputs() <= 1) {
 		display->displayPopup(display->haveOLED() ? "Can't delete final track" : "LAST");
 		return;
@@ -777,6 +776,36 @@ void ArrangerView::deleteOutput() {
 		return;
 	}
 
+	auditionEnded();
+	deluge::gui::context_menu::confirmAction.openDeleteArrangerTrack(output);
+}
+
+void ArrangerView::confirmDeleteOutput(Output* output) {
+	if (!currentSong || !output) {
+		return;
+	}
+
+	bool found = false;
+	for (Output* o = currentSong->firstOutput; o; o = o->next) {
+		if (o == output) {
+			found = true;
+			break;
+		}
+	}
+	if (!found || currentSong->getNumOutputs() <= 1) {
+		return;
+	}
+
+	for (int32_t i = 0; i < output->clipInstances.getNumElements(); i++) {
+		if (output->clipInstances.getElement(i)->clip) {
+			return;
+		}
+	}
+
+	if (currentSong->getSessionClipWithOutput(output) || currentSong->arrangementVersion.usesOutput(output)) {
+		return;
+	}
+
 	// Undo steps can still point at this track (e.g. a white clip's instance deleted earlier) and would revert onto it
 	// once it's freed. As with deleting a session clip, the history can't reach past this
 	actionLogger.resetHistory(UndoBarrier::DELETE_CLIP);
@@ -784,8 +813,6 @@ void ArrangerView::deleteOutput() {
 	output->clipInstances.empty(); // Because none of these have Clips, this is ok
 	output->cutAllSound();
 	currentSong->retireOutput(*output, OutputFate::DELETE_OR_HIBERNATE);
-
-	auditionEnded();
 
 	repopulateOutputsOnScreen(true);
 }

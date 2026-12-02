@@ -94,40 +94,77 @@ SkipbackSetting menuSkipbackRecord(RuntimeFeatureSettingType::SkipbackRecord);
 SettingToggle menuSafeDelayFeedback(RuntimeFeatureSettingType::SafeDelayFeedback);
 SettingToggle menuSaturationTreble(RuntimeFeatureSettingType::SaturationTreble);
 
-std::array<MenuItem*, RuntimeFeatureSettingType::MaxElement - kNonTopLevelSettings> subMenuEntries{
+class CategorySubmenu final : public Submenu {
+public:
+	CategorySubmenu(std::string_view oledName, std::string_view segName, std::span<MenuItem*> newItems)
+	    : Submenu(l10n::String::EMPTY_STRING, newItems), oledName_{oledName}, segName_{segName} {}
+
+	[[nodiscard]] std::string_view getName() const override { return display->haveOLED() ? oledName_ : segName_; }
+	[[nodiscard]] std::string_view getTitle() const override { return oledName_; }
+
+private:
+	std::string_view oledName_;
+	std::string_view segName_;
+};
+
+std::array<MenuItem*, 6> displayEntries{
+    &menuHorizontalMenus,  &menuRoundedCorners,  &menuShortcutOverlay,
+    &menuShowBatteryLevel, &menuEmulatedDisplay, &menuHighlightIncomingNotes,
+};
+
+std::array<MenuItem*, 8> controlsEntries{
+    &menuShiftIsSticky,
+    &menuLightShiftLed,
+    &menuFastPresetScrolling,
+    &menuAltGoldenKnobDelayParams,
+    &menuEnableKeyboardViewSidebarMenuExit,
+    &menuDisplayChordLayout,
+    &menuDisplayNornsLayout,
+    &menuEnableGridViewLoopPads,
+};
+
+std::array<MenuItem*, 8> sequencingEntries{
     &menuDrumRandomizer,
-    &menuFineTempo,
     &menuQuantize,
     &menuCatchNotes,
     &menuDeleteUnusedKitRows,
-    &menuAltGoldenKnobDelayParams,
-    &menuDevSysexAllowed,
-    &menuSyncScalingAction,
-    &menuHighlightIncomingNotes,
-    &menuDisplayNornsLayout,
-    &menuShiftIsSticky,
-    &menuLightShiftLed,
-    &menuEnableDX7Engine,
-    &menuEmulatedDisplay,
-    &menuEnableKeyboardViewSidebarMenuExit,
-    &menuEnableLaunchEventPlayhead,
-    &menuDisplayChordLayout,
-    &menuAlternativePlaybackStartBehaviour,
-    &menuEnableGridViewLoopPads,
+    &menuFineTempo,
     &menuAlternativeTapTempoBehaviour,
-    &menuHorizontalMenus,
-    &menuRoundedCorners,
-    &menuTrimFromStartOfAudioClip,
-    &menuShowBatteryLevel,
-    &menuShortcutOverlay,
-    &menuFastPresetScrolling,
-    &menuBiggerOutputQueue,
-    &menuCharacterFx,
+    &menuAlternativePlaybackStartBehaviour,
+    &menuEnableLaunchEventPlayhead,
+};
+
+std::array<MenuItem*, 6> audioEntries{
+    &menuEnableDX7Engine,          &menuCharacterFx,       &menuSaturationTreble, &menuSafeDelayFeedback,
+    &menuTrimFromStartOfAudioClip, &menuSyncScalingAction,
+};
+
+std::array<MenuItem*, 3> skipbackEntries{
     &menuSkipback,
     &menuSkipbackSource,
     &menuSkipbackRecord,
-    &menuSafeDelayFeedback,
-    &menuSaturationTreble};
+};
+
+std::array<MenuItem*, 2> systemEntries{
+    &menuDevSysexAllowed,
+    &menuBiggerOutputQueue,
+};
+
+static_assert(displayEntries.size() + controlsEntries.size() + sequencingEntries.size() + audioEntries.size()
+                  + skipbackEntries.size() + systemEntries.size()
+              == RuntimeFeatureSettingType::MaxElement - kNonTopLevelSettings);
+
+CategorySubmenu displayCategoryMenu{"Display & UI", "DISP", displayEntries};
+CategorySubmenu controlsCategoryMenu{"Controls & UI", "CTRL", controlsEntries};
+CategorySubmenu sequencingCategoryMenu{"Sequencing", "SEQ", sequencingEntries};
+CategorySubmenu audioCategoryMenu{"Audio & Synth", "AUDI", audioEntries};
+CategorySubmenu skipbackCategoryMenu{"Skipback", "SKIP", skipbackEntries};
+CategorySubmenu systemCategoryMenu{"System & MIDI", "SYST", systemEntries};
+
+std::array<MenuItem*, 6> subMenuEntries{
+    &displayCategoryMenu, &controlsCategoryMenu, &sequencingCategoryMenu,
+    &audioCategoryMenu,   &skipbackCategoryMenu, &systemCategoryMenu,
+};
 
 Settings::Settings(l10n::String name, l10n::String title) : menu_item::Submenu(name, title, subMenuEntries) {
 }

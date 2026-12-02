@@ -19,6 +19,7 @@
 #include "definitions_cxx.hpp"
 #include "extern.h"
 #include "gui/ui/ui.h"
+#include "hid/buttons.h"
 #include "hid/display/display.h"
 #include "hid/display/oled.h"
 #include "hid/led/indicator_leds.h"
@@ -54,6 +55,10 @@ void ContextMenu::focusRegained() {
 	indicator_leds::blinkLed(IndicatorLED::BACK);
 	if (display->have7SEG()) {
 		drawCurrentOption();
+		char const* title = getTitle();
+		if (title != nullptr && title[0] != '\0') {
+			display->displayPopup(title);
+		}
 	}
 }
 
@@ -137,24 +142,67 @@ void ContextMenu::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) 
 }
 
 void ContextMenu::selectEncoderAction(int8_t offset) {
-	const size_t numOptions = getOptions().size();
+	const int32_t numOptions = static_cast<int32_t>(getOptions().size());
+	if (numOptions <= 0 || offset == 0) {
+		return;
+	}
 
 	if (display->haveOLED()) {
-		bool wasOnScrollPos = (currentOption == scrollPos);
+		const bool shiftHeld = Buttons::isShiftButtonPressed();
+		const int32_t dir = (offset > 0) ? 1 : -1;
+		int32_t steps = std::abs(offset) * (shiftHeld ? 5 : 1);
+		const bool allowWrap = (steps == 1);
 		int32_t oldCurrentOption = currentOption;
-		do {
-			currentOption += offset;
-			if (currentOption >= numOptions || currentOption < 0) {
-				currentOption = oldCurrentOption;
-				return;
-			}
-		} while (!isCurrentOptionAvailable());
+		bool wasOnScrollPos = (currentOption == scrollPos);
 
-		if (currentOption < scrollPos) {
+		auto prevAvailable = [&](int32_t from) -> int32_t {
+			int32_t saved = currentOption;
+			int32_t res = from;
+			for (int32_t i = from - 1; i >= 0; i--) {
+				currentOption = i;
+				if (isCurrentOptionAvailable()) {
+					res = i;
+					break;
+				}
+			}
+			currentOption = saved;
+			return res;
+		};
+
+		int32_t lastValid = currentOption;
+		bool wrapped = false;
+		while (steps > 0) {
+			int32_t next = currentOption + dir;
+			if (next >= numOptions || next < 0) {
+				if (!allowWrap) {
+					currentOption = lastValid;
+					break;
+				}
+				next = (dir > 0) ? 0 : (numOptions - 1);
+				wrapped = true;
+			}
+			currentOption = next;
+			if (currentOption == oldCurrentOption) {
+				break;
+			}
+			if (isCurrentOptionAvailable()) {
+				lastValid = currentOption;
+				steps--;
+			}
+		}
+
+		if (currentOption == oldCurrentOption) {
+			return;
+		}
+
+		if (wrapped) {
+			scrollPos = (dir > 0) ? currentOption : prevAvailable(currentOption);
+		}
+		else if (currentOption < scrollPos) {
 			scrollPos = currentOption;
 		}
-		else if (offset >= 0 && !wasOnScrollPos) {
-			scrollPos = oldCurrentOption;
+		else if (dir > 0 && (!wasOnScrollPos || std::abs(currentOption - scrollPos) > 1)) {
+			scrollPos = prevAvailable(currentOption);
 		}
 		renderUIsForOled();
 	}
@@ -180,6 +228,18 @@ void ContextMenu::selectEncoderAction(int8_t offset) {
 
 const uint32_t buttonAndPadActionUIModes[] = {UI_MODE_STEM_EXPORT, UI_MODE_CLIP_PRESSED_IN_SONG_VIEW,
                                               UI_MODE_MIDI_LEARN, 0};
+
+ActionResult ContextMenu::exitUI() {
+	if (!isUIModeWithinRange(buttonAndPadActionUIModes)) {
+		return ActionResult::DEALT_WITH;
+	}
+	if (sdRoutineLock) {
+		return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+	}
+	display->setNextTransitionDirection(-1);
+	close();
+	return ActionResult::DEALT_WITH;
+}
 
 ActionResult ContextMenu::buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) {
 	using namespace deluge::hid::button;

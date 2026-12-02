@@ -20,7 +20,7 @@
 #include "gui/context_menu/context_menu.h"
 
 namespace deluge::gui::context_menu {
-class DeleteFile final : public ContextMenuForSaving {
+class DeleteFile final : public ContextMenu {
 public:
 	DeleteFile() = default;
 

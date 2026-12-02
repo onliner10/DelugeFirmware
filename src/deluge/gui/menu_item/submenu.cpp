@@ -182,13 +182,15 @@ void Submenu::selectEncoderAction(int32_t offset) {
 		return;
 	}
 
+	const bool allowWrap = wrapAround() || std::abs(offset) == 1;
+
 	if (offset > 0) {
 		// Scan items forward, counting relevant items.
 		auto lastRelevant = current_item_;
 		do {
 			current_item_++;
 			if (current_item_ == items.end()) {
-				if (wrapAround()) {
+				if (allowWrap) {
 					current_item_ = items.begin();
 				}
 				else {
@@ -207,7 +209,7 @@ void Submenu::selectEncoderAction(int32_t offset) {
 		auto lastRelevant = current_item_;
 		do {
 			if (current_item_ == items.begin()) {
-				if (wrapAround()) {
+				if (allowWrap) {
 					current_item_ = items.end();
 				}
 				else {

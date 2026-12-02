@@ -28,7 +28,7 @@ public:
 	PatchSource getS() final;
 	ParamDescriptor getLearningThing() final;
 	MenuPermission checkPermissionToBeginSession(ModControllableAudio* modControllable, int32_t whichThing,
-	                                             MultiRange** currentRange) override;
+	                                             ::MultiRange** currentRange) override;
 	uint8_t shouldBlinkPatchingSourceShortcut(PatchSource s, uint8_t* colour) override;
 	MenuItem* patchingSourceShortcutPress(PatchSource s, bool previousPressStillActive) override;
 	[[nodiscard]] PatchingSourceShortcutTarget

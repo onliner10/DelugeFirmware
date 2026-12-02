@@ -51,7 +51,7 @@ public:
 	}
 
 	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const override {
-		return !soundEditor.editingGateDrumRow();
+		return !soundEditor.editingGateDrumRow() && !soundEditor.editingKitAffectEntire();
 	}
 
 	deluge::vector<std::string_view> getOptions(OptType optType) override {

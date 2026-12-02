@@ -37,15 +37,18 @@ std::span<char const*> ResetSettings::getOptions() {
 	using enum l10n::String;
 
 	if (display->haveOLED()) {
-		static char const* options[] = {l10n::get(STRING_FOR_OK)};
-		return {options, 1};
+		static char const* options[] = {"Cancel", l10n::get(STRING_FOR_OK)};
+		return {options, 2};
 	}
 
-	static char const* options[] = {l10n::get(STRING_FOR_SURE)};
-	return {options, 1};
+	static char const* options[] = {"NO", l10n::get(STRING_FOR_SURE)};
+	return {options, 2};
 }
 
 bool ResetSettings::acceptCurrentOption() {
+	if (currentOption == 0) {
+		return false; // Cancel
+	}
 	switch (action_) {
 	case ResetSettingsAction::Flash:
 		FlashStorage::factoryReset();

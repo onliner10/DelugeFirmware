@@ -112,6 +112,7 @@ public:
 	void updateLayoutChangeStatus();
 	void resetPerformanceView(ModelStackWithThreeMainThings* modelStack);
 	void confirmResetPerformanceView();
+	void confirmLoadPerformanceLayout();
 	bool defaultEditingMode;
 	bool editingParam; // if you're not editing a param, you're editing a value
 

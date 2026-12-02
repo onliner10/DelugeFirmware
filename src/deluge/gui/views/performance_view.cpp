@@ -975,10 +975,8 @@ ActionResult PerformanceView::handleButton(deluge::gui::combos::ButtonInput cons
 			if (inCardRoutine) { // Reads a file - see above
 				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 			}
-			loadPerformanceViewLayout();
-			renderViewDisplay();
-			display->displayPopup(l10n::get(l10n::String::STRING_FOR_PERFORM_DEFAULTS_LOADED));
 			exitUIMode(UI_MODE_HOLDING_LOAD_BUTTON);
+			gui::context_menu::confirmAction.openLoadPerformanceLayout();
 		}
 	}
 
@@ -1486,6 +1484,12 @@ void PerformanceView::confirmResetPerformanceView() {
 	ModelStackWithThreeMainThings* modelStack = currentSong->setupModelStackWithSongAsTimelineCounter(modelStackMemory);
 	resetPerformanceView(modelStack);
 	display->displayPopup(display->haveOLED() ? "FX layout reset" : "RST");
+}
+
+void PerformanceView::confirmLoadPerformanceLayout() {
+	loadPerformanceViewLayout();
+	renderViewDisplay();
+	display->displayPopup(l10n::get(l10n::String::STRING_FOR_PERFORM_DEFAULTS_LOADED));
 }
 
 /// resets a single FX column to remove held status

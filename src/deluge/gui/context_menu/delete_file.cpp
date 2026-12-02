@@ -42,22 +42,26 @@ std::span<char const*> DeleteFile::getOptions() {
 	using enum l10n::String;
 
 	if (display->haveOLED()) {
-		static char const* options[] = {l10n::get(STRING_FOR_OK)};
-		return {options, 1};
+		static char const* options[] = {"Cancel", l10n::get(STRING_FOR_DELETE)};
+		return {options, 2};
 	}
 	else {
 		if (getUIUpOneLevel() == &context_menu::saveSongOrInstrument) {
-			static char const* options[] = {l10n::get(STRING_FOR_SURE)};
-			return {options, 1};
+			static char const* options[] = {"NO", l10n::get(STRING_FOR_SURE)};
+			return {options, 2};
 		}
 
-		static char const* options[] = {l10n::get(STRING_FOR_DELETE)};
-		return {options, 1};
+		static char const* options[] = {"NO", l10n::get(STRING_FOR_DELETE)};
+		return {options, 2};
 	}
 }
 
 bool DeleteFile::acceptCurrentOption() {
 	using enum l10n::String;
+
+	if (currentOption == 0) {
+		return false; // Cancel
+	}
 
 	UI* ui = getUIUpOneLevel();
 	if (ui == &context_menu::saveSongOrInstrument) {

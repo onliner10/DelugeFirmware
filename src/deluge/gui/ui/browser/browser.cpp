@@ -1040,7 +1040,8 @@ void Browser::selectEncoderAction(int8_t offset) {
 		}
 		else {
 nonNumeric:
-			newFileIndex = fileIndexSelected + offset;
+			int32_t step = Buttons::isShiftButtonPressed() ? (offset * 5) : offset;
+			newFileIndex = fileIndexSelected + step;
 		}
 	}
 
@@ -1078,7 +1079,10 @@ gotErrorAfterAllocating:
 				// TODO - need to close UI or something?
 			}
 
-			newFileIndex = fileItems.search(filenameBeforeReload.get()) + offset;
+			int32_t reloadStep = Buttons::isShiftButtonPressed() ? (offset * 5) : offset;
+			int32_t numLoaded = fileItems.getNumElements();
+			newFileIndex = std::clamp<int32_t>(fileItems.search(filenameBeforeReload.get()) + reloadStep, 0,
+			                                   std::max<int32_t>(0, numLoaded - 1));
 			D_PRINTLN("new file Index is %ld", newFileIndex);
 		}
 

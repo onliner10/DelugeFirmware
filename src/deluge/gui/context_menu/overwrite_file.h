@@ -22,7 +22,7 @@
 class SaveUI;
 
 namespace deluge::gui::context_menu {
-class OverwriteFile final : public ContextMenuForSaving {
+class OverwriteFile final : public ContextMenu {
 public:
 	OverwriteFile() = default;
 

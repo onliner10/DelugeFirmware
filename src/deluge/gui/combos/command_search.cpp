@@ -32,6 +32,7 @@
 #include "gui/views/instrument_clip_view.h"
 #include "gui/views/session_view.h"
 #include "gui/views/view.h"
+#include "hid/buttons.h"
 #include "hid/display/display.h"
 #include "hid/display/oled.h"
 #include "model/clip/audio_clip.h"
@@ -830,7 +831,10 @@ void CommandSearchUI::enterSelected() {
 
 void CommandSearchUI::goBack() {
 	if (!browsing()) {
-		exit();
+		enteredText.clear();
+		enteredTextEditPos = 0;
+		level_ = Level::TOPICS;
+		displayText();
 		return;
 	}
 	switch (level_) {
@@ -1041,8 +1045,20 @@ void CommandSearchUI::renderCard(Canvas& canvas) {
 		title = topics_[topic_] == Category::PARAMS ? groupName(group_) : topicName(topic_);
 	}
 	std::string_view tag;
-	if (numResults_ > 0 && candidates_[results_[selected_]].where != Where::HERE) {
-		tag = deluge::l10n::getView(whereName(static_cast<uint8_t>(candidates_[results_[selected_]].where)));
+	if (numResults_ > 0) {
+		Candidate const& cur = candidates_[results_[selected_]];
+		if (cur.where != Where::HERE) {
+			tag = deluge::l10n::getView(whereName(static_cast<uint8_t>(cur.where)));
+		}
+		else {
+			bool runnable = (cur.result.param != nullptr)
+			                || (cur.result.combo != nullptr && isAvailable(*cur.result.combo))
+			                || (cur.result.gesture != nullptr && cur.result.gesture->run != nullptr
+			                    && applies(*cur.result.gesture));
+			if (runnable) {
+				tag = "RUN";
+			}
+		}
 	}
 	renderHeader(canvas, title, tag, selected_ + 1, numResults_);
 
@@ -1145,13 +1161,37 @@ size_t CommandSearchUI::comboText(Result const& result, char* text, size_t size)
 }
 
 void CommandSearchUI::selectEncoderAction(int8_t offset) {
-	// No wrapping: the end of the list is the end, and the ▼ goes away
-	auto step = [offset](size_t& position, size_t count) {
-		if (offset > 0 && position + 1 < count) {
-			position++;
+	if (offset == 0) {
+		return;
+	}
+	const bool shiftHeld = Buttons::isShiftButtonPressed();
+	const int32_t dir = (offset > 0) ? 1 : -1;
+	const int32_t steps = std::abs(offset) * (shiftHeld ? 5 : 1);
+	const bool allowWrap = (steps == 1);
+
+	auto step = [dir, steps, allowWrap](size_t& position, size_t count) {
+		if (count <= 1) {
+			return;
 		}
-		else if (offset < 0 && position > 0) {
-			position--;
+		if (dir > 0) {
+			if (position + 1 >= count) {
+				if (allowWrap) {
+					position = 0;
+				}
+			}
+			else {
+				position = std::min<size_t>(position + static_cast<size_t>(steps), count - 1);
+			}
+		}
+		else {
+			if (position == 0) {
+				if (allowWrap) {
+					position = count - 1;
+				}
+			}
+			else {
+				position = (position > static_cast<size_t>(steps)) ? (position - static_cast<size_t>(steps)) : 0;
+			}
 		}
 	};
 	if (browsing() && level_ == Level::TOPICS) {
@@ -1233,6 +1273,14 @@ void CommandSearchUI::runSelected() {
 void CommandSearchUI::exit() {
 	display->setNextTransitionDirection(-1);
 	close();
+}
+
+ActionResult CommandSearchUI::exitUI() {
+	if (sdRoutineLock) {
+		return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+	}
+	exit();
+	return ActionResult::DEALT_WITH;
 }
 
 bool CommandSearchUI::getGreyoutColsAndRows(uint32_t* cols, uint32_t* rows) {

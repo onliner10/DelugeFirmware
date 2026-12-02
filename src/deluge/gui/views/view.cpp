@@ -2642,6 +2642,11 @@ void View::navigateThroughPresetsForInstrumentClip(int32_t offset, ModelStackWit
 				oldNonAudioInstrument->setChannel(-1); // Get it out of the way
 			}
 
+			int32_t stepsRemaining = held(deluge::gui::combos::route::Shift) ? 4 : 1;
+			bool foundAny = false;
+			int32_t bestChannel = newChannel;
+			int32_t bestChannelSuffix = newChannelSuffix;
+
 			while (true) {
 				// Use ±1 step regardless of encoder acceleration so channel-wrap logic stays correct.
 				int32_t step = (offset > 0) ? 1 : -1;
@@ -2679,23 +2684,34 @@ void View::navigateThroughPresetsForInstrumentClip(int32_t offset, ModelStackWit
 
 				if (newChannel == oldChannel
 				    && newChannelSuffix == ((MIDIInstrument*)oldNonAudioInstrument)->channelSuffix) {
+					if (foundAny) {
+						newChannel = bestChannel;
+						newChannelSuffix = bestChannelSuffix;
+						break;
+					}
 					oldNonAudioInstrument->setChannel(oldChannel); // Put it back
 					display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_NO_UNUSED_CHANNELS));
 					return;
 				}
 
+				bool slotAvailable = false;
 				if (availabilityRequirement == Availability::ANY) {
-					break;
+					slotAvailable = true;
 				}
 				else if (availabilityRequirement == Availability::INSTRUMENT_AVAILABLE_IN_SESSION) {
-					if (!modelStack->song->doesNonAudioSlotHaveClipInSession(outputType, newChannel,
-					                                                         newChannelSuffix)) {
-						break;
-					}
+					slotAvailable =
+					    !modelStack->song->doesNonAudioSlotHaveClipInSession(outputType, newChannel, newChannelSuffix);
 				}
 				else if (availabilityRequirement == Availability::INSTRUMENT_UNUSED) {
-					if (!modelStack->song->getInstrumentFromPresetSlot(outputType, newChannel, newChannelSuffix,
-					                                                   nullptr, nullptr, false)) {
+					slotAvailable = !modelStack->song->getInstrumentFromPresetSlot(
+					    outputType, newChannel, newChannelSuffix, nullptr, nullptr, false);
+				}
+
+				if (slotAvailable) {
+					foundAny = true;
+					bestChannel = newChannel;
+					bestChannelSuffix = newChannelSuffix;
+					if (--stepsRemaining <= 0) {
 						break;
 					}
 				}
@@ -2911,6 +2927,7 @@ bool View::changeOutputType(OutputType newOutputType, ModelStackWithTimelineCoun
 	// only impose this restriction if switching to/from kit clip
 	if (((oldOutputType == OutputType::KIT) || (newOutputType == OutputType::KIT))
 	    && (!clip->isEmpty() || !clip->output->isEmpty())) {
+		display->displayPopup(display->haveOLED() ? "Clear clip to switch Kit" : "CLER");
 		return false;
 	}
 

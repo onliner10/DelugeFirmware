@@ -70,8 +70,6 @@ bool AudioRecorder::getGreyoutColsAndRows(uint32_t* cols, uint32_t* rows) {
 bool AudioRecorder::opened() {
 	updatedRecordingStatus = false;
 
-	actionLogger.resetHistory(UndoBarrier::SAMPLE);
-
 	// If we're already recording (probably the output) then no!
 	if (recordingSource > AudioInputChannel::NONE) {
 		return false;
@@ -105,6 +103,7 @@ gotError:
 	bool success = setupRecordingToFile(inStereo ? AudioInputChannel::STEREO : AudioInputChannel::LEFT, newNumChannels,
 	                                    AudioRecordingFolder::RECORD);
 	if (success) {
+		actionLogger.resetHistory(UndoBarrier::SAMPLE);
 		recorder->monitorInputLevels = display->haveOLED();
 		soundEditor.setupShortcutBlink(soundEditor.currentSourceIndex, 4, 0);
 		soundEditor.blinkShortcut();
@@ -434,8 +433,17 @@ ActionResult AudioRecorder::buttonAction(deluge::hid::Button b, bool on, bool in
 	// We don't actually wrap up recording here, because this could be in fact called from the SD writing routines as
 	// they wait - that'd be a tangle.
 	// BACK finishes and keeps the take, like SELECT and RECORD: it is the button that blinks in this UI, so it must not
-	// throw the recording away.
-	if ((b == BACK) || (b == SELECT_ENC) || (b == RECORD)) {
+	// throw the recording away. SHIFT + BACK explicitly discards the take.
+	if (b == BACK && Buttons::isShiftButtonPressed()) {
+		if (inCardRoutine) {
+			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+		}
+		if (recorder != nullptr) {
+			recorder->abort();
+		}
+		display->displayPopup(display->haveOLED() ? "Take discarded" : "CANC");
+	}
+	else if ((b == BACK) || (b == SELECT_ENC) || (b == RECORD)) {
 
 		if (inCardRoutine) {
 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;

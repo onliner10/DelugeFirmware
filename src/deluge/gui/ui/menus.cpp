@@ -408,8 +408,7 @@ PLACE_SDRAM_BSS HorizontalMenuGroup arpMenuGroupKit{{&arpBasicMenuKit, &arpPatte
 PLACE_SDRAM_BSS HorizontalMenuGroup arpMenuGroupMIDIOrCV{{&arpBasicMenuMIDIOrCV, &arpPatternMenu}};
 
 // Arp: MPE
-PLACE_SDRAM_BSS arpeggiator::ArpMpeVelocity arpMpeVelocityMenu{STRING_FOR_VELOCITY, STRING_FOR_VELOCITY};
-PLACE_SDRAM_BSS submenu::ArpMpeSubmenu arpMpeMenu{STRING_FOR_MPE, {&arpMpeVelocityMenu}};
+PLACE_SDRAM_BSS arpeggiator::ArpMpeVelocity arpMpeVelocityMenu{STRING_FOR_MPE, STRING_FOR_VELOCITY};
 
 PLACE_SDRAM_BSS Submenu arpMenu{
     STRING_FOR_ARPEGGIATOR,
@@ -421,7 +420,7 @@ PLACE_SDRAM_BSS Submenu arpMenu{
         // Pattern
         &arpPatternMenu,
         // MPE
-        &arpMpeMenu,
+        &arpMpeVelocityMenu,
         // Include in kit arp
         &arpIncludeInKitArpMenu,
     },
@@ -437,7 +436,7 @@ PLACE_SDRAM_BSS Submenu arpMenuMIDIOrCV{
         // Pattern
         &arpPatternMenu,
         // MPE
-        &arpMpeMenu,
+        &arpMpeVelocityMenu,
         // Include in kit arp
         &arpIncludeInKitArpMenu,
     },
@@ -1054,15 +1053,8 @@ PLACE_SDRAM_BSS ToggleBool recordMarginsMenu{STRING_FOR_LOOP_MARGINS, STRING_FOR
 PLACE_SDRAM_BSS record::CountIn recordCountInMenu{STRING_FOR_COUNT_IN, STRING_FOR_REC_COUNT_IN};
 PLACE_SDRAM_BSS monitor::Mode monitorModeMenu{STRING_FOR_SAMPLING_MONITORING, STRING_FOR_MONITORING};
 
-PLACE_SDRAM_BSS record::ThresholdMode defaultThresholdRecordingModeMenu{STRING_FOR_MODE,
+PLACE_SDRAM_BSS record::ThresholdMode defaultThresholdRecordingModeMenu{STRING_FOR_THRESHOLD_RECORDING,
                                                                         record::ThresholdMode::DEFAULT};
-
-PLACE_SDRAM_BSS Submenu defaultThresholdRecordingSubmenu{
-    STRING_FOR_THRESHOLD_RECORDING,
-    {
-        &defaultThresholdRecordingModeMenu,
-    },
-};
 
 PLACE_SDRAM_BSS Submenu recordSubmenu{
     STRING_FOR_RECORDING,
@@ -1071,7 +1063,7 @@ PLACE_SDRAM_BSS Submenu recordSubmenu{
         &recordQuantizeMenu,
         &recordMarginsMenu,
         &monitorModeMenu,
-        &defaultThresholdRecordingSubmenu,
+        &defaultThresholdRecordingModeMenu,
     },
 };
 
@@ -1207,16 +1199,7 @@ PLACE_SDRAM_BSS ToggleBool midiSelectKitRowMenu{STRING_FOR_SELECT_KIT_ROW, STRIN
                                                 midiEngine.midiSelectKitRow};
 
 // MIDI transpose menu
-
 PLACE_SDRAM_BSS midi::Transpose midiTransposeMenu{STRING_FOR_TRANSPOSE};
-
-PLACE_SDRAM_BSS Submenu midiTransposeSubmenu{
-    STRING_FOR_TRANSPOSE,
-    STRING_FOR_TRANSPOSE,
-    {
-        &midiTransposeMenu,
-    },
-};
 
 // MIDI commands submenu
 PLACE_SDRAM_BSS midi::Command playbackRestartMidiCommand{STRING_FOR_RESTART, GlobalMIDICommand::PLAYBACK_RESTART};
@@ -1317,21 +1300,14 @@ PLACE_SDRAM_BSS Submenu triggerClockInMenu{
 };
 
 // Trigger clock out menu
-PLACE_SDRAM_BSS trigger::out::PPQN triggerOutPPQNMenu{STRING_FOR_PPQN, STRING_FOR_OUTPUT_PPQN};
-PLACE_SDRAM_BSS Submenu triggerClockOutMenu{
-    STRING_FOR_OUTPUT,
-    STRING_FOR_T_CLOCK_OUT_MENU_TITLE,
-    {
-        &triggerOutPPQNMenu,
-    },
-};
+PLACE_SDRAM_BSS trigger::out::PPQN triggerOutPPQNMenu{STRING_FOR_OUTPUT, STRING_FOR_OUTPUT_PPQN};
 
 // Trigger clock menu
 PLACE_SDRAM_BSS Submenu triggerClockMenu{
     STRING_FOR_TRIGGER_CLOCK,
     {
         &triggerClockInMenu,
-        &triggerClockOutMenu,
+        &triggerOutPPQNMenu,
     },
 };
 
@@ -1746,17 +1722,10 @@ PLACE_SDRAM_BSS menu_item::midi::ProgramSubMenu midiProgramMenu{STRING_FOR_MIDI_
                                                                 2};
 
 // Root menu for MIDI / CV
-PLACE_SDRAM_BSS Submenu soundEditorRootActionsMenuMIDIOrCV{
-    STRING_FOR_ACTIONS,
-    {
-        &editNameMenu,
-    },
-};
-
 PLACE_SDRAM_BSS menu_item::Submenu soundEditorRootMenuMIDIOrCV{
     STRING_FOR_MIDI_INST_MENU_TITLE,
     {
-        &soundEditorRootActionsMenuMIDIOrCV,
+        &editNameMenu,
         &overlayMenu,
         &midiDeviceDefinitionMenu,
         &midiProgramMenu,
@@ -1875,14 +1844,8 @@ PLACE_SDRAM_BSS menu_item::Submenu kitGlobalFXStemExportMenu{
 };
 
 PLACE_SDRAM_BSS ActiveScaleMenu activeScaleMenu{STRING_FOR_ACTIVE_SCALES, ActiveScaleMenu::SONG};
-PLACE_SDRAM_BSS record::ThresholdMode songThresholdRecordingModeMenu{STRING_FOR_MODE, record::ThresholdMode::SONG};
-
-PLACE_SDRAM_BSS Submenu songThresholdRecordingSubmenu{
-    STRING_FOR_THRESHOLD_RECORDING,
-    {
-        &songThresholdRecordingModeMenu,
-    },
-};
+PLACE_SDRAM_BSS record::ThresholdMode songThresholdRecordingModeMenu{STRING_FOR_THRESHOLD_RECORDING,
+                                                                     record::ThresholdMode::SONG};
 
 PLACE_SDRAM_BSS song::ArrangerActions arrangerActionsMenu{STRING_FOR_ARRANGER_MENU};
 PLACE_SDRAM_BSS song::ConfigureMacros configureSongMacrosMenu{STRING_FOR_CONFIGURE_SONG_MACROS};
@@ -1899,7 +1862,7 @@ PLACE_SDRAM_BSS menu_item::Submenu soundEditorRootMenuSongView{
         &audioCompMenu,
         &swingIntervalMenu,
         &activeScaleMenu,
-        &songThresholdRecordingSubmenu,
+        &songThresholdRecordingModeMenu,
         &configureSongMacrosMenu,
         &midiLearnMenu,
         &stemExportMenu,
@@ -1936,13 +1899,6 @@ PLACE_SDRAM_BSS Submenu resetSettingsSubmenu{
     },
 };
 
-PLACE_SDRAM_BSS Submenu settingsActionsSubmenu{
-    STRING_FOR_ACTIONS,
-    {
-        &resetSettingsSubmenu,
-    },
-};
-
 // Root menu for Kit Global FX
 PLACE_SDRAM_BSS menu_item::Submenu soundEditorRootMenuKitGlobalFX{
     STRING_FOR_KIT_GLOBAL_FX,
@@ -1962,7 +1918,7 @@ PLACE_SDRAM_BSS menu_item::Submenu soundEditorRootMenuKitGlobalFX{
 PLACE_SDRAM_BSS Submenu settingsRootMenu{
     STRING_FOR_SETTINGS,
     {
-        &settingsActionsSubmenu,
+        &resetSettingsSubmenu,
         &cvSelectionMenu,
         &gateSelectionMenu,
         &triggerClockMenu,

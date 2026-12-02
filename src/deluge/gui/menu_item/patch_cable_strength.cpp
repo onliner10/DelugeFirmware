@@ -27,6 +27,7 @@
 #include "hid/display/oled.h"
 #include "hid/led/indicator_leds.h"
 #include "horizontal_menu.h"
+#include "model/action/action_logger.h"
 #include "model/model_stack.h"
 #include "model/song/song.h"
 #include "modulation/params/param_descriptor.h"
@@ -313,6 +314,30 @@ MenuItem* PatchCableStrength::selectButtonPress() {
 	}
 	// Go to the range menu or back if we in the range menu already
 	return &source_selection::rangeMenu;
+}
+
+void PatchCableStrength::deletePress() {
+	char modelStackMemory[MODEL_STACK_MAX_SIZE];
+	ModelStackWithAutoParam* modelStackWithParam = getModelStack(modelStackMemory, false);
+	if (!modelStackWithParam || !modelStackWithParam->autoParam) {
+		return;
+	}
+	if (modelStackWithParam->autoParam->isAutomated()) {
+		ActionScope actionScope(ActionType::AUTOMATION_DELETE, ActionAddition::NOT_ALLOWED);
+		modelStackWithParam->autoParam->deleteAutomation(actionScope.ref(), modelStackWithParam, false);
+		modelStackWithParam = getModelStack(modelStackMemory, false);
+	}
+	if (modelStackWithParam && modelStackWithParam->autoParam) {
+		if (modelStackWithParam->autoParam->getCurrentValue() != 0) {
+			actionLogger.recordUnautomatedParamChange(modelStackWithParam);
+		}
+		modelStackWithParam->autoParam->setCurrentValueWithNoReversionOrRecording(modelStackWithParam, 0);
+	}
+	if (getRootUI() == &automationView) {
+		uiNeedsRendering(&automationView);
+	}
+	display->displayPopup(display->haveOLED() ? "Cable deleted" : "DEL");
+	readValueAgain();
 }
 
 ActionResult PatchCableStrength::buttonAction(hid::Button b, bool on, bool inCardRoutine) {
