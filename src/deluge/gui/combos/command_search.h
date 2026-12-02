@@ -85,7 +85,7 @@ private:
 	/// Something command search can list, found when it opens
 	struct Candidate {
 		Result result;
-		char name[28];
+		char name[40];
 		std::string_view keywords; // For a param: the menu it's in, which is also its group when browsing
 		Category category;
 		Where where;

@@ -50,6 +50,7 @@ protected:
 
 	// Horizontal menus ------
 	void renderInHorizontalMenu(const SlotPosition& slot) override;
+	virtual void formatKnobValue(StringBuf& buf);
 	void drawKnob(const SlotPosition& slot);
 	void drawBar(const SlotPosition& slot);
 	void drawPercent(const SlotPosition& slot);

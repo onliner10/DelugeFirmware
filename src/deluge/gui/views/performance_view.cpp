@@ -851,9 +851,9 @@ ActionResult PerformanceView::handleButton(deluge::gui::combos::ButtonInput cons
 			if (inCardRoutine) {
 				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 			}
-			releaseViewOnExit(modelStack);
 			// only allow transitioning from performance view to clip in session view
 			if (currentSong->lastClipInstanceEnteredStartPos == -1) {
+				releaseViewOnExit(modelStack);
 				sessionView.transitionToViewForClip(); // May fail if no currentClip
 			}
 		}
@@ -946,7 +946,7 @@ ActionResult PerformanceView::handleButton(deluge::gui::combos::ButtonInput cons
 
 	// back out of editing mode into regular performance view UI or the sound editor menu
 	// (depends on where you entered the editing mode UI from - shortcut or menu)
-	else if (in.is(gesture::performance::LeaveEditing) && defaultEditingMode) {
+	else if (in.is(gesture::performance::LeaveEditing) && defaultEditingMode && !held(route::Shift)) {
 		if (on) {
 			defaultEditingMode = false;
 			editingParam = false;

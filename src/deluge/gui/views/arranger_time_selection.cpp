@@ -191,7 +191,7 @@ bool ArrangerView::openClipInLoop(int32_t x, int32_t y) {
 	}
 	deluge::gui::combos::used(deluge::gui::combos::gesture::arranger::OpenClipInLoop);
 	yPressedEffective = y;
-	transitionToClipView(clipInstance);
+	transitionToClipView(clipInstance, pos);
 	return true;
 }
 

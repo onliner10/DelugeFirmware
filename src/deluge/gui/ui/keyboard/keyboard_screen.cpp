@@ -468,7 +468,7 @@ ActionResult KeyboardScreen::handleButton(deluge::gui::combos::ButtonInput const
 	}
 
 	// Scale mode button
-	if (in.is(gesture::keyboard::ScaleMode)) {
+	if (in.is(gesture::keyboard::ScaleMode) && currentUIMode != UI_MODE_HOLDING_LOAD_BUTTON) {
 		if ((currentOutputType() == OutputType::KIT)) {
 			// Kits can't do scales!
 			display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_KEYBOARD_VIEW_CANT_ENTER_SCALE));
@@ -627,10 +627,15 @@ ActionResult KeyboardScreen::handleButton(deluge::gui::combos::ButtonInput const
 		toggleScaleModeOnButtonRelease = false;
 		cycleThroughScales();
 		onScaleChanged();
+		if (display->haveOLED() && getCurrentUI() == this) {
+			renderUIsForOled();
+		}
 	}
 
 	// store if the user is holding the x encoder
-	else if (in.is(route::KeyboardXPushed)) {
+	else if (in.is(route::KeyboardXPushed)
+	         && (!on
+	             || (currentUIMode != UI_MODE_HOLDING_SAVE_BUTTON && currentUIMode != UI_MODE_HOLDING_LOAD_BUTTON))) {
 		xEncoderActive = on;
 	}
 
@@ -773,7 +778,6 @@ void KeyboardScreen::selectLayout(int8_t offset) {
 			setLedStates();
 		}
 		else if (requiredScaleMode == RequiredScaleMode::Disabled) {
-			clip().yScroll += instrumentClipView.setupForExitingScaleMode();
 			exitScaleMode();
 			setLedStates();
 		}
@@ -785,6 +789,9 @@ void KeyboardScreen::selectLayout(int8_t offset) {
 	// Precalculate because changing instruments can change pad colours
 	layout_list[clip().keyboardState.currentLayout]->precalculate();
 	requestRendering();
+	if (display->haveOLED() && getCurrentUI() == this) {
+		renderUIsForOled();
+	}
 }
 
 void KeyboardScreen::selectEncoderAction(int8_t offset) {
@@ -815,8 +822,11 @@ void KeyboardScreen::selectEncoderAction(int8_t offset) {
 		layout_list[clip().keyboardState.currentLayout]->handleHorizontalEncoder(0, false, pressedPads, xEncoderActive);
 		layout_list[clip().keyboardState.currentLayout]->precalculate();
 		requestRendering();
+		if (display->haveOLED() && getCurrentUI() == this) {
+			renderUIsForOled();
+		}
 	}
-	else {
+	else if (currentUIMode != UI_MODE_SCALE_MODE_BUTTON_PRESSED) {
 		InstrumentClipMinder::selectEncoderAction(offset);
 		// Ensure scroll values are calculated in bounds
 		layout_list[clip().keyboardState.currentLayout]->handleHorizontalEncoder(0, false, pressedPads, xEncoderActive);
@@ -959,6 +969,9 @@ void KeyboardScreen::enterScaleMode(int32_t selectedRootNote) {
 
 	requestRendering();
 	setLedStates();
+	if (display->haveOLED() && getCurrentUI() == this) {
+		renderUIsForOled();
+	}
 }
 
 void KeyboardScreen::exitScaleMode() {
@@ -974,6 +987,9 @@ void KeyboardScreen::exitScaleMode() {
 
 	requestRendering();
 	setLedStates();
+	if (display->haveOLED() && getCurrentUI() == this) {
+		renderUIsForOled();
+	}
 }
 
 void KeyboardScreen::setLedStates() {
@@ -1065,7 +1081,7 @@ void KeyboardScreen::renderOLED(deluge::hid::display::oled_canvas::Canvas& canva
 	canvas.drawString(layoutName, 2, botY, kTextSmallSpacingX, kTextSmallSizeY, 0, 62);
 
 	int32_t rightX = OLED_MAIN_WIDTH_PIXELS - 2;
-	if (output->overlayEnabled && !output->overlayTarget.empty()) {
+	if (!ClipOverlay::effectiveTarget(curClip, *currentSong).empty()) {
 		constexpr char const* kOvl = "OVL";
 		int32_t w = 3 * kTextSmallSpacingX + 3;
 		rightX -= w;

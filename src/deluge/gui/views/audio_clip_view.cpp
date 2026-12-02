@@ -192,7 +192,7 @@ void AudioClipView::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas
 
 	// Bottom status bar: sample filename or empty prompt
 	int32_t botY = OLED_MAIN_HEIGHT_PIXELS - 6;
-	char const* sampleLabel = "Empty - Rec / Load";
+	char const* sampleLabel = "Empty - Rec / Menu";
 	if (sample != nullptr && !sample->filePath.isEmpty()) {
 		char const* path = sample->filePath.get();
 		char const* slash = strrchr(path, '/');
@@ -561,6 +561,9 @@ dontDeactivateMarker:
 			startMarkerVisible = false;
 			uiTimerManager.unsetTimer(TimerName::UI_SPECIFIC);
 			uiNeedsRendering(this, 0xFFFFFFFF, 0);
+			if (display->haveOLED() && getCurrentUI() == this) {
+				renderUIsForOled();
+			}
 		}
 	}
 	else {
@@ -643,6 +646,9 @@ ActionResult AudioClipView::padAction(int32_t x, int32_t y, int32_t on) {
 							deluge::gui::combos::used(deluge::gui::combos::gesture::audioClip::EndPoint);
 							changeUnderlyingSampleLength(clipRef, sample, newLength, oldLength, oldLengthSamples);
 							uiNeedsRendering(this, 0xFFFFFFFF, 0);
+							if (display->haveOLED() && getCurrentUI() == this) {
+								renderUIsForOled();
+							}
 						}
 					}
 				}
@@ -663,6 +669,9 @@ ActionResult AudioClipView::padAction(int32_t x, int32_t y, int32_t on) {
 							deluge::gui::combos::used(deluge::gui::combos::gesture::audioClip::TrimStart);
 							changeUnderlyingSampleStart(clipRef, sample, newStartTicks, oldLength, oldLengthSamples);
 							uiNeedsRendering(this, 0xFFFFFFFF, 0);
+							if (display->haveOLED() && getCurrentUI() == this) {
+								renderUIsForOled();
+							}
 						}
 					}
 				}
@@ -921,6 +930,9 @@ doReRender:
 		}
 
 		displayNumberOfBarsAndBeats(newLength, currentSong->xZoom[NAVIGATION_CLIP], false, "LONG");
+		if (display->haveOLED() && getCurrentUI() == this) {
+			renderUIsForOled();
+		}
 		actionScope.ref().setClipScrollAfterFromSong();
 	}
 }
@@ -934,7 +946,11 @@ ActionResult AudioClipView::horizontalEncoderAction(int32_t offset) {
 	}
 	else {
 		// Otherwise, let parent do scrolling and zooming
-		return ClipView::horizontalEncoderAction(offset);
+		ActionResult result = ClipView::horizontalEncoderAction(offset);
+		if (display->haveOLED() && getCurrentUI() == this) {
+			renderUIsForOled();
+		}
+		return result;
 	}
 }
 
@@ -971,6 +987,9 @@ ActionResult AudioClipView::editClipLengthWithoutTimestretching(int32_t offset) 
 	}
 
 	displayNumberOfBarsAndBeats(newLength, currentSong->xZoom[NAVIGATION_CLIP], false, "LONG");
+	if (display->haveOLED() && getCurrentUI() == this) {
+		renderUIsForOled();
+	}
 	actionScope.ref().setClipScrollAfterFromSong();
 	return ActionResult::DEALT_WITH;
 }

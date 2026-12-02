@@ -752,7 +752,7 @@ void ArrangerView::deleteOutput() {
 	char const* errorMessage;
 
 	if (currentSong->getNumOutputs() <= 1) {
-		display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_CANT_DELETE_FINAL_CLIP));
+		display->displayPopup(display->haveOLED() ? "Can't delete final track" : "LAST");
 		return;
 	}
 
@@ -1117,7 +1117,7 @@ void ArrangerView::doInstanceAction(Output* output, int32_t instancePos, int32_t
 			createNewClipForClipInstance(output, clipInstance);
 		}
 		if (clipInstance->clip) {
-			transitionToClipView(clipInstance);
+			transitionToClipView(clipInstance, splitPos);
 		}
 		break;
 	}

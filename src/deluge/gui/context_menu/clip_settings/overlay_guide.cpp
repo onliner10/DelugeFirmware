@@ -68,7 +68,7 @@ bool OverlayGuideMenu::setupAndCheckAvailability() {
 	}
 
 	if (display->haveOLED()) {
-		scrollPos = this->currentOption;
+		scrollPos = std::min<int32_t>(this->currentOption, static_cast<int32_t>(kNumValues) - 2);
 	}
 
 	return true;

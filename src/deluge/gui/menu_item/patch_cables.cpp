@@ -2,6 +2,7 @@
 #include "gui/ui/sound_editor.h"
 #include "gui/ui_timer_manager.h"
 #include "hid/display/display.h"
+#include "hid/display/oled.h"
 #include "modulation/params/param_manager.h"
 #include "modulation/patch/patch_cable_set.h"
 #include "patch_cable_strength/range.h"
@@ -88,6 +89,11 @@ void PatchCables::renderOptions() {
 }
 
 void PatchCables::drawPixelsForOled() {
+	if (options.empty()) {
+		int32_t y = (OLED_MAIN_HEIGHT_PIXELS == 64) ? (OLED_MAIN_TOPMOST_PIXEL + 28) : (OLED_MAIN_TOPMOST_PIXEL + 22);
+		hid::display::OLED::main.drawStringCentred("None", y, kTextSpacingX, kTextSpacingY);
+		return;
+	}
 	drawItemsForOled(options, currentValue - scrollPos, scrollPos);
 }
 

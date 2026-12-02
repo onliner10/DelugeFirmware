@@ -541,6 +541,7 @@ ActionResult QwertyUI::timerCallback() {
 	if (currentUIMode == UI_MODE_HOLDING_BACKSPACE) {
 		processBackspace();
 		uiTimerManager.setTimer(TimerName::UI_SPECIFIC, display->haveOLED() ? 80 : 125);
+		return ActionResult::DEALT_WITH;
 	}
 
 	// Flash selected Bank & Favourite Pads

@@ -39,6 +39,7 @@
 #include "gui/ui/ui.h"
 #include "gui/ui_timer_manager.h"
 #include "gui/views/arranger_view.h"
+#include "gui/views/audio_clip_view.h"
 #include "gui/views/automation/editor_layout/note/velocity.h"
 #include "gui/views/automation_view.h"
 #include "gui/views/instrument_clip_view.h"
@@ -103,9 +104,7 @@ PLACE_SDRAM_RODATA constexpr deluge::gui::combos::Gesture const* kGestures[] = {
     &deluge::gui::combos::gesture::view::TapTempo,    &deluge::gui::combos::gesture::view::MidiLearn,
     &deluge::gui::combos::gesture::view::SaveSong,    &deluge::gui::combos::gesture::view::LoadSong,
     &deluge::gui::combos::gesture::view::SyncScaling, &deluge::gui::combos::gesture::view::Undo,
-    &deluge::gui::combos::gesture::view::KnobParam,   &deluge::gui::combos::gesture::view::ParamLockNotes,
-    &deluge::gui::combos::gesture::view::KnobButton,  &deluge::gui::combos::gesture::view::LaunchNow,
-    &deluge::gui::combos::gesture::view::SoloClip,    &deluge::gui::combos::gesture::view::ArmClip,
+    &deluge::gui::combos::gesture::view::KnobParam,   &deluge::gui::combos::gesture::view::KnobButton,
 };
 } // namespace
 
@@ -460,7 +459,6 @@ ActionResult View::handleButton(deluge::gui::combos::ButtonInput const& in) {
 		else if (on && currentUIMode == UI_MODE_NONE) {
 
 			if (playbackHandler.recording == RecordingMode::ARRANGEMENT) {
-cant:
 				display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_RECORDING_TO_ARRANGEMENT));
 				return ActionResult::DEALT_WITH;
 			}
@@ -478,12 +476,14 @@ cant:
 
 				// Can't do it for arranger-only Clips
 				if (currentSong->requireClip().isArrangementOnlyClip()) {
-					goto cant;
+					display->displayPopup(display->haveOLED() ? "Can't sync-scale white clip" : "CANT");
+					return ActionResult::DEALT_WITH;
 				}
 
 				// Can't do it for Clips recording linearly
 				if (currentSong->requireClip().getCurrentlyRecordingLinearly()) {
-					goto cant;
+					display->displayPopup(display->haveOLED() ? "Can't sync-scale while recording" : "CANT");
+					return ActionResult::DEALT_WITH;
 				}
 
 				currentSong->setInputTickScaleClip(&currentSong->requireClip());
@@ -1427,10 +1427,13 @@ void View::displayModEncoderValuePopup(params::Kind kind, int32_t paramID, int32
 		// Only update notification if parameter info has changed AND we can take display ownership AND enough time has
 		// elapsed.
 		if (has_param_info_changed && can_take_display_ownership && has_min_time_elapsed) {
-			bool bipolar = (kind == params::Kind::PATCH_CABLE) || params::isParamBipolar(kind, paramID);
 			deluge::hid::NotificationBar bar =
-			    bipolar ? deluge::hid::NotificationBar{newKnobPos, -kKnobPosOffset, kKnobPosOffset, true}
-			            : deluge::hid::NotificationBar{newKnobPos + kKnobPosOffset, 0, kKnobPosOffset * 2, false};
+			    (kind == params::Kind::PATCH_CABLE)
+			        ? deluge::hid::NotificationBar{newKnobPos + kKnobPosOffset, -kKnobPosOffset * 2, kKnobPosOffset * 2,
+			                                       true}
+			    : params::isParamBipolar(kind, paramID)
+			        ? deluge::hid::NotificationBar{newKnobPos, -kKnobPosOffset, kKnobPosOffset, true}
+			        : deluge::hid::NotificationBar{newKnobPos + kKnobPosOffset, 0, kKnobPosOffset * 2, false};
 			display->displayNotification(parameter_name.c_str(), parameter_value.c_str(), bar);
 
 			// Update cached values
@@ -1534,9 +1537,7 @@ void View::modEncoderButtonAction(uint8_t whichModEncoder, bool on) {
 	// If the learn button is pressed, user is trying to copy or paste, and the fact that we've ended up here means they
 	// can't
 	if (on && held(deluge::gui::combos::route::Learn)) {
-		if (display->have7SEG()) {
-			display->displayPopup("CANT");
-		}
+		display->displayPopup(display->haveOLED() ? "Can't copy/paste here" : "CANT");
 		return;
 	}
 
@@ -1557,10 +1558,15 @@ void View::modEncoderButtonAction_deleteAutomation(uint8_t whichModEncoder) {
 	                                                                            &activeModControllableModelStack);
 
 	if (modelStackWithParam && modelStackWithParam->autoParam) {
-		ActionScope actionScope(ActionType::AUTOMATION_DELETE, ActionAddition::NOT_ALLOWED);
-		ActionRef action = actionScope.ref();
-		modelStackWithParam->autoParam->deleteAutomation(action, modelStackWithParam);
-		display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_AUTOMATION_DELETED));
+		if (modelStackWithParam->autoParam->isAutomated()) {
+			ActionScope actionScope(ActionType::AUTOMATION_DELETE, ActionAddition::NOT_ALLOWED);
+			ActionRef action = actionScope.ref();
+			modelStackWithParam->autoParam->deleteAutomation(action, modelStackWithParam);
+			display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_AUTOMATION_DELETED));
+		}
+		else {
+			display->displayPopup(display->haveOLED() ? "No automation" : "NONE");
+		}
 	}
 }
 
@@ -2332,6 +2338,15 @@ void View::drawOutputNameFromDetails(OutputType outputType, int32_t channel, int
 		return;
 	}
 
+	// Preserve the structured OLED layouts for clip/keyboard views when preset/track changes call displayOutputName()
+	if (display->haveOLED() && !isUIModeActive(UI_MODE_HOLDING_ARRANGEMENT_ROW_AUDITION)
+	    && !isUIModeActive(UI_MODE_CLIP_PRESSED_IN_SONG_VIEW) && !stemExport.processStarted
+	    && (getCurrentUI() == &instrumentClipView || getCurrentUI() == &keyboardScreen
+	        || getCurrentUI() == &audioClipView)) {
+		renderUIsForOled();
+		return;
+	}
+
 	if (display->haveOLED()) {
 		deluge::hid::display::oled_canvas::Canvas& canvas = hid::display::OLED::main;
 		hid::display::OLED::clearMainImage();
@@ -2376,9 +2391,19 @@ oledDrawString:
 				// section + 1 can have 3 digits, so "Section NNN" is 11 and "NNN: " is 5, plus the terminator
 				size_t infoCapacity = clip->name.getLength() + 12;
 				DEF_DYNAMIC_STACK_STRING_BUF(info, infoCapacity); // NOLINT(clang-diagnostic-vla-cxx-extension)
+				bool white = clip->isArrangementOnlyClip();
 				if (clip->name.isEmpty()) {
-					info.append("Section ");
-					info.appendInt(clip->section + 1);
+					if (white) {
+						info.append("White");
+					}
+					else {
+						info.append("Section ");
+						info.appendInt(clip->section + 1);
+					}
+				}
+				else if (white) {
+					info.append("W: ");
+					info.append(clip->name.get());
 				}
 				else {
 					info.appendInt(clip->section + 1);

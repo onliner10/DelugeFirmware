@@ -60,20 +60,28 @@ public:
 				opts.push_back(l10n::getView(STRING_FOR_OVERLAY_GUIDE_SHORT));
 			}
 			else {
-				Output* guideOut = currentSong->overlayGuide.output;
-				char const* name =
-				    !guideOut->name.isEmpty() ? guideOut->name.get() : outputTypeToString(guideOut->type);
-				snprintf(guideLabel_.data(), guideLabel_.size(), "Guide: %s", name);
+				char nameBuf[28];
+				ClipOverlay::formatOutputLabel(currentSong->overlayGuide.output, nameBuf, sizeof(nameBuf));
+				snprintf(guideLabel_.data(), guideLabel_.size(), "Guide: %s", nameBuf);
 				opts.push_back(std::string_view{guideLabel_.data()});
 			}
 		}
 
+		size_t trackCount = 0;
+		for (Output* o = currentSong->firstOutput; o != nullptr; o = o->next) {
+			if (o != &currentOut && deluge::overlay::isEligibleOutputType(o->type)) {
+				trackCount++;
+			}
+		}
+		trackLabels_.clear();
+		trackLabels_.reserve(trackCount);
 		for (Output* o = currentSong->firstOutput; o != nullptr; o = o->next) {
 			if (o == &currentOut || !deluge::overlay::isEligibleOutputType(o->type)) {
 				continue;
 			}
-			opts.push_back(!o->name.isEmpty() ? std::string_view{o->name.get()}
-			                                  : std::string_view{outputTypeToString(o->type)});
+			auto& label = trackLabels_.emplace_back();
+			ClipOverlay::formatOutputLabel(o, label.data(), label.size());
+			opts.push_back(std::string_view{label.data()});
 		}
 		return opts;
 	}
@@ -153,6 +161,7 @@ private:
 	}
 
 	std::array<char, 40> guideLabel_{};
+	deluge::vector<std::array<char, 28>> trackLabels_{};
 };
 
 /// Selects whether overlay notes fold across all octaves (Harmony) or match exact MIDI pitches only.

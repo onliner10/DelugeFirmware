@@ -401,12 +401,13 @@ ActionResult loadMIDIDeviceDefinition(Button) {
 }
 
 ActionResult loadPattern(bool overwriteExisting, bool noScaling) {
+	if (kitRowPatternImpossible()) {
+		return ActionResult::DEALT_WITH;
+	}
 	// Need to stop Playback before loading a new Pattern to prevent Stuck notes on big Midi files
 	playbackHandler.endPlayback();
-	if (!kitRowPatternImpossible()) {
-		openUI(&loadPatternUI);
-		loadPatternUI.setupLoadPatternUI(overwriteExisting, noScaling);
-	}
+	openUI(&loadPatternUI);
+	loadPatternUI.setupLoadPatternUI(overwriteExisting, noScaling);
 	return ActionResult::DEALT_WITH;
 }
 
@@ -642,6 +643,9 @@ void InstrumentClipMinder::cycleThroughScales() {
 	// Holding SCALE used to set this barrier on press; it now goes with each scale change, and cycling is one
 	actionLogger.resetHistory(UndoBarrier::SCALE); // Can't undo past this!
 	displayScaleName(currentSong->cycleThroughScales());
+	if (display->haveOLED()) {
+		renderUIsForOled();
+	}
 }
 
 // Returns if the scale could be changed or not

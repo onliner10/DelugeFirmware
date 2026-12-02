@@ -205,6 +205,10 @@ ActionResult ClipView::horizontalEncoderAction(int32_t offset) {
 
 		displayNumberOfBarsAndBeats(newLength, currentSong->xZoom[NAVIGATION_CLIP], false, "LONG");
 
+		if (display->haveOLED() && getCurrentUI() == this) {
+			renderUIsForOled();
+		}
+
 		actionScope.ref().setClipScrollAfterFromSong();
 		return ActionResult::DEALT_WITH;
 	}
@@ -397,7 +401,7 @@ int32_t ClipView::getTickSquare() {
 			int32_t newXScroll = xScrollBeforeFollowingAutoExtendingLinearRecording;
 			xScrollBeforeFollowingAutoExtendingLinearRecording = -1;
 
-			if (newXScroll != currentSong->xZoom[NAVIGATION_CLIP]) {
+			if (newXScroll != currentSong->xScroll[NAVIGATION_CLIP]) {
 				horizontalScrollForLinearRecording(newXScroll);
 			}
 		}

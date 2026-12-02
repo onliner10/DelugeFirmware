@@ -1265,7 +1265,7 @@ ActionResult AutomationView::handleButton(deluge::gui::combos::ButtonInput const
 	OutputType outputType = onArrangerView ? OutputType::NONE : currentOutputType();
 
 	// Scale mode button
-	if (in.is(gesture::instrumentClip::ScaleMode)) {
+	if (in.is(gesture::instrumentClip::ScaleMode) && currentUIMode != UI_MODE_HOLDING_LOAD_BUTTON) {
 		return instrumentClipView.handleScaleButtonAction(on, inCardRoutine);
 	}
 
@@ -1311,7 +1311,8 @@ ActionResult AutomationView::handleButton(deluge::gui::combos::ButtonInput const
 	}
 
 	// when switching clip type, reset parameter selection and shortcut blinking
-	else if (in.is(gesture::instrumentClip::ToKit)) {
+	else if (in.is(gesture::instrumentClip::ToKit) && currentUIMode != UI_MODE_HOLDING_SAVE_BUTTON
+	         && currentUIMode != UI_MODE_HOLDING_LOAD_BUTTON) {
 		handleKitButtonAction(outputType, on);
 	}
 
@@ -1322,7 +1323,8 @@ ActionResult AutomationView::handleButton(deluge::gui::combos::ButtonInput const
 	}
 
 	// when switching clip type, reset parameter selection and shortcut blinking
-	else if (in.is(gesture::instrumentClip::ToMidi)) {
+	else if (in.is(gesture::instrumentClip::ToMidi) && currentUIMode != UI_MODE_HOLDING_SAVE_BUTTON
+	         && currentUIMode != UI_MODE_HOLDING_LOAD_BUTTON) {
 		handleMidiButtonAction(outputType, on);
 	}
 
@@ -1359,6 +1361,11 @@ ActionResult AutomationView::handleButton(deluge::gui::combos::ButtonInput const
 	// if you're not pressing shift and press down on the select encoder, enter sound menu
 	else if (!held(route::Shift) && in.is(gesture::automation::SoundMenu)) {
 		handleSelectEncoderButtonAction(on);
+	}
+
+	// Let Shift + Gold Knob reach AutomationView::modEncoderButtonAction() instead of View::shortcuts()
+	else if (inAutomationEditor() && in.is(gesture::automation::DeleteKnobAutomation) && !held(route::Learn)) {
+		return ActionResult::NOT_DEALT_WITH;
 	}
 
 	else {
@@ -2470,6 +2477,10 @@ ActionResult AutomationView::horizontalEncoderAction(int32_t offset) {
 
 			shiftAutomationHorizontally(modelStackWithParam, shiftAmount, effectiveLength);
 
+			if (display->haveOLED()) {
+				displayAutomation(padSelectionOn, true);
+			}
+
 			if (offset < 0) {
 				display->displayPopup(l10n::get(l10n::String::STRING_FOR_SHIFT_LEFT));
 			}
@@ -2521,6 +2532,9 @@ ActionResult AutomationView::horizontalEncoderAction(int32_t offset) {
 	else if (!onArrangerView && currentAudioClip() && isNoUIModeActive()
 	         && deluge::gui::combos::kTurnX.is(deluge::gui::combos::gesture::audioClip::LengthNoStretch)) {
 		ActionResult result = audioClipView.editClipLengthWithoutTimestretching(offset);
+		if (display->haveOLED() && inAutomationEditor()) {
+			displayAutomation(padSelectionOn, true);
+		}
 		return result;
 	}
 
@@ -2528,12 +2542,19 @@ ActionResult AutomationView::horizontalEncoderAction(int32_t offset) {
 	// length, shifting contents) act on the current clip - which isn't on screen and may be null - and would mix that
 	// clip's length with the arranger's scroll and zoom.
 	else if (onArrangerView) {
-		return TimelineView::horizontalEncoderAction(offset);
+		ActionResult result = TimelineView::horizontalEncoderAction(offset);
+		if (display->haveOLED() && inAutomationEditor()) {
+			displayAutomation(padSelectionOn, true);
+		}
+		return result;
 	}
 
 	// Or, let parent deal with it
 	else {
 		ActionResult result = ClipView::horizontalEncoderAction(offset);
+		if (display->haveOLED() && inAutomationEditor()) {
+			displayAutomation(padSelectionOn, true);
+		}
 		return result;
 	}
 }
@@ -2797,13 +2818,18 @@ void AutomationView::modEncoderButtonAction(uint8_t whichModEncoder, bool on) {
 	// if they want to delete automation
 	else if (is_delete_action) {
 		deluge::gui::combos::used(deluge::gui::combos::gesture::automation::DeleteKnobAutomation);
-		ActionScope actionScope(ActionType::AUTOMATION_DELETE);
-		ActionRef action = actionScope.ref();
-		modelStackWithParam->autoParam->deleteAutomation(action, modelStackWithParam);
+		if (modelStackWithParam->autoParam->isAutomated()) {
+			ActionScope actionScope(ActionType::AUTOMATION_DELETE);
+			ActionRef action = actionScope.ref();
+			modelStackWithParam->autoParam->deleteAutomation(action, modelStackWithParam);
 
-		display->displayPopup(l10n::get(l10n::String::STRING_FOR_AUTOMATION_DELETED));
+			display->displayPopup(l10n::get(l10n::String::STRING_FOR_AUTOMATION_DELETED));
 
-		displayAutomation(padSelectionOn, !display->have7SEG());
+			displayAutomation(padSelectionOn, !display->have7SEG());
+		}
+		else {
+			display->displayPopup(display->haveOLED() ? "No automation" : "NONE");
+		}
 	}
 
 	// refresh automation editor grid to show copy / pasted automation or deleted automation

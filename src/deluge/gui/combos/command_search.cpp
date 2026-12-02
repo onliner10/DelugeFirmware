@@ -1203,6 +1203,7 @@ void CommandSearchUI::runSelected() {
 	recent_[0] = result;
 
 	exit(); // Back to the view it acts on
+	UI* uiAfterExit = getCurrentUI();
 
 	if (result.param != nullptr) {
 		// The sound editor opens on it and blinks its pad, which shows where the shortcut is
@@ -1220,10 +1221,13 @@ void CommandSearchUI::runSelected() {
 		result.gesture->run();
 	}
 
-	// Show the combo, so next time it's quicker without searching. Gestures that need a turn or a pad only get this.
-	char text[64];
-	comboText(result, text, sizeof(text));
-	display->popupTextTemporary(text);
+	// Show the combo, so next time it's quicker without searching — unless the command opened a new UI or showed its
+	// own status popup. Gestures that need a turn or a pad always reach here.
+	if (getCurrentUI() == uiAfterExit && !display->hasPopup()) {
+		char text[64];
+		comboText(result, text, sizeof(text));
+		display->popupTextTemporary(text);
+	}
 }
 
 void CommandSearchUI::exit() {

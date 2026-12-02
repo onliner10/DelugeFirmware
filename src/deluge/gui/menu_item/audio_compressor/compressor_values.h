@@ -12,6 +12,7 @@
 #include "processing/sound/sound.h"
 #include "processing/sound/sound_drum.h"
 #include "util/fixedpoint.h"
+#include <cmath>
 
 namespace deluge::gui::menu_item::audio_compressor {
 
@@ -87,6 +88,15 @@ public:
 	void setCompressorValue(q31_t value, RMSFeedbackCompressor* compressor) override { compressor->setRatio(value); }
 	float getDisplayValue() override { return soundEditor.currentModControllable->compressor.getRatioForDisplay(); }
 	const char* getUnit() override { return " : 1"; }
+	void formatKnobValue(StringBuf& buf) override {
+		float r = getDisplayValue();
+		if (r >= 9.95f) {
+			buf.appendInt(static_cast<int32_t>(std::lround(r)));
+		}
+		else {
+			buf.appendFloat(r, 1, 1);
+		}
+	}
 };
 class SideHPF final : public CompressorValue {
 public:
@@ -122,5 +132,8 @@ public:
 	const char* getUnit() override { return " %"; }
 	[[nodiscard]] int32_t getNumDecimalPlaces() const override { return 0; }
 	[[nodiscard]] int32_t getOccupiedSlots() const override { return 1; }
+	void formatKnobValue(StringBuf& buf) override {
+		buf.appendInt(static_cast<int32_t>(std::lround(getDisplayValue())));
+	}
 };
 } // namespace deluge::gui::menu_item::audio_compressor

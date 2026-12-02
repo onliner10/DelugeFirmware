@@ -23,6 +23,7 @@
 #include "gui/ui/sound_editor.h"
 #include "gui/views/instrument_clip_view.h"
 #include "gui/views/timeline_view.h"
+#include "gui/views/view.h"
 #include "hid/display/display.h"
 #include "model/clip/instrument_clip.h"
 #include "model/note/note.h"
@@ -33,6 +34,7 @@
 #include "playback/playback_handler.h"
 #include "util/d_stringbuf.h"
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 
 // Last: button reads go through gesture and route entries from here on
@@ -379,6 +381,21 @@ deluge::overlay::OverlayChordState computeChordState(InstrumentClip& editedClip,
 	return state;
 }
 
+void formatOutputLabel(Output* output, char* buf, size_t bufSize) {
+	if (!output->name.isEmpty()) {
+		snprintf(buf, bufSize, "%s", output->name.get());
+		return;
+	}
+	char chBuf[12];
+	char const* disp = view.getOutputDisplayName(output, chBuf, "");
+	if ((output->type == OutputType::MIDI_OUT || output->type == OutputType::CV) && disp[0] != '\0') {
+		snprintf(buf, bufSize, "%s %s", outputTypeToString(output->type), disp);
+	}
+	else {
+		snprintf(buf, bufSize, "%s", outputTypeToString(output->type));
+	}
+}
+
 void refreshViews() {
 	RootUI* root = getRootUI();
 	if (root == &instrumentClipView) {
@@ -387,6 +404,9 @@ void refreshViews() {
 	else if (root == &keyboardScreen) {
 		keyboardScreen.updateOverlayChordState(false);
 		uiNeedsRendering(&keyboardScreen, 0xFFFFFFFF, 0);
+	}
+	if (display->haveOLED() && getCurrentUI() == root) {
+		renderUIsForOled();
 	}
 }
 
@@ -413,14 +433,11 @@ void toggleOrOpenMenu() {
 		display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_OVERLAY_OFF_POPUP));
 	}
 	else if (display->haveOLED()) {
+		char labelBuf[28];
+		formatOutputLabel(target.output, labelBuf, sizeof(labelBuf));
 		DEF_STACK_STRING_BUF(buf, 40);
 		buf.append("Overlay: ");
-		if (!target.output->name.isEmpty()) {
-			buf.append(target.output->name.get());
-		}
-		else {
-			buf.append(outputTypeToString(target.output->type));
-		}
+		buf.append(labelBuf);
 		display->displayPopup(buf.c_str());
 	}
 	else {

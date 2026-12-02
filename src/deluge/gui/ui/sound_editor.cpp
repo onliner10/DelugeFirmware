@@ -1376,7 +1376,7 @@ void SoundEditor::selectEncoderAction(int8_t offset) {
 	refreshCurrentParamManager();
 	int8_t scaledOffset = offset;
 	// 5x acceleration of select encoder when holding the shift button
-	if (Buttons::isButtonPressed(deluge::hid::button::SHIFT)) {
+	if (Buttons::isShiftButtonPressed()) {
 		scaledOffset *= 5;
 	}
 
@@ -2121,7 +2121,13 @@ bool SoundEditor::setup(Clip* clip, const MenuItem* item, int32_t sourceIndex) {
 		if (clip) {
 			// Menu edits aren't all undoable (sample, synth mode, ...), and older undo steps can refer to what they
 			// change: don't let undo go back past entering a clip's menu.
-			actionLogger.resetHistory(UndoBarrier::MENU);
+			// Note Editor and Note Row Editor only edit undoable note/row fields, so keep undo history intact there.
+			bool isNoteOrRowEditor =
+			    (clip->type == ClipType::INSTRUMENT)
+			    && (currentUIMode == UI_MODE_NOTES_PRESSED || currentUIMode == UI_MODE_AUDITIONING);
+			if (!isNoteOrRowEditor) {
+				actionLogger.resetHistory(UndoBarrier::MENU);
+			}
 
 			if (clip->type == ClipType::INSTRUMENT) {
 				if (currentUIMode == UI_MODE_NOTES_PRESSED) {

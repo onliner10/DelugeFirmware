@@ -189,14 +189,18 @@ void Number::drawKnob(const SlotPosition& slot) {
 
 	// Compact 5px numeric readout nestled in the open bottom mouth of the knob
 	DEF_STACK_STRING_BUF(valBuf, 8);
-	valBuf.appendInt(getValue());
+	formatKnobValue(valBuf);
 	const int32_t val_w = image.getStringWidthInPixels(valBuf.c_str(), kTextSmallSizeY);
-	if (val_w <= 15) {
+	if (val_w <= 17) {
 		const int32_t val_x = center_x - val_w / 2;
 		const int32_t val_y = slot.start_y + 10;
 		image.clearAreaExact(val_x - 1, val_y - 1, val_x + val_w, val_y + kTextSmallSizeY - 1);
 		image.drawString(valBuf.c_str(), val_x, val_y, kTextSmallSpacingX, kTextSmallSizeY);
 	}
+}
+
+void Number::formatKnobValue(StringBuf& buf) {
+	buf.appendInt(getValue());
 }
 
 void Number::drawBar(const SlotPosition& slot) {

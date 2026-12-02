@@ -745,6 +745,9 @@ ActionResult SampleMarkerEditor::horizontalEncoderAction(int32_t offset) {
 		sampleHolder.loopLocked = true;
 
 		uiNeedsRendering(this, 0xFFFFFFFF, 0);
+		if (display->haveOLED()) {
+			renderUIsForOled();
+		}
 
 		return ActionResult::DEALT_WITH;
 	}
@@ -785,6 +788,9 @@ ActionResult SampleMarkerEditor::horizontalEncoderAction(int32_t offset) {
 	if (success) {
 		recordScrollAndZoom();
 		blinkPhase = 0;
+		if (display->haveOLED()) {
+			renderUIsForOled();
+		}
 	}
 	return ActionResult::DEALT_WITH;
 }

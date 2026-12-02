@@ -89,7 +89,7 @@ ActionResult HorizontalMenu::buttonAction(hid::Button b, bool on, bool inCardRou
 		if (util::one_of(b, CROSS_SCREEN_EDIT, SCALE_MODE)) {
 			const int32_t direction = b == CROSS_SCREEN_EDIT ? 1 : -1;
 			const auto chain = soundEditor.getCurrentHorizontalMenusChain();
-			if (chain.has_value() && Buttons::isButtonPressed(SHIFT)) {
+			if (chain.has_value() && Buttons::isShiftButtonPressed()) {
 				switchHorizontalMenu(direction, chain.value());
 			}
 			else {

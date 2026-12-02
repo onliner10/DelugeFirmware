@@ -22,6 +22,7 @@
 #include "gui/ui/root_ui.h"
 #include "gui/ui/ui.h"
 #include "gui/views/arranger_view.h"
+#include "gui/views/automation_view.h"
 #include "gui/views/instrument_clip_view.h"
 #include "gui/views/session_view.h"
 #include "model/clip/clip.h"
@@ -68,8 +69,11 @@ bool applies_notmidi() {
 bool applies_notcv() {
 	return currentOutputType() != OutputType::CV;
 }
+bool applies_clip_automation() {
+	return !(getRootUI() == &automationView && automationView.onArrangerView);
+}
 bool applies_instrument() {
-	return static_cast<bool>(currentInstrumentClip());
+	return applies_clip_automation() && static_cast<bool>(currentInstrumentClip());
 }
 bool applies_audio() {
 	return static_cast<bool>(currentAudioClip());
@@ -303,17 +307,17 @@ PLACE_SDRAM_RODATA constexpr ButtonGesture PasteAutomation{{.hold = gbtn::LEARN,
 PLACE_SDRAM_RODATA constexpr ButtonGesture DoubleClip{{.hold = gbtn::SHIFT, .input = gbtn::X_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_DOUBLE_CLIP, .category = Category::CLIP, .applies = applies_instrument, .keywords = "multiply length"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture ClearAutomation{{.hold = gbtn::X_ENC, .input = gbtn::BACK, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_CLEAR_AUTOMATION, .category = Category::AUTOMATION, .keywords = "delete param"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture SoundMenu{{.input = gbtn::SELECT_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SOUND_MENU, .category = Category::SOUND, .keywords = "editor"}};
-PLACE_SDRAM_RODATA constexpr ButtonGesture FoldVelocity{{.input = gbtn::AFFECT_ENTIRE, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_FOLD_VELOCITY_EDITOR, .category = Category::NOTES, .keywords = "note"}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture FoldVelocity{{.input = gbtn::AFFECT_ENTIRE, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_FOLD_VELOCITY_EDITOR, .category = Category::NOTES, .applies = applies_instrument, .keywords = "note"}};
 PLACE_SDRAM_RODATA constexpr PadGesture Interpolation{{.hold = gbtn::SHIFT, .input = pad::GRID, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_INTERPOLATION, .category = Category::AUTOMATION, .keywords = "smooth ramp", .padX = 0, .padY = 6}};
 PLACE_SDRAM_RODATA constexpr PadGesture PadSelection{{.hold = gbtn::SHIFT, .input = pad::GRID, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_PAD_SELECTION_MODE, .category = Category::AUTOMATION, .keywords = "step", .padX = 0, .padY = 7}};
 PLACE_SDRAM_RODATA constexpr PadGesture VelocityEditor{{.hold = pad::AUDITION, .input = pad::GRID, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_NOTE_VELOCITY_EDITOR, .category = Category::NOTES, .applies = applies_instrument, .padX = 15, .padY = 1}};
 PLACE_SDRAM_RODATA constexpr PadGesture PickParam{{.hold = gbtn::SHIFT, .input = pad::GRID, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_PICK_PARAM_TO_AUTOMATE, .category = Category::AUTOMATION, .keywords = "shortcut"}};
-PLACE_SDRAM_RODATA constexpr PadGesture SilentAudition{{.hold = gbtn::SHIFT, .input = pad::AUDITION, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SILENT_AUDITION, .category = Category::ROWS}};
+PLACE_SDRAM_RODATA constexpr PadGesture SilentAudition{{.hold = gbtn::SHIFT, .input = pad::AUDITION, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SILENT_AUDITION, .category = Category::ROWS, .applies = applies_instrument}};
 PLACE_SDRAM_RODATA constexpr TurnGesture ShiftAutomation{{.hold = gbtn::Y_ENC, .input = gbtn::X_ENC, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_SHIFT_AUTOMATION, .category = Category::AUTOMATION, .keywords = "move rotate"}};
-PLACE_SDRAM_RODATA constexpr TurnGesture RowLength{{.hold = pad::AUDITION, .input = gbtn::X_ENC, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_ROW_LENGTH, .category = Category::ROWS}};
-PLACE_SDRAM_RODATA constexpr TurnGesture NoteVelocity{{.hold = pad::NOTE, .input = gbtn::X_ENC, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_NOTE_VELOCITY, .category = Category::NOTES}};
+PLACE_SDRAM_RODATA constexpr TurnGesture RowLength{{.hold = pad::AUDITION, .input = gbtn::X_ENC, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_ROW_LENGTH, .category = Category::ROWS, .applies = applies_instrument}};
+PLACE_SDRAM_RODATA constexpr TurnGesture NoteVelocity{{.hold = pad::NOTE, .input = gbtn::X_ENC, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_NOTE_VELOCITY, .category = Category::NOTES, .applies = applies_instrument}};
 PLACE_SDRAM_RODATA constexpr TurnGesture TransposeOctave{{.hold = gbtn::Y_ENC, .input = gbtn::Y_ENC, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_TRANSPOSE_OCTAVE, .category = Category::SCALE, .applies = applies_instrument, .keywords = "pitch"}};
-PLACE_SDRAM_RODATA constexpr TurnGesture ClipColour{{.hold = gbtn::SHIFT, .input = gbtn::Y_ENC, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_CLIP_COLOUR, .category = Category::CLIP, .keywords = "color"}};
+PLACE_SDRAM_RODATA constexpr TurnGesture ClipColour{{.hold = gbtn::SHIFT, .input = gbtn::Y_ENC, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_CLIP_COLOUR, .category = Category::CLIP, .applies = applies_clip_automation, .keywords = "color"}};
 PLACE_SDRAM_RODATA constexpr TurnGesture StepValue{{.hold = pad::GRID, .input = gbtn::MOD_ENCODER_0, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_SET_STEP_VALUE, .category = Category::AUTOMATION, .keywords = "automation gold"}};
 PLACE_SDRAM_RODATA constexpr TurnGesture ParamValue{{.input = gbtn::MOD_ENCODER_0, .action = Action::TURN, .name = l10n::String::STRING_FOR_GESTURE_SET_VALUE_RECORD, .category = Category::AUTOMATION, .keywords = "automation gold"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture CopyKnobAutomation{{.hold = gbtn::LEARN, .input = gbtn::MOD_ENCODER_0, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_COPY_KNOB_AUTOMATION, .category = Category::AUTOMATION, .keywords = "gold"}};
@@ -634,6 +638,7 @@ constexpr Gesture const* kAll[] = {
     &keyboard::BackToClip,
     &keyboard::Layout,
     &keyboard::SongView,
+    &keyboard::ToggleOverlay,
     &keyboard::ReturnTarget,
     &keyboard::ToKit,
     &keyboard::ToSynth,

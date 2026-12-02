@@ -20,7 +20,7 @@
 #include "gui/context_menu/context_menu.h"
 
 namespace deluge::gui::context_menu {
-class ClearSong final : public ContextMenuForLoading {
+class ClearSong final : public ContextMenu {
 public:
 	ClearSong() = default;
 	void focusRegained() override;

@@ -68,6 +68,7 @@ PLACE_SDRAM_RODATA constexpr deluge::gui::combos::Gesture const* kGestures[] = {
     &deluge::gui::combos::gesture::global::SwapDisplay,
     &deluge::gui::combos::gesture::global::ExitMenus,
     &deluge::gui::combos::gesture::global::StickyShift,
+    &deluge::gui::combos::gesture::global::SaveSkipback,
 };
 } // namespace
 
@@ -184,23 +185,32 @@ ActionResult buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) {
 		if (on) {
 			selectButtonPressUsedUp = false;
 			// Record + Select: the skipback screen, or saving from it
-			if (isButtonPressed(RECORD) && deluge::skipback::isOn()
-			    && audioRecorder.recordingSource == AudioInputChannel::NONE) {
-				if (inCardRoutine) {
-					return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+			if (isButtonPressed(RECORD) && audioRecorder.recordingSource == AudioInputChannel::NONE) {
+				if (!deluge::skipback::isOn()) {
+					if (currentUIMode == UI_MODE_NONE && getCurrentUI() == getRootUI()) {
+						recordButtonPressUsedUp = true;
+						selectButtonPressUsedUp = true;
+						display->displayPopup(display->haveOLED() ? "Skipback is off (Community Features)" : "OFF");
+						goto dealtWith;
+					}
 				}
-				recordButtonPressUsedUp = true; // So letting go of Record doesn't also start recording
-				selectButtonPressUsedUp = true;
-				deluge::gui::combos::used(deluge::gui::combos::gesture::global::SaveSkipback);
-				if (getCurrentUI() == &skipbackUI) {
-					skipbackUI.saveAndExit();
+				else {
+					if (inCardRoutine) {
+						return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+					}
+					recordButtonPressUsedUp = true; // So letting go of Record doesn't also start recording
+					selectButtonPressUsedUp = true;
+					deluge::gui::combos::used(deluge::gui::combos::gesture::global::SaveSkipback);
+					if (getCurrentUI() == &skipbackUI) {
+						skipbackUI.saveAndExit();
+					}
+					// Only open over a root view with nothing held: on top of a menu, browser or other UI, or mid
+					// gesture, closing it later would leave that UI's state behind
+					else if (currentUIMode == UI_MODE_NONE && getCurrentUI() == getRootUI()) {
+						openUI(&skipbackUI);
+					}
+					goto dealtWith;
 				}
-				// Only open over a root view with nothing held: on top of a menu, browser or other UI, or mid
-				// gesture, closing it later would leave that UI's state behind
-				else if (currentUIMode == UI_MODE_NONE && getCurrentUI() == getRootUI()) {
-					openUI(&skipbackUI);
-				}
-				goto dealtWith;
 			}
 		}
 	}
@@ -357,6 +367,10 @@ void commandToggleShift(bool on) {
 				// this short press is to get us unstuck.
 				deluge::gui::combos::used(deluge::gui::combos::gesture::global::StickyShift);
 				shiftCurrentlyStuck = considerShiftReleaseForSticky && !shiftCurrentlyStuck;
+			}
+			else if (shiftCurrentlyStuck) {
+				// Long-pressing Shift while already stuck unsticks it instead of leaving it latched
+				shiftCurrentlyStuck = false;
 			}
 		}
 

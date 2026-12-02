@@ -20,10 +20,12 @@
 #include "definitions_cxx.hpp"
 #include "gui/colour/rgb.h"
 #include "model/overlay.h"
+#include <cstddef>
 #include <cstdint>
 
 class InstrumentClip;
 class NoteRow;
+class Output;
 class Song;
 class TimelineView;
 
@@ -69,5 +71,8 @@ void refreshViews();
 /// Quick action (Shift + Clip View / Command Search): toggles overlay on/off if configured, otherwise opens the
 /// Overlay menu so the user can pick a source or pin a guide.
 void toggleOrOpenMenu();
+
+/// Formats a human-readable track label (showing MIDI/CV channel when unnamed).
+void formatOutputLabel(Output* output, char* buf, size_t bufSize);
 
 } // namespace ClipOverlay

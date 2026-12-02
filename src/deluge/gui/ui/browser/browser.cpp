@@ -1725,6 +1725,7 @@ ActionResult Browser::padAction(int32_t x, int32_t y, int32_t on) {
 						Error error = getCurrentFilePath(&filePath);
 						if (error != Error::NONE) {
 							display->displayPopup(l10n::get(l10n::String::STRING_FOR_ERROR_FILE_NOT_FOUND));
+							return ActionResult::DEALT_WITH;
 						}
 						favouritesManager.setFavourite(x, FavouritesManager::favouriteDefaultColor, filePath.get());
 						favouritesChanged();

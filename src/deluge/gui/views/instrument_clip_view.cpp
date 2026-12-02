@@ -183,6 +183,7 @@ PLACE_SDRAM_RODATA constexpr deluge::gui::combos::Gesture const* kGestures[] = {
     &deluge::gui::combos::gesture::instrumentClip::SelectionVelocity,
     &deluge::gui::combos::gesture::instrumentClip::DeleteSelection,
     &deluge::gui::combos::gesture::instrumentClip::EndSelection,
+    &deluge::gui::combos::gesture::view::ParamLockNotes,
 };
 } // namespace
 
@@ -635,8 +636,8 @@ ActionResult InstrumentClipView::handleButton(deluge::gui::combos::ButtonInput c
 		}
 	}
 
-	// Shift + Save/Delete deletes the selected notes
-	if (in.is(gesture::instrumentClip::DeleteSelection) && on && currentUIMode == UI_MODE_NONE
+	// Shift + Save/Delete deletes the selected notes (unless Kit is also held for Delete Unused Kit Rows)
+	if (in.is(gesture::instrumentClip::DeleteSelection) && !held(route::TypeKit) && on && currentUIMode == UI_MODE_NONE
 	    && noteSelectionUsable()) {
 		if (inCardRoutine) {
 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
@@ -2127,6 +2128,9 @@ void InstrumentClipView::doubleClipLengthAction() {
 	displayZoomLevel();
 
 	if (display->haveOLED()) {
+		if (getCurrentUI() == this) {
+			renderUIsForOled();
+		}
 		display->consoleText("Clip multiplied");
 	}
 }
@@ -2218,8 +2222,8 @@ void InstrumentClipView::selectEncoderAction(int8_t offset) {
 		deluge::gui::combos::used(deluge::gui::combos::gesture::instrumentClip::NoteProbability);
 		handleProbabilityOrIteranceEditing(offset, false);
 	}
-	// Or, normal option - trying to change Instrument presets
-	else {
+	// Or, normal option - trying to change Instrument presets (never while SCALE is held)
+	else if (currentUIMode != UI_MODE_SCALE_MODE_BUTTON_PRESSED) {
 		InstrumentClipMinder::selectEncoderAction(offset);
 
 		InstrumentClip& clip = InstrumentClipView::clip();
@@ -4688,7 +4692,7 @@ ActionResult InstrumentClipView::handleNoteRowEditorButtonAction(deluge::gui::co
 
 	// to allow you to switch between items in horizontal menu
 	if (in.is(route::EditorMenuSynth) || in.is(route::EditorMenuKit) || in.is(route::EditorMenuMidi)
-	    || in.is(route::EditorMenuCv)) {
+	    || in.is(route::EditorMenuCv) || in.is(route::EditorMenuCross) || in.is(route::EditorMenuScale)) {
 		return forwardToMenu(*soundEditor.getCurrentMenuItem(), in);
 	}
 
@@ -6675,6 +6679,10 @@ void InstrumentClipView::enterScaleMode(uint8_t yDisplay) {
 
 	// Hook point for specificMidiDevice
 	iterateAndCallSpecificDeviceHook(MIDICableUSBHosted::Hook::HOOK_ON_ENTER_SCALE_MODE);
+
+	if (display->haveOLED() && currentUI == this) {
+		renderUIsForOled();
+	}
 }
 
 int32_t InstrumentClipView::setupForExitingScaleMode() {
@@ -6765,6 +6773,10 @@ void InstrumentClipView::exitScaleMode() {
 
 	// Hook point for specificMidiDevice
 	iterateAndCallSpecificDeviceHook(MIDICableUSBHosted::Hook::HOOK_ON_EXIT_SCALE_MODE);
+
+	if (display->haveOLED() && currentUI == this) {
+		renderUIsForOled();
+	}
 }
 
 // If called from KeyboardScreen, the newRootNote won't correspond to the yDisplay, and that's ok
@@ -6777,6 +6789,9 @@ void InstrumentClipView::setupChangingOfRootNote(int32_t newRootNote, int32_t yD
 	int32_t newYVisual = clip().getYVisualFromYNote(yNote, currentSong);
 	int32_t scrollChange = newYVisual - oldYVisual;
 	clip().yScroll += scrollChange;
+	if (display->haveOLED() && getCurrentUI() == this) {
+		renderUIsForOled();
+	}
 }
 
 bool InstrumentClipView::renderSidebar(uint32_t whichRows, RGB image[][kDisplayWidth + kSideBarWidth],
@@ -9253,6 +9268,9 @@ void InstrumentClipView::clearNoteSelection() {
 	if (wasActive) {
 		if (getCurrentUI() == this) {
 			uiNeedsRendering(this, 0xFFFFFFFF, 0);
+			if (display->haveOLED()) {
+				renderUIsForOled();
+			}
 		}
 		if (currentUIMode != UI_MODE_MIDI_LEARN) {
 			indicator_leds::setLedState(IndicatorLED::LEARN, false);
@@ -9345,6 +9363,9 @@ void InstrumentClipView::noteSelectionCornerPress(int32_t x, int32_t yDisplay) {
 		range.rowHi = std::max(row, selectionGesture.cornerRow);
 	}
 	noteSelection.select(clip, range);
+	if (display->haveOLED() && getCurrentUI() == this) {
+		renderUIsForOled();
+	}
 	popupNoteSelectionCount();
 	uiNeedsRendering(this, 0xFFFFFFFF, 0);
 }
@@ -9364,6 +9385,9 @@ void InstrumentClipView::noteSelectionRowPress(int32_t yDisplay) {
 	}
 	else {
 		noteSelection.setRows(std::min(row, range.rowLo), std::max(row, range.rowHi));
+	}
+	if (display->haveOLED() && getCurrentUI() == this) {
+		renderUIsForOled();
 	}
 	popupNoteSelectionCount();
 	uiNeedsRendering(this, 0xFFFFFFFF, 0);
@@ -9550,7 +9574,7 @@ void InstrumentClipView::renderOLED(deluge::hid::display::oled_canvas::Canvas& c
 		canvas.invertArea(rightX, w, botY - 1, botY + kTextSmallSizeY);
 		rightX -= 3;
 	}
-	if (!isKit && output->overlayEnabled && !output->overlayTarget.empty()) {
+	if (!isKit && !ClipOverlay::effectiveTarget(curClip, *currentSong).empty()) {
 		constexpr char const* kOvl = "OVL";
 		int32_t w = 3 * kTextSmallSpacingX + 3;
 		rightX -= w;

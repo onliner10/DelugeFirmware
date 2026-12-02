@@ -127,7 +127,9 @@ bool Slicer::renderMainPads(uint32_t whichRows, RGB image[][kDisplayWidth + kSid
 			}
 		}
 		for (int32_t i = 0; i < numManualSlice; i++) { // Slices
-			int32_t x = manualSlicePoints[i].startPos / (waveformBasicNavigator.sample->lengthInSamples + 0.0) * 16;
+			int32_t x = static_cast<int32_t>(manualSlicePoints[i].startPos
+			                                 / (waveformBasicNavigator.sample->lengthInSamples + 0.0) * kDisplayWidth);
+			x = std::clamp<int32_t>(x, 0, kDisplayWidth - 1);
 			image[4][x] = RGB{
 			    1,
 			    (i == currentSlice) ? 200_u8 : 16_u8,

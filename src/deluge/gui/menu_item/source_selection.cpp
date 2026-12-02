@@ -24,6 +24,7 @@
 #include "modulation/params/param_manager.h"
 #include "modulation/patch/patch_cable_set.h"
 #include "processing/sound/sound.h"
+#include "storage/flash_storage.h"
 
 #include <etl/vector.h>
 
@@ -113,10 +114,11 @@ void SourceSelection::drawPixelsForOled() {
 	ParamDescriptor dest = getDestinationDescriptor();
 	int32_t baseY = (OLED_MAIN_HEIGHT_PIXELS == 64) ? 15 : 14;
 	baseY += OLED_MAIN_TOPMOST_PIXEL;
+	bool selectedRowInverted = (FlashStorage::accessibilityMenuHighlighting != MenuHighlighting::NO_INVERSION);
 	for (size_t i = 0; i < items.size(); i++) {
 		if (patchCableSet->isSourcePatchedToDestinationDescriptorVolumeInspecific(sourceMenuContents[items[i]], dest)) {
 			int32_t yPixel = static_cast<int32_t>(i) * kTextSpacingY + baseY;
-			if (static_cast<int32_t>(i) == selectedRowOnScreen) {
+			if (selectedRowInverted && static_cast<int32_t>(i) == selectedRowOnScreen) {
 				image.clearAreaExact(OLED_MAIN_WIDTH_PIXELS - 6, yPixel + 3, OLED_MAIN_WIDTH_PIXELS - 4, yPixel + 5);
 			}
 			else {

@@ -168,7 +168,7 @@ ActionResult SkipbackUI::horizontalEncoderAction(int32_t offset) {
 		// Zoom, keeping the middle where it is
 		int64_t const middle = viewStart + zoom * kDisplayWidth / 2;
 		int64_t const maxZoom = std::max<int64_t>(kMinZoom, (capture.numFrames * 2) / kDisplayWidth);
-		zoom = (offset > 0) ? std::min(zoom << 1, std::max(maxZoom, zoom)) : std::max(zoom >> 1, kMinZoom);
+		zoom = (offset > 0) ? std::max(zoom >> 1, kMinZoom) : std::min(zoom << 1, std::max(maxZoom, zoom));
 		viewStart = middle - zoom * kDisplayWidth / 2;
 	}
 	else {

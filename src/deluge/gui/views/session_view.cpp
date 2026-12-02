@@ -139,6 +139,9 @@ PLACE_SDRAM_RODATA constexpr deluge::gui::combos::Gesture const* kGestures[] = {
     &deluge::gui::combos::gesture::session::SoloClip,
     &deluge::gui::combos::gesture::session::LaunchClipNow,
     &deluge::gui::combos::gesture::session::ArmClipGrid,
+    &deluge::gui::combos::gesture::view::LaunchNow,
+    &deluge::gui::combos::gesture::view::SoloClip,
+    &deluge::gui::combos::gesture::view::ArmClip,
 };
 } // namespace
 
@@ -1393,7 +1396,10 @@ void SessionView::drawSectionRepeatNumber() {
 	}
 	else {
 		char buffer[5];
-		if (number == -1) {
+		if (number == -2) {
+			outputText = "EXCL";
+		}
+		else if (number == -1) {
 			outputText = "SHAR";
 		}
 		else if (number == 0) {
@@ -2311,12 +2317,14 @@ void SessionView::displayCurrentRootNoteAndScaleName(deluge::hid::display::oled_
                                                      StringBuf& rootNoteAndScaleName, bool clearArea) {
 
 	int32_t yPos = OLED_MAIN_TOPMOST_PIXEL + 32;
+	constexpr int32_t kAllBadgeWidth = 3 * kTextSmallSpacingX + 3;
+	int32_t maxX = currentSong->affectEntire ? (OLED_MAIN_WIDTH_PIXELS - kAllBadgeWidth - 2) : OLED_MAIN_WIDTH_PIXELS;
 
 	if (clearArea) {
-		canvas.clearAreaExact(0, yPos, OLED_MAIN_WIDTH_PIXELS - 1, yPos + kTextSpacingY);
+		canvas.clearAreaExact(0, yPos, maxX - 1, yPos + kTextSpacingY);
 	}
 
-	canvas.drawString(rootNoteAndScaleName.c_str(), 0, yPos, kTextSpacingX, kTextSpacingY);
+	canvas.drawString(rootNoteAndScaleName.c_str(), 0, yPos, kTextSpacingX, kTextSpacingY, 0, maxX);
 }
 
 // This gets called by redrawNumericDisplay() - or, if OLED, it gets called instead, because this still needs to
@@ -2536,7 +2544,7 @@ void SessionView::graphicsRoutine() {
 				int32_t newXScroll = xScrollBeforeFollowingAutoExtendingLinearRecording;
 				xScrollBeforeFollowingAutoExtendingLinearRecording = -1;
 
-				if (newXScroll != currentSong->xZoom[NAVIGATION_CLIP]) {
+				if (newXScroll != currentSong->xScroll[NAVIGATION_CLIP]) {
 					horizontalScrollForLinearRecording(newXScroll);
 				}
 			}
@@ -4273,6 +4281,9 @@ ActionResult SessionView::gridHandlePads(int32_t x, int32_t y, int32_t on) {
 				break;
 			}
 			}
+			if (display->haveOLED() && getCurrentUI() == this) {
+				renderUIsForOled();
+			}
 		}
 		else {
 			if (FlashStorage::defaultGridActiveMode == GridDefaultActiveModeSelection) {
@@ -4285,6 +4296,9 @@ ActionResult SessionView::gridHandlePads(int32_t x, int32_t y, int32_t on) {
 			}
 
 			gridModeActive = gridModeSelected;
+			if (display->haveOLED() && getCurrentUI() == this) {
+				renderUIsForOled();
+			}
 		}
 	}
 	else {
@@ -4814,18 +4828,14 @@ ActionResult SessionView::gridHandlePadsMacros(int32_t x, int32_t y, int32_t on,
 			return ActionResult::DEALT_WITH;
 		}
 		auto& macro = currentSong->sessionMacros[*macroId];
-		if (gridFirstPressedX != x || gridFirstPressedY != y) {
-			if (clip == nullptr) {
-				// TODO: be smart and assign output or section if can be determined
-				gridFirstPressedX = -1;
-				return ActionResult::ACTIONED_AND_CAUSED_CHANGE;
-			}
+		if (clip == nullptr) {
+			macro.clear();
+			gridFirstPressedX = -1;
+		}
+		else if (gridFirstPressedX != x || gridFirstPressedY != y) {
 			gridFirstPressedX = x;
 			gridFirstPressedY = y;
 			macro = SessionMacro::clipLaunch(*clip);
-		}
-		else if (clip == nullptr) {
-			macro.clear();
 		}
 		else {
 			switch (macro.kind()) {

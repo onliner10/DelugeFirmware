@@ -69,7 +69,7 @@ void ClearSong::focusRegained() {
 	indicator_leds::setLedState(IndicatorLED::SESSION_VIEW, false);
 	indicator_leds::setLedState(IndicatorLED::SCALE_MODE, false);
 
-	indicator_leds::blinkLed(IndicatorLED::LOAD);
+	indicator_leds::setLedState(IndicatorLED::LOAD, false);
 	indicator_leds::blinkLed(IndicatorLED::BACK);
 }
 

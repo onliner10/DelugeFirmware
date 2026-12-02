@@ -43,6 +43,7 @@
 #include "gui/views/view.h"
 #include "hid/buttons.h"
 #include "hid/display/display.h"
+#include "hid/led/indicator_leds.h"
 #include "memory/general_memory_allocator.h"
 #include "model/action/action.h"
 #include "model/action/action_logger.h"
@@ -118,6 +119,7 @@ void ArrangerView::selectPart(int32_t i) {
 	timeSelectionActive = true;
 	timeSelectionSong = currentSong;
 	timeSelectionGesture.hasAnchor = false;
+	indicator_leds::setLedState(IndicatorLED::LEARN, true);
 	if (arrangement.hasLoop()) {
 		arrangement.setLoop(timeSelectionStart, timeSelectionEnd); // The loop follows the selection
 	}
