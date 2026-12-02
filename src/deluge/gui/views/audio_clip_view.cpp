@@ -95,6 +95,7 @@ AudioClip& AudioClipView::clip() {
 }
 
 bool AudioClipView::opened() {
+	automationView.onArrangerView = false;
 	mustRedrawTickSquares = true;
 	uiNeedsRendering(this);
 

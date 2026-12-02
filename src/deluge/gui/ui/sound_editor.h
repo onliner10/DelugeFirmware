@@ -143,6 +143,9 @@ public:
 	bool editingReverbSidechain();
 	MenuItem* getCurrentMenuItem();
 	bool inSettingsMenu();
+	/// Identifies the active editing context (Settings, Note/Row editor, Song, Audio, Kit row type, Synth/MIDI/CV)
+	/// so shared Submenu singletons don't leak stale cursor positions across unrelated track types.
+	[[nodiscard]] uint8_t getMenuContextTag();
 	bool setupKitGlobalFXMenu;
 	ActionResult exitUI() override { return exitCompletely(); };
 	ActionResult exitCompletely();
@@ -159,6 +162,11 @@ public:
 	void openShortcutFromSearch(int32_t x, int32_t y, bool secondLayer);
 	static bool editingCVOrMIDIClip();
 	static bool editingNonAudioDrumRow();
+	/// True for CV/MIDI clips and Kit MIDI/Gate drum rows (tracks without a Sound/ModControllableAudio/ParamManager).
+	static bool editingMidiOrCvLike() { return editingCVOrMIDIClip() || editingNonAudioDrumRow(); }
+	/// Horizontal menu chain for clip-level parameter editing (shared by SoundEditor and CommandSearchUI).
+	static std::span<deluge::gui::menu_item::HorizontalMenu* const> horizontalMenusChainForClip(bool isAudio,
+	                                                                                            bool kitAffectEntire);
 	static bool editingNothing();
 	static bool editingMidiDrumRow();
 	static bool editingGateDrumRow();

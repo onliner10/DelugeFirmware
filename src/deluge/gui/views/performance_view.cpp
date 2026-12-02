@@ -284,7 +284,11 @@ bool PerformanceView::getGreyoutColsAndRows(uint32_t* cols, uint32_t* rows) {
 }
 
 bool PerformanceView::opened() {
-	savedAffectEntire = currentSong->affectEntire;
+	// Editing mode pushes PerformanceView onto the UI stack above itself while affectEntire is already forced true.
+	// Only capture the caller's affectEntire when entering as the root UI (or if not yet saved).
+	if ((getUIUpOneLevel(1) == nullptr || !savedAffectEntire.has_value()) && currentSong != nullptr) {
+		savedAffectEntire = currentSong->affectEntire;
+	}
 	if (playbackHandler.isPlaying() && currentPlaybackMode == &arrangement) {
 		PadLEDs::skipGreyoutFade();
 	}
@@ -1103,9 +1107,13 @@ ActionResult PerformanceView::handleButton(deluge::gui::combos::ButtonInput cons
 			}
 		}
 		else if (timeKeyboardShortcutPress != 0) {
-			// if you released the keyboard button and it was held for longer than hold time
-			// switch back to arranger or session view (it just peeks performance view)
-			if (((AudioEngine::audioSampleTimer - timeKeyboardShortcutPress) >= FlashStorage::holdTime)) {
+			// If you released the keyboard button after holding it, switch back to arranger or session view
+			// (peeking performance view). Enforce a 250ms floor so a normal tap stays in Performance View even when
+			// FlashStorage::defaultHoldTime is lowered for quick pad latching.
+			constexpr uint32_t kMinPeekHoldTime = kSampleRate / 4;
+			const uint32_t elapsed = AudioEngine::audioSampleTimer - timeKeyboardShortcutPress;
+			timeKeyboardShortcutPress = 0;
+			if (elapsed >= std::max<uint32_t>(FlashStorage::holdTime, kMinPeekHoldTime)) {
 				exitPerformanceView();
 			}
 		}
@@ -1536,12 +1544,16 @@ void PerformanceView::resetFXColumn(ModelStackWithThreeMainThings* modelStack, i
 /// reset press info and stutter when exiting performance view
 /// exit out of default editing mode
 void PerformanceView::releaseViewOnExit(ModelStackWithThreeMainThings* modelStack) {
+	timeKeyboardShortcutPress = 0;
 	releaseStutter(modelStack);
 	resetPadPressInfo();
 	defaultEditingMode = false;
 	editingParam = false;
-	if (currentSong != nullptr) {
-		currentSong->affectEntire = savedAffectEntire;
+	if (savedAffectEntire.has_value()) {
+		if (currentSong != nullptr) {
+			currentSong->affectEntire = *savedAffectEntire;
+		}
+		savedAffectEntire.reset();
 	}
 	bool anyHeld = false;
 	for (int32_t xDisplay = 0; xDisplay < kDisplayWidth; xDisplay++) {

@@ -59,8 +59,6 @@ bool LoadMidiDeviceDefinitionUI::opened() {
 		return false;
 	}
 
-	actionLogger.resetHistory(UndoBarrier::PRESET);
-
 	error = setupForLoadingMidiDeviceDefinition(); // Sets currentDir.
 	if (error != Error::NONE) {
 		renderingNeededRegardlessOfUI(); // Because unlike many UIs we've already gone and drawn the QWERTY interface on
@@ -165,6 +163,10 @@ Error LoadMidiDeviceDefinitionUI::setupForLoadingMidiDeviceDefinition() {
 }
 #pragma GCC diagnostic pop
 
+char const* LoadMidiDeviceDefinitionUI::getRootDir() const {
+	return MIDI_DEVICES_DEFINITION_DEFAULT_FOLDER;
+}
+
 void LoadMidiDeviceDefinitionUI::folderContentsReady(int32_t entryDirection) {
 }
 
@@ -260,6 +262,8 @@ Error LoadMidiDeviceDefinitionUI::performLoad(bool doClone) {
 	if (error != Error::NONE) {
 		return error;
 	}
+
+	actionLogger.resetHistory(UndoBarrier::PRESET);
 
 	error = StorageManager::loadMidiDeviceDefinitionFile(&*currentOutput().as<MIDIInstrument>(),
 	                                                     &currentFileItem->filePointer, &fileName);

@@ -99,33 +99,46 @@ ActionResult run_undo() {
 }
 
 ActionResult run_song_view() {
-	changeRootUI((currentSong->lastClipInstanceEnteredStartPos != -1) ? static_cast<RootUI*>(&arrangerView)
-	                                                                  : static_cast<RootUI*>(&sessionView));
+	if (getRootUI() == &automationView && automationView.onArrangerView) {
+		changeRootUI(&arrangerView);
+	}
+	else {
+		changeRootUI((currentSong->lastClipInstanceEnteredStartPos != -1) ? static_cast<RootUI*>(&arrangerView)
+		                                                                  : static_cast<RootUI*>(&sessionView));
+	}
 	return ActionResult::DEALT_WITH;
 }
 
 ActionResult run_session_view() {
-	changeRootUI(&sessionView);
+	arrangerView.goToSongView();
 	return ActionResult::DEALT_WITH;
 }
 
 ActionResult run_arranger_view() {
-	changeRootUI(&arrangerView);
+	sessionView.goToArrangementEditor();
 	return ActionResult::DEALT_WITH;
 }
 
 ActionResult run_automation_view() {
+	if (!currentClip()) {
+		return ActionResult::DEALT_WITH;
+	}
+	automationView.onArrangerView = false;
 	changeRootUI(&automationView);
 	return ActionResult::DEALT_WITH;
 }
 
 ActionResult run_keyboard_view() {
+	if (!currentInstrumentClip()) {
+		return ActionResult::DEALT_WITH;
+	}
+	automationView.onArrangerView = false;
 	changeRootUI(&keyboardScreen);
 	return ActionResult::DEALT_WITH;
 }
 
 ActionResult run_performance_view() {
-	performanceView.timeKeyboardShortcutPress = AudioEngine::audioSampleTimer;
+	performanceView.timeKeyboardShortcutPress = 0;
 	changeRootUI(&performanceView);
 	return ActionResult::DEALT_WITH;
 }
@@ -617,7 +630,7 @@ PLACE_SDRAM_RODATA constexpr ButtonGesture EndSelection{{.input = gbtn::LEARN, .
 namespace automation {
 PLACE_SDRAM_RODATA constexpr ButtonGesture Overview{{.hold = gbtn::SHIFT, .input = gbtn::CLIP_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_AUTOMATION_OVERVIEW, .category = Category::AUTOMATION, .keywords = "params", .run = run_automation_overview}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture SongView{{.input = gbtn::SESSION_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_SONG_VIEW, .category = Category::VIEWS, .keywords = "session arranger", .run = run_song_view}};
-PLACE_SDRAM_RODATA constexpr ButtonGesture KeyboardView{{.input = gbtn::KEYBOARD, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_KEYBOARD_VIEW, .category = Category::VIEWS, .run = run_keyboard_view}};
+PLACE_SDRAM_RODATA constexpr ButtonGesture KeyboardView{{.input = gbtn::KEYBOARD, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_KEYBOARD_VIEW, .category = Category::VIEWS, .applies = applies_instrument, .run = run_keyboard_view}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture ClipView{{.input = gbtn::CLIP_VIEW, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_BACK_TO_CLIP_VIEW, .category = Category::VIEWS, .keywords = "exit", .run = run_automation_to_clip}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture LoopView{{.hold = gbtn::SHIFT, .input = gbtn::CROSS_SCREEN_EDIT, .action = Action::TAP, .name = l10n::String::STRING_FOR_GESTURE_LOOP_VIEW, .category = Category::PLAYBACK, .applies = applies_instrument, .keywords = "play window bar"}};
 PLACE_SDRAM_RODATA constexpr ButtonGesture CopyAutomation{{.hold = gbtn::LEARN, .input = gbtn::X_ENC, .action = Action::PRESS, .name = l10n::String::STRING_FOR_GESTURE_COPY_AUTOMATION, .category = Category::AUTOMATION, .keywords = "param"}};

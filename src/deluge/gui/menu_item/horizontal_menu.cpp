@@ -100,7 +100,7 @@ ActionResult HorizontalMenu::buttonAction(hid::Button b, bool on, bool inCardRou
 		// use SYNTH / KIT / MIDI / CV buttons to select menu item in the currently displayed horizontal menu page
 		// (A plain lookup: a std::map here had to allocate, and running out of RAM on a button press froze the Deluge)
 		const int32_t selectIndex = b == SYNTH ? 0 : b == KIT ? 1 : b == MIDI ? 2 : b == CV ? 3 : -1;
-		if (selectIndex >= 0) {
+		if (selectIndex >= 0 && current_item_ != items.end()) {
 			handleInstrumentButtonPress(paging.visiblePageItems, *current_item_, selectIndex);
 		}
 
@@ -335,9 +335,12 @@ void HorizontalMenu::selectEncoderAction(int32_t offset) {
 	if (renderingStyle() != HORIZONTAL) {
 		return Submenu::selectEncoderAction(offset);
 	}
+	if (current_item_ == items.end()) {
+		return;
+	}
 
 	MenuItem* child = *current_item_;
-	if (child->isSubmenu()) {
+	if (child == nullptr || child->isSubmenu()) {
 		// No action for a submenu
 		return;
 	}
@@ -349,10 +352,13 @@ void HorizontalMenu::selectEncoderAction(int32_t offset) {
 	}
 
 	const int32_t step = (std::abs(offset) > 1) ? offset : static_cast<int32_t>(offset * calcNextKnobSpeed(offset));
+	const uint32_t popupGenBefore = display->getPopupGeneration();
 	child->selectEncoderAction(step);
 	soundEditor.notifyMenuEdit();
 	focusChild(child);
-	displayNotification(child);
+	if (display->getPopupGeneration() == popupGenBefore) {
+		displayNotification(child);
+	}
 }
 
 void HorizontalMenu::displayNotification(MenuItem* menuItem) {
@@ -378,6 +384,9 @@ void HorizontalMenu::switchVisiblePage(int32_t direction) {
 
 	// Select an item on the next / previous page, keeping the previous position if possible
 	selectMenuItem(target_page_number, paging.selectedItemPositionOnPage);
+	if (current_item_ == items.end()) {
+		return;
+	}
 
 	initializeItem(*current_item_);
 	renderUIsForOled();
@@ -401,11 +410,17 @@ void HorizontalMenu::switchHorizontalMenu(int32_t direction, std::span<Horizonta
 	const int32_t step = (direction >= 0) ? 1 : -1;
 
 	HorizontalMenu* target_menu = nullptr;
+	uint8_t target_total_pages = 0;
 	for (int32_t tries = 1; tries < count; ++tries) {
 		int32_t candidate_pos = ((current_menu_pos + step * tries) % count + count) % count;
 		HorizontalMenu* candidate = chain[candidate_pos];
-		if (candidate->preparePaging(candidate->items, nullptr).totalPages > 0) {
+		if (!isItemRelevant(candidate)) {
+			continue;
+		}
+		const uint8_t pages = candidate->preparePaging(candidate->items, nullptr).totalPages;
+		if (pages > 0) {
 			target_menu = candidate;
+			target_total_pages = pages;
 			break;
 		}
 	}
@@ -417,7 +432,8 @@ void HorizontalMenu::switchHorizontalMenu(int32_t direction, std::span<Horizonta
 	target_menu->beginSession(nullptr);
 
 	// For Mod FX menu we want to switch straight to the selected FX's controls that are on the second page
-	auto desired_page = util::one_of<Submenu*>(target_menu, {&modFXMenu, &globalModFXMenu}) ? 1 : 0;
+	auto desired_page =
+	    (util::one_of<Submenu*>(target_menu, {&modFXMenu, &globalModFXMenu}) && target_total_pages > 1) ? 1 : 0;
 	target_menu->selectMenuItem(desired_page, 0);
 	if (target_menu->current_item_ != target_menu->items.end()) {
 		target_menu->initializeItem(*target_menu->current_item_);
@@ -518,18 +534,25 @@ HorizontalMenu::Paging& HorizontalMenu::preparePaging(std::span<MenuItem*> items
 	visible_page_items.clear();
 	visible_page_items.reserve(4);
 
+	if (!isItemRelevant(this)) {
+		paging = Paging{0, visible_page_items, 0, 0};
+		return paging;
+	}
+
 	uint8_t visible_page_number = 0;
 	uint8_t current_page_acquired_slots = 0;
 	uint8_t total_pages = 1;
 	uint8_t selected_item_position_on_page = 0;
 	bool current_item_in_this_page = false;
 	bool visible_page_completed = false;
+	bool has_relevant_item = false;
 
 	for (uint8_t i = 0; i < items.size(); ++i) {
 		MenuItem* item = items[i];
 
 		const bool is_relevant = isItemRelevant(item);
 		if (is_relevant) {
+			has_relevant_item = true;
 			// Read value beforehand
 			item->readCurrentValue();
 		}
@@ -572,8 +595,9 @@ HorizontalMenu::Paging& HorizontalMenu::preparePaging(std::span<MenuItem*> items
 	if (current_item_in_this_page) {
 		visible_page_number = total_pages - 1;
 	}
-	// Check if the page is single and has no items to render
-	if (total_pages == 1 && current_page_acquired_slots == 0) {
+	// A menu with zero relevant items (even in FIXED layout) has nothing valid to select or render
+	if (!has_relevant_item || (total_pages == 1 && current_page_acquired_slots == 0)) {
+		visible_page_items.clear();
 		total_pages = 0;
 	}
 
@@ -682,9 +706,13 @@ double HorizontalMenu::calcNextKnobSpeed(int8_t offset) {
 
 void HorizontalMenu::handleItemAction(MenuItem* menuItem) {
 	if (!menuItem->isSubmenu() && !menuItem->allowToBeginSessionFromHorizontalMenu()) {
+		const uint32_t popupGenBefore = display->getPopupGeneration();
 		menuItem->selectButtonPress();
 		soundEditor.notifyMenuEdit();
-		return displayNotification(menuItem);
+		if (display->getPopupGeneration() == popupGenBefore) {
+			displayNotification(menuItem);
+		}
+		return;
 	}
 
 	const auto permission = initializeItem(menuItem);
@@ -703,6 +731,9 @@ bool HorizontalMenu::hasItem(const MenuItem* item) {
 }
 
 bool HorizontalMenu::selectEncoderActionEditsInstrument() {
+	if (current_item_ == items.end()) {
+		return false;
+	}
 	MenuItem* child = *current_item_;
 	if (child) {
 		return child->selectEncoderActionEditsInstrument();

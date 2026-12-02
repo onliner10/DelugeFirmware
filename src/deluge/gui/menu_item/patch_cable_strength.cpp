@@ -51,6 +51,7 @@ void PatchCableStrength::beginSession(MenuItem* navigatedBackwardFrom) {
 	auto* patch_cable_set = soundEditor.currentParamManager->getPatchCableSet();
 	const uint32_t patch_cable_index = patch_cable_set->getPatchCableIndex(getS(), getDestinationDescriptor());
 
+	polarity_pm_ = soundEditor.currentParamManager;
 	if (patch_cable_index == kNoSelection) {
 		patch_cable_exists_ = false;
 		polarity_in_the_ui_ = PatchCable::getDefaultPolarity(getS());
@@ -62,7 +63,7 @@ void PatchCableStrength::beginSession(MenuItem* navigatedBackwardFrom) {
 	if (isInHorizontalMenu()) {
 		return;
 	}
-	setPatchCablePolarity(polarity_in_the_ui_);
+	setPatchCablePolarity(getDisplayPolarity());
 	updatePolarityUI();
 }
 
@@ -87,7 +88,7 @@ void PatchCableStrength::renderOLED() {
 		constexpr int32_t leftPadding = 2;
 		const int32_t ySpacing = isJustAParam ? kTextSpacingY : 8;
 		int32_t y = extraY + OLED_MAIN_TOPMOST_PIXEL;
-		y += isJustAParam ? 4 : 1;
+		y += isJustAParam ? 0 : 1;
 
 		// Draw the source name
 		image.drawString(sourceToStringShort(source), leftPadding, y, kTextSpacingX, kTextSizeYUpdated);
@@ -112,16 +113,21 @@ void PatchCableStrength::renderOLED() {
 			y += ySpacing;
 		}
 		else {
-			// Draw arrow line to the destination
-			image.drawVerticalLine(leftPadding + 3, y + 2, y + 5);
-			image.drawGraphicMultiLine(OLED::downArrowIcon, leftPadding + 1, y + 6, 5);
-			y += 16;
+			// Draw arrow line to the destination (leaving bottom band free for SH+SV:DEL hint)
+			image.drawVerticalLine(leftPadding + 3, y + 1, y + 4);
+			image.drawGraphicMultiLine(OLED::downArrowIcon, leftPadding + 1, y + 5, 5);
+			y += 13;
 		}
 
 		// Draw the destination name
 		image.drawString(modulation::params::getPatchedParamShortName(destinationDescriptor.getJustTheParam(),
 		                                                              soundEditor.currentModControllable),
 		                 leftPadding, y, kTextSpacingX, kTextSizeYUpdated);
+
+		if (isJustAParam && patch_cable_exists_) {
+			image.drawString("SH+SV:DEL", leftPadding, OLED_MAIN_HEIGHT_PIXELS - kTextSmallSizeY - 1,
+			                 kTextSmallSpacingX, kTextSmallSizeY);
+		}
 	}
 
 	// Draw the polarity switcher
@@ -141,13 +147,16 @@ void PatchCableStrength::renderOLED() {
 		image.drawPixel(endX + 1, startY - 1);
 
 		if (PatchCable::hasPolarity(getS())) {
+			image.drawStringCentered("PUSH+TURN", startX, startY - kTextSmallSizeY - 4, kTextSmallSpacingX,
+			                         kTextSmallSizeY, biSlotWidth + uniSlotWidth);
 			// Draw BI / UNI strings
 			image.drawStringCentered("BI", startX, startY, kTextSpacingX, kTextSpacingY, biSlotWidth);
 			image.drawStringCentered("UNI", startX + biSlotWidth + 1, startY, kTextSpacingX, kTextSpacingY,
 			                         uniSlotWidth);
 			// Highlight selected
-			int32_t x = polarity_in_the_ui_ == Polarity::BIPOLAR ? startX : startX + biSlotWidth;
-			int32_t width = polarity_in_the_ui_ == Polarity::BIPOLAR ? biSlotWidth : uniSlotWidth;
+			const Polarity pol = getDisplayPolarity();
+			int32_t x = pol == Polarity::BIPOLAR ? startX : startX + biSlotWidth;
+			int32_t width = pol == Polarity::BIPOLAR ? biSlotWidth : uniSlotWidth;
 			image.invertAreaRounded(x, width, startY, endY);
 		}
 		else {
@@ -174,7 +183,7 @@ void PatchCableStrength::renderOLED() {
 		constexpr int32_t digitWidth = kTextBigSpacingX;
 		constexpr int32_t digitHeight = kTextBigSizeY;
 
-		constexpr int32_t textY = extraY + OLED_MAIN_TOPMOST_PIXEL + 4;
+		constexpr int32_t textY = extraY + OLED_MAIN_TOPMOST_PIXEL + 1;
 		constexpr int32_t rightPadding = 3;
 		image.drawStringAlignRight(numberBuf, textY, digitWidth, digitHeight, OLED_MAIN_WIDTH_PIXELS - rightPadding);
 
@@ -191,15 +200,49 @@ void PatchCableStrength::renderOLED() {
 	}
 }
 
+void PatchCableStrength::renderInHorizontalMenu(const SlotPosition& slot) {
+	if (getRenderingStyle() != NUMBER || !PatchCable::hasPolarity(getS())) {
+		return Decimal::renderInHorizontalMenu(slot);
+	}
+
+	DEF_STACK_STRING_BUF(valueBuf, 10);
+	const int32_t value = getValue();
+	valueBuf.appendFloat(value / 100.f, 2, 2);
+	if (value <= -1000) {
+		valueBuf.truncate(3);
+	}
+
+	OLED::main.drawStringCentered(valueBuf.data(), slot.start_x, slot.start_y + 1, kTextSpacingX, kTextSpacingY,
+	                              slot.width);
+	char const* polLabel = getDisplayPolarity() == Polarity::UNIPOLAR ? "UNI" : "BI";
+	OLED::main.drawStringCentered(polLabel, slot.start_x, slot.start_y + 10, kTextSmallSpacingX, kTextSmallSizeY,
+	                              slot.width);
+}
+
+void PatchCableStrength::getNotificationValue(StringBuf& valueBuf) {
+	valueBuf.appendFloat(getValue() / 100.0f, 2, 2);
+	if (PatchCable::hasPolarity(getS())) {
+		valueBuf.append(getDisplayPolarity() == Polarity::UNIPOLAR ? " UNI" : " BI");
+	}
+}
+
 void PatchCableStrength::readCurrentValue() {
 	PatchCableSet* patchCableSet = soundEditor.currentParamManager->getPatchCableSet();
 	uint32_t c = patchCableSet->getPatchCableIndex(getS(), getDestinationDescriptor());
 	if (c == 255) {
 		this->setValue(0);
+		if (!polarity_in_the_ui_.has_value() || patch_cable_exists_
+		    || polarity_pm_ != soundEditor.currentParamManager) {
+			polarity_in_the_ui_ = PatchCable::getDefaultPolarity(getS());
+			polarity_pm_ = soundEditor.currentParamManager;
+		}
 		patch_cable_exists_ = false;
 	}
 	else {
 		PatchCable& patchCable = patchCableSet->patchCables[c];
+		patch_cable_exists_ = true;
+		polarity_in_the_ui_ = patchCable.polarity;
+		polarity_pm_ = soundEditor.currentParamManager;
 		const int32_t paramValue = patchCable.param.getCurrentValue();
 		// the internal values are stored in the range -(2^30) to 2^30.
 		// rescale them to the range -5000 to 5000 and round to nearest.
@@ -224,7 +267,7 @@ ModelStackWithAutoParam* PatchCableStrength::getModelStack(void* memory, bool al
 
 	if (allowCreation && modelStackMaybeWithAutoParam->autoParam && !patch_cable_exists_) {
 		// If we created a patch cable then set the polarity to match the menus
-		setPatchCablePolarity(polarity_in_the_ui_);
+		setPatchCablePolarity(getDisplayPolarity());
 		patch_cable_exists_ = true;
 	}
 	return modelStackMaybeWithAutoParam;
@@ -315,27 +358,43 @@ MenuItem* PatchCableStrength::selectButtonPress() {
 	return &source_selection::rangeMenu;
 }
 
-void PatchCableStrength::deletePress() {
-	char modelStackMemory[MODEL_STACK_MAX_SIZE];
-	ModelStackWithAutoParam* modelStackWithParam = getModelStack(modelStackMemory, false);
+void PatchCableStrength::deletePatchCable(ModelStackWithAutoParam* modelStackWithParam) {
 	if (!modelStackWithParam || !modelStackWithParam->autoParam) {
 		return;
 	}
-	if (modelStackWithParam->autoParam->isAutomated()) {
-		ActionScope actionScope(ActionType::AUTOMATION_DELETE, ActionAddition::NOT_ALLOWED);
-		modelStackWithParam->autoParam->deleteAutomation(actionScope.ref(), modelStackWithParam, false);
-		modelStackWithParam = getModelStack(modelStackMemory, false);
+	const bool hadValue = modelStackWithParam->autoParam->getCurrentValue() != 0;
+	const bool hadAutomation = modelStackWithParam->autoParam->isAutomated();
+	if (!hadValue && !hadAutomation) {
+		return;
+	}
+	{
+		ActionLogger::SoundEditorUndoScope allowUndo(actionLogger);
+		ActionScope actionScope(ActionType::PARAM_UNAUTOMATED_VALUE_CHANGE, ActionAddition::NOT_ALLOWED);
+		actionScope.ref().recordParamChange(modelStackWithParam, false);
+	}
+	if (hadAutomation) {
+		modelStackWithParam->autoParam->deleteAutomation(ActionRef::none(), modelStackWithParam, false);
+		modelStackWithParam = modelStackWithParam->paramCollection->getAutoParamFromId(modelStackWithParam, false);
 	}
 	if (modelStackWithParam && modelStackWithParam->autoParam) {
-		if (modelStackWithParam->autoParam->getCurrentValue() != 0) {
-			actionLogger.recordUnautomatedParamChange(modelStackWithParam);
-		}
 		modelStackWithParam->autoParam->setCurrentValueWithNoReversionOrRecording(modelStackWithParam, 0);
+	}
+	if (currentSong != nullptr) {
+		currentSong->markDirty();
+	}
+	if (auto inst = currentInstrument()) {
+		(*inst).beenEdited();
 	}
 	if (getRootUI() == &automationView) {
 		uiNeedsRendering(&automationView);
 	}
 	display->displayPopup(display->haveOLED() ? "Cable deleted" : "DEL");
+}
+
+void PatchCableStrength::deletePress() {
+	char modelStackMemory[MODEL_STACK_MAX_SIZE];
+	ModelStackWithAutoParam* modelStackWithParam = getModelStack(modelStackMemory, false);
+	deletePatchCable(modelStackWithParam);
 	readValueAgain();
 }
 
@@ -344,8 +403,10 @@ ActionResult PatchCableStrength::buttonAction(hid::Button b, bool on, bool inCar
 
 	static auto polarity_map = std::map<hid::Button, Polarity>{{MIDI, Polarity::BIPOLAR}, {CV, Polarity::UNIPOLAR}};
 	if (on && display->haveOLED() && polarity_map.contains(b) && PatchCable::hasPolarity(getS())) {
-		polarity_in_the_ui_ = polarity_map[b];
-		setPatchCablePolarity(polarity_in_the_ui_);
+		const Polarity newPolarity = polarity_map[b];
+		polarity_in_the_ui_ = newPolarity;
+		polarity_pm_ = soundEditor.currentParamManager;
+		setPatchCablePolarity(newPolarity);
 		soundEditor.notifyMenuEdit();
 		updatePolarityUI();
 		return ActionResult::DEALT_WITH;
@@ -356,14 +417,19 @@ ActionResult PatchCableStrength::buttonAction(hid::Button b, bool on, bool inCar
 
 void PatchCableStrength::selectEncoderAction(int32_t offset) {
 	if (Buttons::isButtonPressed(hid::button::SELECT_ENC) && PatchCable::hasPolarity(getS())) {
-		polarity_in_the_ui_ = offset > 0 ? Polarity::UNIPOLAR : Polarity::BIPOLAR;
-		setPatchCablePolarity(polarity_in_the_ui_);
+		const Polarity newPolarity = offset > 0 ? Polarity::UNIPOLAR : Polarity::BIPOLAR;
+		polarity_in_the_ui_ = newPolarity;
+		polarity_pm_ = soundEditor.currentParamManager;
+		setPatchCablePolarity(newPolarity);
 		soundEditor.notifyMenuEdit();
 
 		if (isInHorizontalMenu()) {
 			Buttons::selectButtonPressUsedUp = true;
-			display->displayPopup(display->haveOLED() ? polarityToString(polarity_in_the_ui_).data()
-			                                          : polarityToStringShort(polarity_in_the_ui_).data());
+			if (display->haveOLED()) {
+				renderUIsForOled();
+			}
+			display->displayPopup(display->haveOLED() ? polarityToString(newPolarity).data()
+			                                          : polarityToStringShort(newPolarity).data());
 			return;
 		}
 
@@ -373,7 +439,7 @@ void PatchCableStrength::selectEncoderAction(int32_t offset) {
 			Buttons::selectButtonPressUsedUp = true;
 		}
 		else {
-			display->popupText(polarityToStringShort(polarity_in_the_ui_).data());
+			display->popupText(polarityToStringShort(newPolarity).data());
 		}
 		return;
 	}
@@ -429,8 +495,9 @@ void PatchCableStrength::setPatchCablePolarity(Polarity newPolarity) {
 void PatchCableStrength::updatePolarityUI() {
 	if (display->haveOLED()) {
 		const bool hasPolarity = PatchCable::hasPolarity(getS());
-		setLedState(IndicatorLED::MIDI, hasPolarity && polarity_in_the_ui_ == Polarity::BIPOLAR);
-		setLedState(IndicatorLED::CV, hasPolarity && polarity_in_the_ui_ == Polarity::UNIPOLAR);
+		const Polarity pol = getDisplayPolarity();
+		setLedState(IndicatorLED::MIDI, hasPolarity && pol == Polarity::BIPOLAR);
+		setLedState(IndicatorLED::CV, hasPolarity && pol == Polarity::UNIPOLAR);
 		renderUIsForOled();
 	}
 	else {
@@ -440,7 +507,7 @@ void PatchCableStrength::updatePolarityUI() {
 }
 
 void PatchCableStrength::appendAdditionalDots(std::vector<uint8_t>& dotPositions) {
-	if (polarity_in_the_ui_ == Polarity::UNIPOLAR) {
+	if (getDisplayPolarity() == Polarity::UNIPOLAR) {
 		dotPositions.push_back(3);
 	}
 }

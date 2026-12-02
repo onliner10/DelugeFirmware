@@ -44,6 +44,8 @@ public:
 	uint8_t getIndexOfPatchedParamToBlink() final;
 	MenuItem* selectButtonPress() final;
 	void deletePress();
+	/// Atomically deletes a patch cable's automation and depth with Undo logging and dirty tracking.
+	static void deletePatchCable(ModelStackWithAutoParam* modelStackWithParam);
 	ActionResult buttonAction(hid::Button b, bool on, bool inCardRoutine) override;
 	void selectEncoderAction(int32_t offset) override;
 	void horizontalEncoderAction(int32_t offset) override;
@@ -55,6 +57,7 @@ public:
 
 	// OLED Only
 	void renderOLED() override;
+	void renderInHorizontalMenu(const SlotPosition& slot) override;
 	// 7SEG only
 	void appendAdditionalDots(std::vector<uint8_t>& dotPositions) override;
 
@@ -71,13 +74,17 @@ public:
 
 protected:
 	ModelStackWithAutoParam* getModelStack(void* memory, bool allowCreation = false);
-	void getNotificationValue(StringBuf& valueBuf) override { return valueBuf.appendFloat(getValue() / 100.0f, 2, 2); }
+	void getNotificationValue(StringBuf& valueBuf) override;
 
 private:
 	bool isInHorizontalMenu() const;
 	void setPatchCablePolarity(Polarity newPolarity);
 	void updatePolarityUI();
-	Polarity polarity_in_the_ui_;
+	[[nodiscard]] Polarity getDisplayPolarity() {
+		return polarity_in_the_ui_.value_or(PatchCable::getDefaultPolarity(getS()));
+	}
+	std::optional<Polarity> polarity_in_the_ui_{};
+	ParamManager* polarity_pm_ = nullptr;
 	// if polarity is set before the patch cable is created then we'll need to update the patch cable when it exists
 	bool patch_cable_exists_ = false;
 };

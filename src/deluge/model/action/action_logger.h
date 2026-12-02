@@ -66,6 +66,19 @@ public:
 	/// UI events)
 	void checkNoScopesOpen(char const* where) const;
 
+	/// RAII guard permitting an explicitly undoable SoundEditor operation (such as deleting a patch cable)
+	/// to record an Action into the root view's undo stack without enabling Undo for non-undoable menu edits.
+	class SoundEditorUndoScope {
+	public:
+		explicit SoundEditorUndoScope(ActionLogger& logger);
+		~SoundEditorUndoScope();
+		SoundEditorUndoScope(SoundEditorUndoScope const&) = delete;
+		SoundEditorUndoScope& operator=(SoundEditorUndoScope const&) = delete;
+
+	private:
+		ActionLogger& logger_;
+	};
+
 private:
 	// Only ActionScope gets Actions, and only resetHistory() deletes the history: nothing outside can hold an Action*
 	// that these free or move
@@ -97,6 +110,7 @@ private:
 	UndoBarrier barrier = UndoBarrier::NONE;
 	ActionId lastActionId = 0;
 	int32_t openScopes = 0;
+	int32_t allowSoundEditorUndoDepth = 0;
 	/// resetHistory() was called while a scope was open: delete the stale history when the last one closes
 	bool resetPending = false;
 	UndoBarrier pendingBarrier = UndoBarrier::NONE;

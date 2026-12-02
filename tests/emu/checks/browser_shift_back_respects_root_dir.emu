@@ -1,0 +1,34 @@
+# sd: basic
+# 1. Browsers with a multi-level root folder (e.g. MIDI_DEVICES/DEFINITION) display their browser title at root
+#    (not ../DEFINITION), show relative subfolder (/DREADBOX) inside subfolders, jump to root on Shift+BACK,
+#    and exit cleanly on Shift+BACK at root.
+# 2. Opening and canceling LoadMidiDeviceDefinitionUI preserves prior Undo history.
+
+press MIDI; wait 0.5
+# Place a note so we can verify canceling the browser preserves Undo history
+press 0,0; wait 0.3
+expect pad 0,0 on
+
+press LOAD MOD_ENCODER_0; wait 0.8
+expect oled 'LOAD MIDI DEVICE'
+expect nooled '/DEFINITION'
+expect oled '[READBOX]'
+
+# Enter Dreadbox subfolder, then Shift+BACK -> returns to root with browser title restored and Dreadbox highlighted
+press SELECT; wait 0.6
+expect oled '/DREADBOX'
+press SHIFT BACK; wait 0.6
+expect oled 'LOAD MIDI DEVICE'
+expect nooled '/DEFINITION'
+expect oled '[READBOX]'
+
+# Shift+BACK again at root -> exits cleanly to MIDI clip rather than jumping up to MIDI_DEVICES
+press SHIFT BACK; wait 0.6
+expect nooled 'LOAD MIDI DEVICE'
+expect oled 'MIDI'
+
+# Prior Undo history must still undo the note placed before opening the browser
+press BACK; wait 0.5
+expect pad 0,0 off
+
+expect nolog 'FREEZE|\bE[0-9]{3}\b|HardFault|Data Abort'

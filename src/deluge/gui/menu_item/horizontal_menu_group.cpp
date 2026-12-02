@@ -55,31 +55,47 @@ void HorizontalMenuGroup::endSession() {
 
 bool HorizontalMenuGroup::focusChild(const MenuItem* child) {
 	if (child == nullptr) {
-		// Select the first relevant item if the current item is not valid or relevant
+		// Select the first relevant item across relevant child menus if current_item_ is not valid or relevant
 		if (current_item_ == items.end() || !isItemRelevant(*current_item_)) {
-			current_item_ = std::ranges::find_if(menus_[0]->items, isItemRelevant);
+			for (auto* menu : menus_) {
+				if (!isItemRelevant(menu)) {
+					continue;
+				}
+				auto it = std::ranges::find_if(menu->items, isItemRelevant);
+				if (it != menu->items.end()) {
+					current_item_ = it;
+					return true;
+				}
+			}
+			current_item_ = items.end();
+			return false;
 		}
 		return true;
 	}
 
 	// Try to select the specified child if it's among the menu items
 	for (auto* menu : menus_) {
-		auto& items = menu->items;
+		if (!isItemRelevant(menu)) {
+			continue;
+		}
+		auto& menuItems = menu->items;
 
-		auto it = std::ranges::find(items, child);
-		if (it == items.end())
+		auto it = std::ranges::find(menuItems, child);
+		if (it == menuItems.end())
 			continue;
 
 		// Found the child
 		if (isItemRelevant(*it)) {
 			current_item_ = it;
+			focused_explicitly_ = true;
 			return true;
 		}
 
-		// Child is not relevant — find first relevant among all items
-		it = std::ranges::find_if(items, isItemRelevant);
-		if (it != items.end()) {
+		// Child is not relevant — find first relevant among this menu's items
+		it = std::ranges::find_if(menuItems, isItemRelevant);
+		if (it != menuItems.end()) {
 			current_item_ = it;
+			focused_explicitly_ = true;
 			return true;
 		}
 	}
@@ -125,6 +141,9 @@ HorizontalMenu::Paging& HorizontalMenuGroup::preparePaging(std::span<MenuItem*>,
 	uint8_t totalPages = 0;
 
 	for (const auto menu : menus_) {
+		if (!isItemRelevant(menu)) {
+			continue;
+		}
 		std::optional<uint8_t> pagesCount;
 
 		for (int32_t i = 0; i < menu->items.size(); ++i) {
@@ -170,20 +189,30 @@ void HorizontalMenuGroup::switchVisiblePage(int32_t direction) {
 
 	// Need to switch menus - find the current menu index
 	const auto currentMenuIt = std::ranges::find(menus_, current_menu_);
-	int32_t menuIndex = std::distance(menus_.begin(), currentMenuIt);
-
-	// Move to the next / previous menu
-	menuIndex += direction;
-
-	// Wrap around
+	if (currentMenuIt == menus_.end()) {
+		return;
+	}
 	const int32_t count = static_cast<int32_t>(menus_.size());
-	menuIndex = (menuIndex % count + count) % count;
+	const int32_t currentIndex = static_cast<int32_t>(std::distance(menus_.begin(), currentMenuIt));
+	const int32_t step = (direction >= 0) ? 1 : -1;
 
-	const auto newMenu = menus_[menuIndex];
-	const auto pagesCount = newMenu->preparePaging(newMenu->items, nullptr).totalPages;
-	if (pagesCount == 0) {
-		// No relevant items on the switched menu, go to the next menu
-		return switchVisiblePage(direction >= 0 ? ++direction : --direction);
+	HorizontalMenu* newMenu = nullptr;
+	uint8_t pagesCount = 0;
+	for (int32_t tries = 1; tries < count; ++tries) {
+		const int32_t candidateIndex = ((currentIndex + step * tries) % count + count) % count;
+		HorizontalMenu* candidate = menus_[candidateIndex];
+		if (!isItemRelevant(candidate)) {
+			continue;
+		}
+		const uint8_t candidatePages = candidate->preparePaging(candidate->items, nullptr).totalPages;
+		if (candidatePages > 0) {
+			newMenu = candidate;
+			pagesCount = candidatePages;
+			break;
+		}
+	}
+	if (newMenu == nullptr) {
+		return;
 	}
 
 	// Select an item with the same position as on the previously selected page if possible

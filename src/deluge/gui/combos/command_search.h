@@ -122,8 +122,15 @@ private:
 	bool browsing() const;
 	std::string_view topicName(size_t topic) const;
 	std::string_view groupName(size_t group) const;
+	enum class TagStyle : uint8_t {
+		NONE,
+		RUN,        // Solid inverted pill: SELECT executes directly
+		HINT,       // Outlined badge: works here via manual gesture; SELECT closes and pops up combo
+		OTHER_VIEW, // Plain muted label: NOT NOW or another view name
+	};
+
 	void renderHeader(deluge::hid::display::oled_canvas::Canvas& canvas, std::string_view title, std::string_view tag,
-	                  size_t position, size_t count);
+	                  TagStyle tagStyle, size_t position, size_t count);
 	void renderList(deluge::hid::display::oled_canvas::Canvas& canvas);
 	void renderCard(deluge::hid::display::oled_canvas::Canvas& canvas);
 	void drawCombo(deluge::hid::display::oled_canvas::Canvas& canvas, Result const& result, int32_t centreY);

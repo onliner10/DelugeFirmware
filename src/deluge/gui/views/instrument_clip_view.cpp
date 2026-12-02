@@ -224,6 +224,7 @@ InstrumentClipView::InstrumentClipView() : numEditPadPresses(0) {
 }
 
 bool InstrumentClipView::opened() {
+	automationView.onArrangerView = false;
 
 	openedInBackground();
 

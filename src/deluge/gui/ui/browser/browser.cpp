@@ -1358,27 +1358,28 @@ void Browser::currentFileDeleted() {
 }
 
 void Browser::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {
-	// Show subfolder breadcrumb in header when navigated inside a subfolder, keeping title at root
+	// Show subfolder breadcrumb in header only when navigated inside a subfolder below this browser's root
 	char const* headerTitle = title;
 	char pathHeader[32];
-	if (!currentDir.isEmpty()) {
-		char const* dir = currentDir.get();
-		if (strchr(dir, '/') != nullptr) {
-			constexpr size_t kMaxHeaderChars = 20;
-			size_t len = strlen(dir);
-			if (len <= kMaxHeaderChars) {
-				headerTitle = dir;
+	if (char const* subSlash = findSubfolderSlash(); subSlash != nullptr) {
+		char const* rootDir = getRootDir();
+		// Multi-level roots (e.g. MIDI_DEVICES/DEFINITION) show relative subfolder ("/DREADBOX") to avoid redundant
+		// parent truncation; single-level roots (e.g. SONGS/LIVE) show the full path as before.
+		char const* breadcrumb = (rootDir != nullptr && *rootDir != '\0') ? subSlash : currentDir.get();
+		constexpr size_t kMaxHeaderChars = 20;
+		size_t len = strlen(breadcrumb);
+		if (len <= kMaxHeaderChars) {
+			headerTitle = breadcrumb;
+		}
+		else {
+			// Keep the rightmost folder segments prefixed with ".."
+			char const* tail = breadcrumb + (len - (kMaxHeaderChars - 2));
+			char const* slash = strchr(tail, '/');
+			if (slash && strlen(slash) >= 2 && strlen(slash) <= kMaxHeaderChars - 2) {
+				tail = slash;
 			}
-			else {
-				// Keep the rightmost folder segments prefixed with ".."
-				char const* tail = dir + (len - (kMaxHeaderChars - 2));
-				char const* slash = strchr(tail, '/');
-				if (slash && strlen(slash) >= 2 && strlen(slash) <= kMaxHeaderChars - 2) {
-					tail = slash;
-				}
-				snprintf(pathHeader, sizeof(pathHeader), "..%s", tail);
-				headerTitle = pathHeader;
-			}
+			snprintf(pathHeader, sizeof(pathHeader), "..%s", tail);
+			headerTitle = pathHeader;
 		}
 	}
 	canvas.drawScreenTitle(headerTitle);
@@ -1816,6 +1817,22 @@ ActionResult Browser::mainButtonAction(bool on) {
 	return ActionResult::DEALT_WITH;
 }
 
+char const* Browser::findSubfolderSlash() const {
+	if (currentDir.isEmpty()) {
+		return nullptr;
+	}
+	char const* dir = currentDir.get();
+	if (char const* rootDir = getRootDir(); rootDir != nullptr && *rootDir != '\0') {
+		size_t rootLen = strlen(rootDir);
+		if (strncasecmp(dir, rootDir, rootLen) == 0 && dir[rootLen] == '/') {
+			return dir + rootLen;
+		}
+		return nullptr;
+	}
+	char const* slash = strchr(dir, '/');
+	return (slash && slash != dir) ? slash : nullptr;
+}
+
 // Virtual function - may be overridden, by child classes that need to do more stuff, e.g. SampleBrowser needs to mute
 // any previewing Sample.
 ActionResult Browser::backButtonAction() {
@@ -1824,12 +1841,11 @@ ActionResult Browser::backButtonAction() {
 	}
 	if (Buttons::isShiftButtonPressed()) {
 		char const* dir = currentDir.get();
-		char const* firstSlash = strchr(dir, '/');
-		if (firstSlash && firstSlash != dir) {
-			int32_t rootLen = static_cast<int32_t>(firstSlash - dir);
-			char const* nextSlash = strchr(firstSlash + 1, '/');
-			int32_t childLen = nextSlash ? static_cast<int32_t>(nextSlash - (firstSlash + 1)) : strlen(firstSlash + 1);
-			Error error = enteredText.set(firstSlash + 1, childLen);
+		if (char const* rootSlash = findSubfolderSlash(); rootSlash != nullptr) {
+			int32_t rootLen = static_cast<int32_t>(rootSlash - dir);
+			char const* nextSlash = strchr(rootSlash + 1, '/');
+			int32_t childLen = nextSlash ? static_cast<int32_t>(nextSlash - (rootSlash + 1)) : strlen(rootSlash + 1);
+			Error error = enteredText.set(rootSlash + 1, childLen);
 			if (error == Error::NONE) {
 				error = currentDir.shorten(rootLen);
 			}
@@ -1924,6 +1940,10 @@ Error Browser::goIntoFolder(char const* folderName) {
 }
 
 Error Browser::goUpOneDirectoryLevel() {
+
+	if (findSubfolderSlash() == nullptr) {
+		return Error::NO_FURTHER_DIRECTORY_LEVELS_TO_GO_UP;
+	}
 
 	char const* currentDirChars = currentDir.get();
 	char const* slashAddress = strrchr(currentDirChars, '/');

@@ -100,6 +100,8 @@ void PatchCables::drawPixelsForOled() {
 		                                           kTextSmallSizeY);
 		return;
 	}
+	hid::display::OLED::main.drawStringAlignRight("SH+SV:DEL", OLED_MAIN_TOPMOST_PIXEL + 2, kTextSmallSpacingX,
+	                                              kTextSmallSizeY, OLED_MAIN_WIDTH_PIXELS - 2);
 	drawItemsForOled(options, currentValue - scrollPos, scrollPos);
 }
 
@@ -251,26 +253,7 @@ void PatchCables::deletePress() {
 	ModelStackWithAutoParam* modelStackWithParam =
 	    paramSetSummary->paramCollection->getAutoParamFromId(modelStackWithParamId, false);
 
-	if (!modelStackWithParam || !modelStackWithParam->autoParam) {
-		return;
-	}
-
-	if (modelStackWithParam->autoParam->isAutomated()) {
-		ActionScope actionScope(ActionType::AUTOMATION_DELETE, ActionAddition::NOT_ALLOWED);
-		modelStackWithParam->autoParam->deleteAutomation(actionScope.ref(), modelStackWithParam, false);
-		modelStackWithParam = paramSetSummary->paramCollection->getAutoParamFromId(modelStackWithParamId, false);
-	}
-	if (modelStackWithParam && modelStackWithParam->autoParam) {
-		if (modelStackWithParam->autoParam->getCurrentValue() != 0) {
-			actionLogger.recordUnautomatedParamChange(modelStackWithParam);
-		}
-		modelStackWithParam->autoParam->setCurrentValueWithNoReversionOrRecording(modelStackWithParam, 0);
-	}
-
-	if (getRootUI() == &automationView) {
-		uiNeedsRendering(&automationView);
-	}
-	display->displayPopup(display->haveOLED() ? "Cable deleted" : "DEL");
+	PatchCableStrength::deletePatchCable(modelStackWithParam);
 	readValueAgain();
 }
 

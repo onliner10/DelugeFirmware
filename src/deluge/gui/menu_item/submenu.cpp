@@ -11,11 +11,18 @@ namespace deluge::gui::menu_item {
 void Submenu::beginSession(MenuItem* navigatedBackwardFrom) {
 	soundEditor.currentMultiRange = nullptr;
 
+	const uint8_t contextTag = soundEditor.getMenuContextTag();
+	if (navigatedBackwardFrom == nullptr && !focused_explicitly_ && last_context_tag_ != contextTag) {
+		current_item_ = items.end();
+	}
+	last_context_tag_ = contextTag;
+
 	if (navigatedBackwardFrom == nullptr && initial_index_ > 0) {
 		navigatedBackwardFrom = items[initial_index_];
 		initial_index_ = 0; // only set on first access, remember previously accessed menu otherwise.
 	}
 	focusChild(navigatedBackwardFrom);
+	focused_explicitly_ = false;
 	if (display->have7SEG()) {
 		updateDisplay();
 	}
@@ -28,6 +35,7 @@ bool Submenu::focusChild(const MenuItem* child) {
 		auto candidate = std::find(items.begin(), items.end(), child);
 		if (candidate != items.end() && isItemRelevant(*candidate)) {
 			current_item_ = candidate;
+			focused_explicitly_ = true;
 		}
 	}
 

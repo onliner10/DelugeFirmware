@@ -2143,19 +2143,10 @@ bool SoundEditor::setup(Clip* clip, const MenuItem* item, int32_t sourceIndex) {
 	MenuItem* newItem;
 
 	if (item) {
-		undoBarrierPending = false;
 		newItem = (MenuItem*)item;
 	}
 	else {
 		if (clip) {
-			// Menu edits aren't all undoable (sample, synth mode, ...), and older undo steps can refer to what they
-			// change: arm the barrier now and commit it on the first actual edit so merely inspecting menus preserves
-			// undo history. Note Editor and Note Row Editor only edit undoable note/row fields.
-			bool isNoteOrRowEditor =
-			    (clip->type == ClipType::INSTRUMENT)
-			    && (currentUIMode == UI_MODE_NOTES_PRESSED || currentUIMode == UI_MODE_AUDITIONING);
-			undoBarrierPending = !isNoteOrRowEditor;
-
 			if (clip->type == ClipType::INSTRUMENT) {
 				if (currentUIMode == UI_MODE_NOTES_PRESSED) {
 					newItem = &noteEditorRootMenu;
@@ -2212,6 +2203,13 @@ doMIDIOrCV:
 			}
 		}
 	}
+
+	// Menu edits aren't all undoable (sample, synth mode, ...), and older undo steps can refer to what they
+	// change: arm the barrier now and commit it on the first actual edit so merely inspecting menus preserves
+	// undo history. Note Editor, Note Row Editor, Settings, and Performance View menus don't need a clip barrier.
+	bool isUndoableOrGlobalMenu = (newItem == &noteEditorRootMenu || newItem == &noteRowEditorRootMenu
+	                               || newItem == &settingsRootMenu || newItem == &soundEditorRootMenuPerformanceView);
+	undoBarrierPending = (clip != nullptr) && !isUndoableOrGlobalMenu;
 
 	// This isn't a very nice solution, but we have to set currentParamManager before calling
 	// checkPermissionToBeginSession(), because in a minority of cases, like "patch cable strength" / "modulation
@@ -2319,6 +2317,35 @@ bool SoundEditor::inNoteEditor() {
 
 bool SoundEditor::inNoteRowEditor() {
 	return (menuItemNavigationRecord[0] == &noteRowEditorRootMenu);
+}
+
+uint8_t SoundEditor::getMenuContextTag() {
+	if (inSettingsMenu()) {
+		return 1;
+	}
+	if (inNoteEditor()) {
+		return 2;
+	}
+	if (inNoteRowEditor()) {
+		return 3;
+	}
+	if (!rootUIIsClipMinderScreen()) {
+		return 4;
+	}
+	if (currentAudioClip()) {
+		return 5;
+	}
+	OutputType outType = currentOutputType();
+	if (outType == OutputType::KIT) {
+		if (editingKitAffectEntire()) {
+			return 6;
+		}
+		if (auto kit = currentOutput().as<Kit>(); kit && (*kit).selectedDrum != nullptr) {
+			return static_cast<uint8_t>(10 + static_cast<uint8_t>((*kit).selectedDrum->type));
+		}
+		return 7;
+	}
+	return static_cast<uint8_t>(20 + static_cast<uint8_t>(outType));
 }
 
 void SoundEditor::commitUndoBarrierIfPending() {
@@ -2548,6 +2575,19 @@ HorizontalMenu* SoundEditor::maybeGetParentMenu(MenuItem* item) {
 	return *it;
 }
 
+std::span<HorizontalMenu* const> SoundEditor::horizontalMenusChainForClip(bool isAudio, bool kitAffectEntire) {
+	if (isAudio) {
+		return horizontalMenusChainForAudioClip;
+	}
+	if (kitAffectEntire) {
+		return horizontalMenusChainForKit;
+	}
+	if (editingMidiOrCvLike()) {
+		return horizontalMenusChainForMidiOrCv;
+	}
+	return horizontalMenusChainForSound;
+}
+
 std::optional<std::span<HorizontalMenu* const>>
 SoundEditor::getCurrentHorizontalMenusChain(bool /*checkNavigationDepth*/) {
 	if (!display->haveOLED() || runtimeFeatureSettings.get(HorizontalMenus) == Off) {
@@ -2556,16 +2596,7 @@ SoundEditor::getCurrentHorizontalMenusChain(bool /*checkNavigationDepth*/) {
 	if (!rootUIIsClipMinderScreen()) {
 		return horizontalMenusChainForSong;
 	}
-	if (editingKitAffectEntire()) {
-		return horizontalMenusChainForKit;
-	}
-	if (editingCVOrMIDIClip()) {
-		return horizontalMenusChainForMidiOrCv;
-	}
-	if (currentAudioClip()) {
-		return horizontalMenusChainForAudioClip;
-	}
-	return horizontalMenusChainForSound;
+	return horizontalMenusChainForClip(static_cast<bool>(currentAudioClip()), editingKitAffectEntire());
 }
 
 void SoundEditor::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas) {

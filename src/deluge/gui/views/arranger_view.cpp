@@ -337,8 +337,7 @@ Error ArrangerView::moveArrangementOnlyClipToSession(Clip* clip, int32_t session
 }
 
 void ArrangerView::goToSongView() {
-	clearTimeSelection(); // It lasts through a visit to a clip, not leaving the arranger
-	timeSelectionSong = nullptr;
+	onLeaveArrangerToSession(); // It lasts through a visit to a clip, not leaving the arranger
 	currentSong->xScroll[NAVIGATION_CLIP] = currentSong->xScrollForReturnToSongView;
 	currentSong->xZoom[NAVIGATION_CLIP] = currentSong->xZoomForReturnToSongView;
 	changeRootUI(&sessionView);
@@ -936,10 +935,13 @@ void ArrangerView::renderHeldInstanceOLED(deluge::hid::display::oled_canvas::Can
 
 	bool singlePad = clipInstance->pos >= getPosFromSquare(xPressed)
 	                 && clipInstance->pos + clipInstance->length <= getPosFromSquare(xPressed + 1);
+	char const* actionHint = singlePad     ? "Tap: del  Clip: open"
+	                         : pressedHead ? "Tap: del  Pad: resize"
+	                                       : "Tap: open  Pad: size";
 	char const* lines[3] = {
 	    line0,
 	    "Select: clip actions",
-	    singlePad ? "Tap: del  Clip: open" : "Pad: size  <>: move",
+	    actionHint,
 	};
 	for (char const* line : lines) {
 		canvas.drawString(line, 0, yPos, kTextSpacingX, kTextSpacingY);

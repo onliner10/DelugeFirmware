@@ -380,7 +380,7 @@ void resetSettings() {
 
 	highCPUUsageIndicator = false;
 
-	defaultHoldTime = 2;
+	defaultHoldTime = 4;
 	holdTime = (defaultHoldTime * kSampleRate) / 20;
 
 	screensaverMode = kDefaultScreensaverMode;
@@ -780,7 +780,7 @@ void readSettings() {
 
 	defaultHoldTime = buffer[170];
 	if (defaultHoldTime > 20 || defaultHoldTime <= 0) {
-		defaultHoldTime = 2;
+		defaultHoldTime = 4;
 	}
 	holdTime = (defaultHoldTime * kSampleRate) / 20;
 

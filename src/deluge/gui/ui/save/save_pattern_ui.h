@@ -39,6 +39,9 @@ public:
 	// ui
 	UIType getUIType() override { return UIType::SAVE_PATTERN; }
 
+protected:
+	[[nodiscard]] char const* getRootDir() const override { return defaultDir.c_str(); }
+
 private:
 	bool selectedDrumOnly;
 	std::string defaultDir;

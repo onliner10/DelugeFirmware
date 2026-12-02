@@ -1,0 +1,89 @@
+# sd: empty
+# 1. PatchCables shows SH+SV:DEL hint, PatchCableStrength shows PUSH+TURN & SH+SV:DEL hints, and Shift+SAVE
+#    cable deletion marks song dirty (*), records Undo, and Undo/Redo restores and re-deletes the cable.
+# 2. Shift+PAD shortcut inspection preserves Undo, while editing commits UndoBarrier::MENU ('menu edit' message).
+# 3. PatchCableStrength inside HorizontalMenu (Vibrato in MASTER) displays BI/UNI polarity in slot and notification,
+#    and Push+Turn SELECT polarity popup is not overwritten by the menu's notification banner.
+
+# Part 1: PatchCable hints + deletion Undo/Redo + dirty flag
+press SONG; wait 1.2
+expect nooled '*'
+press 0,7; wait 0.8
+
+press SELECT; wait 0.4
+turn SELECT -3; wait 0.3
+expect oled '[MOD MATRIX'
+press SELECT; wait 0.4
+expect oled 'SH SV DEL'
+expect oled '[NOTE 7 . 0 LPF FREQ]'
+press SHIFT SAVE; wait 0.1
+expect oled 'CABLE DELETED'
+wait 0.9
+expect nooled 'NOTE 7 . 0'
+press BACK; wait 0.4; press BACK; wait 0.4
+
+# Song is now dirty
+press SONG; wait 1.2
+expect oled '*'
+press 0,7; wait 0.8
+
+# Undo restores the deleted cable, then enter PatchCableStrength and delete another cable from inside it
+press BACK; wait 0.2
+expect oled 'UNDO'
+wait 0.6
+press SELECT; wait 0.4; press SELECT; wait 0.4
+expect oled '[VELO 50 . 0 LEVEL]'
+press SELECT; wait 0.4
+expect oled 'LEVEL'
+expect oled 'PUSH+TURN'
+expect oled 'SH+SV.DEL'
+press SHIFT SAVE; wait 0.1
+expect oled 'CABLE DELETED'
+wait 0.9
+expect oled '0'
+press BACK; wait 0.4; press BACK; wait 0.4; press BACK; wait 0.4
+
+# Undo restores VELO->LEVEL, Redo deletes it again
+press BACK; wait 0.2
+expect oled 'UNDO'
+wait 0.6
+press SHIFT BACK; wait 0.2
+expect oled 'REDO'
+wait 0.6
+
+# Part 2: Shift+PAD shortcut UndoBarrier::MENU
+press 0,0; wait 0.3
+expect pad 0,0 on
+# Inspect without editing -> Undo still works
+press SHIFT 8,7; wait 0.4
+press BACK; wait 0.4
+press BACK; wait 0.5
+expect pad 0,0 off
+# Place note again, edit via Shift+PAD -> commits UndoBarrier::MENU with accurate 'menu edit' message
+press 0,0; wait 0.3
+expect pad 0,0 on
+press SHIFT 8,7; wait 0.4
+turn SELECT 1; wait 0.4
+press BACK; wait 0.4
+press BACK; wait 0.2
+expect oled 'MENU EDIT'
+wait 0.4
+expect pad 0,0 on
+
+# Part 3: PatchCableStrength Push+Turn polarity popup & BI/UNI display inside HorizontalMenu (Vibrato in MASTER)
+press SHIFT 6,2; wait 0.5
+expect oled 'MASTER'
+expect oled 'BI'
+down SELECT; turn SELECT 1; wait 0.1
+expect oled 'UNIPOLAR'
+up SELECT; wait 1.2
+expect oled 'UNI'
+down SELECT; turn SELECT -1; wait 0.1
+expect oled 'BIPOLAR'
+up SELECT; wait 1.2
+expect oled 'BI'
+turn SELECT 1; wait 0.1
+expect oled 'VIBRATO'
+expect oled 'BI'
+
+expect nolog 'FREEZE|\bE[0-9]{3}\b|HardFault|Data Abort'

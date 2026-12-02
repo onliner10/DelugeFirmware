@@ -1,0 +1,84 @@
+# sd: empty
+# Command Search UX & view transitions:
+# - Manual shortcuts show HINT badge (not RUN), runnable commands show RUN, unavailable show NOT NOW
+# - No-match screen shows BACK:clear / SH+BACK:exit hint and Shift+BACK exits immediately in one press
+# - Keyboard view must not run from Audio Clip Automation (avoiding MAYB freeze) or Arranger Automation
+# - Song view from Arranger View must run ArrangerView::goToSongView() and clear Time Selection
+
+# 1. Manual gesture available here shows HINT badge (not RUN), wide wrapped card renders cleanly, No match shows clear/exit hint, Shift+BACK exits in 1 press
+press SHIFT KEYBOARD; wait 0.5
+type 'note vel'; wait 0.5
+expect oled 'HINT'
+expect nooled 'RUN'
+press BACK; wait 0.4
+type 'move cc'; wait 0.5
+turn SELECT 1; wait 0.4
+expect oled 'MOVE CC AUTOMATION'
+expect oled 'NOT NOW'
+expect nooled 'RUN'
+expect oled 'PUSH GOLD KNOB'
+expect oled 'TURN SELECT'
+press BACK; wait 0.4
+type 'zzzz'; wait 0.5
+expect oled 'NO MATCH'
+expect oled 'BACK CLEAR SH BACK EXIT'
+press SHIFT BACK; wait 0.4
+expect nooled 'NO MATCH'
+
+# 2. Arranger Automation -> Command Search 'keyboard' is NOT NOW and doesn't corrupt Clip Automation
+press SONG; wait 1.5
+press SONG; wait 0.6
+# Also verify Arranger held-pad head vs tail hints and Back to undo delete popup
+down 0,7; press 2,7; up 0,7; wait 0.3
+down 0,7; wait 0.3
+expect oled 'TAP  DEL  PAD  RESIZE'
+up 0,7; wait 0.3
+down 1,7; wait 0.3
+expect oled 'TAP  OPEN  PAD  SIZE'
+up 1,7; wait 0.3
+press 0,7; wait 0.3
+expect oled 'CLIP DELETED'
+expect oled 'BACK'
+expect oled 'TO UNDO'
+# Undo restores it, then delete it cleanly so Session clip 0,7 can convert to Audio in Part 4
+press BACK; wait 0.4
+press 0,7; wait 0.3
+press CLIP_VIEW; wait 0.5
+expect oled 'AUTOMATION'
+press SHIFT KEYBOARD; wait 0.5
+type 'keyboard'; wait 0.5
+expect oled 'NOT NOW'
+expect nooled 'RUN'
+press SELECT; wait 0.4
+expect oled 'NOT AVAILABLE NOW'
+press SHIFT BACK; wait 0.4
+press CLIP_VIEW; wait 0.5
+
+# 3. Arranger View Time Selection -> Command Search 'song view' clears Time Selection
+down LEARN; press 0,0; press 3,0; up LEARN; wait 0.4
+expect led LEARN on
+press SHIFT KEYBOARD; wait 0.5
+type 'song view'; wait 0.5
+expect oled 'RUN'
+press SELECT; wait 0.8
+expect led LEARN off
+press SONG; wait 0.6
+expect led LEARN off
+press SONG; wait 0.8
+
+# 4. Audio Clip Automation -> Command Search 'keyboard' is NOT NOW (no MAYB freeze)
+# (After 1aef191, CLIP + SELECT opens Clip Settings with Convert to Audio as option 0)
+down 0,7; wait 0.2; press SELECT; wait 0.2; up 0,7; wait 0.5
+press SELECT; wait 0.6
+press 0,7; wait 0.8
+expect oled 'AUDIO'
+press CLIP_VIEW; wait 0.5
+expect oled 'AUTOMATION'
+press SHIFT KEYBOARD; wait 0.5
+type 'keyboard'; wait 0.5
+expect oled 'NOT NOW'
+expect nooled 'RUN'
+press SELECT; wait 0.5
+expect oled 'NOT AVAILABLE NOW'
+
+expect nolog 'FREEZE|MAYB|\bE[0-9]{3}\b|HardFault|Data Abort'

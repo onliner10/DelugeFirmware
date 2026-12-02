@@ -1,0 +1,80 @@
+# sd: factory_song
+# 1. Chaining horizontal menus with Shift+Cross/Scale must skip menus that are irrelevant or have zero relevant items
+#    (midiProgramMenu on CV and Kit MIDI/Gate drums), and Kit MIDI/Gate drums must use horizontalMenusChainForMidiOrCv.
+# 2. Switching between distinct track/drum types (CV -> MIDI -> Kit MIDI -> Kit Gate) resets shared Submenu cursors
+#    to the first relevant item instead of leaking the previous track type's cursor position.
+
+# 1. CV clip: ARP BASIC -> Shift+Cross skips midiProgramMenu -> RANDOMIZER, and back cleanly
+press CV; wait 0.5
+press SELECT; wait 0.4
+turn SELECT 2; wait 0.3
+expect oled '[ARPEGGIATOR'
+press SELECT; wait 0.4
+turn SELECT 1; wait 0.3
+expect oled '[BASIC'
+press SELECT; wait 0.4
+expect oled 'ARP BASIC'
+press SHIFT CROSS_SCREEN; wait 0.4
+expect oled 'RANDOMIZER'
+turn SELECT 1; wait 0.3
+press SHIFT SCALE_MODE; wait 0.4
+expect oled 'ARP BASIC'
+turn SELECT 1; wait 0.3
+press BACK; wait 0.3; press BACK; wait 0.3; press BACK; wait 0.3
+
+# 2. MIDI clip: cursor resets to first item (EDIT NAME) instead of leaking CV's ARPEGGIATOR, and MIDI PROGRAM chains cleanly
+press MIDI; wait 0.5
+press SELECT; wait 0.4
+expect oled '[EDIT NAME'
+turn SELECT 3; wait 0.3
+expect oled '[MIDI PROGRAM'
+press SELECT; wait 0.4
+expect oled 'MIDI PROGRAM'
+press SHIFT CROSS_SCREEN; wait 0.4
+expect oled 'ARP BASIC'
+press SHIFT SCALE_MODE; wait 0.4
+expect oled 'MIDI PROGRAM'
+press BACK; wait 0.3; press BACK; wait 0.3
+
+# 3. Kit MIDI drum and Gate drum: first item is RENAME DRUM (not crashing Actions submenu) and RANDOMIZER <-> ARP BASIC chains cleanly
+press KIT; wait 1
+down 17,0; wait 0.2; press MIDI; wait 0.2; up 17,0; wait 0.5
+expect oled 'DRUM MIDI'
+press SELECT; wait 0.6
+expect oled '[RENAME DRUM'
+press SELECT; wait 0.4
+expect oled 'DRUM NAME'
+press BACK; wait 0.5
+expect oled '[RENAME DRUM'
+turn SELECT -1; wait 0.4
+expect oled '[RANDOMIZER'
+press SELECT; wait 0.4
+expect oled 'RANDOMIZER'
+press SHIFT CROSS_SCREEN; wait 0.4
+expect oled 'ARP BASIC'
+turn SELECT 1; wait 0.3
+press SHIFT SCALE_MODE; wait 0.4
+expect oled 'RANDOMIZER'
+turn SELECT 1; wait 0.3
+press BACK; wait 0.3; press BACK; wait 0.3
+
+down 17,0; wait 0.2; press CV; wait 0.2; up 17,0; wait 0.5
+expect oled 'DRUM GATE'
+press SELECT; wait 0.6
+expect oled '[RENAME DRUM'
+press SELECT; wait 0.4
+expect oled 'DRUM NAME'
+press BACK; wait 0.5
+expect oled '[RENAME DRUM'
+turn SELECT -1; wait 0.4
+expect oled '[RANDOMIZER'
+press SELECT; wait 0.4
+expect oled 'RANDOMIZER'
+press SHIFT SCALE_MODE; wait 0.4
+expect oled 'ARP BASIC'
+turn SELECT 1; wait 0.3
+press SHIFT CROSS_SCREEN; wait 0.4
+expect oled 'RANDOMIZER'
+turn SELECT 1; wait 0.3
+
+expect nolog 'FREEZE|\bE[0-9]{3}\b|HardFault|Data Abort|Prefetch Abort'

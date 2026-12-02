@@ -15,7 +15,7 @@ press SAVE; wait 1; idle
 load-song /SONGS/SONG1.XML
 wait 1
 down SHIFT; press CLIP_VIEW; up SHIFT; wait 0.7
-turn SELECT 2; wait 0.3
+expect oled '[OVERLAY GUIDE'
 press SELECT; wait 0.5
 expect oled '[PIN THIS CLIP]'
 expect nolog 'FREEZE|\bE[0-9]{3}\b|HardFault|invariant broken'

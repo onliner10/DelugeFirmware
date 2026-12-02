@@ -209,7 +209,7 @@ private:
 private:
 	bool sessionButtonActive = false;
 	bool sessionButtonUsed = false;
-	bool savedAffectEntire = false;
+	std::optional<bool> savedAffectEntire;
 };
 
 extern PerformanceView performanceView;

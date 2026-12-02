@@ -47,6 +47,7 @@ public:
 	UIType getUIType() override { return UIType::LOAD_MIDI_DEVICE_DEFINITION; }
 
 protected:
+	[[nodiscard]] char const* getRootDir() const override;
 	void folderContentsReady(int32_t entryDirection) override;
 	void enterKeyPress() override;
 

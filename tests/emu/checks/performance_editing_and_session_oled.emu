@@ -1,0 +1,67 @@
+# sd: empty
+# 1. Normal KEYBOARD tap (100ms) enters and stays in PerformanceView (defaultHoldTime=200ms, peek floor=250ms),
+#    while holding KEYBOARD >= 300ms peeks and returns to SessionView on release.
+# 2. CROSS_SCREEN cycles PerformanceView Editing Mode (LIVE -> EDIT VAL -> EDIT PRM -> LIVE) without overwriting
+#    savedAffectEntire, and SHIFT+KEYBOARD opens Command Search from PerformanceView.
+# 3. SessionView OLED immediately redraws [ALL] on AFFECT_ENTIRE and [REC ARM] when holding/releasing RECORD.
+
+press SONG; wait 1.5
+expect led AFFECT_ENTIRE off
+expect nooled 'ALL'
+
+# Normal 100ms tap on KEYBOARD enters and STAYS in PerformanceView
+press KEYBOARD; wait 0.5
+expect oled 'LIVE'
+
+# SHIFT+KEYBOARD opens Command Search inside PerformanceView, SHIFT+BACK exits cleanly
+press SHIFT KEYBOARD; wait 0.5
+expect oled 'TYPE'
+press SHIFT BACK; wait 0.5
+expect oled 'LIVE'
+
+# CROSS_SCREEN cycles Editing Mode (LIVE -> EDIT VAL -> EDIT PRM -> LIVE) without corrupting savedAffectEntire
+press CROSS_SCREEN; wait 0.5
+expect oled 'EDIT VAL'
+press CROSS_SCREEN; wait 0.5
+expect oled 'EDIT PRM'
+press CROSS_SCREEN; wait 0.5
+expect oled 'LIVE'
+
+# Normal KEYBOARD tap exits PerformanceView and restores AFFECT_ENTIRE off
+press KEYBOARD; wait 0.6
+expect led AFFECT_ENTIRE off
+expect nooled 'ALL'
+
+# Holding KEYBOARD > 250ms peeks PerformanceView and returns to SessionView on release
+down KEYBOARD; wait 0.35
+expect oled 'PERFORM'
+up KEYBOARD; wait 0.5
+expect nooled 'PERFORM'
+
+# Toggle AFFECT_ENTIRE ON in SessionView -> OLED immediately shows ALL
+press AFFECT_ENTIRE; wait 0.4
+expect led AFFECT_ENTIRE on
+expect oled 'ALL'
+
+# Enter PerformanceView + Editing Mode + BACK + exit -> AFFECT_ENTIRE stays ON
+press KEYBOARD; wait 0.5
+press CROSS_SCREEN; wait 0.5
+expect oled 'EDIT VAL'
+press BACK; wait 0.4
+expect oled 'LIVE'
+press KEYBOARD; wait 0.6
+expect led AFFECT_ENTIRE on
+expect oled 'ALL'
+
+# Toggle AFFECT_ENTIRE OFF -> OLED removes ALL immediately
+press AFFECT_ENTIRE; wait 0.4
+expect led AFFECT_ENTIRE off
+expect nooled 'ALL'
+
+# Hold RECORD in SessionView -> OLED shows REC ARM, release RECORD -> OLED removes REC ARM
+down RECORD; wait 0.8
+expect oled 'REC ARM'
+up RECORD; wait 0.4
+expect nooled 'REC ARM'
+
+expect nolog 'FREEZE|\bE[0-9]{3}\b|HardFault|Data Abort'

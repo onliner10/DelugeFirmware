@@ -152,6 +152,11 @@ protected:
 	ActionResult mainButtonAction(bool on);
 	virtual void exitAction();
 	virtual ActionResult backButtonAction();
+	/// Lowest directory this browser may navigate up to (nullptr = top-level segment before first '/').
+	[[nodiscard]] virtual char const* getRootDir() const { return nullptr; }
+	/// Pointer to the '/' separating the browser's root directory from any navigated subfolder, or nullptr at/above
+	/// root.
+	[[nodiscard]] char const* findSubfolderSlash() const;
 	virtual void folderContentsReady(int32_t entryDirection) {}
 	virtual void currentFileChanged(int32_t movementDirection) {}
 	void displayText(bool blinkImmediately = false) override;

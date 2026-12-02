@@ -1749,7 +1749,7 @@ PLACE_SDRAM_BSS menu_item::Submenu soundEditorRootMenuMIDIOrCV{
 PLACE_SDRAM_BSS menu_item::Submenu soundEditorRootMenuMidiDrum{
     STRING_FOR_MIDI,
     {
-        &soundEditorRootDrumActionsMenu,
+        &drumNameEditMenu,
         &arpMenuMIDIOrCV,
         &randomizerMenu,
     },
@@ -1757,7 +1757,7 @@ PLACE_SDRAM_BSS menu_item::Submenu soundEditorRootMenuMidiDrum{
 PLACE_SDRAM_BSS menu_item::Submenu soundEditorRootMenuGateDrum{
     STRING_FOR_GATE,
     {
-        &soundEditorRootDrumActionsMenu,
+        &drumNameEditMenu,
         &arpMenuMIDIOrCV,
         &randomizerMenu,
     },

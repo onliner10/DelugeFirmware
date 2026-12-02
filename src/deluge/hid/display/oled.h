@@ -188,6 +188,7 @@ public:
 
 	bool hasPopup() override { return isPopupPresent(); }
 	bool hasPopupOfType(PopupType type) override { return isPopupPresentOfType(type); }
+	uint32_t getPopupGeneration() const override { return nonNotificationPopupGeneration; }
 
 	// Horizontal menus
 	void displayNotification(std::string_view param_title, std::optional<std::string_view> param_value,
@@ -195,6 +196,7 @@ public:
 
 private:
 	static uint32_t mainImageGeneration;
+	static uint32_t nonNotificationPopupGeneration;
 	static bool needsSending;
 };
 

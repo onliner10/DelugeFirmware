@@ -75,27 +75,6 @@ bool AudioRecorder::opened() {
 		return false;
 	}
 
-	// If recording for a Drum, set the name of the Drum
-	if (currentOutputType() == OutputType::KIT) {
-		Kit* kit = &currentSong->requireKit();
-		SoundDrum* drum = (SoundDrum*)soundEditor.currentSound;
-		String newName;
-
-		Error error = newName.set("REC");
-		if (error != Error::NONE) {
-gotError:
-			display->displayError(error);
-			return false;
-		}
-
-		error = kit->makeDrumNameUnique(&newName, 1);
-		if (error != Error::NONE) {
-			goto gotError;
-		}
-
-		drum->drumName = newName.get();
-	}
-
 	PadLEDs::clearTickSquares(true);
 
 	bool inStereo = (AudioEngine::micPluggedIn || AudioEngine::lineInPluggedIn);
@@ -103,7 +82,6 @@ gotError:
 	bool success = setupRecordingToFile(inStereo ? AudioInputChannel::STEREO : AudioInputChannel::LEFT, newNumChannels,
 	                                    AudioRecordingFolder::RECORD);
 	if (success) {
-		actionLogger.resetHistory(UndoBarrier::SAMPLE);
 		recorder->monitorInputLevels = display->haveOLED();
 		soundEditor.setupShortcutBlink(soundEditor.currentSourceIndex, 4, 0);
 		soundEditor.blinkShortcut();
@@ -183,8 +161,8 @@ void AudioRecorder::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas
 		return;
 	}
 
-	// y coordinate of the "WAITING..." / "RECORDING" text; the rest of the layout is positioned relative to it
-	constexpr int32_t top_y = (OLED_MAIN_HEIGHT_PIXELS - 40) / 2 + 2;
+	// y coordinate of the "WAITING..." / "REC" text; the rest of the layout is positioned relative to it
+	constexpr int32_t top_y = OLED_MAIN_TOPMOST_PIXEL + ((OLED_MAIN_HEIGHT_PIXELS == 64) ? 6 : 1);
 
 	// draw from a snapshot of the state and remember it, so graphicsRoutine() can tell when it changes
 	const ThresholdMeterState state = getThresholdMeterState();
@@ -210,27 +188,29 @@ void AudioRecorder::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas
 	}
 
 	// draw left and right channel labels (L and R)
-	canvas.drawString("L", 6, top_y + 19, kTextSmallSpacingX, kTextSmallSizeY);
-	canvas.drawString("R", 6, top_y + 29, kTextSmallSpacingX, kTextSmallSizeY);
+	constexpr int32_t meter_y_offset = 17;
+	constexpr int32_t meter_step_y = 9;
+	canvas.drawString("L", 6, top_y + meter_y_offset, kTextSmallSpacingX, kTextSmallSizeY);
+	canvas.drawString("R", 6, top_y + meter_y_offset + meter_step_y, kTextSmallSpacingX, kTextSmallSizeY);
 
 	// draw dotted caution line
-	for (int32_t row = top_y + 18; row <= top_y + 34; row += 2) {
+	for (int32_t row = top_y + meter_y_offset - 1; row <= top_y + meter_y_offset + meter_step_y + 5; row += 2) {
 		canvas.drawPixel(warning_start_x, row);
 	}
 
 	// while waiting in threshold mode, blink a dotted line at the threshold level
 	if (!state.recording && state.blinkOn && isThresholdRecording()) {
 		int32_t thresholdPosition = levelPosition(recorder->startValueThreshold);
-		for (int32_t row = top_y + 18; row <= top_y + 34; row += 2) {
+		for (int32_t row = top_y + meter_y_offset - 1; row <= top_y + meter_y_offset + meter_step_y + 5; row += 2) {
 			canvas.drawPixel(thresholdPosition, row);
 		}
 	}
 
 	// if either channel is past the caution line, display the warning indicator (!)
 	if (std::max(state.levelEndX[0], state.levelEndX[1]) > warning_start_x) {
-		canvas.drawChar('!', 119, top_y + 20, 3, kTextBigSizeY);
+		canvas.drawChar('!', 119, top_y + meter_y_offset + 1, 3, kTextBigSizeY);
 		// fill the gap at the bottom of the "!" stem's right column, which the 13px glyph leaves empty
-		canvas.drawPixel(121, top_y + 28);
+		canvas.drawPixel(121, top_y + meter_y_offset + 9);
 	}
 
 	// render input level meters for each channel: solid up to the caution line while recording,
@@ -240,17 +220,25 @@ void AudioRecorder::renderOLED(deluge::hid::display::oled_canvas::Canvas& canvas
 		for (int32_t column = meter_start_x + 1; column <= end; ++column) {
 			for (int32_t row = 0; row < 5; ++row) {
 				if ((state.recording && column < warning_start_x) || (column + row) % 2 == (state.recording ? 0 : 1)) {
-					canvas.drawPixel(column, top_y + 19 + channel * 10 + row);
+					canvas.drawPixel(column, top_y + meter_y_offset + channel * meter_step_y + row);
 				}
 			}
 		}
 	}
+
+	// footer hint so BACK (keep) vs SHIFT+BACK (discard) is self-evident on screen
+	constexpr int32_t footer_y = OLED_MAIN_HEIGHT_PIXELS - kTextSmallSizeY - 1;
+	canvas.drawDottedHorizontalLine(footer_y - 3, 2, OLED_MAIN_WIDTH_PIXELS - 3);
+	canvas.drawString("BACK:KEEP", 3, footer_y, kTextSmallSpacingX, kTextSmallSizeY);
+	canvas.drawStringAlignRight("SH+BACK:DISCARD", footer_y, kTextSmallSpacingX, kTextSmallSizeY,
+	                            OLED_MAIN_WIDTH_PIXELS - 3);
 }
 
 bool AudioRecorder::recorderNeedsAttention() {
 	// finishRecording() frees the SampleRecorder via discardRecorder(), which is forbidden while SD card
-	// access is active (E251). Wait until the card routine is idle before waking process() to finalize.
-	bool canFinish = !sdRoutineLock && !currentlyAccessingCard;
+	// access is active (E251). Also wait until cardRoutine() finishes unlinking any aborted take and removing
+	// its Sample from audioFileManager before waking process() to finalize.
+	bool canFinish = !sdRoutineLock && !currentlyAccessingCard && !recorder->hasPendingAbortCleanup();
 	return (canFinish && (recorder->status >= RecorderStatus::COMPLETE || recorder->hadCardError))
 	       // only wake for clipping once any popup has gone, so sustained clipping doesn't keep waking us
 	       || (recorder->recordingClippedRecently && !display->hasPopup())
@@ -346,7 +334,7 @@ void AudioRecorder::slowRoutine() {
 				display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_CLIPPING_OCCURRED));
 			}
 		}
-		if (recorder->status >= RecorderStatus::COMPLETE) {
+		if (recorder->status >= RecorderStatus::COMPLETE && !recorder->hasPendingAbortCleanup()) {
 			indicator_leds::setLedState(IndicatorLED::RECORD, (playbackHandler.recording == RecordingMode::NORMAL));
 			finishRecording();
 		}
@@ -364,11 +352,29 @@ void AudioRecorder::process() {
 		yield([]() { return audioRecorder.recorderNeedsAttention(); });
 
 		// If recording has finished...
-		if (recorder->status >= RecorderStatus::COMPLETE || recorder->hadCardError) {
+		if ((recorder->status >= RecorderStatus::COMPLETE || recorder->hadCardError)
+		    && !recorder->hasPendingAbortCleanup()) {
 
-			if (recorder->status == RecorderStatus::ABORTED || recorder->hadCardError) {}
+			if (recorder->status == RecorderStatus::ABORTED || recorder->hadCardError) {
+				// If a card error aborted capture mid-take, ensure any partially created file/Sample is cleaned up
+				if (recorder->hadCardError && recorder->status != RecorderStatus::ABORTED) {
+					recorder->abort();
+				}
+			}
 
 			else {
+				actionLogger.resetHistory(UndoBarrier::SAMPLE);
+
+				// If recording for a Drum, set the name of the Drum now that the take is being committed
+				if (currentOutputType() == OutputType::KIT) {
+					Kit* kit = &currentSong->requireKit();
+					SoundDrum* drum = (SoundDrum*)soundEditor.currentSound;
+					String newName;
+					if (newName.set("REC") == Error::NONE && kit->makeDrumNameUnique(&newName, 1) == Error::NONE) {
+						drum->drumName = newName.get();
+					}
+				}
+
 				// We want to attach that Sample to a Source right away...
 				soundEditor.currentSound->killAllVoices();
 				soundEditor.currentSource->setOscType(OscType::SAMPLE);

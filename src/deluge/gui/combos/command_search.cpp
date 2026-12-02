@@ -230,10 +230,7 @@ using MenuChain = std::span<deluge::gui::menu_item::HorizontalMenu* const>;
 
 /// The horizontal menus params are grouped in for what's being edited
 MenuChain paramMenus(bool audio, bool affectEntire) {
-	return audio                                ? MenuChain{horizontalMenusChainForAudioClip}
-	       : affectEntire                       ? MenuChain{horizontalMenusChainForKit}
-	       : SoundEditor::editingCVOrMIDIClip() ? MenuChain{horizontalMenusChainForMidiOrCv}
-	                                            : MenuChain{horizontalMenusChainForSound};
+	return SoundEditor::horizontalMenusChainForClip(audio, affectEntire);
 }
 
 /// The menu a param shortcut's item sits in ("Reverb" for "Time")
@@ -927,10 +924,9 @@ constexpr size_t kListRows = 3;
 
 } // namespace
 
-void CommandSearchUI::renderHeader(Canvas& canvas, std::string_view title, std::string_view tag, size_t position,
-                                   size_t count) {
-	// Right: how far through the list we are, and where the action works (inverted). Left: what's typed, or where we
-	// are.
+void CommandSearchUI::renderHeader(Canvas& canvas, std::string_view title, std::string_view tag, TagStyle tagStyle,
+                                   size_t position, size_t count) {
+	// Right: how far through the list we are, and where/how the action works. Left: what's typed, or where we are.
 	int32_t right = kRight - 1;
 	if (count > 0) {
 		char buffer[12];
@@ -939,10 +935,19 @@ void CommandSearchUI::renderHeader(Canvas& canvas, std::string_view title, std::
 		numberText(buffer + n, count);
 		right = drawSmallRight(canvas, buffer, right, kTop + 2) - 5;
 	}
-	if (!tag.empty()) {
+	if (!tag.empty() && tagStyle != TagStyle::NONE) {
 		int32_t left = drawSmallRight(canvas, tag, right, kTop + 2);
-		canvas.invertArea(left - 2, right - left + 4, kTop, kTop + 8);
-		right = left - 6;
+		if (tagStyle == TagStyle::RUN) {
+			canvas.invertArea(left - 2, right - left + 4, kTop, kTop + 8);
+			right = left - 6;
+		}
+		else if (tagStyle == TagStyle::HINT) {
+			canvas.drawRectangle(left - 2, kTop, right + 1, kTop + 8);
+			right = left - 6;
+		}
+		else {
+			right = left - 5;
+		}
 	}
 	if (title.empty()) {
 		drawTextForOLEDEditing(3, std::min<int32_t>(right, kRight - 24), kTop, 15, canvas);
@@ -991,7 +996,7 @@ void CommandSearchUI::renderList(Canvas& canvas) {
 		title = topics_[topic_] == Category::PARAMS ? groupName(group_) : topicName(topic_);
 		break;
 	}
-	renderHeader(canvas, title, {}, selected + 1, count);
+	renderHeader(canvas, title, {}, TagStyle::NONE, selected + 1, count);
 
 	if (count == 0) {
 		canvas.drawStringCentred(deluge::l10n::get(deluge::l10n::String::STRING_FOR_COMMAND_SEARCH_NO_MATCH),
@@ -1048,10 +1053,12 @@ void CommandSearchUI::renderCard(Canvas& canvas) {
 		title = topics_[topic_] == Category::PARAMS ? groupName(group_) : topicName(topic_);
 	}
 	std::string_view tag;
+	TagStyle tagStyle = TagStyle::NONE;
 	if (numResults_ > 0) {
 		Candidate const& cur = candidates_[results_[selected_]];
 		if (cur.where != Where::HERE) {
 			tag = deluge::l10n::getView(whereName(static_cast<uint8_t>(cur.where)));
+			tagStyle = TagStyle::OTHER_VIEW;
 		}
 		else {
 			bool runnable = (cur.result.param != nullptr)
@@ -1060,14 +1067,22 @@ void CommandSearchUI::renderCard(Canvas& canvas) {
 			                    && applies(*cur.result.gesture));
 			if (runnable) {
 				tag = "RUN";
+				tagStyle = TagStyle::RUN;
+			}
+			else {
+				tag = "HINT";
+				tagStyle = TagStyle::HINT;
 			}
 		}
 	}
-	renderHeader(canvas, title, tag, selected_ + 1, numResults_);
+	renderHeader(canvas, title, tag, tagStyle, selected_ + 1, numResults_);
 
 	if (numResults_ == 0) {
 		canvas.drawStringCentred(deluge::l10n::get(deluge::l10n::String::STRING_FOR_COMMAND_SEARCH_NO_MATCH),
 		                         kNameY + 2, kTextSpacingX, kTextSpacingY);
+		if (!browsing()) {
+			canvas.drawStringCentred("BACK:clear  SH+BACK:exit", kNameY + 16, kTextSmallSpacingX, kTextSmallSizeY);
+		}
 		return;
 	}
 
@@ -1142,8 +1157,17 @@ void CommandSearchUI::drawCombo(Canvas& canvas, Result const& result, int32_t ce
 			}
 		}
 
-		int32_t row1Y = kTop + 29;
-		int32_t row2Y = kTop + 40;
+		constexpr int32_t kBottom = OLED_MAIN_HEIGHT_PIXELS - 1;
+		int32_t keyHalfHeight = style.textHeight / 2 + 2;
+		int32_t row2HalfHeight = pad ? std::max(keyHalfHeight, kPadGridHeight / 2) : keyHalfHeight;
+		constexpr int32_t kRowGap = 2; // 1 blank pixel between inclusive rounded borders
+		int32_t row1Y = kTop + 28;
+		int32_t row2Y = row1Y + keyHalfHeight + kRowGap + row2HalfHeight;
+		if (row2Y + row2HalfHeight > kBottom) {
+			int32_t overflow = (row2Y + row2HalfHeight) - kBottom;
+			row2Y -= overflow;
+			row1Y -= overflow;
+		}
 		int32_t x1 = std::max<int32_t>(0, (OLED_MAIN_WIDTH_PIXELS - row1Width) / 2);
 		for (size_t i = 0; i < split; i++) {
 			if (i > 0) {
@@ -1344,7 +1368,12 @@ ActionResult CommandSearchUI::buttonAction(deluge::hid::Button b, bool on, bool 
 				return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 			}
 			if (b == button::BACK) {
-				goBack();
+				if (Buttons::isShiftButtonPressed()) {
+					exit();
+				}
+				else {
+					goBack();
+				}
 			}
 			else {
 				enterSelected();

@@ -1196,7 +1196,10 @@ void PatchCableSet::remotelySwapParamState(AutoParamState* state, ModelStackWith
 	ParamDescriptor destinationParamDescriptor;
 	dissectParamId(modelStack->paramId, &destinationParamDescriptor, &s);
 
-	int32_t c = getPatchCableIndex(s, destinationParamDescriptor);
+	// A cable whose value and automation hit zero was deleted by notifyParamModifiedInSomeWay(); recreate it
+	// on Undo/Redo if the incoming state has a non-zero value or automation nodes.
+	bool stateHasSomething = (state->value != 0) || (state->nodes.getNumElements() != 0);
+	int32_t c = getPatchCableIndex(s, destinationParamDescriptor, modelStack, stateHasSomething);
 	if (c == 255) {
 		return;
 	}

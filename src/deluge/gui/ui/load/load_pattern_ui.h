@@ -51,6 +51,7 @@ public:
 	bool canDisplayFavourites() override { return true; }
 
 protected:
+	[[nodiscard]] char const* getRootDir() const override { return defaultDir.c_str(); }
 	void folderContentsReady(int32_t entryDirection) override;
 	void currentFileChanged(int32_t movementDirection) override;
 	void enterKeyPress() override;

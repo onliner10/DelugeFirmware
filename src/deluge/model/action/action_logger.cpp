@@ -112,6 +112,14 @@ void ActionLogger::deleteLastAction() {
 	delugeDealloc(toDelete);
 }
 
+ActionLogger::SoundEditorUndoScope::SoundEditorUndoScope(ActionLogger& logger) : logger_(logger) {
+	logger_.allowSoundEditorUndoDepth++;
+}
+
+ActionLogger::SoundEditorUndoScope::~SoundEditorUndoScope() {
+	logger_.allowSoundEditorUndoDepth--;
+}
+
 Action* ActionLogger::getNewAction(ActionType newActionType, ActionAddition addToExistingIfPossible) {
 
 	if (!currentSong) {
@@ -122,11 +130,13 @@ Action* ActionLogger::getNewAction(ActionType newActionType, ActionAddition addT
 	// If not on a View, not allowed!
 	// Exception for sound editor note editor UI which can edit notes on the grid
 	// Exception for sound editor note row editor UI which can edit note rows on the grid
+	// Exception for explicitly undoable sound editor actions (SoundEditorUndoScope)
 	// Exception for loadPatternUI which does edit note rows on the grid
 	// Exception for renameArrangerPartUI, which names a part of the arrangement (an undo of an earlier edit to the
 	// parts would otherwise bring back the old name)
 	if ((getCurrentUI() != getRootUI())
-	    && (!(getCurrentUI() == &soundEditor && (soundEditor.inNoteEditor() || soundEditor.inNoteRowEditor())))
+	    && (!(getCurrentUI() == &soundEditor
+	          && (soundEditor.inNoteEditor() || soundEditor.inNoteRowEditor() || allowSoundEditorUndoDepth > 0)))
 	    && (getCurrentUI() != &loadPatternUI) && (getCurrentUI() != &renameArrangerPartUI)) {
 		return nullptr;
 	}
@@ -842,8 +852,7 @@ void ActionLogger::deleteAllLogs(UndoBarrier reason) {
 }
 
 void ActionLogger::resetHistory(UndoBarrier why) {
-	// A MENU barrier is set on just opening a clip's menu, which changes nothing; the menu marks the song dirty itself
-	// when a value is edited (SoundEditor::notifyMenuEdit()).
+	// A MENU barrier is committed by SoundEditor::notifyMenuEdit(), which marks the song dirty itself.
 	if (currentSong != nullptr && why != UndoBarrier::NONE && why != UndoBarrier::LOW_MEMORY
 	    && why != UndoBarrier::MENU) {
 		currentSong->markDirty();

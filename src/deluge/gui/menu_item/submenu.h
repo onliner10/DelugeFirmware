@@ -72,6 +72,8 @@ protected:
 	deluge::vector<MenuItem*> items;
 	typename decltype(items)::iterator current_item_;
 	uint32_t initial_index_ = 0;
+	uint8_t last_context_tag_ = 0xFF;
+	bool focused_explicitly_ = false;
 
 private:
 	bool shouldForwardButtons();

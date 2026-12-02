@@ -99,6 +99,8 @@ public:
 
 	virtual bool hasPopup() = 0;
 	virtual bool hasPopupOfType(PopupType type) = 0;
+	/// Monotonic counter incremented when a non-notification popup is shown.
+	virtual uint32_t getPopupGeneration() const { return 0; }
 
 	virtual void consoleText(char const* text) = 0;
 

@@ -201,6 +201,10 @@ fail:
 	return true;
 }
 
+char const* SaveMidiDeviceDefinitionUI::getRootDir() const {
+	return MIDI_DEVICES_DEFINITION_DEFAULT_FOLDER;
+}
+
 ActionResult SaveMidiDeviceDefinitionUI::buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) {
 	using namespace deluge::hid::button;
 

@@ -843,6 +843,7 @@ void KeyboardScreen::exitAuditionMode() {
 }
 
 bool KeyboardScreen::opened() {
+	automationView.onArrangerView = false;
 	focusRegained();
 	openedInBackground();
 	return true;

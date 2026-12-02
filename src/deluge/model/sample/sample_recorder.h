@@ -70,6 +70,10 @@ public:
 		outputRecordingFrom = nullptr;
 	};
 	void abort();
+	/// True when aborted but cardRoutine() has not yet detached/removed the Sample and unlinked any created file.
+	[[nodiscard]] bool hasPendingAbortCleanup() {
+		return status == RecorderStatus::ABORTED && (sample != nullptr || !filePathCreated.isEmpty());
+	}
 
 	SampleRecorder* next;
 

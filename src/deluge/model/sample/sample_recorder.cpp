@@ -411,6 +411,12 @@ aborted:
 			sample = nullptr; // So we don't try to detach it again when we're destructed
 		}
 
+		// Close the file handle before unlinking so FatFs doesn't hold a stale open handle
+		if (this->file) {
+			(void)this->file->close();
+			this->file.reset();
+		}
+
 		// Delete the file if one was created
 		if (!filePathCreated.isEmpty()) {
 

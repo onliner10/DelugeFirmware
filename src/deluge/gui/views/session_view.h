@@ -164,6 +164,8 @@ public:
 	// pulse selected clip in grid view
 	void gridPulseSelectedClip();
 
+	void goToArrangementEditor();
+
 private:
 	int32_t section_move_start_ = -1;
 	int32_t lastLaunchCountdown = 0;
@@ -184,7 +186,6 @@ private:
 	void clipPressEnded();
 	void drawSectionRepeatNumber();
 	void beginEditingSectionRepeatsNum();
-	void goToArrangementEditor();
 	void rowNeedsRenderingDependingOnSubMode(int32_t yDisplay);
 	void setCentralLEDStates();
 

@@ -134,9 +134,14 @@ int32_t popupMaxX;
 int32_t popupMinY;
 int32_t popupMaxY;
 
+uint32_t OLED::nonNotificationPopupGeneration = 0;
+
 void OLED::setupPopup(PopupType type, int32_t width, int32_t height, std::optional<int32_t> startX,
                       std::optional<int32_t> startY) {
 	popupType = type;
+	if (type != PopupType::NOTIFICATION) {
+		++nonNotificationPopupGeneration;
+	}
 
 	width = std::clamp<int32_t>(width, 0, OLED_MAIN_WIDTH_PIXELS - 1);
 	height = std::clamp<int32_t>(height, 0, OLED_MAIN_HEIGHT_PIXELS - 1);

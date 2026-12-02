@@ -235,6 +235,12 @@ public:
 		uniqueSliceAnchor.padHeld = false;
 		uniqueSliceAnchor.output = nullptr;
 	}
+	void goToSongView();
+	/// Cleans up arranger-only selection state whenever the user leaves the arranger for Session View.
+	void onLeaveArrangerToSession() {
+		clearTimeSelection();
+		timeSelectionSong = nullptr;
+	}
 
 private:
 	void renderNormalOLED(deluge::hid::display::oled_canvas::Canvas& canvas);
@@ -424,7 +430,6 @@ private:
 	void rememberInteractionWithClipInstance(int32_t yDisplay, ClipInstance* clipInstance);
 	void deleteOutput();
 	void auditionEnded();
-	void goToSongView();
 	void changeOutputToAudio();
 	bool renderRowForOutput(ModelStack* modelStack, Output* output, int32_t xScroll, uint32_t xZoom, RGB* image,
 	                        uint8_t occupancyMask[], int32_t renderWidth, int32_t ignoreI);

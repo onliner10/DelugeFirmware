@@ -60,12 +60,18 @@ public:
 	}
 
 	bool isRelevant(ModControllableAudio* modControllable, int32_t) const override {
+		if (modControllable == nullptr) {
+			return false;
+		}
 		const auto sound = static_cast<Sound*>(modControllable);
 		return sound->getSynthMode() == SynthMode::SUBTRACTIVE;
 	}
 
 	MenuPermission checkPermissionToBeginSession(ModControllableAudio* modControllable, int32_t,
 	                                             ::MultiRange** currentRange) override {
+		if (modControllable == nullptr) {
+			return MenuPermission::NO;
+		}
 		if (!isRelevant(modControllable, source_id_)) {
 			display->displayPopup(l10n::get(l10n::String::STRING_FOR_CANT_RECORD_AUDIO_FM_MODE));
 			return MenuPermission::NO;

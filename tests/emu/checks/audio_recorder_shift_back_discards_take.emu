@@ -1,0 +1,51 @@
+# sd: empty
+# 1. AudioRecorder OLED displays BACK:KEEP and SH+BACK:DISCARD hints while capturing.
+# 2. Shift+BACK discards the take, unlinks the WAV file, ticks the recording counter back, removes the Sample
+#    from audioFileManager, and preserves prior Undo history.
+# 3. Finishing with BACK keeps the take (REC00000), commits UndoBarrier::SAMPLE, and plays cleanly without E227.
+
+wait 1
+# Place a note so we can verify Undo history survives a discarded take
+press 0,0; wait 0.3
+expect pad 0,0 on
+
+# 1. Start recording, check OLED footer hint, then discard with Shift+BACK
+press SHIFT 0,4; wait 1.5
+press SELECT; wait 2
+expect oled 'BACK KEEP'
+expect oled 'SH BACK DISCARD'
+press SHIFT BACK; wait 2
+expect oled 'OSCILLATOR 1'
+press BACK; wait 0.6
+
+# Prior Undo history must still be intact after discarding the take
+press BACK; wait 0.5
+expect pad 0,0 off
+# Place note again for kept-take barrier check later
+press 0,0; wait 0.3
+expect pad 0,0 on
+
+# Verify REC00000 was unlinked (not visible in browser)
+press SHIFT 0,5; wait 1
+expect nooled 'EC00000'
+press BACK; wait 0.6
+
+# 2. Immediate discard right after starting capture must not hang or fault
+press SHIFT 0,4; wait 1.5
+press SELECT; wait 0.1
+press SHIFT BACK; wait 1.5
+expect oled 'OSCILLATOR 1'
+press BACK; wait 0.6
+
+# 3. Record a real take and finish with BACK - gets REC00000 (counter ticked back) and plays cleanly without E227
+press SHIFT 0,4; wait 1.5
+press SELECT; wait 2
+press BACK; wait 3
+expect oled 'OSCILLATOR 1'
+press BACK; wait 0.6
+press SHIFT 0,5; wait 1
+expect oled 'EC00000'
+press BACK; wait 0.6
+press 17,0; wait 0.6
+
+expect nolog 'FREEZE|\bE[0-9]{3}\b|HardFault|Data Abort'

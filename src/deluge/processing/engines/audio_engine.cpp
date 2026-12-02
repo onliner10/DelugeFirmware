@@ -2405,7 +2405,17 @@ void discardRecorder(SampleRecorder* recorder) {
 		FREEZE_WITH_ERROR("E251");
 		// Freeing it now would be the double free described above. Instead leave it in the list and let
 		// doRecorderCardRoutines() free it once its suspended cardRoutine() has returned.
-		recorder->status = RecorderStatus::AWAITING_DELETION;
+		recorder->pointerHeldElsewhere = false;
+		if (!recorder->hasPendingAbortCleanup()) {
+			recorder->status = RecorderStatus::AWAITING_DELETION;
+		}
+		return;
+	}
+
+	// Never destroy an aborted recorder before cardRoutine() has unlinked its file and removed its Sample
+	// from audioFileManager - leave it in the list for doRecorderCardRoutines() to clean up and delete.
+	if (recorder->hasPendingAbortCleanup()) {
+		recorder->pointerHeldElsewhere = false;
 		return;
 	}
 

@@ -205,6 +205,8 @@ bool SessionView::getGreyoutColsAndRows(uint32_t* cols, uint32_t* rows) {
 }
 
 bool SessionView::opened() {
+	automationView.onArrangerView = false;
+	arrangerView.onLeaveArrangerToSession();
 	if (playbackHandler.isPlaying() && currentPlaybackMode == &arrangement) {
 		PadLEDs::skipGreyoutFade();
 	}
@@ -463,6 +465,9 @@ moveAfterClipInstance:
 		if (on && currentUIMode == UI_MODE_NONE) {
 			currentSong->affectEntire = !currentSong->affectEntire;
 			view.setActiveModControllableTimelineCounter(currentSong);
+			if (display->haveOLED() && getCurrentUI() == this) {
+				renderUIsForOled();
+			}
 		}
 	}
 
@@ -496,6 +501,9 @@ moveAfterClipInstance:
 				exitUIMode(UI_MODE_VIEWING_RECORD_ARMING);
 				PadLEDs::reassessGreyout(false);
 				requestRendering(this, 0, 0xFFFFFFFF);
+				if (display->haveOLED() && getCurrentUI() == this) {
+					renderUIsForOled();
+				}
 			}
 			else {
 				goto notDealtWith;
@@ -866,6 +874,9 @@ holdingRecord:
 								currentUIMode = UI_MODE_NONE;
 								PadLEDs::reassessGreyout(false);
 								requestRendering(this, 0, 0xFFFFFFFF);
+								if (display->haveOLED() && getCurrentUI() == this) {
+									renderUIsForOled();
+								}
 							}
 
 							// If we were doing a tempoless record, now's the time to stop that and restart playback
@@ -1339,6 +1350,9 @@ ActionResult SessionView::timerCallback() {
 				enterUIMode(UI_MODE_VIEWING_RECORD_ARMING);
 				viewingRecordArmingActive = true;
 				PadLEDs::reassessGreyout(false);
+				if (display->haveOLED() && getCurrentUI() == this) {
+					renderUIsForOled();
+				}
 			}
 		}
 		break;
