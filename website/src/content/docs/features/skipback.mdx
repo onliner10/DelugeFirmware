@@ -10,14 +10,14 @@ Skipback keeps the last few seconds of what you played in memory, all the time, 
 it happened, without having pressed record. Launch a few clips, jam on the keyboard or a guitar, and when something
 good comes out, go back and keep it as a sample, a clip and the notes you played.
 
-Nothing touches the SD card until you save.
+With `Skipback Storage` on `RAM` (the default), nothing touches the SD card until you save.
 
 ## Setting it up
 
 The settings are at the end of `SETTINGS > COMMUNITY FEATURES`:
 
-- `Skipback (SKBK)`: how many seconds to keep: `OFF` (default), `10`, `20`, `30` or `60` seconds. While it's `OFF`,
-  nothing is kept and no memory is used.
+- `Skipback (SKBK)`: how many seconds to keep: `OFF` (default), `30`, `60`, `120` or `240` seconds. While it's `OFF`,
+  nothing is kept and no memory is used. A length saved by an older firmware (`10` or `20`) becomes `30`.
 - `Skipback Source (SKSR)`: whose audio to keep:
   - `Selected clip (CLIP)` (default): the track of the clip that is selected, after its own FX and as loud as it is
     heard in the mix, but without the song's FX and without its reverb send.
@@ -26,6 +26,11 @@ The settings are at the end of `SETTINGS > COMMUNITY FEATURES`:
   - `Always (ALWA)` (default): all the time.
   - `While playing (PLAY)`: only while the transport plays. Each `PLAY` starts over, and what a play kept stays after
     you stop, until the next `PLAY` - so you can stop and tweak sounds without losing the take.
+- `Skipback Storage (SKST)`: where it's kept:
+  - `RAM` (default): in the sample cache's memory, up to 60 seconds. A longer length is kept as 60 seconds.
+  - `SD card (SD)`: in a file on the card, `SETTINGS/SKIPBACK.BIN`, so all four lengths are available and it costs
+    hardly any memory. Experimental: it writes to the card all the time while samples stream from it, so try it with
+    your heaviest song first.
 
 ## Playing
 
@@ -42,6 +47,8 @@ The settings are at the end of `SETTINGS > COMMUNITY FEATURES`:
    - The pads show a waveform of what was kept, oldest on the left.
    - The last phrase you played is already chosen - in whole bars if the transport was playing - between a green
      start column and a red end column.
+   - Before a tempo change, before you last pressed `PLAY` and before the last time you opened this screen, the bar
+     grid doesn't hold: the markers move freely there, as when the transport wasn't playing.
    - The OLED shows whose audio it is (the track's name, and `+ LINE IN` if the line input has sound), how long the
      range is, and how many notes are in it.
 2. **Adjust the range if needed:**
@@ -66,16 +73,29 @@ The popup says what was saved, for example `Saved REC00000 + REC00001 + 1 note c
   over, for that track. The line input's audio carries on.
 </Aside>
 
-## Memory
+## Memory and the SD card
 
-The audio is kept as 16-bit stereo in the sample cache's memory: 176 KB a second, so 5.3 MB for 30 seconds. With
-something plugged into the line input, that's kept as well, in a second ring that costs as much again. The line
-input's ring is set up when something is first plugged in and stays until the setting changes.
+With `Skipback Storage` on `RAM`, the audio is kept as 16-bit stereo in the sample cache's memory: 176 KB a second, so
+5.3 MB for 30 seconds. With something plugged into the line input, that's kept as well, in a second ring that costs as
+much again. The line input's ring is set up when something is first plugged in and stays until the setting changes.
+
+With `SD card`:
+
+- About 1.8 MB of memory at 240 seconds, whatever the length.
+- The file takes 21 MB on the card for 60 seconds and 85 MB for 240. It's made when you choose the setting (a moment,
+  not a full write) and deleted when you go back to `RAM` or `OFF`.
+- Until something is plugged into the line input, only the selected track (or master) is written: 176 KB a second. Once
+  something is plugged in, the line input is written as well, twice that. Plugging something in for the first time
+  starts what's kept over, once.
+- If the card is busy for more than about 4 seconds in a row, what didn't fit is silence in what's kept; everything
+  before and after stays, in time.
+- If the card is taken out, Skipback stops, and starts again when the card goes back in.
 
 ## Limits
 
 - The selected track is kept without the song's FX (master filters, compressor) and without its reverb send, which
   goes to the song's shared reverb.
 - Notes played on kits aren't kept as notes (their sound is).
+- Nothing is kept while the skipback screen is open, so what's kept after it joins straight onto what came before.
 - If a guitar also goes through an audio track that is selected and monitored, it is kept twice: through the
   track's FX, and dry from the line input.

@@ -63,12 +63,14 @@ using detail::kSectorBytes;
 using detail::SdFrame;
 
 constexpr uint32_t kMaxSeconds = 240;
+// The RAM rings take the sample cache's memory, so they stop at what they always did: longer needs the SD card
+constexpr uint32_t kRamMaxSeconds = 60;
 
 // Legacy RAM rings: made of 64 KiB chunks so they can be allocated while a song's samples are scattered through the
 // stealable region
 constexpr uint32_t kChunkFramesMagnitude = 14;
 constexpr uint32_t kChunkFrames = 1u << kChunkFramesMagnitude; // 64 KiB of 16-bit stereo
-constexpr uint32_t kMaxRamChunks = (kMaxSeconds * kSampleRate + kChunkFrames - 1) / kChunkFrames;
+constexpr uint32_t kMaxRamChunks = (kRamMaxSeconds * kSampleRate + kChunkFrames - 1) / kChunkFrames;
 
 // SD ring RAM write tail: 24 x 64 KiB = 1.5 MiB (~4.46 s of 4-channel 16-bit audio = 768 KiB/ring).
 // Every chunk holds 8192 SdFrames, an exact multiple of any write quantum (256..4096 frames), so each SD write
@@ -205,6 +207,15 @@ bool sdFlushing = false;
 bool sdFileNeedsSeek = false;
 bool sdLineEnabled = false;
 volatile bool sdCardEjectedFlag = false;
+volatile bool sdCardInsertedFlag = false;
+bool sdDeletePending = false; // SETTINGS/SKIPBACK.BIN is to go, once the card's free
+
+// How the file stores a frame: all four channels, or - until something's plugged into the line input, which is the
+// usual case without a guitar - the main pair only, halving what's written to the card. The tail always has all four
+uint32_t sdFileFrameBytes = sizeof(SdFrame);
+volatile bool sdLineFormatPending = false; // The line input's just been plugged in: the file's to change to four
+detail::HoleList sdHoles{};                // Never written, because the tail overflowed: silence
+alignas(CACHE_LINE_SIZE) PLACE_SDRAM_BSS std::array<SdFrame, 1024> sdSilentFrames{};
 
 FIL sdFile{};
 DWORD* sdClmt = nullptr;
@@ -308,11 +319,12 @@ bool wasPlaying = false;       // At the last feed
 bool feedPlaying = false;
 int64_t feedTick = 0;
 float feedSamplesPerTick = 0;
-uint32_t feedTickTime = 0;       // AudioEngine::audioSampleTimer at feedTick
-Clip* lastCurrentClip = nullptr; // The current clip the track was last picked up from; only compared with
-Song* lastSong = nullptr;        // Only compared with, never dereferenced
-bool trackRendered = false;      // trackMemory holds this render of trackSource
-int32_t songGain = 0;            // The song's volume this render, as setSongGain() has it
+uint32_t feedTickTime = 0;        // AudioEngine::audioSampleTimer at feedTick
+float tempoRefSamplesPerTick = 0; // On an external clock: the tempo since the last tempo discontinuity
+Clip* lastCurrentClip = nullptr;  // The current clip the track was last picked up from; only compared with
+Song* lastSong = nullptr;         // Only compared with, never dereferenced
+bool trackRendered = false;       // trackMemory holds this render of trackSource
+int32_t songGain = 0;             // The song's volume this render, as setSongGain() has it
 alignas(CACHE_LINE_SIZE) std::array<StereoSample, SSI_TX_BUFFER_NUM_SAMPLES> trackMemory;
 
 // The preview, in frames as Capture counts them
@@ -397,6 +409,9 @@ void freeSdResources(bool allowCardIo) {
 	sdValidStart = {0, 0};
 	sdLineEnabled = false;
 	sdFileNeedsSeek = false;
+	sdLineFormatPending = false;
+	sdFileFrameBytes = sizeof(SdFrame);
+	sdHoles.clear();
 }
 
 void freeRamResources() {
@@ -521,8 +536,8 @@ bool ensureSdReadCache(uint64_t monoFrame) {
 	uint64_t const winStart = (monoFrame / sdWriteQuantumFramesVal) * sdWriteQuantumFramesVal;
 	uint32_t const winFrames =
 	    static_cast<uint32_t>(std::min<uint64_t>(sdWriteQuantumFramesVal, sdWrittenTotal - winStart));
-	uint32_t const offsetBytes = detail::ringOffsetBytes(winStart, sdCapacityFrames);
-	uint32_t const bytesToRead = winFrames * sizeof(SdFrame);
+	uint32_t const offsetBytes = detail::ringOffsetBytes(winStart, sdCapacityFrames, sdFileFrameBytes);
+	uint32_t const bytesToRead = winFrames * sdFileFrameBytes;
 
 	if (f_lseek(&sdFile, offsetBytes) != FR_OK) {
 		sdReadCacheValid = false;
@@ -533,27 +548,50 @@ bool ensureSdReadCache(uint64_t monoFrame) {
 		sdReadCacheValid = false;
 		return false;
 	}
+	if (sdFileFrameBytes != sizeof(SdFrame)) {
+		detail::expandMainOnlyInPlace(sdIoBuf.data(), winFrames);
+	}
 	sdReadCacheStart = winStart;
 	sdReadCacheFrames = winFrames;
 	sdReadCacheValid = true;
 	return true;
 }
 
-/// Read a single SdFrame at monotonic index monoFrame from RAM tail (if unflushed) or 32 KiB SD read cache.
-/// Never performs per-sample SD reads (Invariant 6).
+/// A run of frozen frames from mono on, at most maxRun (> 0) long and never past a hole's edge: silence for a hole,
+/// else from the RAM tail (if unflushed) or the 32 KiB read cache. Returns its length, or 0 if it needs the card and
+/// that's not allowed or failed. Never per-sample SD reads (Invariant 6)
+uint32_t sdFrameRun(uint64_t mono, uint32_t maxRun, SdFrame const*& out, bool allowSdRead) {
+	uint64_t nextHole = UINT64_MAX;
+	uint64_t const afterHole = sdHoles.skipHole(mono, nextHole);
+	if (afterHole != mono) {
+		out = sdSilentFrames.data();
+		return static_cast<uint32_t>(
+		    std::min<uint64_t>({afterHole - mono, maxRun, static_cast<uint64_t>(sdSilentFrames.size())}));
+	}
+	maxRun = static_cast<uint32_t>(std::min<uint64_t>(maxRun, nextHole - mono));
+	if (mono >= sdWrittenTotal) {
+		uint32_t const idx = static_cast<uint32_t>(mono % sdTailCapacityFrames);
+		out = &sdTailAt(mono);
+		return std::min(maxRun, kSdTailChunkFrames - (idx & (kSdTailChunkFrames - 1)));
+	}
+	if (!allowSdRead || !ensureSdReadCache(mono)) {
+		return 0;
+	}
+	auto const offset = static_cast<uint32_t>(mono - sdReadCacheStart);
+	out = reinterpret_cast<SdFrame const*>(sdIoBuf.data()) + offset;
+	return std::min(maxRun, sdReadCacheFrames - offset);
+}
+
+/// Read a single SdFrame at monotonic index monoFrame
 bool getSdFrameCached(uint64_t monoFrame, SdFrame& out) {
-	if (monoFrame >= sdWrittenTotal) {
-		if (monoFrame < sdFreezeEnd) {
-			out = sdTailAt(monoFrame);
-			return true;
-		}
+	if (monoFrame >= sdFreezeEnd) {
 		return false;
 	}
-	if (!ensureSdReadCache(monoFrame)) {
+	SdFrame const* p = nullptr;
+	if (sdFrameRun(monoFrame, 1, p, true) == 0) {
 		return false;
 	}
-	auto const* cached = reinterpret_cast<SdFrame const*>(sdIoBuf.data());
-	out = cached[monoFrame - sdReadCacheStart];
+	out = *p;
 	return true;
 }
 
@@ -585,19 +623,11 @@ int32_t scanSdPeakMono(int32_t which, uint64_t mFirst, uint64_t mEnd, bool allow
 	}
 	int32_t loudest = 0;
 	for (uint64_t cur = mFirst; cur < mEnd;) {
-		if (cur >= sdWrittenTotal) {
-			uint32_t const idx = static_cast<uint32_t>(cur % sdTailCapacityFrames);
-			uint32_t const inChunk = kSdTailChunkFrames - (idx & (kSdTailChunkFrames - 1));
-			uint32_t const run = static_cast<uint32_t>(std::min<uint64_t>(mEnd - cur, inChunk));
-			SdFrame const* p = &sdTailAt(cur);
-			for (uint32_t j = 0; j < run; j++) {
-				loudest = std::max(loudest, sdFrameLoudness(p[j], which));
-			}
-			cur += run;
-			continue;
-		}
-		if (!allowSdRead || !ensureSdReadCache(cur)) {
-			// Safe fallback when card is busy: read from circular blockPeaks in RAM
+		SdFrame const* p = nullptr;
+		uint32_t const run =
+		    sdFrameRun(cur, static_cast<uint32_t>(std::min<uint64_t>(mEnd - cur, 1u << 20)), p, allowSdRead);
+		if (run == 0) {
+			// Not reading the card (busy, or only drawing): the circular blockPeaks in RAM, whole blocks
 			uint64_t const bEnd = (mEnd + kBlockFrames - 1) >> kBlockFramesMagnitude;
 			for (uint64_t b = cur >> kBlockFramesMagnitude; b < bEnd; b++) {
 				BlockPeakPair const& bp = sdBlockPeaks[b % sdCapacityBlocks];
@@ -605,12 +635,8 @@ int32_t scanSdPeakMono(int32_t which, uint64_t mFirst, uint64_t mEnd, bool allow
 			}
 			break;
 		}
-		uint32_t const offsetInCache = static_cast<uint32_t>(cur - sdReadCacheStart);
-		uint32_t const avail = sdReadCacheFrames - offsetInCache;
-		uint32_t const run = static_cast<uint32_t>(std::min<uint64_t>(mEnd - cur, avail));
-		auto const* cached = reinterpret_cast<SdFrame const*>(sdIoBuf.data());
 		for (uint32_t j = 0; j < run; j++) {
-			loudest = std::max(loudest, sdFrameLoudness(cached[offsetInCache + j], which));
+			loudest = std::max(loudest, sdFrameLoudness(p[j], which));
 		}
 		cur += run;
 	}
@@ -700,7 +726,9 @@ bool buildRamBlockPeaks() {
 void finalizeSdBlockPeaksOnFreeze() {
 	// 1. Compute peaks for unflushed frames still in the RAM tail (typically < 93 ms)
 	uint32_t blocksDone = 0;
-	for (uint64_t blkStart = sdWrittenTotal; blkStart < sdFreezeEnd; blkStart += kBlockFrames) {
+	// From sdTailReadTotal: anything between sdWrittenTotal and it is a hole, whose blocks are already silent
+	for (uint64_t blkStart = std::max(sdWrittenTotal, sdTailReadTotal); blkStart < sdFreezeEnd;
+	     blkStart += kBlockFrames) {
 		uint32_t const count = static_cast<uint32_t>(std::min<uint64_t>(kBlockFrames, sdFreezeEnd - blkStart));
 		uint16_t maxM = 0;
 		uint16_t maxL = 0;
@@ -1131,28 +1159,14 @@ int32_t writeWavFromSd(int32_t which, Range range, String& filePath) {
 		// Valid audio: serve via RAM tail (if >= sdWrittenTotal) or 32 KiB aligned SD read cache
 		uint64_t const mono = sdFreezeStart + static_cast<uint64_t>(k);
 		uint32_t const maxRun = static_cast<uint32_t>(std::min<int64_t>(std::min(validEnd, range.end) - k, outCap));
-		uint32_t run = 0;
-		if (mono >= sdWrittenTotal) {
-			uint32_t const idx = static_cast<uint32_t>(mono % sdTailCapacityFrames);
-			uint32_t const inChunk = kSdTailChunkFrames - (idx & (kSdTailChunkFrames - 1));
-			run = std::min(maxRun, inChunk);
-			SdFrame const* src = &sdTailAt(mono);
-			for (uint32_t j = 0; j < run; j++) {
-				outBuf[j] = (which == kMain) ? Frame{src[j].mainL, src[j].mainR} : Frame{src[j].lineL, src[j].lineR};
-			}
+		SdFrame const* src = nullptr;
+		uint32_t const run = sdFrameRun(mono, maxRun, src, true);
+		if (run == 0) {
+			ok = false;
+			break;
 		}
-		else {
-			if (!ensureSdReadCache(mono)) {
-				ok = false;
-				break;
-			}
-			uint32_t const offsetInCache = static_cast<uint32_t>(mono - sdReadCacheStart);
-			run = std::min(maxRun, sdReadCacheFrames - offsetInCache);
-			auto const* cached = reinterpret_cast<SdFrame const*>(sdIoBuf.data()) + offsetInCache;
-			for (uint32_t j = 0; j < run; j++) {
-				outBuf[j] = (which == kMain) ? Frame{cached[j].mainL, cached[j].mainR}
-				                             : Frame{cached[j].lineL, cached[j].lineR};
-			}
+		for (uint32_t j = 0; j < run; j++) {
+			outBuf[j] = (which == kMain) ? Frame{src[j].mainL, src[j].mainR} : Frame{src[j].lineL, src[j].lineR};
 		}
 		writeFrames(outBuf, run);
 		k += run;
@@ -1232,21 +1246,10 @@ bool readMixedPreviewFrames(int64_t capturePos, Frame* dst, uint32_t count) {
 		}
 		uint64_t const mono = sdFreezeStart + static_cast<uint64_t>(k);
 		uint32_t const maxRun = static_cast<uint32_t>(std::min<int64_t>(validEnd - k, count - done));
-		uint32_t run = 0;
 		SdFrame const* src = nullptr;
-		if (mono >= sdWrittenTotal) {
-			uint32_t const idx = static_cast<uint32_t>(mono % sdTailCapacityFrames);
-			uint32_t const inChunk = kSdTailChunkFrames - (idx & (kSdTailChunkFrames - 1));
-			run = std::min(maxRun, inChunk);
-			src = &sdTailAt(mono);
-		}
-		else {
-			if (!ensureSdReadCache(mono)) {
-				return false;
-			}
-			uint32_t const offsetInCache = static_cast<uint32_t>(mono - sdReadCacheStart);
-			run = std::min(maxRun, sdReadCacheFrames - offsetInCache);
-			src = reinterpret_cast<SdFrame const*>(sdIoBuf.data()) + offsetInCache;
+		uint32_t const run = sdFrameRun(mono, maxRun, src, true);
+		if (run == 0) {
+			return false;
 		}
 		for (uint32_t j = 0; j < run; j++) {
 			int64_t const fIdx = k + static_cast<int64_t>(j);
@@ -1450,39 +1453,16 @@ bool openAndPreallocateSdFile(uint32_t targetBytes) {
 			display->displayLoadingAnimationText("Skipback");
 			showedAnim = true;
 		}
-		// Align resume offset down to a sector boundary
-		uint32_t writtenSoFar = (existingBytes / kSectorBytes) * kSectorBytes;
-		if (f_lseek(&sdFile, writtenSoFar) != FR_OK) {
+		// Grow the file by extending its cluster chain only - a few FAT sectors, not 84 MB of zeros. What the new part
+		// holds is never read: only frames Skipback has written are
+		FRESULT const growRes = f_lseek(&sdFile, targetBytes);
+		if (growRes != FR_OK || f_size(&sdFile) < targetBytes || sdCardEjectedFlag) {
 			if (showedAnim) {
 				display->removeLoadingAnimation();
 			}
-			stopSdOnError("Skipback: SD error", "CARD", true);
+			bool const full = (growRes == FR_OK && !sdCardEjectedFlag);
+			stopSdOnError(full ? "Skipback: SD card full" : "Skipback: SD error", full ? "FULL" : "CARD", true);
 			return false;
-		}
-		std::memset(sdIoBuf.data(), 0, sdWriteQuantumBytesVal);
-		while (writtenSoFar < targetBytes) {
-			if (sdCardEjectedFlag || !audioFileManager.canLoadClusters()) {
-				if (showedAnim) {
-					display->removeLoadingAnimation();
-				}
-				stopSdOnError("Skipback: SD ejected", "CARD", false);
-				return false;
-			}
-			uint32_t const chunk = std::min(sdWriteQuantumBytesVal, targetBytes - writtenSoFar);
-			UINT bw = 0;
-			FRESULT const wres = f_write(&sdFile, sdIoBuf.data(), chunk, &bw);
-			if (wres != FR_OK || bw != chunk) {
-				if (showedAnim) {
-					display->removeLoadingAnimation();
-				}
-				stopSdOnError((bw < chunk) ? "Skipback: SD card full" : "Skipback: SD write err",
-				              (bw < chunk) ? "FULL" : "CARD", true);
-				return false;
-			}
-			writtenSoFar += bw;
-			if (currentSong != nullptr) {
-				AudioEngine::routineWithClusterLoading();
-			}
 		}
 		if (f_sync(&sdFile) != FR_OK) {
 			if (showedAnim) {
@@ -1556,6 +1536,9 @@ bool setupSdBackend(uint32_t seconds) {
 	sdWrittenTotal = 0;
 	sdValidStart = {0, 0};
 	sdLineEnabled = somethingInLineIn();
+	sdFileFrameBytes = sdLineEnabled ? sizeof(SdFrame) : sizeof(SdFrame) / 2;
+	sdLineFormatPending = false;
+	sdHoles.clear();
 	sdFileNeedsSeek = true;
 	sdReadCacheValid = false;
 	discontinuities.clear();
@@ -1636,6 +1619,10 @@ void onCardEjected() {
 	sdCardEjectedFlag = true;
 }
 
+void onCardInserted() {
+	sdCardInsertedFlag = true;
+}
+
 void logDiagnostics(char const* tag) {
 	uint32_t const tailPct =
 	    (sdTailCapacityFrames > 0) ? static_cast<uint32_t>((diag.maxTailFillFrames * 100u) / sdTailCapacityFrames) : 0u;
@@ -1678,6 +1665,9 @@ void applySetting() {
 			if (sdActive && !sdLineEnabled && somethingInLineIn()) {
 				sdLineEnabled = true;
 				sdValidStart[kLine] = sdTailWriteTotal;
+				if (sdFileFrameBytes != sizeof(SdFrame)) {
+					sdLineFormatPending = true;
+				}
 			}
 		}
 		else if (rings[kMain].numChunks != 0 && rings[kLine].numChunks == 0 && somethingInLineIn()) {
@@ -1688,11 +1678,13 @@ void applySetting() {
 
 	// Config actually changed: if SD I/O is needed while the card is busy (e.g. inside yieldingRoutine), defer safely
 	// to cardRoutine() which holds RESOURCE_SD | RESOURCE_SD_ROUTINE.
-	if ((wantStorage == Storage::SD || sdFileOpen) && (sdRoutineLock || currentlyAccessingCard)) {
+	bool const wantSdFile = (wantStorage == Storage::SD && wantSeconds != 0);
+	if ((wantSdFile || sdFileOpen) && (sdRoutineLock || currentlyAccessingCard)) {
 		sdPendingApply = true;
 		return;
 	}
 
+	bool const firstApply = !everApplied;
 	everApplied = true;
 	sdPendingApply = false;
 	sdFailed = false;
@@ -1706,6 +1698,9 @@ void applySetting() {
 
 	freeAll(true);
 
+	// The ring file isn't left taking room on the card once nothing uses it (cardRoutine(), when the card's free)
+	sdDeletePending = !wantSdFile;
+
 	if (wantSeconds == 0) {
 		return;
 	}
@@ -1715,9 +1710,13 @@ void applySetting() {
 		return;
 	}
 
-	// Legacy RAM mode (selectable via Skipback Storage = RAM)
+	// RAM mode: the default until the SD ring's been proven on hardware. Capped, as it takes the sample cache's memory
 	diag = {};
-	uint32_t const wantChunks = (wantSeconds * kSampleRate + kChunkFrames - 1) / kChunkFrames;
+	uint32_t const ramSeconds = std::min(wantSeconds, kRamMaxSeconds);
+	if (ramSeconds < wantSeconds && !firstApply && display != nullptr) {
+		display->displayPopup(display->haveOLED() ? "RAM: 60 s at most - SD card for longer" : "60S");
+	}
+	uint32_t const wantChunks = (ramSeconds * kSampleRate + kChunkFrames - 1) / kChunkFrames;
 	requestedRamChunks = wantChunks;
 	noteEvents = static_cast<NoteEvent*>(allocInStealableRegion(kNumNoteEvents * sizeof(NoteEvent)));
 	uint32_t const got = rings[kMain].allocate(wantChunks);
@@ -1742,6 +1741,15 @@ void cardRoutine() {
 		return;
 	}
 
+	// Card back in after an error took it out: start over on it, as the setting says
+	if (sdCardInsertedFlag) {
+		sdCardInsertedFlag = false;
+		if (sdFailed && storage == Storage::SD && activeSeconds != 0 && !frozen) {
+			everApplied = false; // So applySetting() sets the whole thing up again
+			sdPendingApply = true;
+		}
+	}
+
 	// 2. Apply any setting change deferred while the card was busy
 	if (sdPendingApply) {
 		if (!sdRoutineLock && !currentlyAccessingCard && !frozen) {
@@ -1749,6 +1757,13 @@ void cardRoutine() {
 			applySetting();
 		}
 		return;
+	}
+
+	if (sdDeletePending && !sdFileOpen && !sdRoutineLock && !currentlyAccessingCard) {
+		sdDeletePending = false;
+		if (audioFileManager.canLoadClusters() && StorageManager::checkSDPresent()) {
+			(void)f_unlink(kSdRingPath); // Gone already is fine
+		}
 	}
 
 	if (!sdActive || !sdFileOpen) {
@@ -1773,9 +1788,21 @@ void cardRoutine() {
 		return;
 	}
 
-	// 5. Capturing: yield during song/instrument loading so we don't compete or churn SampleFolderIndex
-	if (audioFileManager.thingTypeBeingLoaded != ThingType::NONE) {
-		return;
+	// 5. Capturing. Loading songs and presets needs no special case: while it reads the card it holds the locks
+	// checked above, and between its reads one write of ours costs it no more than one of its own
+
+	// Something's been plugged into the line input: the file goes to four channels. What's on the card is laid out for
+	// two, so the kept audio starts over from what's still in the tail - once, as the line input then stays kept
+	if (sdLineFormatPending) {
+		sdLineFormatPending = false;
+		if (sdFileFrameBytes != sizeof(SdFrame)) {
+			sdFileFrameBytes = sizeof(SdFrame);
+			sdValidStart[kMain] = std::max(sdValidStart[kMain], sdTailReadTotal);
+			sdValidStart[kLine] = std::max(sdValidStart[kLine], sdTailReadTotal);
+			sdHoles.clear();
+			sdReadCacheValid = false;
+			sdFileNeedsSeek = true;
+		}
 	}
 
 	// Wait until a full write quantum (<= 32 KiB) is ready in the RAM tail
@@ -1793,17 +1820,13 @@ void cardRoutine() {
 	uint64_t const qStart = sdTailReadTotal;
 	uint64_t const qEnd = qStart + sdWriteQuantumFramesVal;
 
-	// Copy quantum out of RAM tail into 32-byte DMA-aligned staging buffer (decoupled from audio routine & cache
-	// invalidation during DMA). Because kSdTailChunkFrames is a multiple of sdWriteQuantumFramesVal, this is always
-	// one contiguous memcpy inside a single tail chunk.
-	std::memcpy(sdIoBuf.data(), &sdTailAt(qStart), sdWriteQuantumBytesVal);
-	sdReadCacheValid = false;
-	sdTailReadTotal = qEnd; // Free the tail slot before yielding to audio inside f_write
+	// Because kSdTailChunkFrames is a multiple of sdWriteQuantumFramesVal, the quantum is one contiguous slice of a
+	// single tail chunk, which stays ours until sdTailReadTotal moves past it below
+	SdFrame const* const frames = &sdTailAt(qStart);
 
-	// Compute circular blockPeaks on main thread while sdIoBuf is hot in L1 cache.
+	// Compute circular blockPeaks on main thread, from the tail (it has all four channels whatever the file has).
 	// Using vld4q_s16 + unsigned vmaxq_u16 on vabsq_s16 (where 0x8000 == 32768u) is bit-exact for all int16_t
 	// including INT16_MIN and ~16x faster than scalar, keeping pre-write CPU time minimal.
-	auto const* frames = reinterpret_cast<SdFrame const*>(sdIoBuf.data());
 	uint32_t const numQBlocks = sdWriteQuantumFramesVal >> kBlockFramesMagnitude;
 	for (uint32_t b = 0; b < numQBlocks; b++) {
 		int16_t const* p = reinterpret_cast<int16_t const*>(frames + (b << kBlockFramesMagnitude));
@@ -1829,7 +1852,24 @@ void cardRoutine() {
 		sdBlockPeaks[idx] = {vget_lane_u16(m4, 0), vget_lane_u16(l4, 0)};
 	}
 
-	uint32_t const targetOffset = detail::ringOffsetBytes(qStart, sdCapacityFrames);
+	// Into the 32-byte DMA-aligned staging buffer (decoupled from audio routine & cache invalidation during DMA): all
+	// four channels, or the main pair only
+	uint32_t const writeBytes = sdWriteQuantumFramesVal * sdFileFrameBytes;
+	if (sdFileFrameBytes == sizeof(SdFrame)) {
+		std::memcpy(sdIoBuf.data(), frames, writeBytes);
+	}
+	else {
+		auto const* src = reinterpret_cast<int16_t const*>(frames);
+		auto* dst = reinterpret_cast<int16_t*>(sdIoBuf.data());
+		for (uint32_t j = 0; j < sdWriteQuantumFramesVal; j += 8) {
+			int16x8x4_t const q = vld4q_s16(src + j * 4);
+			vst2q_s16(dst + j * 2, int16x8x2_t{{q.val[0], q.val[1]}});
+		}
+	}
+	sdReadCacheValid = false;
+	sdTailReadTotal = qEnd; // Free the tail slot before yielding to audio inside f_write
+
+	uint32_t const targetOffset = detail::ringOffsetBytes(qStart, sdCapacityFrames, sdFileFrameBytes);
 	if (sdFileNeedsSeek || sdFile.fptr != targetOffset) {
 		if (f_lseek(&sdFile, targetOffset) != FR_OK) {
 			stopSdOnError("Skipback: SD error", "CARD", false);
@@ -1841,7 +1881,7 @@ void cardRoutine() {
 	sdFlushing = true;
 	double const t0 = getSystemTime();
 	UINT bw = 0;
-	FRESULT const wres = f_write(&sdFile, sdIoBuf.data(), sdWriteQuantumBytesVal, &bw);
+	FRESULT const wres = f_write(&sdFile, sdIoBuf.data(), writeBytes, &bw);
 	auto const elapsedUs = static_cast<uint32_t>(std::max(0.0, (getSystemTime() - t0) * 1e6));
 	sdFlushing = false;
 
@@ -1851,7 +1891,7 @@ void cardRoutine() {
 		diag.maxWriteUs = elapsedUs;
 	}
 
-	if (wres != FR_OK || bw != sdWriteQuantumBytesVal || sdCardEjectedFlag) {
+	if (wres != FR_OK || bw != writeBytes || sdCardEjectedFlag) {
 		stopSdOnError(sdCardEjectedFlag ? "Skipback: SD ejected" : "Skipback: SD write err", "CARD", false);
 		return;
 	}
@@ -1951,10 +1991,24 @@ void feedOutput(std::span<StereoSample const> output, size_t renderOffset, int32
 		discontinuities.record(curFrame,
 		                       playing ? DiscontinuityReason::TRANSPORT_START : DiscontinuityReason::TRANSPORT_STOP);
 	}
-	if (playing && feedPlaying && hadFrames) {
+	if (!playing) {
+		tempoRefSamplesPerTick = 0;
+	}
+	else if (feedPlaying && hadFrames) {
 		float const curSpt = playbackHandler.getTimePerInternalTickFloat();
-		if (curSpt > 0.0f && feedSamplesPerTick > 0.0f
-		    && std::fabs(curSpt - feedSamplesPerTick) > 1e-4f * feedSamplesPerTick) {
+		if (playbackHandler.isExternalClockActive()) {
+			// The tempo is a moving average of the incoming clock, so it wanders a little all the time: against where
+			// it was at the last change, by more than 1%, rather than every wobble from one render to the next
+			if (tempoRefSamplesPerTick <= 0.0f) {
+				tempoRefSamplesPerTick = curSpt;
+			}
+			else if (curSpt > 0.0f && std::fabs(curSpt - tempoRefSamplesPerTick) > 0.01f * tempoRefSamplesPerTick) {
+				discontinuities.record(curFrame, DiscontinuityReason::TEMPO_CHANGE);
+				tempoRefSamplesPerTick = curSpt;
+			}
+		}
+		else if (curSpt > 0.0f && feedSamplesPerTick > 0.0f
+		         && std::fabs(curSpt - feedSamplesPerTick) > 1e-4f * feedSamplesPerTick) {
 			discontinuities.record(curFrame, DiscontinuityReason::TEMPO_CHANGE);
 		}
 	}
@@ -1982,17 +2036,33 @@ void feedOutput(std::span<StereoSample const> output, size_t renderOffset, int32
 		if (!sdLineEnabled && linePlugged) {
 			sdLineEnabled = true;
 			sdValidStart[kLine] = sdTailWriteTotal;
+			if (sdFileFrameBytes != sizeof(SdFrame)) {
+				sdLineFormatPending = true;
+			}
 		}
 
-		// Invariant 4: if RAM tail overflows, advance read pointer & validStart past the gap (never stitch).
+		// Invariant 4: if the RAM tail overflows, the frames it drops are never written, so they become a hole -
+		// silence, exactly as long, with everything either side kept and still in time (never stitched)
+		uint64_t const oldRead = sdTailReadTotal;
 		uint64_t const newRead = detail::computeTailOverflowAdvance(sdTailWriteTotal, sdTailReadTotal, n,
 		                                                            sdTailCapacityFrames, sdWriteQuantumFramesVal);
-		if (newRead != sdTailReadTotal) {
+		if (newRead != oldRead) {
 			sdTailReadTotal = newRead;
-			sdValidStart[kMain] = std::max(sdValidStart[kMain], newRead);
-			sdValidStart[kLine] = std::max(sdValidStart[kLine], newRead);
+			uint64_t const newWrite = sdTailWriteTotal + n;
+			uint64_t const oldestKept = (newWrite > sdCapacityFrames) ? newWrite - sdCapacityFrames : 0;
+			if (auto const dropped = sdHoles.add(oldRead, newRead, oldestKept)) {
+				// Too many holes to keep track of: stop keeping what's before the oldest one's end
+				sdValidStart[kMain] = std::max(sdValidStart[kMain], dropped->end);
+				sdValidStart[kLine] = std::max(sdValidStart[kLine], dropped->end);
+			}
+			// The hole's blocks still have the last lap's peaks
+			uint64_t const firstBlock = oldRead >> kBlockFramesMagnitude;
+			uint64_t const endBlock =
+			    std::min<uint64_t>(newRead >> kBlockFramesMagnitude, firstBlock + sdCapacityBlocks);
+			for (uint64_t b = firstBlock; b < endBlock; b++) {
+				sdBlockPeaks[b % sdCapacityBlocks] = {0, 0};
+			}
 			sdFileNeedsSeek = true;
-			discontinuities.record(newRead, DiscontinuityReason::TAIL_OVERFLOW);
 			diag.overflowCount++;
 		}
 
@@ -2096,6 +2166,7 @@ bool freeze(Capture& capture) {
 		return false;
 	}
 	if (storage == Storage::SD && (sdFlushing || sdRoutineLock || currentlyAccessingCard)) {
+		display->displayPopup(display->haveOLED() ? "Card busy - try again" : "BUSY");
 		return false;
 	}
 	if (!audioActive() || framesKept() == 0) {
@@ -2194,6 +2265,23 @@ bool freeze(Capture& capture) {
 }
 
 void unfreeze() {
+	if (frozen) {
+		// Nothing was kept while the screen was open, so what's kept next joins straight onto what came before. The bar
+		// grid doesn't hold across that join, and a phrase isn't looked for across it
+		if (framesKept() > 0) {
+			discontinuities.record(currentMonotonicFrame(), DiscontinuityReason::FREEZE_GAP);
+		}
+		// And the notes from before it move up by the time it was open, so they stay on the audio they were played
+		// with
+		uint32_t const gap = AudioEngine::audioSampleTimer - lastFeedTime;
+		if (noteEvents != nullptr) {
+			for (uint32_t k = 0; k < noteCount; k++) {
+				noteEvents[(noteWrite + kNumNoteEvents - noteCount + k) & (kNumNoteEvents - 1)].time += gap;
+			}
+		}
+		lastFeedTime += gap;
+		feedTickTime += gap;
+	}
 	previewing = false;
 	if (storage == Storage::SD) {
 		freePreviewBuffers();
@@ -2209,8 +2297,10 @@ void unfreeze() {
 }
 
 int32_t peak(int64_t first, int64_t end) {
-	// SkipbackUI::renderMainPads() can run while card is busy: never issue a nested SD read
-	bool const allowSd = !sdRoutineLock && !currentlyAccessingCard;
+	// For drawing. SkipbackUI::renderMainPads() can run while card is busy: never issue a nested SD read. And it runs
+	// on every marker move and playhead step, so columns of a block or more go by the block peaks in RAM, a column's
+	// edges included - the card's read only when zoomed in past a block a column, at most two windows a redraw
+	bool const allowSd = !sdRoutineLock && !currentlyAccessingCard && (end - first) < kBlockFrames;
 	return std::max(ringPeak(kMain, first, end, allowSd), ringPeak(kLine, first, end, allowSd));
 }
 
@@ -2351,7 +2441,9 @@ int64_t snap(Capture const& capture, int64_t frame, int64_t gridTicks, int32_t d
 	double const steps = tickOfFrame(capture, frame) / static_cast<double>(gridTicks);
 	double const snapped = (direction < 0) ? std::floor(steps) : (direction > 0) ? std::ceil(steps) : std::round(steps);
 	int64_t const result = frameOfTick(capture, snapped * static_cast<double>(gridTicks));
-	return detail::clampSnapToDiscontinuity(result, frozenGridValidFrom, frozenHasDiscontinuity);
+	// Before the latest discontinuity (a tempo change, Play, the screen last opened) the grid doesn't hold: frames
+	// there are free, as when the transport wasn't playing, rather than out of reach
+	return detail::snapAcrossDiscontinuity(frame, result, frozenGridValidFrom, frozenHasDiscontinuity);
 }
 
 int32_t countNotes(Capture const& capture, Range range) {

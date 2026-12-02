@@ -641,3 +641,115 @@ def test_skipback_sd_heavy_streaming_off_vs_on(tmp_path: Path):
     assert late_on <= late_off, (
         f"Skipback SD mode caused extra late streaming clusters: OFF={late_off}, ON={late_on}, diag={d_on}"
     )
+
+
+def _guest_turn_count_sd(emu: EmuSession, enc_id: int, delta: int) -> int:
+    """SD commands the firmware issues while handling one encoder turn (and the redraw it causes)."""
+    before = emu.dz.sd_command_count()
+    emu.dz.encoder(enc_id, delta)
+    _guest_wait(emu, 0.6)
+    return emu.dz.sd_command_count() - before
+
+
+def test_skipback_sd_screen_redraw_reads_no_card(tmp_path: Path):
+    """Moving a marker or scrolling redraws the waveform from the block peaks in RAM, not from the card.
+
+    Regression: each redraw used to read ~31 windows of 32 KiB (93 SD commands) to get the columns' edges exact.
+    """
+    from conftest import _require_built
+
+    _require_built()
+    card = _make_card_dir(tmp_path / "card", seconds=30, source=1, record=0, storage=0)
+    with EmuSession.start(
+        name="skipback_sd_redraw", sd=card, extra_qemu=FAST_CLOCK, boot_wait=0
+    ) as emu:
+        _guest_wait(
+            emu, 12.0
+        )  # More than the RAM tail holds, so most of it is on the card
+        _guest_chord(emu, ["RECORD", "SELECT_ENC"])
+        _guest_wait(emu, 1.0)
+        assert "skipback[freeze]: mode=SD" in emu.log(), emu.log_tail()
+        before = emu.dz.sd_command_count()
+        _guest_wait(emu, 1.0)
+        assert emu.dz.sd_command_count() == before, "the open screen touched the card"
+        counts = {
+            "select+1": _guest_turn_count_sd(emu, 3, 1),
+            "select-1": _guest_turn_count_sd(emu, 3, -1),
+            "scroll+1": _guest_turn_count_sd(emu, 1, 1),
+            "scroll-1": _guest_turn_count_sd(emu, 1, -1),
+        }
+        print(f"\n[skipback redraw] SD commands per action: {counts}")
+        assert all(c == 0 for c in counts.values()), counts
+        _guest_press(emu, "BACK")
+
+
+def test_skipback_sd_file_grows_without_writing_and_goes_when_unused(tmp_path: Path):
+    """The ring file is grown by its cluster chain, not by writing zeros, and is deleted once the setting is RAM."""
+    from conftest import _require_built
+
+    _require_built()
+    card = _make_card_dir(
+        tmp_path / "card_240", seconds=240, source=1, record=0, storage=0
+    )
+    saved_img = tmp_path / "with_ring.img"
+    with EmuSession.start(
+        name="skipback_sd_grow_240", sd=card, extra_qemu=FAST_CLOCK, boot_wait=0
+    ) as emu:
+        m = emu.wait_for_log(
+            r"(\d+\.\d+): .*skipback: sd ready file=(\d+) B \(allocated\)", timeout=120
+        )
+        ready_at = float(m.group(1))
+        size = int(m.group(2))
+        print(
+            f"\n[skipback grow 240s] {size / 1e6:.1f} MB ready at guest {ready_at:.2f} s"
+        )
+        # Writing 84.7 MB of zeros took ~12 s of guest time; growing the chain takes a fraction of that
+        assert ready_at < 8.0, f"ring file took until {ready_at} s to be ready"
+        _guest_wait(emu, 1.0)
+        assert "sd_error" not in emu.log()
+        shutil.copy2(emu.sd_image, saved_img)
+    assert "SKIPBACK" in sdcard.listdir(saved_img, "/SETTINGS").upper()
+
+    # Same card, setting now RAM: the file goes
+    sdcard.extract(saved_img, "/SETTINGS/CommunityFeatures.XML", tmp_path / "cf.xml")
+    (tmp_path / "cf.xml").write_text(
+        _community_xml(seconds=60, source=1, record=0, storage=1), encoding="utf-8"
+    )
+    import subprocess
+
+    subprocess.run(
+        [
+            "mcopy",
+            "-o",
+            "-i",
+            str(saved_img),
+            str(tmp_path / "cf.xml"),
+            "::SETTINGS/CommunityFeatures.XML",
+        ],
+        check=True,
+    )
+    with EmuSession.start(
+        name="skipback_sd_delete_on_ram",
+        sd=saved_img,
+        extra_qemu=FAST_CLOCK,
+        boot_wait=0,
+    ) as emu:
+        _guest_wait(emu, 6.0)
+        assert "sd_error" not in emu.log()
+        after_img = tmp_path / "after_ram.img"
+        shutil.copy2(emu.sd_image, after_img)
+    assert "SKIPBACK" not in sdcard.listdir(after_img, "/SETTINGS").upper(), (
+        sdcard.listdir(after_img, "/SETTINGS")
+    )
+
+
+def test_skipback_legacy_length_becomes_next_option(tmp_path: Path):
+    """A length saved by older firmware (10 s) isn't an option any more: it's read as 30 s, which the menu can show."""
+    from conftest import _require_built
+
+    _require_built()
+    card = _make_card_dir(tmp_path / "card", seconds=10, source=1, record=0, storage=0)
+    with EmuSession.start(
+        name="skipback_legacy_length", sd=card, extra_qemu=FAST_CLOCK, boot_wait=0
+    ) as emu:
+        emu.wait_for_log(r"skipback: sd active 30s", timeout=60)

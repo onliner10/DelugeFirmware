@@ -36,10 +36,14 @@ class Output;
 /// over, and what a play kept stays after Stop, until the next.
 ///
 /// The Community Features setting picks how many seconds (Off / 30 / 60 / 120 / 240 s). Off by default, and while
-/// it's off nothing is allocated and nothing is done. By default (Skipback Storage: SD card), audio streams through a
-/// small RAM tail buffer (<= ~1 MB per ring including waveform peaks) into a preallocated circular file
-/// (SETTINGS/SKIPBACK.BIN) written in small chunks from the main thread while yielding to sample streaming. The legacy
-/// RAM mode remains selectable via Skipback Storage for A/B verification.
+/// it's off nothing is allocated and nothing is done. Where it's kept is Skipback Storage:
+/// - RAM (the default, until the SD ring's been proven on hardware): 16-bit stereo rings in SDRAM, taken from the
+///   sample cache, at most 60 s.
+/// - SD card: a small RAM tail (about 1.8 MB with the waveform peaks at 240 s) feeding a preallocated circular file,
+///   SETTINGS/SKIPBACK.BIN, written in small chunks from the main thread while yielding to sample streaming. The file
+///   holds the main pair only until something's plugged into the line input, then all four channels; it's deleted
+///   when the setting stops using it. If the card is busy for longer than the tail lasts, what didn't fit is silence
+///   in what's kept, the rest still in time.
 ///
 /// Record + Select opens the skipback screen (gui/ui/skipback_ui.h), which freezes what's kept, so the user can pick
 /// and audition a range. Saving it writes the audio to SAMPLES/SKIPBACK and puts it in a new audio clip, and puts the
@@ -56,6 +60,8 @@ void cardRoutine();
 
 /// ISR-safe notification from sdCardEjected(); cardRoutine() performs the actual teardown on the main thread.
 void onCardEjected();
+/// ISR-safe notification from sdCardInserted(); cardRoutine() sets the SD ring up again if an error had stopped it.
+void onCardInserted();
 
 /// Prints diagnostic counters (max write duration, max tail fill, overflows, streaming yields, late clusters) via
 /// D_PRINTLN.

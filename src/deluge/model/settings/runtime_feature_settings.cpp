@@ -21,6 +21,7 @@
 #include "model/song/song.h"
 #include "storage/storage_manager.h"
 #include "util/d_string.h"
+#include <algorithm>
 #include <cstring>
 #include <string_view>
 
@@ -241,11 +242,12 @@ void RuntimeFeatureSettings::init() {
 	skipbackRecord.xmlName = "skipbackRecord";
 	skipbackRecord.value = 0;
 	skipbackRecord.options = {{oled ? "Always" : "ALWA", 0}, {oled ? "While playing" : "PLAY", 1}};
-	// Where skipback keeps its ring: SD card (default, <= ~1 MB/ring RAM) or RAM (legacy / A/B testing)
+	// Where skipback keeps its ring: RAM (the default, at most 60 s) or a file on the SD card (up to 240 s, ~1.8 MB of
+	// RAM) - RAM until the SD ring's been proven on hardware
 	auto& skipbackStorage = settings[RuntimeFeatureSettingType::SkipbackStorage];
 	skipbackStorage.displayName = STRING_FOR_COMMUNITY_FEATURE_SKIPBACK_STORAGE;
 	skipbackStorage.xmlName = "skipbackStorage";
-	skipbackStorage.value = 0;
+	skipbackStorage.value = 1;
 	skipbackStorage.options = {{oled ? "SD card" : "SD", 0}, {oled ? "RAM" : "RAM", 1}};
 
 	// Shortcut Overlay
@@ -373,6 +375,21 @@ void RuntimeFeatureSettings::readSettingsFromFile() {
 		reader.exitTag(currentTag);
 	}
 	smDeserializer.closeWriter();
+
+	// Skipback lengths saved before they changed (10 or 20 seconds) aren't options any more: the menu would show Off
+	// while it kept them. Up to the next length there is now
+	auto& skipback = settings[RuntimeFeatureSettingType::Skipback];
+	bool const isOption =
+	    std::ranges::any_of(skipback.options, [&](auto const& o) { return o.value == skipback.value; });
+	if (!isOption && skipback.value > 0) {
+		uint32_t up = 0;
+		for (auto const& o : skipback.options) {
+			if (o.value >= skipback.value && (up == 0 || o.value < up)) {
+				up = o.value;
+			}
+		}
+		skipback.value = (up != 0) ? up : skipback.options.back().value;
+	}
 }
 
 void RuntimeFeatureSettings::writeSettingsToFile() {

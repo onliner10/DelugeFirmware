@@ -1092,6 +1092,7 @@ extern "C" void routineForSD(void) {
 }
 
 extern "C" void sdCardInserted(void) {
+	deluge::skipback::onCardInserted();
 }
 
 extern "C" void sdCardEjected(void) {

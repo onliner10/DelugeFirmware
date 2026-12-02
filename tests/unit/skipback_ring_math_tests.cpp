@@ -193,3 +193,87 @@ TEST(SkipbackRingMath, PreviewMixSaturatesIdenticallyToRamMode) {
 	CHECK_EQUAL(INT16_MAX, mixPreviewSample(25000, 25000));
 	CHECK_EQUAL(INT16_MIN, mixPreviewSample(-25000, -25000));
 }
+
+TEST(SkipbackRingMath, SnapLeavesFramesBeforeTheDiscontinuityFree) {
+	// No discontinuity: the snapped frame, as ever
+	CHECK_EQUAL(4000, snapAcrossDiscontinuity(4100, 4000, 0, false));
+	// Before the discontinuity the grid doesn't hold: the frame stays where it is, rather than out of reach
+	CHECK_EQUAL(4100, snapAcrossDiscontinuity(4100, 4000, 10000, true));
+	CHECK_EQUAL(9999, snapAcrossDiscontinuity(9999, 12000, 10000, true));
+	// After it, snapped - but never back across it
+	CHECK_EQUAL(10000, snapAcrossDiscontinuity(10100, 8000, 10000, true));
+	CHECK_EQUAL(12000, snapAcrossDiscontinuity(11900, 12000, 10000, true));
+}
+
+TEST(SkipbackRingMath, FreezeGapIsHard) {
+	CHECK(isHardDiscontinuity(DiscontinuityReason::FREEZE_GAP));
+	CHECK(isHardDiscontinuity(DiscontinuityReason::SONG_CHANGE));
+	CHECK(!isHardDiscontinuity(DiscontinuityReason::TEMPO_CHANGE));
+	CHECK(!isHardDiscontinuity(DiscontinuityReason::TRANSPORT_START));
+}
+
+TEST(SkipbackRingMath, MainOnlyFramesUseHalfTheFile) {
+	constexpr uint32_t kCap = 240u * 44100u / 4096u * 4096u;
+	CHECK_EQUAL(4096u * 4u, ringOffsetBytes(4096, kCap, 4));
+	CHECK_EQUAL(100u * 4u, ringOffsetBytes(static_cast<uint64_t>(kCap) * 2 + 100, kCap, 4));
+	// The last main-only frame still lies in the first half of a file sized for four channels
+	CHECK(ringOffsetBytes(kCap - 1, kCap, 4) + 4 <= kCap * sizeof(SdFrame) / 2);
+}
+
+TEST(SkipbackRingMath, ExpandMainOnlyInPlace) {
+	std::array<SdFrame, 64> buf{};
+	auto* packed = reinterpret_cast<int16_t*>(buf.data());
+	for (int16_t i = 0; i < 64; i++) {
+		packed[2 * i] = static_cast<int16_t>(i + 1);
+		packed[2 * i + 1] = static_cast<int16_t>(-(i + 1));
+	}
+	expandMainOnlyInPlace(buf.data(), 64);
+	for (int16_t i = 0; i < 64; i++) {
+		CHECK_EQUAL(i + 1, buf[i].mainL);
+		CHECK_EQUAL(-(i + 1), buf[i].mainR);
+		CHECK_EQUAL(0, buf[i].lineL);
+		CHECK_EQUAL(0, buf[i].lineR);
+	}
+}
+
+TEST(SkipbackRingMath, HoleListJoinsFindsAndForgets) {
+	HoleList holes;
+	uint64_t next = 0;
+	CHECK_EQUAL(500ull, holes.skipHole(500, next));
+	CHECK_EQUAL(UINT64_MAX, next);
+
+	CHECK(!holes.add(1000, 2000, 0).has_value());
+	CHECK(!holes.add(2000, 3000, 0).has_value()); // Touching: one hole
+	CHECK_EQUAL(1u, holes.count());
+	CHECK(!holes.add(5000, 6000, 0).has_value());
+	CHECK_EQUAL(2u, holes.count());
+
+	CHECK_EQUAL(500ull, holes.skipHole(500, next));
+	CHECK_EQUAL(1000ull, next);
+	CHECK_EQUAL(3000ull, holes.skipHole(1000, next));
+	CHECK_EQUAL(3000ull, holes.skipHole(2999, next));
+	CHECK_EQUAL(3000ull, holes.skipHole(3000, next));
+	CHECK_EQUAL(5000ull, next);
+	CHECK_EQUAL(6000ull, holes.skipHole(5500, next));
+	CHECK_EQUAL(7000ull, holes.skipHole(7000, next));
+	CHECK_EQUAL(UINT64_MAX, next);
+
+	// Out of the ring: forgotten
+	CHECK(!holes.add(8000, 9000, 3000).has_value());
+	CHECK_EQUAL(2u, holes.count());
+	CHECK_EQUAL(1000ull, holes.skipHole(1000, next));
+	CHECK_EQUAL(5000ull, next);
+
+	// Full: the oldest is handed back
+	HoleList full;
+	for (uint64_t i = 0; i < HoleList::kCapacity; i++) {
+		CHECK(!full.add(i * 100, i * 100 + 10, 0).has_value());
+	}
+	auto dropped = full.add(10000, 10010, 0);
+	CHECK(dropped.has_value());
+	CHECK_EQUAL(0ull, dropped->start);
+	CHECK_EQUAL(10ull, dropped->end);
+	CHECK_EQUAL(HoleList::kCapacity, full.count());
+	CHECK_EQUAL(5ull, full.skipHole(5, next));
+	CHECK_EQUAL(100ull, next);
+}

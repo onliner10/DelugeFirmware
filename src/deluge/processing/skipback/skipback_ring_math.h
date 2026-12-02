@@ -77,9 +77,23 @@ constexpr uint32_t sdCapacityFramesFor(uint32_t seconds, uint32_t sampleRate, ui
 	return static_cast<uint32_t>(quanta * quantumFrames);
 }
 
-/// Byte offset inside the circular SD ring file for a monotonic frame index.
-constexpr uint32_t ringOffsetBytes(uint64_t monotonicFrame, uint32_t capacityFrames) {
-	return static_cast<uint32_t>(monotonicFrame % capacityFrames) * sizeof(SdFrame);
+/// Byte offset inside the circular SD ring file for a monotonic frame index. frameBytes is how the file stores a
+/// frame: 8 (main + line in) or 4 (main only, while nothing has been plugged into the line input)
+constexpr uint32_t ringOffsetBytes(uint64_t monotonicFrame, uint32_t capacityFrames,
+                                   uint32_t frameBytes = sizeof(SdFrame)) {
+	return static_cast<uint32_t>(monotonicFrame % capacityFrames) * frameBytes;
+}
+
+/// Unpacks frames the file stored as main L/R only (4 bytes each) into whole SdFrames, in place: the packed frames
+/// are at the start of buf, and SdFrame i never lands on a packed frame not yet read
+inline void expandMainOnlyInPlace(void* buf, uint32_t numFrames) {
+	auto const* packed = static_cast<int16_t const*>(buf);
+	auto* frames = static_cast<SdFrame*>(buf);
+	for (uint32_t i = numFrames; i-- > 0;) {
+		int16_t const l = packed[2 * i];
+		int16_t const r = packed[2 * i + 1];
+		frames[i] = {.mainL = l, .mainR = r, .lineL = 0, .lineR = 0};
+	}
 }
 
 /// How many frames starting at monotonicFrame can be accessed before wrapping back to file offset 0.
@@ -132,10 +146,13 @@ enum class DiscontinuityReason : uint8_t {
 	TRANSPORT_START,
 	TRANSPORT_STOP,
 	SONG_CHANGE,
+	FREEZE_GAP, ///< The skipback screen was open: nothing was kept meanwhile, so the audio either side is joined
 };
 
+/// A hard discontinuity also bounds the phrase suggest() looks for when the transport wasn't playing
 constexpr bool isHardDiscontinuity(DiscontinuityReason reason) {
-	return reason == DiscontinuityReason::TAIL_OVERFLOW || reason == DiscontinuityReason::SONG_CHANGE;
+	return reason == DiscontinuityReason::TAIL_OVERFLOW || reason == DiscontinuityReason::SONG_CHANGE
+	       || reason == DiscontinuityReason::FREEZE_GAP;
 }
 
 struct Discontinuity {
@@ -211,5 +228,89 @@ constexpr int64_t clampSnapToDiscontinuity(int64_t snappedFrame, int64_t gridVal
 	}
 	return snappedFrame;
 }
+
+/// The bar grid only holds after the latest discontinuity. A frame before it isn't snapped at all - the audio there is
+/// still there to pick, just not by the grid - and one after it is never snapped back across it
+constexpr int64_t snapAcrossDiscontinuity(int64_t frame, int64_t snappedFrame, int64_t gridValidFrom,
+                                          bool hasDiscontinuity) {
+	if (hasDiscontinuity && frame < gridValidFrom) {
+		return frame;
+	}
+	return clampSnapToDiscontinuity(snappedFrame, gridValidFrom, hasDiscontinuity);
+}
+
+/// Stretches of the SD ring that were never written - the RAM tail overflowed while the card was busy - so they read
+/// as silence, with the audio either side kept and still in time. Added to from the audio routine, read on the main
+/// thread while nothing is added (the skipback screen is open). Holes are added in order and never overlap
+class HoleList {
+public:
+	static constexpr uint32_t kCapacity = 32;
+
+	struct Hole {
+		uint64_t start; ///< First monotonic frame missing
+		uint64_t end;   ///< One past the last
+	};
+
+	void clear() {
+		first_ = 0;
+		count_ = 0;
+	}
+
+	/// Adds [start, end), joining it to the newest hole if they touch, and forgets holes that end at or before
+	/// oldestKept. If the list is full, the oldest hole is dropped and returned, so the caller can stop keeping
+	/// audio before its end
+	std::optional<Hole> add(uint64_t start, uint64_t end, uint64_t oldestKept) {
+		while (count_ > 0 && at(0).end <= oldestKept) {
+			popOldest();
+		}
+		if (end <= start) {
+			return std::nullopt;
+		}
+		if (count_ > 0 && at(count_ - 1).end >= start) {
+			Hole& newest = at(count_ - 1);
+			newest.end = std::max(newest.end, end);
+			return std::nullopt;
+		}
+		std::optional<Hole> dropped;
+		if (count_ == kCapacity) {
+			dropped = at(0);
+			popOldest();
+		}
+		entries_[(first_ + count_) % kCapacity] = {.start = start, .end = end};
+		count_++;
+		return dropped;
+	}
+
+	/// If frame is in a hole, that hole's end. Otherwise frame itself, and in nextStart the start of the next hole
+	/// after it, or UINT64_MAX
+	[[nodiscard]] uint64_t skipHole(uint64_t frame, uint64_t& nextStart) const {
+		nextStart = UINT64_MAX;
+		for (uint32_t i = 0; i < count_; i++) {
+			Hole const& h = at(i);
+			if (frame < h.start) {
+				nextStart = h.start;
+				return frame;
+			}
+			if (frame < h.end) {
+				return h.end;
+			}
+		}
+		return frame;
+	}
+
+	[[nodiscard]] uint32_t count() const { return count_; }
+
+private:
+	Hole& at(uint32_t i) { return entries_[(first_ + i) % kCapacity]; }
+	[[nodiscard]] Hole const& at(uint32_t i) const { return entries_[(first_ + i) % kCapacity]; }
+	void popOldest() {
+		first_ = (first_ + 1) % kCapacity;
+		count_--;
+	}
+
+	std::array<Hole, kCapacity> entries_{};
+	uint32_t first_ = 0;
+	uint32_t count_ = 0;
+};
 
 } // namespace deluge::skipback::detail
