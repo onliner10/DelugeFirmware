@@ -94,8 +94,10 @@ void PatchCables::renderOptions() {
 
 void PatchCables::drawPixelsForOled() {
 	if (options.empty()) {
-		int32_t y = (OLED_MAIN_HEIGHT_PIXELS == 64) ? (OLED_MAIN_TOPMOST_PIXEL + 28) : (OLED_MAIN_TOPMOST_PIXEL + 22);
-		hid::display::OLED::main.drawStringCentred("None", y, kTextSpacingX, kTextSpacingY);
+		int32_t y = (OLED_MAIN_HEIGHT_PIXELS == 64) ? (OLED_MAIN_TOPMOST_PIXEL + 22) : (OLED_MAIN_TOPMOST_PIXEL + 17);
+		hid::display::OLED::main.drawStringCentred("No mod cables", y, kTextSpacingX, kTextSpacingY);
+		hid::display::OLED::main.drawStringCentred("Hold src + dest pad", y + kTextSpacingY + 3, kTextSmallSpacingX,
+		                                           kTextSmallSizeY);
 		return;
 	}
 	drawItemsForOled(options, currentValue - scrollPos, scrollPos);

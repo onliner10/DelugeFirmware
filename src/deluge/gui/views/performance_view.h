@@ -206,6 +206,7 @@ private:
 private:
 	bool sessionButtonActive = false;
 	bool sessionButtonUsed = false;
+	bool savedAffectEntire = false;
 };
 
 extern PerformanceView performanceView;

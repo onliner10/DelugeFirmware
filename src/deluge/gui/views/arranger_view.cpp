@@ -657,6 +657,7 @@ doChangeOutputType:
 				// output are not empty
 				// only impose this restriction if switching to/from kit clip
 				if (((output->type == OutputType::KIT) || (newOutputType == OutputType::KIT)) && !output->isEmpty()) {
+					display->displayPopup(display->haveOLED() ? "Clear track to switch Kit" : "CLER");
 					return ActionResult::DEALT_WITH;
 				}
 
@@ -672,8 +673,6 @@ doChangeOutputType:
 					if (!output) {
 						return ActionResult::DEALT_WITH;
 					}
-
-					actionLogger.resetHistory(UndoBarrier::PRESET);
 
 					currentUIMode = UI_MODE_NONE;
 					endAudition(output);

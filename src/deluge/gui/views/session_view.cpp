@@ -608,7 +608,6 @@ moveAfterClipInstance:
 				openUI(&context_menu::clip_settings::clipSettings);
 			}
 			else if (currentUIMode == UI_MODE_CLIP_PRESSED_IN_SONG_VIEW) {
-				actionLogger.resetHistory(UndoBarrier::MENU);
 				performActionOnPadRelease = false;
 
 				Clip* clip = getClipForLayout();
@@ -1960,6 +1959,7 @@ void SessionView::replaceInstrumentClipWithAudioClip(Clip* clip) {
 	// don't allow clip type change if clip is not empty
 	InstrumentClip* instrumentClip = (InstrumentClip*)clip;
 	if (!instrumentClip->isEmpty()) {
+		display->displayPopup(display->haveOLED() ? "Clear clip to switch to Audio" : "CLER");
 		return;
 	}
 
@@ -1970,6 +1970,8 @@ void SessionView::replaceInstrumentClipWithAudioClip(Clip* clip) {
 		display->displayError(Error::INSUFFICIENT_RAM);
 		return;
 	}
+
+	actionLogger.resetHistory(UndoBarrier::INSTRUMENT);
 
 	currentSong->arrangementYScroll--; // Is our best bet to avoid the scroll appearing to change visually
 
@@ -3939,8 +3941,6 @@ void SessionView::copyClipName(Clip* source, Clip* target, Output* targetOutput)
 #pragma GCC diagnostic pop
 
 Clip* SessionView::gridCreateClip(uint32_t targetSection, Output* targetOutput, Clip* sourceClip) {
-	actionLogger.resetHistory(UndoBarrier::NEW_CLIP);
-
 	lifetime::Unattached<Clip> ownedClip;
 
 	// From source
@@ -4002,6 +4002,8 @@ Clip* SessionView::gridCreateClip(uint32_t targetSection, Output* targetOutput, 
 	if (!ownedClip) {
 		return nullptr;
 	}
+
+	actionLogger.resetHistory(UndoBarrier::NEW_CLIP);
 
 	Clip* newClip = ownedClip.get();
 

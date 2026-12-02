@@ -140,14 +140,14 @@ gotError:
 		return false;
 	}
 
-	actionLogger.resetHistory(UndoBarrier::PRESET);
-
 	error = setupForOutputType(); // Sets currentDir.
 	if (error != Error::NONE) {
 		renderingNeededRegardlessOfUI(); // Because unlike many UIs we've already gone and drawn the QWERTY interface on
 		                                 // the pads, in call to setupForOutputType().
 		goto gotError;
 	}
+
+	actionLogger.resetHistory(UndoBarrier::PRESET);
 
 	focusRegained();
 	return true;

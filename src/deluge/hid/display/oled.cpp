@@ -716,7 +716,10 @@ void OLED::popupText(char const* text, bool persistent, PopupType type) {
 
 	markChanged();
 	if (!persistent) {
-		uiTimerManager.setTimer(TimerName::DISPLAY, 800);
+		size_t textLen = strlen(text);
+		int32_t durationMs =
+		    (textLen <= 16) ? 800 : std::clamp<int32_t>(800 + static_cast<int32_t>(textLen - 16) * 35, 800, 1800);
+		uiTimerManager.setTimer(TimerName::DISPLAY, durationMs);
 	}
 
 	// Or if persistent, make sure no previously set-up timeout occurs.
@@ -1103,56 +1106,43 @@ void OLED::scrollingAndBlinkingTimerEvent() {
 		return; // Probably isn't necessary...
 	}
 
-	bool doScroll = !playbackHandler.isEitherClockActive(); // only scroll when playback is off
+	bool isPlaying = playbackHandler.isEitherClockActive();
 	bool rendered = false;
 	bool finished = true;
 
 	for (int32_t s = 0; s < NUM_SIDE_SCROLLERS; s++) {
-		bool doRender = true;
 		SideScroller* scroller = &sideScrollers[s];
 		if (scroller->text) {
-			if (doScroll) {
-				if (scroller->finished) {
-					continue;
-				}
-
-				scroller->pos += sideScrollerDirection;
-
-				if (scroller->pos <= 0) {
-					scroller->finished = true;
-				}
-				else if (scroller->pos >= scroller->stringLengthPixels - scroller->boxLengthPixels) {
-					scroller->finished = true;
-				}
-				else {
-					finished = false;
-				}
+			if (scroller->finished) {
+				continue;
 			}
-			// if playback is running, don't scroll
+
+			scroller->pos += sideScrollerDirection;
+
+			if (scroller->pos <= 0) {
+				scroller->finished = true;
+			}
+			else if (scroller->pos >= scroller->stringLengthPixels - scroller->boxLengthPixels) {
+				scroller->finished = true;
+			}
 			else {
-				// re-render if we're not at the beginning
-				doRender = (scroller->pos > 0);
-				// reset scroll position to beginning
-				scroller->pos = 0;
+				finished = false;
 			}
 
-			if (doRender) {
-				rendered = true;
-				int32_t endX = scroller->endX;
-				bool doInversion = FlashStorage::accessibilityMenuHighlighting != MenuHighlighting::NO_INVERSION;
-				if (!doInversion) {
-					// for submenu's, this is the padding before the icon's are rendered
-					// need to clear this area otherwise it leaves a white pixels
-					endX += 4;
-				}
-				// Ok, have to render.
-				main.clearAreaExact(scroller->startX, scroller->startY, endX - 1, scroller->endY);
-				main.drawString(scroller->text, scroller->startX, scroller->startY, scroller->textSpacingX,
-				                scroller->textSizeY, scroller->pos, scroller->endX);
-				if (scroller->doHighlight && doInversion) {
-					main.invertArea(scroller->startX, scroller->endX - scroller->startX, scroller->startY,
-					                scroller->endY);
-				}
+			rendered = true;
+			int32_t endX = scroller->endX;
+			bool doInversion = FlashStorage::accessibilityMenuHighlighting != MenuHighlighting::NO_INVERSION;
+			if (!doInversion) {
+				// for submenu's, this is the padding before the icon's are rendered
+				// need to clear this area otherwise it leaves a white pixels
+				endX += 4;
+			}
+			// Ok, have to render.
+			main.clearAreaExact(scroller->startX, scroller->startY, endX - 1, scroller->endY);
+			main.drawString(scroller->text, scroller->startX, scroller->startY, scroller->textSpacingX,
+			                scroller->textSizeY, scroller->pos, scroller->endX);
+			if (scroller->doHighlight && doInversion) {
+				main.invertArea(scroller->startX, scroller->endX - scroller->startX, scroller->startY, scroller->endY);
 			}
 		}
 	}
@@ -1167,17 +1157,11 @@ void OLED::scrollingAndBlinkingTimerEvent() {
 
 	int32_t timeInterval;
 	if (!finished) {
-		timeInterval = (sideScrollerDirection >= 0) ? 15 : 5;
+		timeInterval = isPlaying ? 45 : ((sideScrollerDirection >= 0) ? 15 : 5);
 	}
 	else {
 		timeInterval = kScrollTime;
-		if (doScroll) {
-			sideScrollerDirection = -sideScrollerDirection;
-		}
-		// if  we're not scrolling, we reset the scroll position to forward
-		else {
-			sideScrollerDirection = 1;
-		}
+		sideScrollerDirection = -sideScrollerDirection;
 		for (int32_t s = 0; s < NUM_SIDE_SCROLLERS; s++) {
 			sideScrollers[s].finished = false;
 		}

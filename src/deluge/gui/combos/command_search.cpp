@@ -1120,6 +1120,52 @@ void CommandSearchUI::drawCombo(Canvas& canvas, Result const& result, int32_t ce
 	};
 	KeyStyle const& style = totalWidth(kNormalKeys) <= OLED_MAIN_WIDTH_PIXELS ? kNormalKeys : kSmallKeys;
 	int32_t plusWidth = textWidth(canvas, "+", style);
+
+	// Wide multi-part combos (e.g. MoveCcAutomation): wrap onto two centered rows so nothing clips off-screen
+	if (totalWidth(style) > OLED_MAIN_WIDTH_PIXELS && labels.numParts >= 2) {
+		size_t split = labels.numParts - 1;
+		int32_t row1Width = 0;
+		for (size_t i = 0; i < split; i++) {
+			if (i > 0) {
+				row1Width += plusWidth + 2 * style.gap;
+			}
+			row1Width += partWidth(canvas, labels.parts[i], style);
+		}
+		int32_t row2Width = plusWidth + 2 * style.gap + partWidth(canvas, labels.parts[split], style);
+		if (pad) {
+			row2Width += plusWidth + 2 * style.gap + kPadGridWidth;
+			if (result.secondLayer) {
+				row2Width += style.gap + textWidth(canvas, kTwice, style);
+			}
+		}
+
+		int32_t row1Y = kTop + 29;
+		int32_t row2Y = kTop + 40;
+		int32_t x1 = std::max<int32_t>(0, (OLED_MAIN_WIDTH_PIXELS - row1Width) / 2);
+		for (size_t i = 0; i < split; i++) {
+			if (i > 0) {
+				canvas.drawString("+", x1 + style.gap, row1Y - style.textHeight / 2, style.textWidth, style.textHeight);
+				x1 += plusWidth + 2 * style.gap;
+			}
+			x1 += drawPart(canvas, labels.parts[i], x1, row1Y, style);
+		}
+
+		int32_t x2 = std::max<int32_t>(0, (OLED_MAIN_WIDTH_PIXELS - row2Width) / 2);
+		canvas.drawString("+", x2 + style.gap, row2Y - style.textHeight / 2, style.textWidth, style.textHeight);
+		x2 += plusWidth + 2 * style.gap;
+		x2 += drawPart(canvas, labels.parts[split], x2, row2Y, style);
+		if (pad) {
+			canvas.drawString("+", x2 + style.gap, row2Y - style.textHeight / 2, style.textWidth, style.textHeight);
+			x2 += plusWidth + 2 * style.gap;
+			drawPadGrid(canvas, x2, row2Y, padX, padY);
+			if (result.secondLayer) {
+				canvas.drawString(kTwice, x2 + kPadGridWidth + style.gap, row2Y - style.textHeight / 2, style.textWidth,
+				                  style.textHeight);
+			}
+		}
+		return;
+	}
+
 	int32_t textY = centreY - style.textHeight / 2;
 
 	int32_t x = std::max<int32_t>(0, (OLED_MAIN_WIDTH_PIXELS - totalWidth(style)) / 2);

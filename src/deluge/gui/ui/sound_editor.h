@@ -189,6 +189,8 @@ public:
 	void toggleNoteEditorParamMenu(int32_t on);
 	void updatePadLightsFor(MenuItem* item);
 	void notifyMenuEdit();
+	void commitUndoBarrierIfPending();
+	bool undoBarrierPending = false;
 
 	// Horizontal menus
 	deluge::gui::menu_item::HorizontalMenu* maybeGetParentMenu(MenuItem* item);

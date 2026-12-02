@@ -672,8 +672,12 @@ ActionResult SoundEditor::buttonAction(deluge::hid::Button b, bool on, bool inCa
 						}
 						else {
 							newItem->selectButtonPress();
+							notifyMenuEdit();
 							return ActionResult::DEALT_WITH;
 						}
+					}
+					else if (!currentMenuItem->isSubmenu()) {
+						commitUndoBarrierIfPending();
 					}
 				}
 				else {
@@ -699,6 +703,7 @@ ActionResult SoundEditor::buttonAction(deluge::hid::Button b, bool on, bool inCa
 				MenuItem* newItem = currentMenuItem->selectButtonPress();
 				if (newItem && newItem != NO_NAVIGATION && !newItem->shouldEnterSubmenu()) {
 					newItem->selectButtonPress();
+					notifyMenuEdit();
 					return ActionResult::DEALT_WITH;
 				}
 			}
@@ -745,6 +750,7 @@ ActionResult SoundEditor::buttonAction(deluge::hid::Button b, bool on, bool inCa
 			}
 			if (Buttons::isShiftButtonPressed()) {
 				if (getCurrentMenuItem() == &menu_item::multiRangeMenu) {
+					commitUndoBarrierIfPending();
 					menu_item::multiRangeMenu.deletePress();
 				}
 				// Note editor: delete a parameter lock
@@ -1055,6 +1061,7 @@ ActionResult SoundEditor::exitCompletely() {
 	patchCablesMenu.options.clear();
 
 	setupKitGlobalFXMenu = false;
+	undoBarrierPending = false;
 	currentSound = nullptr;
 
 	currentUIMode = UI_MODE_NONE;
@@ -1427,7 +1434,7 @@ void SoundEditor::selectEncoderAction(int8_t offset) {
 			return;
 		}
 
-		if (!item->isSubmenu()) {
+		if (!item->isSubmenu() && item != &patchCablesMenu) {
 			notifyMenuEdit();
 		}
 
@@ -1472,6 +1479,7 @@ ActionResult SoundEditor::timerCallback() {
 
 void SoundEditor::markInstrumentAsEdited() {
 	if (!inSettingsMenu()) {
+		commitUndoBarrierIfPending();
 		if (auto inst = currentInstrument()) {
 			(*inst).beenEdited();
 		}
@@ -2043,6 +2051,7 @@ void SoundEditor::modEncoderButtonAction(uint8_t whichModEncoder, bool on) {
 }
 
 bool SoundEditor::setup(Clip* clip, const MenuItem* item, int32_t sourceIndex) {
+	undoBarrierPending = false;
 	Sound* newSound = nullptr;
 	ParamManagerForTimeline* newParamManager = nullptr;
 	ArpeggiatorSettings* newArpSettings = nullptr;
@@ -2134,19 +2143,18 @@ bool SoundEditor::setup(Clip* clip, const MenuItem* item, int32_t sourceIndex) {
 	MenuItem* newItem;
 
 	if (item) {
+		undoBarrierPending = false;
 		newItem = (MenuItem*)item;
 	}
 	else {
 		if (clip) {
 			// Menu edits aren't all undoable (sample, synth mode, ...), and older undo steps can refer to what they
-			// change: don't let undo go back past entering a clip's menu.
-			// Note Editor and Note Row Editor only edit undoable note/row fields, so keep undo history intact there.
+			// change: arm the barrier now and commit it on the first actual edit so merely inspecting menus preserves
+			// undo history. Note Editor and Note Row Editor only edit undoable note/row fields.
 			bool isNoteOrRowEditor =
 			    (clip->type == ClipType::INSTRUMENT)
 			    && (currentUIMode == UI_MODE_NOTES_PRESSED || currentUIMode == UI_MODE_AUDITIONING);
-			if (!isNoteOrRowEditor) {
-				actionLogger.resetHistory(UndoBarrier::MENU);
-			}
+			undoBarrierPending = !isNoteOrRowEditor;
 
 			if (clip->type == ClipType::INSTRUMENT) {
 				if (currentUIMode == UI_MODE_NOTES_PRESSED) {
@@ -2313,10 +2321,18 @@ bool SoundEditor::inNoteRowEditor() {
 	return (menuItemNavigationRecord[0] == &noteRowEditorRootMenu);
 }
 
+void SoundEditor::commitUndoBarrierIfPending() {
+	if (undoBarrierPending) {
+		undoBarrierPending = false;
+		actionLogger.resetHistory(UndoBarrier::MENU);
+	}
+}
+
 void SoundEditor::notifyMenuEdit() {
 	if (inSettingsMenu() || inNoteEditor() || inNoteRowEditor()) {
 		return;
 	}
+	commitUndoBarrierIfPending();
 	if (currentSong != nullptr) {
 		currentSong->markDirty();
 	}

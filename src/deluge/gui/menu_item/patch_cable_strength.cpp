@@ -48,10 +48,6 @@ void PatchCableStrength::beginSession(MenuItem* navigatedBackwardFrom) {
 
 	delayHorizontalScrollUntil = 0;
 
-	if (isInHorizontalMenu()) {
-		return;
-	}
-
 	auto* patch_cable_set = soundEditor.currentParamManager->getPatchCableSet();
 	const uint32_t patch_cable_index = patch_cable_set->getPatchCableIndex(getS(), getDestinationDescriptor());
 
@@ -62,6 +58,9 @@ void PatchCableStrength::beginSession(MenuItem* navigatedBackwardFrom) {
 	else {
 		patch_cable_exists_ = true;
 		polarity_in_the_ui_ = patch_cable_set->patchCables[patch_cable_index].polarity;
+	}
+	if (isInHorizontalMenu()) {
+		return;
 	}
 	setPatchCablePolarity(polarity_in_the_ui_);
 	updatePolarityUI();
@@ -223,7 +222,7 @@ ModelStackWithAutoParam* PatchCableStrength::getModelStack(void* memory, bool al
 	ModelStackWithAutoParam* modelStackMaybeWithAutoParam =
 	    paramSetSummary->paramCollection->getAutoParamFromId(ModelStackWithParamId, allowCreation);
 
-	if (allowCreation && modelStackMaybeWithAutoParam->autoParam && !patch_cable_exists_ && !isInHorizontalMenu()) {
+	if (allowCreation && modelStackMaybeWithAutoParam->autoParam && !patch_cable_exists_) {
 		// If we created a patch cable then set the polarity to match the menus
 		setPatchCablePolarity(polarity_in_the_ui_);
 		patch_cable_exists_ = true;
@@ -347,6 +346,7 @@ ActionResult PatchCableStrength::buttonAction(hid::Button b, bool on, bool inCar
 	if (on && display->haveOLED() && polarity_map.contains(b) && PatchCable::hasPolarity(getS())) {
 		polarity_in_the_ui_ = polarity_map[b];
 		setPatchCablePolarity(polarity_in_the_ui_);
+		soundEditor.notifyMenuEdit();
 		updatePolarityUI();
 		return ActionResult::DEALT_WITH;
 	}
@@ -355,9 +355,18 @@ ActionResult PatchCableStrength::buttonAction(hid::Button b, bool on, bool inCar
 }
 
 void PatchCableStrength::selectEncoderAction(int32_t offset) {
-	if (!isInHorizontalMenu() && Buttons::isButtonPressed(hid::button::SELECT_ENC) && PatchCable::hasPolarity(getS())) {
+	if (Buttons::isButtonPressed(hid::button::SELECT_ENC) && PatchCable::hasPolarity(getS())) {
 		polarity_in_the_ui_ = offset > 0 ? Polarity::UNIPOLAR : Polarity::BIPOLAR;
 		setPatchCablePolarity(polarity_in_the_ui_);
+		soundEditor.notifyMenuEdit();
+
+		if (isInHorizontalMenu()) {
+			Buttons::selectButtonPressUsedUp = true;
+			display->displayPopup(display->haveOLED() ? polarityToString(polarity_in_the_ui_).data()
+			                                          : polarityToStringShort(polarity_in_the_ui_).data());
+			return;
+		}
+
 		updatePolarityUI();
 
 		if (display->haveOLED()) {

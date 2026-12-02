@@ -284,6 +284,7 @@ bool PerformanceView::getGreyoutColsAndRows(uint32_t* cols, uint32_t* rows) {
 }
 
 bool PerformanceView::opened() {
+	savedAffectEntire = currentSong->affectEntire;
 	if (playbackHandler.isPlaying() && currentPlaybackMode == &arrangement) {
 		PadLEDs::skipGreyoutFade();
 	}
@@ -302,7 +303,6 @@ void PerformanceView::focusRegained() {
 
 	if (!successfullyReadDefaultsFromFile) {
 		readDefaultsFromFile();
-		actionLogger.resetHistory(UndoBarrier::NONE);
 	}
 
 	setLedStates();
@@ -1514,6 +1514,19 @@ void PerformanceView::releaseViewOnExit(ModelStackWithThreeMainThings* modelStac
 	resetPadPressInfo();
 	defaultEditingMode = false;
 	editingParam = false;
+	if (currentSong != nullptr) {
+		currentSong->affectEntire = savedAffectEntire;
+	}
+	bool anyHeld = false;
+	for (int32_t xDisplay = 0; xDisplay < kDisplayWidth; xDisplay++) {
+		if (fxPress[xDisplay].padPressHeld) {
+			anyHeld = true;
+			break;
+		}
+	}
+	if (anyHeld) {
+		display->displayPopup(display->haveOLED() ? "Performance FX still held" : "HELD");
+	}
 }
 
 /// initialize pad press info structs

@@ -1822,6 +1822,31 @@ ActionResult Browser::backButtonAction() {
 	if (sdRoutineLock) {
 		return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 	}
+	if (Buttons::isShiftButtonPressed()) {
+		char const* dir = currentDir.get();
+		char const* firstSlash = strchr(dir, '/');
+		if (firstSlash && firstSlash != dir) {
+			int32_t rootLen = static_cast<int32_t>(firstSlash - dir);
+			char const* nextSlash = strchr(firstSlash + 1, '/');
+			int32_t childLen = nextSlash ? static_cast<int32_t>(nextSlash - (firstSlash + 1)) : strlen(firstSlash + 1);
+			Error error = enteredText.set(firstSlash + 1, childLen);
+			if (error == Error::NONE) {
+				error = currentDir.shorten(rootLen);
+			}
+			if (error == Error::NONE) {
+				enteredTextEditPos = 0;
+				display->setNextTransitionDirection(-1);
+				error = arrivedInNewFolder(-1, enteredText.get());
+				if (display->haveOLED() && error == Error::NONE) {
+					renderUIsForOled();
+				}
+			}
+			if (error != Error::NONE) {
+				display->displayError(error);
+			}
+			return ActionResult::DEALT_WITH;
+		}
+	}
 	Error error = goUpOneDirectoryLevel();
 	if (error != Error::NONE) {
 		exitAction();

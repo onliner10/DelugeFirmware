@@ -103,7 +103,6 @@ bool SampleBrowser::opened() {
 	qwertyAlwaysVisible = false;
 
 	favouritesManager.setCategory("SAMPLES");
-	actionLogger.resetHistory(UndoBarrier::SAMPLE);
 
 	allowedFileExtensions = allowedFileExtensionsAudio;
 	allowFoldersSharingNameWithFile = true;
@@ -901,6 +900,8 @@ removeLoadingAnimationAndGetOut:
 			return false;
 		}
 
+		actionLogger.resetHistory(UndoBarrier::SAMPLE);
+
 		AudioClip& clip = currentSong->requireAudioClip();
 
 		// load sample with time stretching
@@ -932,6 +933,7 @@ removeLoadingAnimationAndGetOut:
 
 	// Otherwise, we're something to do with an Instrument...
 	else {
+		actionLogger.resetHistory(UndoBarrier::SAMPLE);
 
 		soundEditor.currentSound->killAllVoices(); // We used to only do this if osc type wasn't already SAMPLE...
 
@@ -1776,6 +1778,8 @@ doReturnFalse:
 		return false;
 	}
 
+	actionLogger.resetHistory(UndoBarrier::SAMPLE);
+
 	D_PRINTLN("loaded and sorted samples");
 
 	AudioEngine::routineWithClusterLoading();
@@ -2009,6 +2013,8 @@ doReturnFalse:
 		display->removeWorkingAnimation();
 		return false;
 	}
+
+	actionLogger.resetHistory(UndoBarrier::SAMPLE);
 
 	Kit& kit = currentSong->requireKit();
 	SoundDrum* firstDrum = (SoundDrum*)soundEditor.currentSound;
